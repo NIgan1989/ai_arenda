@@ -51,7 +51,7 @@ export const a=StyleSheet.create({
  title:{...type.label,color:C.ink,fontWeight:'600'},note:{...type.caption,color:C.muted},
  value:{...type.label,color:C.muted,flex:1,minWidth:0,textAlign:'right'},empty:{color:C.ink,fontWeight:'600'},danger:{color:C.danger},
  chevron:{...type.subtitle,color:C.lineStrong,width:12,textAlign:'center'},
- count:{minWidth:22,height:22,borderRadius:T.radius.full,paddingHorizontal:6,backgroundColor:C.danger,alignItems:'center',justifyContent:'center',marginLeft:8},countText:{fontSize:T.font.caption[0],lineHeight:T.font.caption[1],fontWeight:'700',color:C.onAccent},
+ count:{minWidth:22,height:22,borderRadius:T.radius.full,paddingHorizontal:8,backgroundColor:C.danger,alignItems:'center',justifyContent:'center',marginLeft:8},countText:{fontSize:T.font.caption[0],lineHeight:T.font.caption[1],fontWeight:'700',color:C.onAccent},
  body:{paddingHorizontal:16,paddingBottom:16,gap:12},notice:{paddingHorizontal:16,paddingBottom:12},
  head:{flexDirection:'row',alignItems:'center',gap:12},name:{...type.title,color:C.ink,fontWeight:'600',letterSpacing:-.3},
  edit:{minHeight:T.control.touch,paddingHorizontal:16,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,justifyContent:'center'},editText:{...type.label,color:C.ink,fontWeight:'600'},
