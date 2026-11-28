@@ -113,6 +113,7 @@
 -- migration 0109_guest_still_here.sql sha256:ed0dd8a1b3ddc6f7897274c0a9fa29b735548996be6db20c995c187d65f48bae
 -- migration 0110_venue_services.sql sha256:819e64c811c836728e2104f0bce6bb878a27a2c23d7a11cbb9f9c13b01b302a9
 -- migration 0111_bay_posts.sql sha256:99816e2340d2a3b833c57970685e2943ae3e12e839d5f46b857d699548b62e4c
+-- migration 0112_chat_arrange.sql sha256:0abd9e03ec72290dcf5e62cc380186295e642cc5750437d59bdbddf44e3428f7
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -819,7 +820,7 @@ CREATE TABLE discussion_rooms (
 -- table discussion_visits
 CREATE TABLE discussion_visits (
  room_id TEXT NOT NULL REFERENCES discussion_rooms(id),user_id TEXT NOT NULL,role TEXT NOT NULL,
- last_seq INTEGER NOT NULL DEFAULT 0,seen_at INTEGER NOT NULL DEFAULT 0,typing_until INTEGER NOT NULL DEFAULT 0,
+ last_seq INTEGER NOT NULL DEFAULT 0,seen_at INTEGER NOT NULL DEFAULT 0,typing_until INTEGER NOT NULL DEFAULT 0, pinned_at INTEGER, shelved_at INTEGER, cleared_seq INTEGER,
  PRIMARY KEY(room_id,user_id,role)
 );
 
