@@ -15,6 +15,9 @@ for(const name of readdirSync('lib').filter(f=>f.endsWith('.ts')&&!f.endsWith('.
   writeFileSync(`outputs/test-lib/${name}.js`,compiled.replace(/from '(\.\/[^']+)'/g,(_,name)=>`from '${name.endsWith('.js')?name:name+'.js'}'`));
 }
 const {RentalService}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/service.js'));
+// «Тихие часы» move a cleaning that ends at night to the morning; these tests follow the real clock, so the rule is off
+// here as in tests/helpers/platform.mjs (tests/night-hours.test.mjs checks it). Otherwise a run at night fails.
+(await import(pathToFileURL(process.cwd()+'/outputs/test-lib/night-hours.js'))).nightRule.on=false;
 const {saveAIDataPermission,AI_DATA_POLICY_VERSION}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/ai-data-permission.js'));
 const {interval,quote}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/domain.js'));
 const {operationOverview}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/operations.js'));
