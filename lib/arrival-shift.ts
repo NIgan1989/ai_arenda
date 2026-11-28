@@ -61,7 +61,8 @@ export async function allowEarlyCheckin(db:D1Database,b:Row,terms:Row|null,op:Ro
  if(b.status!=='confirmed'||!terms||terms.actual_checkin||terms.actual_checkout)throw new DomainError('Пустить раньше можно только гостя, который ещё не заселился.',409);
  if(b.start-CHECKIN_LEAD_SECONDS<=at)throw new DomainError('Заселение уже открыто.',409);
  if(op?.readiness!=='ready'||op?.active_booking_id)throw new DomainError('Сначала отметьте, что жильё убрано и готово.',409);
- if(b.payment_status!=='owner_verified'||terms.deposit_status==='pending')throw new DomainError('Гость ещё не оплатил бронь: раньше пустить можно после оплаты.',409);
+ // The deposit is paid at the door with the rest (2026-11-28): letting the guest in early opens that door, so only the stay is checked here.
+ if(b.payment_status!=='owner_verified')throw new DomainError('Гость ещё не оплатил бронь: раньше пустить можно после оплаты.',409);
  // The time from now to the agreed arrival must be free; once allowed it stays the guest's (trigger
  // booking_early_checkin_*_guard in drizzle/0068), so no new booking can be squeezed in before them.
  const taken=await q(db,"SELECT 1 AS x FROM bookings WHERE property_id=? AND id<>? AND (status='confirmed' OR (status='requested' AND expires_at>?)) AND start<? AND occupied_until>? UNION ALL SELECT 1 FROM cleaning_jobs WHERE property_id=? AND (booking_id IS NULL OR booking_id<>?) AND status IN ('open','assigned','in_progress','submitted') AND start<? AND end>? LIMIT 1",b.property_id,b.id,at,b.start,at,b.property_id,b.id,b.start,at).first<Row>();

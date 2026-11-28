@@ -6,10 +6,12 @@ const booking=(patch={})=>({id:'b',status:'confirmed',start:now+day,end:now+2*da
 test('the line under the guest booking says the step the guest takes now',()=>{
  assert.equal(guestLine(booking({status:'requested'}),now,'test'),'Ждём ответа владельца.');
  assert.match(guestLine(booking(),now,'test'),/^Переведите оплату владельцу → Заезд завтра \d\d:\d\d$/);
- assert.match(guestLine(booking({terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now,'test'),/^Переведите владельцу депозит, он вернётся/);
+ // The deposit is never asked in advance (2026-11-28): only when the door opens, 15 minutes before the arrival.
+ assert.match(guestLine(booking({start:now+600,terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now,'test'),/^Переведите владельцу депозит, он вернётся/);
+ assert.match(guestLine(booking({payment_status:'owner_verified',terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now,'test'),/^Депозит 5 000 ₸ — при заселении → Заезд/);
  // The stay and the deposit are one transfer to the owner; once the guest said «Я оплатил», the owner checks it.
  assert.match(guestLine(booking({terms:{paid_amount:0,deposit:5000,deposit_status:'pending',payment_reported_at:now,deposit_reported_at:now}}),now),/^Владелец проверяет перевод и подтвердит оплату → Заезд/);
- assert.match(guestLine(booking({terms:{paid_amount:0,deposit:5000,deposit_status:'pending'}}),now,'test'),/^Переведите владельцу оплату и депозит → Заезд/);
+ assert.match(guestLine(booking({start:now+600,terms:{paid_amount:0,deposit:5000,deposit_status:'pending'}}),now,'test'),/^Переведите владельцу оплату и депозит → Заезд/);
  assert.match(guestLine(booking({payment_status:'owner_verified',readiness:'ready',terms:{paid_amount:20000,deposit:0}}),now,'test'),/^Всё готово → Заезд/);
  // «Всё готово» waits for the payment, the deposit and the readiness: the owner cannot confirm the check-in without them.
  assert.match(guestLine(booking({readiness:'ready',terms:{paid_amount:0,deposit:0,payment_reported_at:now}}),now,'test'),/^Владелец проверяет перевод и подтвердит оплату/);
