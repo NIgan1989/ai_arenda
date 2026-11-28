@@ -67,6 +67,8 @@ test('what was kept from a deposit leaves the summary of held deposits, as it le
 test('with a part of the deposit already in, the guest reports and the owner confirms only the rest',async()=>{
  const f=await fixture();try{
   await recordFinance(f.owner,{kind:'deposit',bookingId:f.booking,amount:3000,confirmed:true,note:'Часть депозита',requestKey:'d3'});
+  // The deposit is paid only at the door (2026-11-28): the owner let the guest in earlier.
+  f.db.raw.prepare('UPDATE booking_terms SET early_checkin_at=? WHERE booking_id=?').run(Math.floor(Date.now()/1000)-60,f.booking);
   await f.guest.bookingAction(f.booking,{action:'report_paid'});
   assert.equal(terms(f).deposit_reported_amount,7000);
   await f.owner.bookingAction(f.booking,{action:'cancel'});

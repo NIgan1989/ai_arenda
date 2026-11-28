@@ -1144,14 +1144,14 @@ export class RentalService {
       if(body.withDeposit===true&&(!depositAsked||terms?.deposit))throw new DomainError('Для этой заявки депозит уже предусмотрен или не нужен.',409);
       if(depositAsked)statements.push(
         this.query("UPDATE booking_terms SET deposit=?,deposit_status='pending',version=version+1 WHERE booking_id=? AND deposit=0 AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",depositAsked,bookingId,auditId),
-        this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),b.guest_id,`Владелец «${b.title}» просит возвратный депозит ${new Intl.NumberFormat('ru-RU').format(depositAsked)} ₸. Он вернётся после выезда, если всё в порядке. Не согласны — отмените бронь до оплаты.`,'guest:deposit-asked:'+bookingId,0,now(),auditId));
+        this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),b.guest_id,`Владелец «${b.title}» просит возвратный депозит ${new Intl.NumberFormat('ru-RU').format(depositAsked)} ₸. Его вносят при заселении вместе с оплатой, он вернётся после выезда, если всё в порядке. Не согласны — отмените бронь.`,'guest:deposit-asked:'+bookingId,0,now(),auditId));
       // Nobody cleans at night (lib/night-hours.ts): after a night checkout the cleaning goes to the morning when the next guest allows it.
       const window=fee>0?await cleaningWindow(this.db,b.property_id,bookingId,Number(b.end),Number(b.occupied_until)-Number(b.end),isVenue(b.property_type)):null,jobId=id();
       if(fee>0&&window) statements.push(this.query("INSERT OR IGNORE INTO cleaning_jobs(id,property_id,owner_id,booking_id,start,end,fee,description,status,assigned_to,checklist,report,created_at) SELECT ?,property_id,?,?,?,?,?,?,'open',NULL,'[]','',? FROM bookings WHERE id=? AND status='confirmed' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,this.userId,bookingId,window.start,window.end,fee,venueOr(b,'Уборка после выезда: сменить бельё, проверить санузел и кухню, вынести мусор.','Уборка после брони: убрать место, проверить санузел, вынести мусор.'),now(),bookingId,auditId));
       if(window?.moved) statements.push(this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=?)",id(),b.owner_id,movedNote(b.title,window.start),'owner:night-moved:'+jobId,now(),jobId));
       const results=await this.db.batch(statements);
       if(!results[0].meta.changes) throw new DomainError('Срок заявки истёк или статус уже изменился.',409);
-      if(depositAsked)return {message:'Бронь подтверждена. Попросили у гостя депозит '+new Intl.NumberFormat('ru-RU').format(depositAsked)+' ₸.'+(fee>0?' Задание на уборку опубликовано.':'')};
+      if(depositAsked)return {message:'Бронь подтверждена. Депозит '+new Intl.NumberFormat('ru-RU').format(depositAsked)+' ₸ гость внесёт при заселении вместе с оплатой.'+(fee>0?' Задание на уборку опубликовано.':'')};
       return {message:fee>0?'Бронь подтверждена, задание на уборку опубликовано.':'Бронь подтверждена.'};
     }
     if(body.action==='reject'){
