@@ -62,8 +62,10 @@ export async function discussionAvatar(service:RentalService,role:Role,body:Row)
 }
 export async function readDiscussion(service:RentalService,role:Role,body:Row,config:Row={}){
  const {room,context}=await authorisedRoom(service,role,body),before=body.before?number(body.before,'Номер сообщения',1,Number.MAX_SAFE_INTEGER):Number.MAX_SAFE_INTEGER;
- const messages=await rows(service.db,"SELECT m.seq,m.sender_id,m.sender_role,m.body,m.created_at,m.reply_to,(m.photo_data<>'') photo,(m.audio_data<>'') voice,m.audio_ms,m.place,(m.request_key LIKE 'call:%') call_log,(m.sender_role='owner' AND m.request_key LIKE 'ai:%') by_ai,r.body reply_body FROM discussion_messages m LEFT JOIN discussion_messages r ON r.seq=m.reply_to AND r.room_id=m.room_id WHERE m.room_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT 100",room.id,before);messages.reverse();for(const m of messages)m.place=placeOf(m.place);
- const older=messages.length?!!await one(service.db,'SELECT seq FROM discussion_messages WHERE room_id=? AND seq<? LIMIT 1',room.id,messages[0].seq):false;
+ // «Удалить у меня» (swipe in the list of chats): what was there before stays only for the other side and for a dispute.
+ const cleared=Number((await one(service.db,'SELECT cleared_seq FROM discussion_visits WHERE room_id=? AND user_id=? AND role=?',room.id,service.userId,role))?.cleared_seq)||0;
+ const messages=await rows(service.db,"SELECT m.seq,m.sender_id,m.sender_role,m.body,m.created_at,m.reply_to,(m.photo_data<>'') photo,(m.audio_data<>'') voice,m.audio_ms,m.place,(m.request_key LIKE 'call:%') call_log,(m.sender_role='owner' AND m.request_key LIKE 'ai:%') by_ai,r.body reply_body FROM discussion_messages m LEFT JOIN discussion_messages r ON r.seq=m.reply_to AND r.room_id=m.room_id WHERE m.room_id=? AND m.seq<? AND m.seq>? ORDER BY m.seq DESC LIMIT 100",room.id,before,cleared);messages.reverse();for(const m of messages)m.place=placeOf(m.place);
+ const older=messages.length?!!await one(service.db,'SELECT seq FROM discussion_messages WHERE room_id=? AND seq<? AND seq>? LIMIT 1',room.id,messages[0].seq,cleared):false;
  if(!body.before&&body.markRead!==false){const seq=messages.at(-1)?.seq||0;await q(service.db,'INSERT INTO discussion_visits(room_id,user_id,role,last_seq,seen_at) VALUES (?,?,?,?,?) ON CONFLICT(room_id,user_id,role) DO UPDATE SET last_seq=MAX(last_seq,excluded.last_seq),seen_at=excluded.seen_at',room.id,service.userId,role,seq,epoch()).run();await q(service.db,"UPDATE notifications SET read=1 WHERE user_id=? AND substr(dedupe,1,length(?))=? AND CAST(substr(dedupe,length(?)+1) AS INTEGER)<=?",service.userId,role+':discussion:'+room.id+':',role+':discussion:'+room.id+':',role+':discussion:'+room.id+':',seq).run();}
  const viewer=await one(service.db,'SELECT show_presence,show_receipts FROM profile_preferences WHERE user_id=?',service.userId);
  const rawVisits=await rows(service.db,'SELECT v.user_id,v.role,v.last_seq,v.seen_at,v.typing_until,COALESCE(x.show_presence,1) show_presence,COALESCE(x.show_receipts,1) show_receipts FROM discussion_visits v LEFT JOIN profile_preferences x ON x.user_id=v.user_id WHERE v.room_id=?',room.id);
@@ -143,9 +145,31 @@ export async function discussionTyping(service:RentalService,role:Role,body:Row)
 }
 export async function discussionInbox(service:RentalService,role:Role){
  await service.authorizeWorkspace(role,'operations');
- const rooms=await rows(service.db,"SELECT r.id FROM discussion_rooms r WHERE r.channel<>'shared' AND EXISTS(SELECT 1 FROM json_each(r.members) m WHERE json_extract(m.value,'$.id')=? AND json_extract(m.value,'$.role')=?) ORDER BY COALESCE((SELECT MAX(created_at) FROM discussion_messages WHERE room_id=r.id),r.created_at) DESC LIMIT 100",service.userId,role),items:Row[]=[];
- for(const r of rooms){try{const {room,context}=await authorisedRoom(service,role,{roomId:r.id});const latest=await one(service.db,"SELECT seq,body,created_at,(photo_data<>'') photo,(audio_data<>'') voice,(place<>'') place FROM discussion_messages WHERE room_id=? ORDER BY seq DESC LIMIT 1",r.id),unread=await one(service.db,'SELECT COUNT(*) n FROM discussion_messages WHERE room_id=? AND sender_id<>? AND seq>COALESCE((SELECT last_seq FROM discussion_visits WHERE room_id=? AND user_id=? AND role=?),0)',r.id,service.userId,r.id,service.userId,role);items.push({id:r.id,title:room.title,kind:room.entity_kind,entityId:room.entity_id,channel:room.channel,members:await currentMembers(service,room,context),archived:room.membership_key!==context.membershipKey,latest,unread:unread?.n||0});}catch(e){if(!(e instanceof DomainError)||![403,409].includes(e.status))throw e;}}
- return {userId:service.userId,rooms:items,unread:items.reduce((sum,r)=>sum+r.unread,0),...(await discussionCandidates(service,role))};
+ const rooms=await rows(service.db,"SELECT r.id FROM discussion_rooms r WHERE r.channel<>'shared' AND EXISTS(SELECT 1 FROM json_each(r.members) m WHERE json_extract(m.value,'$.id')=? AND json_extract(m.value,'$.role')=?) ORDER BY COALESCE((SELECT MAX(created_at) FROM discussion_messages WHERE room_id=r.id),r.created_at) DESC LIMIT 100",service.userId,role),items:Row[]=[],hidden:Row[]=[];
+ for(const r of rooms){try{const {room,context}=await authorisedRoom(service,role,{roomId:r.id});const latest=await one(service.db,"SELECT seq,body,created_at,(photo_data<>'') photo,(audio_data<>'') voice,(place<>'') place FROM discussion_messages WHERE room_id=? ORDER BY seq DESC LIMIT 1",r.id),mine=await one(service.db,'SELECT last_seq,pinned_at,shelved_at,cleared_seq FROM discussion_visits WHERE room_id=? AND user_id=? AND role=?',r.id,service.userId,role);
+  // Deleted for me: hidden until a new message comes, as in a messenger.
+  if(mine?.cleared_seq!=null&&(latest?.seq||0)<=mine.cleared_seq){hidden.push({kind:room.entity_kind,entityId:room.entity_id});continue;}
+  const unread=await one(service.db,'SELECT COUNT(*) n FROM discussion_messages WHERE room_id=? AND sender_id<>? AND seq>?',r.id,service.userId,Math.max(mine?.last_seq||0,mine?.cleared_seq||0));items.push({id:r.id,title:room.title,kind:room.entity_kind,entityId:room.entity_id,channel:room.channel,members:await currentMembers(service,room,context),archived:room.membership_key!==context.membershipKey,latest,unread:unread?.n||0,pinnedAt:mine?.pinned_at||0,shelved:!!mine?.shelved_at});}catch(e){if(!(e instanceof DomainError)||![403,409].includes(e.status))throw e;}}
+ return {userId:service.userId,rooms:items,hidden,unread:items.reduce((sum,r)=>sum+r.unread,0),...(await discussionCandidates(service,role))};
+}
+// A swipe on a row of the list of chats (the app, 2026-11-28): pin it on top, put it into «Архив», or delete it for me.
+// Only my own row changes: the other participant keeps the whole chat, and the messages stay on the server for a dispute.
+// A suggested «Начать чат…» row has no chat yet: «Скрыть» opens it quietly and deletes it for me, so it shows again only
+// when someone writes there.
+export const PIN_LIMIT=3;
+export async function arrangeDiscussion(service:RentalService,role:Role,body:Row){
+ const action=String(body.action||'');
+ if(!['pin','unpin','archive','unarchive','delete'].includes(action))throw new DomainError('Выберите действие с чатом.');
+ const roomId=body.roomId?body.roomId:action==='delete'?(await openDiscussion(service,role,{kind:body.kind,entityId:body.entityId})).roomId:required(body.roomId,'Чат',100);
+ const {room}=await authorisedRoom(service,role,{roomId}),now=epoch();
+ if(action==='pin'&&(await one(service.db,"SELECT COUNT(*) n FROM discussion_visits v JOIN discussion_rooms r ON r.id=v.room_id WHERE v.user_id=? AND v.role=? AND v.pinned_at IS NOT NULL AND v.room_id<>? AND r.channel<>'shared'",service.userId,role,room.id))!.n>=PIN_LIMIT)throw new DomainError('Закрепить можно до трёх чатов. Сначала открепите другой.',409);
+ const last=Number((await one(service.db,'SELECT MAX(seq) n FROM discussion_messages WHERE room_id=?',room.id))?.n)||0;
+ const set=action==='pin'?'pinned_at=?,shelved_at=NULL':action==='unpin'?'pinned_at=NULL':action==='archive'?'shelved_at=?,pinned_at=NULL':action==='unarchive'?'shelved_at=NULL':'cleared_seq=?,last_seq=MAX(last_seq,?),pinned_at=NULL,shelved_at=NULL';
+ const args=action==='pin'||action==='archive'?[now]:action==='delete'?[last,last]:[];
+ await q(service.db,'INSERT INTO discussion_visits(room_id,user_id,role) VALUES (?,?,?) ON CONFLICT(room_id,user_id,role) DO NOTHING',room.id,service.userId,role).run();
+ await q(service.db,`UPDATE discussion_visits SET ${set} WHERE room_id=? AND user_id=? AND role=?`,...args,room.id,service.userId,role).run();
+ if(action==='delete'){const key=role+':discussion:'+room.id+':';await q(service.db,"UPDATE notifications SET read=1 WHERE user_id=? AND substr(dedupe,1,length(?))=?",service.userId,key,key).run();}
+ return {ok:true,roomId:room.id,action};
 }
 
 // The order the chat is about: shown pinned at the top of the chat, and a tap opens it.

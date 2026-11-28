@@ -78,3 +78,28 @@ test('a call opens only while the deal goes through the service, and the chat sh
   assert.ok(read.room.members.find(m=>m.role==='owner').rating);assert.equal(read.room.members.find(m=>m.role==='guest').rating,undefined);
  }finally{f.db.close();}
 });
+
+test('swipe in the list of chats pins, archives and deletes a chat only for the person who did it',async()=>{
+ const {arrangeDiscussion}=await load('process-discussions');
+ const f=await fixture();try{const room=await openDiscussion(f.guest,'guest',{kind:'booking',entityId:f.booking});await sendDiscussionMessage(f.guest,'guest',{...room,text:'Где ключи?',requestKey:'k1'});
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'pin'});let box=await discussionInbox(f.owner,'owner');assert.ok(box.rooms[0].pinnedAt>0);assert.equal(box.rooms[0].shelved,false);
+  assert.equal((await discussionInbox(f.guest,'guest')).rooms[0].pinnedAt,0);
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'archive'});box=await discussionInbox(f.owner,'owner');assert.equal(box.rooms[0].shelved,true);assert.equal(box.rooms[0].pinnedAt,0);
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'unarchive'});assert.equal((await discussionInbox(f.owner,'owner')).rooms[0].shelved,false);
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'delete'});box=await discussionInbox(f.owner,'owner');assert.equal(box.rooms.length,0);assert.deepEqual(box.hidden,[{kind:'booking',entityId:f.booking}]);assert.equal(box.unread,0);
+  assert.equal((await discussionInbox(f.guest,'guest')).rooms.length,1);assert.equal((await readDiscussion(f.guest,'guest',room)).messages.length,1);
+  assert.equal((await readDiscussion(f.owner,'owner',{...room,markRead:false})).messages.length,0);
+  await sendDiscussionMessage(f.guest,'guest',{...room,text:'Я у двери',requestKey:'k2'});box=await discussionInbox(f.owner,'owner');assert.equal(box.rooms.length,1);assert.equal(box.unread,1);
+  assert.deepEqual((await readDiscussion(f.owner,'owner',room)).messages.map(m=>m.body),['Я у двери']);
+  await assert.rejects(arrangeDiscussion(f.owner,'owner',{...room,action:'mute'}),e=>e.status===400||/действие/.test(e.message));
+  await assert.rejects(arrangeDiscussion(f.other,'owner',{...room,action:'pin'}),e=>e.status===403);
+ }finally{f.db.close();}
+});
+test('a suggested chat is hidden by a swipe and pins are limited to three',async()=>{
+ const {arrangeDiscussion,PIN_LIMIT}=await load('process-discussions');
+ const f=await fixture();try{const hide=await arrangeDiscussion(f.guest,'guest',{kind:'booking',entityId:f.booking,action:'delete'});assert.ok(hide.roomId);
+  const box=await discussionInbox(f.guest,'guest');assert.equal(box.rooms.length,0);assert.deepEqual(box.hidden,[{kind:'booking',entityId:f.booking}]);
+  assert.equal(PIN_LIMIT,3);const ids=['a','b','c'].map(x=>'pin-'+x);for(const id of ids){f.db.raw.prepare('INSERT INTO discussion_rooms VALUES (?,?,?,?,?,?,?,?)').run(id,'booking','x-'+id,'stay','k-'+id,'[]','t',now());f.db.raw.prepare('INSERT INTO discussion_visits(room_id,user_id,role,pinned_at) VALUES (?,?,?,?)').run(id,'guest','guest',now());}
+  await assert.rejects(arrangeDiscussion(f.guest,'guest',{roomId:hide.roomId,action:'pin'}),e=>e.status===409);
+ }finally{f.db.close();}
+});
