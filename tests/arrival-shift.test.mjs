@@ -24,6 +24,8 @@ test('cleaned early: the rest of the cleaning time is free and the owner may let
   assert.match(notes(f,'owner','owner:early-offer:%').join(' '),/Можно пустить его раньше/);
   const r=await f.owner.bookingAction(f.booking,{action:'early_checkin'});assert.match(r.message,/может заселиться уже сейчас/);
   assert.match(notes(f,'guest','guest:early-checkin:%').join(' '),/можно заселиться раньше/);
+  // The deposit is paid now, at the door the early check-in opened (2026-11-28).
+  await pay(f);
   await f.guest.bookingAction(f.booking,{action:'report_checkin'});
   const done=await f.owner.bookingAction(f.booking,{action:'checkin'});assert.match(done.message,/подтверждено/);
  }finally{f.db.close();}

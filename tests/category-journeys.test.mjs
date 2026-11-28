@@ -154,7 +154,8 @@ current='особые случаи';
  startIn(b2,3*3600);
  await step('поздняя отмена гостем (за 3 часа)',async()=>(await guest2.bookingAction(b2,{action:'cancel',reason:'Не успеваю'})).message);
  await step('возврат по правилам',async()=>{const t=terms(b2);return 'к возврату '+t.refund_due+' из '+t.paid_amount;});
- await step('владелец отметил возврат и депозит',async()=>{await owner.bookingAction(b2,{action:'record_refund',confirmed:true,expectedVersion:terms(b2).version});return (await owner.bookingAction(b2,{action:'record_deposit_return',confirmed:true,expectedVersion:terms(b2).version})).message;});
+ // The deposit is paid only at the door (2026-11-28): a guest who cancels before the arrival never paid it.
+ await step('владелец отметил возврат, депозита не было',async()=>{const r=(await owner.bookingAction(b2,{action:'record_refund',confirmed:true,expectedVersion:terms(b2).version})).message;if(Number(terms(b2).deposit_balance)>0)throw Error('депозит к возврату '+terms(b2).deposit_balance);return r;});
  // 3. Owner cancels a confirmed booking.
  const b3=await step('бронь, которую отменит владелец',async()=>(await guest.createBooking(bookingBody(k,id,span(2),'x3'))).id);
  await owner.bookingAction(b3,{action:'confirm',cleaningFee:3000});await payDirect(guest,b3,'payment');
@@ -162,8 +163,8 @@ current='особые случаи';
  await step('гостю положен полный возврат',async()=>{const t=terms(b3);if(t.refund_due!==null&&t.refund_due<t.paid_amount)throw Error('refund_due='+t.refund_due+' paid='+t.paid_amount);return 'refund_due='+t.refund_due;});
  // 4. Stay with damage: owner disputes checkout, then keeps part of the deposit.
  const b4=await step('бронь с ущербом',async()=>(await guest.createBooking(bookingBody(k,id,span(3),'x4'))).id);
- await owner.bookingAction(b4,{action:'confirm',cleaningFee:3000});await payDirect(guest,b4,'all');
- startIn(b4,5*60);await guest.bookingAction(b4,{action:'report_checkin'});await owner.bookingAction(b4,{action:'checkin'});endNow(b4);
+ // The stay and the deposit are paid at the door (2026-11-28).
+ await owner.bookingAction(b4,{action:'confirm',cleaningFee:3000});startIn(b4,5*60);await payDirect(guest,b4,'all');await guest.bookingAction(b4,{action:'report_checkin'});await owner.bookingAction(b4,{action:'checkin'});endNow(b4);
  await guest.bookingAction(b4,{action:'report_checkout'});
  await step('владелец оспорил выезд',async()=>(await owner.bookingAction(b4,{action:'dispute_checkout',reason:'Ключи не оставлены'})).message);
  await guest.bookingAction(b4,{action:'report_checkout'});await owner.bookingAction(b4,{action:'checkout'});
