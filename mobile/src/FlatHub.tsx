@@ -19,6 +19,11 @@ import {ownerThreads} from '../../lib/process-threads';
 import {T} from './tokens';
 import {RightsRow} from './RightDocs';
 import {EditRow} from './EditSheet';
+import {formKind} from '../../lib/listing-forms';
+import {isVenue} from '../../lib/listings';
+import {stayWords} from '../../lib/stay-words';
+import {ownerPrice} from '../../lib/place-words';
+import {servicesOf} from '../../lib/venue-services';
 
 const words=(t:number)=>dateText(t*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'long'});
 
@@ -91,7 +96,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
  </Pressable>;
  const home=isHome(flat.details?.type);
  if(home||tab==='today')return <View style={f.panel}>
-  {view.waiting.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Ждут ответа')}</Text>{view.waiting.map(e=>entry(e,e.kind==='job'?tr('Уборка {when}',{when:words(e.start)}):tr('Заезд {when}',{when:words(e.start)})))}</>}
+  {view.waiting.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Ждут ответа')}</Text>{view.waiting.map(e=>entry(e,e.kind==='job'?tr('Уборка {when}',{when:words(e.start)}):stayWords(flat.details?.type).arrive+' '+words(e.start)))}</>}
   <Text accessibilityRole="header" style={f.heading}>{tr('Сегодня')}</Text>
   {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}
   {view.next.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Дальше')}</Text>{view.next.map(e=>entry(e,words(e.start)+' · '+dayLine(e,dayStart(e.start))))}</>}
@@ -100,10 +105,18 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
  </View>;
  if(tab==='calendar')return <View style={f.panel}>
   <RentalCalendar data={data} role="owner" busy={false} onOpen={(kind,id)=>onOpen(kind as 'booking'|'job',id)} propertyId={flat.id} onChanged={onChanged}/>
-  {row(tr('Календари площадок'),tr('Airbnb, Booking, Суточно: без двойных броней'),()=>onEdit('calendars'))}
+  {/* Airbnb, Booking and Суточно sell homes: a bath, a hall or a car place has no calendar there. */}
+  {!isVenue(flat.details?.type)&&row(tr('Календари площадок'),tr('Airbnb, Booking, Суточно: без двойных броней'),()=>onEdit('calendars'))}
  </View>;
  if(tab==='price'){
-  const facts:[string,string][]=[[tr('За сутки'),money(Number(flat.price)||0)],...(Number(policy.nightly_price)?[[tr('За ночь'),money(Number(policy.nightly_price))] as [string,string]]:[]),[tr('За час'),Number(policy.hourly_price)?tr('{v} · от {v2} ч',{v:money(Number(policy.hourly_price)),v2:(Number(policy.min_hours)||2)}):tr('не сдаётся по часам')],[tr('Депозит'),Number(policy.deposit)?money(Number(policy.deposit)):tr('не требуется')]];
+  // Only the prices of this kind (thread «Формы под каждый тип», 2026-11-28): a home by the day, night and hour; a bath,
+  // a loft or a field by the hour; a car place by its services; a hall per guest.
+  const kind=String(flat.details?.type||''),form=formKind(kind),services=servicesOf(flat.details||{}),hour=Number(policy.hourly_price)||0;
+  const deposit:[string,string]=[tr('Депозит'),Number(policy.deposit)?money(Number(policy.deposit)):tr('не требуется')];
+  const facts:[string,string][]=form==='hall'?[[tr('На гостя'),ownerPrice(flat).line||tr('не задана')],[tr('Минимум гостей'),String(Math.max(1,Number(policy.included_guests)||1))],deposit]
+   :form==='auto'?[...services.map(x=>[x.name,money(x.price)] as [string,string]),...(hour?[[tr('Час без услуги'),money(hour)] as [string,string]]:[]),deposit]
+   :form==='bath'||form==='hourly'?[[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||1)}):tr('не задана')],...(Number(policy.extra_guest_price)?[[tr('Доплата за гостя в час'),money(Number(policy.extra_guest_price))] as [string,string]]:[]),deposit]
+   :[[form==='rooms'?tr('Номер в сутки'):tr('За сутки'),money(Number(flat.price)||0)],...(Number(policy.nightly_price)?[[tr('За ночь'),money(Number(policy.nightly_price))] as [string,string]]:[]),[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||2)}):tr('не сдаётся по часам')],deposit];
   return <View style={f.panel}>
    <View style={f.facts}>{facts.map(([label,value],i)=><View key={label} style={[f.fact,i>0&&f.factLine]}><Text style={h.note}>{label}</Text><Text style={f.factValue}>{value}</Text></View>)}</View>
    {!!said&&<Text accessibilityLiveRegion="polite" style={said.error?h.error:h.note}>{said.text}</Text>}
@@ -115,7 +128,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
  return <View style={f.panel}>
   <FlatAutopilotRow propertyId={flat.id} onChanged={onChanged}/>
   <View>
-   <EditRow icon="file" title={tr('Объявление')} line={tr('Фото, описание, удобства, заезд')} onPress={()=>onEdit(null)}/>
+   <EditRow icon="file" title={tr('Объявление')} line={isVenue(flat.details?.type)?tr('Фото, описание, удобства, вход'):tr('Фото, описание, удобства, заезд')} onPress={()=>onEdit(null)}/>
    <EditRow icon="shield" title={tr('Правила и готовность')} line={tr('Цены, депозит, подтверждение броней')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
    {!flat.demo_owner&&<RightsRow propertyId={flat.id} approved={!!flat.approved} onPress={()=>onEdit('rights')} last={!!Number(flat.own_staff)}/>}
    {!Number(flat.own_staff)&&<EditRow icon="users" title={tr('Постоянный исполнитель')} line={flat.regular_cleaner_name||tr('Не закреплён')} onPress={()=>onEdit('cleaner')} last/>}

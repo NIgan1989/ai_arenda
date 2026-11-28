@@ -23,13 +23,13 @@ export function Reviews({go}:Nav){
  if(!d.data)return <Loading error={d.error}/>;
  const auto=!!d.data.policy?.ai_review,pending:Row[]=d.data.pendingReviews||[],decided:Row[]=d.data.aiDecided||[];
  const yours=waitingReviews(d.data),waiting=auto?pending.filter(r=>r.ai_verdict==='fix'):[];
- const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Жильё')):r.name} note={reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
  return <View>
   <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['waiting',t('Ждут участника'),waiting.length],['ids',t('Удостоверения')],['done',t('Решено ИИ'),decided.length]]}/>
   {tab==='yours'&&<Group>{yours.length?yours.map(line):<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group>}
   {tab==='waiting'&&<><Group>{waiting.length?waiting.map(line):<Line title={t('Никто не дорабатывает заявку')}/>}</Group><Note text={t('ИИ уже написал, что добавить, и одобрит сам, когда всё будет на месте.')}/></>}
   {tab==='ids'&&(!ids.data?<Loading error={ids.error}/>:<Group>{(ids.data.queue||[]).length?(ids.data.queue as Row[]).map(q=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>):<Line title={t('Новых удостоверений нет')}/>}</Group>)}
-  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Жильё')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}
+  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}
   <Group space><Line title={t('Кто проверяет')} value={auto?t('ИИ'):t('Я сам')} note={auto?t('ИИ одобряет сам, когда все правила пройдены. Вам — только спорное.'):t('ИИ показывает свои проверки, решение за вами.')} onPress={()=>go({id:'policy',title:'Правила допуска'})}/></Group>
   <Said error={d.error}/>
  </View>;
@@ -65,7 +65,7 @@ export function Review({review:r,back}:{review:Row}&Nav){
   if(ok)back();
  };
  return <View>
-  <Title title={owner?(r.title||t('Жильё')):r.name} note={owner?[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price?money(r.price):''].filter(Boolean).join(' · '):t('Исполнитель · отклик на уборку')}/>
+  <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('Исполнитель · отклик на уборку')}/>
   {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok text={reviewSummary(r)}/>}
   <Group>
    {owner&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}

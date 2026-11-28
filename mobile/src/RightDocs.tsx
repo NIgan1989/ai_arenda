@@ -1,3 +1,5 @@
+import {isVenue} from '../../lib/listings';
+import {stayWords} from '../../lib/stay-words';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,Pressable,StyleSheet,Text,View} from 'react-native';
 import {pickImages,jpegData} from './ListingMedia';
@@ -57,11 +59,11 @@ function useRightsEdit(propertyId:string){
 }
 
 // One line with a dot: checked, waiting for the administrator, or nothing yet. Nothing while the first answer is on its way.
-function RightsState({approved,count,loading}:{approved:boolean;count:number;loading:boolean}){
+function RightsState({approved,count,loading,kind}:{approved:boolean;count:number;loading:boolean;kind?:string}){
  if(!approved&&loading)return null;
  const [dot,text]=approved?[editDot.ok,t('Документ проверен администратором. Чтобы заменить его, напишите в поддержку.')]
   :count?[editDot.wait,t('Документ приложен. Администратор сверит его вручную, обычно в течение дня.')]
-  :[editDot.off,t('По желанию: с документом у жилья будет «Жильё проверено».')];
+  :[editDot.off,isVenue(kind)?t('По желанию: с документом гости увидят «{v}».',{v:stayWords(kind).checked}):t('По желанию: с документом у жилья будет «Жильё проверено».')];
  return <Text accessibilityLiveRegion="polite" style={r.note}><Text style={{color:dot}}>● </Text>{text}</Text>;
 }
 
@@ -87,13 +89,13 @@ export function RightsRow({propertyId,approved,onPress,last=false}:{propertyId:s
 
 // The sheet of the document: the state, who you are, what photo is needed, the pages; «Приложить» pinned at the bottom,
 // removing a page in «⋯».
-export function RightsSheet({propertyId,approved,onBack,onClose}:{propertyId:string;approved:boolean;onBack:()=>void;onClose:()=>void}){
+export function RightsSheet({propertyId,approved,kind,onBack,onClose}:{propertyId:string;approved:boolean;kind?:string;onBack:()=>void;onClose:()=>void}){
  const x=useRightsEdit(propertyId);
  const menu:EditMenuItem[]=approved?[]:x.docs.map((d,i)=>({title:x.docs.length>1?t('Убрать страницу {n}',{n:i+1}):t('Убрать фото документа'),icon:'trash',danger:true,onPress:()=>void x.remove(d.id)}));
  const foot=!approved&&x.docs.length<4?<EditButton title={x.addTitle} busy={x.busy&&t('Прикладываем…')} onPress={()=>void x.add()}/>:undefined;
  return <EditSheet title={t('Документ о праве')} onBack={onBack} onClose={onClose} menu={menu} foot={foot} busy={x.busy}>
-  <RightsState approved={approved} count={x.docs.length} loading={x.loading}/>
-  {!approved&&<EditChips label={t('Кто вы')} value={x.kind} options={[['owner',t('Я собственник')],['sublease',t('Сдаю в субаренду')]]} onChange={x.setKind} disabled={x.busy}/>}
+  <RightsState approved={approved} count={x.docs.length} loading={x.loading} kind={kind}/>
+  {!approved&&<EditChips label={t('Кто вы')} value={x.kind} options={[['owner',t('Я собственник')],['sublease',isVenue(kind)?t('Арендую помещение'):t('Сдаю в субаренду')]]} onChange={x.setKind} disabled={x.busy}/>}
   {!approved&&!!x.need[x.kind]&&<Text style={r.note}>{t('Нужно фото: {v}.',{v:t(x.need[x.kind])})}</Text>}
   <RightsPages docs={x.docs} open={x.open} setOpen={x.setOpen} busy={x.busy}/>
   {x.switching&&<Text style={r.note}><Text style={{color:editDot.missing}}>● </Text>{t('Новое фото заменит уже приложенные документы.')}</Text>}
@@ -103,12 +105,12 @@ export function RightsSheet({propertyId,approved,onBack,onClose}:{propertyId:str
 }
 
 // The inline card (PropertyQuick, FlatHub): the same pieces with one line of state and the outlined button inside.
-export function RightDocs({propertyId,approved}:{propertyId:string;approved:boolean}){
+export function RightDocs({propertyId,approved,kind}:{propertyId:string;approved:boolean;kind?:string}){
  const x=useRightsEdit(propertyId);
  return <View style={r.card}>
-  <Text accessibilityRole="header" style={r.title}>{t('Право сдавать жильё')}</Text>
-  <RightsState approved={approved} count={x.docs.length} loading={x.loading}/>
-  {!approved&&<EditChips label={t('Кто вы')} value={x.kind} options={[['owner',t('Я собственник')],['sublease',t('Сдаю в субаренду')]]} onChange={x.setKind} disabled={x.busy}/>}
+  <Text accessibilityRole="header" style={r.title}>{isVenue(kind)?t('Право сдавать объект'):t('Право сдавать жильё')}</Text>
+  <RightsState approved={approved} count={x.docs.length} loading={x.loading} kind={kind}/>
+  {!approved&&<EditChips label={t('Кто вы')} value={x.kind} options={[['owner',t('Я собственник')],['sublease',isVenue(kind)?t('Арендую помещение'):t('Сдаю в субаренду')]]} onChange={x.setKind} disabled={x.busy}/>}
   {!approved&&!!x.need[x.kind]&&<Text style={r.note}>{t('Нужно фото: {v}.',{v:t(x.need[x.kind])})}</Text>}
   {x.switching&&<Text style={r.note}><Text style={{color:editDot.missing}}>● </Text>{t('Новое фото заменит уже приложенные документы.')}</Text>}
   <RightsPages docs={x.docs} open={x.open} setOpen={x.setOpen} busy={x.busy} onRemove={approved?undefined:id=>void x.remove(id)}/>

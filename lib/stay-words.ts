@@ -15,6 +15,9 @@ export type StayWords = {
   done: string; rate: string; rateBtn: string; ready: string; readyLow: string;
   ofArrive: string; arriveOk: string; leaveNotOk: string; notIn: string; notOut: string;
   waitArrive: string; untilLeave: string;
+  // The owner's settings and the admin's check (thread «Формы под каждый тип», 2026-11-28): the place by its own word.
+  place: string; placeLow: string; checked: string; unchecked: string; readyFor: string;
+  arrivals: string; closeIn: string; openIn: string; extend: string; extendLine: string;
 };
 
 const HOME: StayWords = L({
@@ -26,8 +29,10 @@ const HOME: StayWords = L({
   done: 'Проживание завершено', rate: 'Оцените проживание', rateBtn: 'Оценить проживание', ready: 'Жильё готово', readyLow: 'жильё убрано и готово',
   ofArrive: 'о заселении', arriveOk: 'Заселение подтверждено', leaveNotOk: 'Выезд пока не подтверждён', notIn: 'гость ещё не заселился', notOut: 'гость не выехал',
   waitArrive: 'Ожидаем заселения', untilLeave: 'До выезда',
+  place: 'Жильё', placeLow: 'жильё', checked: 'Жильё проверено', unchecked: 'Жильё не проверено', readyFor: 'Готово к заселению',
+  arrivals: 'заезды', closeIn: 'Закрыть заезды', openIn: 'Открыть заезды', extend: 'Продлевать проживание', extendLine: 'По просьбе гостя, если жильё свободно',
 });
-const BATH_WORDS: StayWords = L({
+const BATH_RAW: StayWords = {
   arrive: 'Приход', arriveLow: 'приход', arriveGen: 'прихода', arriveAcc: 'приход',
   stay: 'Отдых', leave: 'Уход', leaveLow: 'уход', leaveGen: 'ухода', ofLeave: 'об уходе', afterLeave: 'после ухода',
   youIn: 'Вы на месте', youAre: 'Вы на месте', guestIn: 'Гость на месте', aiIn: 'ИИ отметил приход гостя', youInside: 'Вы отдыхаете', guestInside: 'Гость отдыхает',
@@ -36,7 +41,10 @@ const BATH_WORDS: StayWords = L({
   done: 'Отдых завершён', rate: 'Оцените отдых', rateBtn: 'Оценить отдых', ready: 'Баня готова', readyLow: 'баня убрана и готова',
   ofArrive: 'о приходе', arriveOk: 'Приход подтверждён', leaveNotOk: 'Уход пока не подтверждён', notIn: 'гость ещё не пришёл', notOut: 'гость не ушёл',
   waitArrive: 'Ожидаем прихода', untilLeave: 'До ухода',
-});
+  place: 'Баня', placeLow: 'баня', checked: 'Баня проверена', unchecked: 'Баня не проверена', readyFor: 'Готова к приёму гостей',
+  arrivals: 'брони', closeIn: 'Закрыть брони', openIn: 'Открыть брони', extend: 'Продлевать время', extendLine: 'По просьбе гостя, если баня свободна',
+};
+const BATH_WORDS: StayWords = L(BATH_RAW);
 const VISIT_WORDS: StayWords = L({
   arrive: 'Приход', arriveLow: 'приход', arriveGen: 'прихода', arriveAcc: 'приход',
   stay: 'Время брони', leave: 'Уход', leaveLow: 'уход', leaveGen: 'ухода', ofLeave: 'об уходе', afterLeave: 'после ухода',
@@ -46,6 +54,8 @@ const VISIT_WORDS: StayWords = L({
   done: 'Бронь завершена', rate: 'Оцените место', rateBtn: 'Оценить место', ready: 'Место готово', readyLow: 'место убрано и готово',
   ofArrive: 'о приходе', arriveOk: 'Приход подтверждён', leaveNotOk: 'Уход пока не подтверждён', notIn: 'гость ещё не пришёл', notOut: 'гость не ушёл',
   waitArrive: 'Ожидаем прихода', untilLeave: 'До ухода',
+  place: 'Место', placeLow: 'место', checked: 'Место проверено', unchecked: 'Место не проверено', readyFor: 'Готово к приёму гостей',
+  arrivals: 'брони', closeIn: 'Закрыть брони', openIn: 'Открыть брони', extend: 'Продлевать время', extendLine: 'По просьбе гостя, если место свободно',
 });
 const HALL_WORDS: StayWords = L({
   arrive: 'Начало', arriveLow: 'начало', arriveGen: 'начала', arriveAcc: 'начало',
@@ -56,9 +66,13 @@ const HALL_WORDS: StayWords = L({
   done: 'Мероприятие завершено', rate: 'Оцените зал', rateBtn: 'Оценить зал', ready: 'Зал готов', readyLow: 'зал убран и готов',
   ofArrive: 'о начале мероприятия', arriveOk: 'Начало подтверждено', leaveNotOk: 'Окончание пока не подтверждено', notIn: 'гости ещё не пришли', notOut: 'гости не ушли',
   waitArrive: 'Ожидаем начала', untilLeave: 'До окончания',
+  place: 'Зал', placeLow: 'зал', checked: 'Зал проверен', unchecked: 'Зал не проверен', readyFor: 'Готов к приёму гостей',
+  arrivals: 'брони', closeIn: 'Закрыть брони', openIn: 'Открыть брони', extend: 'Продлевать мероприятие', extendLine: 'По просьбе гостей, если зал свободен',
 });
 
-export const stayWords = (type?: string | null): StayWords => HALL.includes(type || '') ? HALL_WORDS : BATH.includes(type || '') ? BATH_WORDS : VISIT.includes(type || '') ? VISIT_WORDS : HOME;
+// A sauna is a bath by its steps, and by its own name in the words that name the place.
+const SAUNA_WORDS: StayWords = L({ ...BATH_RAW, ready: 'Сауна готова', readyLow: 'сауна убрана и готова', place: 'Сауна', placeLow: 'сауна', checked: 'Сауна проверена', unchecked: 'Сауна не проверена', extendLine: 'По просьбе гостя, если сауна свободна' });
+export const stayWords = (type?: string | null): StayWords => HALL.includes(type || '') ? HALL_WORDS : type === 'sauna' ? SAUNA_WORDS : BATH.includes(type || '') ? BATH_WORDS : VISIT.includes(type || '') ? VISIT_WORDS : HOME;
 // Бронь в ответе сервера несёт тип объекта в property_type.
 export const wordsOf = (b?: { property_type?: string | null } | null): StayWords => stayWords(b?.property_type);
 // Жильё говорит прежними словами, баня и зал своими: venueOr(b, 'текст для жилья', 'текст для бани и зала').
