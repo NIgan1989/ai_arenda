@@ -28,7 +28,9 @@ test('what is due now: the prepayment before the arrival, the rest and the depos
  assert.equal(payoutOpen(atDoor,t+7200-900),true);
  assert.equal(payoutOpen({...atDoor,terms:{...atDoor.terms,early_checkin_at:t}},t),true,'the owner let the guest in earlier');
  const older={...b,terms:{...b.terms,prepay_percent:null}};
- assert.deepEqual(dueNow(older,t),{left:10000,deposit:5000,sum:15000,reported:false,phase:'arrival'});
+ // Paid in advance as agreed, but the deposit never before the door (2026-11-28).
+ assert.deepEqual(dueNow(older,t),{left:10000,deposit:0,sum:10000,reported:false,phase:'arrival'});
+ assert.deepEqual(dueNow(older,t+7200-900),{left:10000,deposit:5000,sum:15000,reported:false,phase:'arrival'});
 });
 
 test('a new place: the guest pays at the door, sees no details before it, and the stay is not released for it',async()=>{

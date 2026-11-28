@@ -45,7 +45,7 @@ import {saveIdentityDoc,removeIdentityDoc,listIdentityDocs,readIdentityDoc} from
 import {saveRightDoc,removeRightDoc,listRightDocs,readRightDoc} from './property-rights';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
 import {startCall,incomingCall,callState,answerCall,endCall,publishCall,subscribeCall,renegotiateCall} from './chat-calls';
-import {discussionCandidates,openDiscussion,readDiscussion,sendDiscussionMessage,discussionInbox,discussionPhoto,discussionAudio,discussionTyping,discussionAvatar} from './process-discussions';
+import {discussionCandidates,openDiscussion,readDiscussion,sendDiscussionMessage,discussionInbox,discussionPhoto,discussionAudio,discussionTyping,discussionAvatar,arrangeDiscussion} from './process-discussions';
 
 const active=(role:Role,allowed:Role[])=>{if(!allowed.includes(role))throw new DomainError('Операция недоступна в текущей роли.',403);};
 export async function readOperations(service:RentalService,role:Role,path:string[],config:OperationConfig={},platformAdmin=false){
@@ -106,6 +106,7 @@ export async function writeOperations(service:RentalService,role:Role,path:strin
  if(route==='discussion/photo')return discussionPhoto(service,role,body);
  if(route==='discussion/audio')return discussionAudio(service,role,body);
  if(route==='discussion/typing')return discussionTyping(service,role,body);
+ if(route==='discussion/arrange')return arrangeDiscussion(service,role,body);
  if(route==='discussion/send')return sendDiscussionMessage(service,role,body,config);
  if(route==='ai-budget')return saveAIBudget(service,body);
  if(route==='commands')return decideAdministratorCommand(service,role,body);

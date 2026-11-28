@@ -35,7 +35,7 @@ export function cleaningEnds(job:Row,cleaningMinutes:number,at:number){
 async function letInEarly(db:D1Database,at:number,result:Row){
  const list=await rows(db,`SELECT b.id,b.owner_id,b.title,b.start FROM (SELECT b.*,p.owner_id,p.title,ROW_NUMBER() OVER (PARTITION BY b.property_id ORDER BY b.start) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE b.status='confirmed' AND b.start>? AND t.actual_checkin IS NULL) b
   JOIN booking_terms t ON t.booking_id=b.id JOIN property_operations o ON o.property_id=b.property_id
-  WHERE b.n=1 AND t.early_checkin_at IS NULL AND b.start-?<=? AND b.start-?-?>=? AND o.readiness='ready' AND o.active_booking_id IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending'
+  WHERE b.n=1 AND t.early_checkin_at IS NULL AND b.start-?<=? AND b.start-?-?>=? AND o.readiness='ready' AND o.active_booking_id IS NULL AND b.payment_status='owner_verified'
   AND ${underAutopilot('b.property_id')} ORDER BY b.start LIMIT 50`,at,at,EARLY_AUTO,CHECKIN_LEAD_SECONDS,at,EARLY_GAIN,at);
  for(const b of list){
   try{await new RentalService(db,b.owner_id).bookingAction(b.id,{action:'early_checkin'});}catch(error){tried(error);continue;}
