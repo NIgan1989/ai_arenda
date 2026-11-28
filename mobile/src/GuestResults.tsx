@@ -11,7 +11,7 @@ import { C, type } from './styles';
 import { T } from './tokens';
 import { ReliabilityBadge } from './Reliability';
 import { titleSaysKind, titleSaysRooms } from '../../lib/listing-title';
-import { allKinds, isHourly, HOME_KINDS, WISHES, BANQUET_WISHES, BANQUET_TYPES, BATH_TYPES, askFirst, categoryOf, classWords, draftUnits, homeWords, kindCategoryOf, shownReasons, withMode, withUnits, type GuestDraft } from './ai-request';
+import { allKinds, isHourly, noneWords, HOME_KINDS, WISHES, BANQUET_WISHES, BANQUET_TYPES, BATH_TYPES, askFirst, categoryOf, classWords, draftUnits, kindCategoryOf, shownReasons, withMode, withUnits, type GuestDraft } from './ai-request';
 import { carouselIndex } from './map-motion';
 import { Heart } from './Favorites';
 import { markLabel, markOf, savedList, type Mine } from './favorites';
@@ -113,17 +113,19 @@ const kzLocal = (iso: string) => new Date(Date.parse(iso) + 5 * 3600000).toISOSt
 // An empty answer: the reason the server found (lib/smart-matching.ts emptyHint) and one way out of it.
 export function emptyAnswer(empty: Row | undefined, draft: GuestDraft, narrowed: boolean): { title: string; note: string; action?: { title: string; patch: Partial<GuestDraft> } } {
   const guests = (n: number) => n + ' ' + plural(n, 'гостя', 'гостей', 'гостей');
-  if (empty?.reason === 'city') return { title: t('В городе {city} пока нет жилья',{city:draft.city}), note: t('Сервис только приходит сюда. Выберите другой город в «Изменить условия».') };
+  // What was asked for, by its type: «нет караоке-кабинок», never «нет жилья» to a guest who chose a karaoke room.
+  const what = noneWords(draft);
+  if (empty?.reason === 'city') return { title: t('В городе {city} пока нет {what}',{city:draft.city,what}), note: t('Их ещё не добавили. Выберите другой тип или другой город в «Изменить условия».') };
   if (empty?.reason === 'guests') {
     const most = Number(empty.maxGuests) || 1;
-    return { title: t('Нет жилья на {v}',{v:guests(draft.guests)}), note: t('Самое большое жильё здесь — до {v}. Можно снять два объекта рядом.',{v:guests(most)}), action: { title: t('Искать на {v}',{v:guests(most)}), patch: { guests: most } } };
+    return { title: t('Нет {what} на {v}',{what,v:guests(draft.guests)}), note: categoryOf(draft) === 'stay' ? t('Самое большое жильё здесь — до {v}. Можно снять два объекта рядом.',{v:guests(most)}) : t('Самое большое место здесь — до {v}.',{v:guests(most)}), action: { title: t('Искать на {v}',{v:guests(most)}), patch: { guests: most } } };
   }
   if (empty?.reason === 'hourly') return { title: t('На часы здесь пока не сдают'), note: t('Есть жильё на сутки.'), action: { title: t('Искать на сутки'), patch: withMode(draft, 'daily') } };
   if (empty?.reason === 'now') {
     const count = Number(empty.count) || 0;
     return {
-      title: t('Готового жилья с мгновенным подтверждением сейчас нет'),
-      note: t('Свободно ещё {found}: там владелец отвечает до 15 минут или жильё ещё готовят к заезду.',{found:count + ' ' + plural(count, 'вариант', 'варианта', 'вариантов')}),
+      title: t('Нет {what} с мгновенным подтверждением сейчас',{what}),
+      note: categoryOf(draft) === 'stay' ? t('Свободно ещё {found}: там владелец отвечает до 15 минут или жильё ещё готовят к заезду.',{found:count + ' ' + plural(count, 'вариант', 'варианта', 'вариантов')}) : t('Свободно ещё {found}: там владелец отвечает до 15 минут или место ещё готовят.',{found:count + ' ' + plural(count, 'вариант', 'варианта', 'вариантов')}),
       action: { title: t('Показать все варианты'), patch: { now: false } }
     };
   }
@@ -161,19 +163,22 @@ export function emptyAnswer(empty: Row | undefined, draft: GuestDraft, narrowed:
     }
     // One condition empties the answer on its own: it is named, with one tap to search without it.
     const free = t('Без этого условия свободно: {count}.',{count});
-    if (count && empty.blocker === 'kinds' && isHourly(categoryOf(draft)) && categoryOf(draft) !== 'bath') return { title: t('Свободного нет: {v}',{v:homeWords({ kinds: draft.kinds, rooms: '' })}), note: t('Других мест этого раздела на это время свободно: {count}.',{count}), action: { title: t('Показать любое место'), patch: { kinds: allKinds(categoryOf(draft)) } } };
-    if (count && empty.blocker === 'kinds' && categoryOf(draft) === 'bath') return { title: t('Свободной нет: {v}',{v:homeWords({ kinds: draft.kinds, rooms: '' })}), note: t('Других бань и саун на это время свободно: {count}.',{count}), action: { title: t('Показать любую баню'), patch: { kinds: [...BATH_TYPES] } } };
-    if (count && empty.blocker === 'kinds') return { title: t('Нет свободного жилья такого типа: {v}',{v:homeWords({ kinds: draft.kinds, rooms: '' })}), note: t('Другого жилья на это время свободно: {count}.',{count}), action: { title: t('Показать любое жильё'), patch: { kinds: [] } } };
+    if (count && empty.blocker === 'kinds' && isHourly(categoryOf(draft)) && categoryOf(draft) !== 'bath') return { title: t('Свободных {what} нет',{what}), note: t('Других мест этого раздела на это время свободно: {count}.',{count}), action: { title: t('Показать любое место'), patch: { kinds: allKinds(categoryOf(draft)) } } };
+    if (count && empty.blocker === 'kinds' && categoryOf(draft) === 'bath') return { title: t('Свободных {what} нет',{what}), note: t('Других бань и саун на это время свободно: {count}.',{count}), action: { title: t('Показать любую баню'), patch: { kinds: [...BATH_TYPES] } } };
+    if (count && empty.blocker === 'kinds') return { title: t('Свободных {what} нет',{what}), note: t('Другого жилья на это время свободно: {count}.',{count}), action: { title: t('Показать любое жильё'), patch: { kinds: [] } } };
     if (count && empty.blocker === 'classes') return { title: t('Свободного жилья класса «{v}» нет',{v:classWords(draft.classes)}), note: t('Другого класса свободно: {count}.',{count}), action: { title: t('Показать любой класс'), patch: { classes: [] } } };
     if (count && empty.blocker === 'rooms') return { title: t('С таким числом комнат свободного нет'), note: free, action: { title: t('Показать с любым числом комнат'), patch: { rooms: '' } } };
     if (count && empty.blocker === 'district') return { title: t('В районе {district} свободного нет',{district:draft.district}), note: t('В других районах свободно: {count}.',{count}), action: { title: t('Искать по всему городу'), patch: { district: '' } } };
-    if (count && empty.blocker === 'features') return { title: t('Свободного жилья с этим нет: {v}',{v:WISHES.filter(([id]) => draft.features.includes(id)).map(([, name]) => (name === 'Wi-Fi' ? name : name.toLocaleLowerCase('ru'))).join(', ')}), note: free, action: { title: t('Искать без пожеланий'), patch: { features: [] } } };
+    if (count && empty.blocker === 'features') {
+      const v = WISHES.filter(([id]) => draft.features.includes(id)).map(([, name]) => (name === 'Wi-Fi' ? name : name.toLocaleLowerCase('ru'))).join(', ');
+      return { title: categoryOf(draft) === 'stay' ? t('Свободного жилья с этим нет: {v}',{v}) : t('Свободного места с этим нет: {v}',{v}), note: free, action: { title: t('Искать без пожеланий'), patch: { features: [] } } };
+    }
     if (count && empty.blocker === 'maxFloor') return { title: t('Так низко свободного нет'), note: free, action: { title: t('Искать на любом этаже'), patch: { maxFloor: 0 } } };
     if (count && empty.blocker === 'near') return { title: t('Рядом с этим местом свободного нет'), note: t('В городе свободно: {count}.',{count}), action: { title: t('Искать по всему городу'), patch: { near: null, priority: 'balanced' } } };
-    return { title: t('С этими условиями свободного нет'), note: count ? t('Без района, типа жилья и пожеланий свободно: {count}.',{count}) : t('Даже без района, типа жилья и пожеланий свободного нет. Попробуйте другое время.') };
+    return { title: t('С этими условиями свободного нет'), note: count ? (categoryOf(draft) === 'stay' ? t('Без района, типа жилья и пожеланий свободно: {count}.',{count}) : t('Без района, типа и пожеланий свободно: {count}.',{count})) : (categoryOf(draft) === 'stay' ? t('Даже без района, типа жилья и пожеланий свободного нет. Попробуйте другое время.') : t('Даже без района, типа и пожеланий свободного нет. Попробуйте другое время.')) };
   }
   if (categoryOf(draft) === 'banquet') return { title: t('На этот день свободного зала нет'), note: narrowed ? t('Поиск сужают район, цена на гостя или пожелания. Можно искать без них.') : t('Попробуйте другой день, другое время или меньше гостей.') };
-  return { title: t('На эти условия свободного жилья нет'), note: narrowed ? t('Поиск сужают район, бюджет или пожелания. Можно искать без них.') : t('Попробуйте другое время или другой срок.') };
+  return { title: t('На эти условия свободных {what} нет',{what}), note: narrowed ? t('Поиск сужают район, бюджет или пожелания. Можно искать без них.') : t('Попробуйте другое время или другой срок.') };
 }
 
 // "Стандарт · до 2 гостей": what the home is, said on the card before why it was chosen. The title in its one format

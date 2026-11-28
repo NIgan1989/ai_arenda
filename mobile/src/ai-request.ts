@@ -368,6 +368,24 @@ export function homeWords(draft: Pick<GuestDraft, 'kinds' | 'rooms'>) {
   return [kinds, rooms].filter(Boolean).join(', ');
 }
 
+// «Нет караоке-кабинок», «нет бань и саун»: what the guest asked for, said after «нет», for the screens of an empty
+// answer (GuestResults emptyAnswer). Every type and every category, so a guest who chose a karaoke room never reads
+// «нет жилья». A whole category, or no type named in «Жильё», is said by the category.
+const NONE_KINDS: Record<string, string> = L({
+  apartment: 'квартир', studio: 'студий', room: 'комнат', house: 'домов', guesthouse: 'гостевых домов', hostel: 'хостелов', hotel: 'гостиниц', aparthotel: 'апарт-отелей', resort: 'баз отдыха',
+  banya: 'бань', sauna: 'саун', banquet: 'банкетных залов', cafe: 'кафе',
+  loft: 'лофтов', photostudio: 'фотостудий', meeting: 'конференц-залов', karaoke_room: 'караоке-кабинок', playroom: 'детских комнат', gazebo: 'беседок и юрт', quest: 'квестов',
+  field: 'футбольных полей', court: 'кортов', sporthall: 'спортзалов', billiard: 'бильярдных', gameclub: 'игровых клубов',
+  carwash: 'автомоек', tires: 'шиномонтажей', carservice: 'автосервисов', detailing: 'детейлинг-центров'
+});
+const NONE_CATEGORY: Record<Category, string> = L({ stay: 'вариантов жилья', bath: 'бань и саун', banquet: 'банкетных залов', leisure: 'мест для досуга', sport: 'спортивных площадок', auto: 'автомоек и автосервисов' });
+export function noneWords(draft: Pick<GuestDraft, 'kinds'>) {
+  const category = categoryOf(draft), kinds = draft.kinds || [], all = allKinds(category);
+  if (!kinds.length || (all.length && all.every(id => kinds.includes(id)))) return NONE_CATEGORY[category];
+  const names = kinds.map(id => NONE_KINDS[id]).filter(Boolean);
+  return names.length ? (names.length > 2 ? names.slice(0, 2).join(', ') + t(' и других') : names.join(t(' и '))) : NONE_CATEGORY[category];
+}
+
 /** "до 15 000 ₸ за сутки", "до 3 000 ₸ за час", "до 45 000 ₸ за всё"; '' without a budget. */
 export function budgetWords(draft: Pick<GuestDraft, 'maxPrice' | 'perUnit' | 'mode' | 'start' | 'end'> & { kinds?: string[] }) {
   const amount = Number(draft.maxPrice);
