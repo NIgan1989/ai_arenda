@@ -18,6 +18,11 @@ export function MapChatsButton({busy,onPress,unread=0}:{busy:boolean;onPress:()=
 export function MapNoticesButton({busy,onPress,unread=0}:{busy:boolean;onPress:()=>void;unread?:number}){
  return <Pressable accessibilityRole="button" accessibilityLabel={unread?t('Уведомления, новых: {unread}',{unread}):t('Уведомления')} accessibilityState={{disabled:busy}} disabled={busy} onPress={onPress} style={n.menuAvatar}><Image source={bell} style={[n.icon,{tintColor:C.ink}]}/>{unread>0&&<View style={n.unread}><Text style={n.unreadText}>{unread>99?'99+':unread}</Text></View>}</Pressable>;
 }
+// The red number in a corner: new notices on the bell, what waits for the administrator on the profile photo.
+export function CountBadge({count,style}:{count:number;style?:object}){
+ if(!(count>0))return null;
+ return <View pointerEvents="none" style={[n.unread,style]}><Text style={n.unreadText}>{count>99?'99+':count}</Text></View>;
+}
 // Over the map of someone who has not signed in: the place of the profile button. The map, the search and the cards work without it.
 export function SignInButton({busy,onPress}:{busy:boolean;onPress:()=>void}){
  return <Pressable accessibilityRole="button" accessibilityLabel={t('Войти')} accessibilityState={{disabled:busy}} disabled={busy} onPress={onPress} style={({pressed})=>[n.signIn,pressed&&{opacity:.7}]}><Text style={n.signInText}>{t('Войти')}</Text></Pressable>;

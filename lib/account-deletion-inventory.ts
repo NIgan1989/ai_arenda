@@ -18,6 +18,7 @@ export const accountDeletionColumns:Record<string,string>={
  "reliability_objections":"id,user_id,role,body,status,created_at,due_at,answer,answered_by,answered_at,voided",
  "service_billing":"user_id,card_mask,card_token,card_test,card_at,last_charge_at,failed_at,paused_at,version,updated_at",
  "user_language":"user_id,lang,updated_at",
+ "admin_signal_done":"user_id,notification_id,done_at",
  "card_charges":"id,user_id,request_key,amount,status,reason,card_mask,test,bank_ref,error,resolved_by,created_at,finished_at",
  "payment_receipts":"id,booking_id,job_id,user_id,data,object_key,width,height,bytes,created_at",
  "identity_docs":"id,user_id,data,object_key,width,height,bytes,created_at,checked_at,checked_by",

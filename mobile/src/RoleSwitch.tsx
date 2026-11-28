@@ -6,6 +6,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {Dome} from './BrandMoments';
 import {Photo} from './ListingMedia';
+import {CountBadge} from './WorkspaceNavigation';
 import {C,brandFont,type} from './styles';
 import {T} from './tokens';
 import type {Role} from './model';
@@ -21,9 +22,9 @@ const about=(role:Role)=>role==='guest'?t('Поиск жилья, брониро
 const native=Platform.OS!=='web';
 
 /** Over the map, in place of the round profile button: the photo opens the profile, the role next to it opens the roles. */
-export function MapAccountButton({role,busy,open,avatarId,avatarName,onProfile,onRoles}:{role:Role;busy:boolean;open:boolean;avatarId?:string|null;avatarName?:string;onProfile:()=>void;onRoles:()=>void}){
+export function MapAccountButton({role,busy,open,avatarId,avatarName,adminWaiting=0,onProfile,onRoles}:{role:Role;busy:boolean;open:boolean;avatarId?:string|null;avatarName?:string;adminWaiting?:number;onProfile:()=>void;onRoles:()=>void}){
  return <View style={b.pill}>
-  <Pressable accessibilityRole="button" accessibilityLabel={t('Меню и профиль')} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={onProfile} style={b.photo}><Photo id={avatarId} size={36} avatar name={avatarName} alt={t('Профиль')}/></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={adminWaiting>0?t('Меню и профиль. Ждут вас в управлении сервисом: {n}',{n:adminWaiting}):t('Меню и профиль')} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={onProfile} style={b.photo}><Photo id={avatarId} size={36} avatar name={avatarName} alt={t('Профиль')}/><CountBadge count={adminWaiting} style={{top:0,right:-4}}/></Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Сменить роль')+': '+name(role)} accessibilityState={{disabled:busy}} disabled={busy} onPress={onRoles} hitSlop={{top:6,bottom:6,right:6}} style={({pressed})=>[b.role,pressed&&{opacity:.6}]}>
    <Text numberOfLines={1} style={b.roleText}>{short(role)}</Text><Text style={b.caret}>▾</Text>
   </Pressable>
