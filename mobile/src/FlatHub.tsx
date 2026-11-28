@@ -23,7 +23,7 @@ import {formKind} from '../../lib/listing-forms';
 import {isVenue} from '../../lib/listings';
 import {stayWords} from '../../lib/stay-words';
 import {ownerPrice} from '../../lib/place-words';
-import {servicesOf} from '../../lib/venue-services';
+import {CAR_CLASSES,servicePrice,servicesOf} from '../../lib/venue-services';
 
 const words=(t:number)=>dateText(t*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'long'});
 
@@ -112,11 +112,12 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
   // Only the prices of this kind (thread «Формы под каждый тип», 2026-11-28): a home by the day, night and hour; a bath,
   // a loft or a field by the hour; a car place by its services; a hall per guest.
   const kind=String(flat.details?.type||''),form=formKind(kind),services=servicesOf(flat.details||{}),hour=Number(policy.hourly_price)||0;
-  const deposit:[string,string]=[tr('Депозит'),Number(policy.deposit)?money(Number(policy.deposit)):tr('не требуется')];
-  const facts:[string,string][]=form==='hall'?[[tr('На гостя'),ownerPrice(flat).line||tr('не задана')],[tr('Минимум гостей'),String(Math.max(1,Number(policy.included_guests)||1))],deposit]
-   :form==='auto'?[...services.map(x=>[x.name,money(x.price)] as [string,string]),...(hour?[[tr('Час без услуги'),money(hour)] as [string,string]]:[]),deposit]
-   :form==='bath'||form==='hourly'?[[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||1)}):tr('не задана')],...(Number(policy.extra_guest_price)?[[tr('Доплата за гостя в час'),money(Number(policy.extra_guest_price))] as [string,string]]:[]),deposit]
-   :[[form==='rooms'?tr('Номер в сутки'):tr('За сутки'),money(Number(flat.price)||0)],...(Number(policy.nightly_price)?[[tr('За ночь'),money(Number(policy.nightly_price))] as [string,string]]:[]),[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||2)}):tr('не сдаётся по часам')],deposit];
+  // A deposit is shown only when there is one (owner, 2026-11-28): «Депозит · не требуется» was a row about nothing.
+  const deposit:[string,string][]=Number(policy.deposit)?[[tr('Депозит'),money(Number(policy.deposit))]]:[];
+  const facts:[string,string][]=form==='hall'?[[tr('На гостя'),ownerPrice(flat).line||tr('не задана')],[tr('Минимум гостей'),String(Math.max(1,Number(policy.included_guests)||1))],...deposit]
+   :form==='auto'?[...services.map(x=>[x.name,x.prices?.crossover||x.prices?.suv?CAR_CLASSES.map(([id,label])=>tr(label)+' '+money(servicePrice(x,id))).join('\n'):money(x.price)] as [string,string]),...(hour?[[tr('Час без услуги'),money(hour)] as [string,string]]:[]),...deposit]
+   :form==='bath'||form==='hourly'?[[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||1)}):tr('не задана')],...(Number(policy.extra_guest_price)?[[tr('Доплата за гостя в час'),money(Number(policy.extra_guest_price))] as [string,string]]:[]),...deposit]
+   :[[form==='rooms'?tr('Номер в сутки'):tr('За сутки'),money(Number(flat.price)||0)],...(Number(policy.nightly_price)?[[tr('За ночь'),money(Number(policy.nightly_price))] as [string,string]]:[]),[tr('За час'),hour?tr('{v} · от {v2} ч',{v:money(hour),v2:(Number(policy.min_hours)||2)}):tr('не сдаётся по часам')],...deposit];
   return <View style={f.panel}>
    <View style={f.facts}>{facts.map(([label,value],i)=><View key={label} style={[f.fact,i>0&&f.factLine]}><Text style={h.note}>{label}</Text><Text style={f.factValue}>{value}</Text></View>)}</View>
    {!!said&&<Text accessibilityLiveRegion="polite" style={said.error?h.error:h.note}>{said.text}</Text>}

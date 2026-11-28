@@ -96,7 +96,8 @@ export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,
    {!hall&&field('hourlyPrice',form==='auto'?tr('Час без услуги'):tr('Час'),cost(v.hourlyPrice),{hint:form==='auto'?tr('Если гость не выбрал услугу'):hourly?undefined:tr('0, если не сдаёте по часам')})}
    {(form==='bath'||form==='hourly'||!hourly&&!hall&&v.hourlyPrice>0)&&<EditCount title={tr('Минимум часов')} value={v.minHours} min={1} max={24} disabled={busy} onChange={n=>set({minHours:n})}/>}
    {!hourly&&!hall&&field('nightlyPrice',tr('Ночь'),cost(v.nightlyPrice),{hint:tr('0, если нет ночного тарифа')})}
-   {field('deposit',tr('Депозит'),cost(v.deposit),{last:staff})}
+   {/* No deposit, no row (owner, 2026-11-28): «Депозит · нет» said nothing. A deposit is set in «Объявление» → «Цены». */}
+   {(v.deposit>0||edit==='deposit')&&field('deposit',tr('Депозит'),cost(v.deposit),{last:staff})}
    {!staff&&field('cleaningFee',tr('Уборка'),cost(v.cleaningFee),{max:1000000,hint:tr('Столько получит исполнитель'),last:true})}
   </View>
   {hall&&<EditNote text={tr('Цену на гостя и минимум гостей меняют в «Объявление» → «Цены».')}/>}

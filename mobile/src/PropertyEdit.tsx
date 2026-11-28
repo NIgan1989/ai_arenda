@@ -171,7 +171,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     {/* «Услуги» of a car place (lib/venue-services.ts): the guest picks one, it holds the box for its minutes at its price. */}
     <EditHeading title={t('Услуги')}/>
     {list.map((s,i)=><View key={i}>
-     <EditField label={t('Услуга {n}',{n:i+1})} value={s.name} onChange={v=>put(i,{name:v})} max={60} placeholder={t('Например, Комплекс')}/>
+     <EditField label={t('Услуга {n}',{n:i+1})} value={s.name} onChange={v=>put(i,{name:v})} max={60} placeholder={t('Например, мойка кузова')}/>
      <EditCount title={t('Время')} value={s.minutes} text={minutesWords(s.minutes)} min={15} max={720} step={15} onChange={n=>put(i,{minutes:n})}/>
      <EditNumber title={t('Цена')} unit="₸" line={t('Легковая')} value={s.price} onChange={n=>put(i,{price:n})}/>
      {/* «Цена по классу машины»: 0 — как у легковой (lib/venue-services.ts servicePrice). */}

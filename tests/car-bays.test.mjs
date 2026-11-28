@@ -40,24 +40,24 @@ test('one box by booking: a second booking at the same time is refused, the book
  const f=await fixture();try{
   const id=await wash(f,{bookedBays:1});
   const start=tomorrow(10),day=Math.floor((start+18000)/86400)*86400-18000;
-  const slots=await f.guest.serviceSlots({propertyId:id,service:'Кузов',day});
+  const slots=await f.guest.serviceSlots({propertyId:id,service:'Мойка кузова',day});
   assert.ok(slots.starts.includes(start));
-  const first=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
+  const first=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
   const row=f.db.raw.prepare('SELECT property_id,status FROM bookings WHERE id=?').get(first.id);
   assert.equal(row.property_id,id,'the first box takes bookings');
   assert.equal(row.status,'confirmed','«Подтверждать запись сразу» is on by default');
   // The two queue boxes are free, but they take no bookings.
-  await assert.rejects((await guestNamed(f,'g-b')).createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов',car:'Kia Rio 777AAA01',requestKey:'b',acceptTerms:true}),/занят/);
-  assert.ok(!(await f.guest.serviceSlots({propertyId:id,service:'Кузов',day})).starts.includes(start));
+  await assert.rejects((await guestNamed(f,'g-b')).createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Kia Rio 777AAA01',requestKey:'b',acceptTerms:true}),/занят/);
+  assert.ok(!(await f.guest.serviceSlots({propertyId:id,service:'Мойка кузова',day})).starts.includes(start));
  }finally{f.db.close();}
 });
 
 test('a wash of the live queue only takes no bookings, and self-service says so',async()=>{
  const f=await fixture();try{
   const id=await wash(f,{bookedBays:0}),start=tomorrow(10);
-  await assert.rejects(f.guest.bookingQuote({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов'}),/только живая очередь/);
+  await assert.rejects(f.guest.bookingQuote({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова'}),/только живая очередь/);
   const self=await wash(f,{selfService:true});
-  await assert.rejects(f.guest.bookingQuote({propertyId:self,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов'}),/самообслуживания/);
+  await assert.rejects(f.guest.bookingQuote({propertyId:self,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова'}),/самообслуживания/);
  }finally{f.db.close();}
 });
 
@@ -101,7 +101,7 @@ test('«Не приехал»: after the wait the booking is closed as a no-show
  const f=await fixture();try{
   const {bayNoShow}=await load('bays'),{reliabilityFor}=await load('reliability');
   const id=await wash(f,{bookedBays:1,lateMinutes:10}),start=tomorrow(10);
-  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
+  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
   await assert.rejects(bayNoShow(f.owner,{bookingId:b.id}),/через 10 минут/);
   // Move the booking into the past: started 15 minutes ago.
   const t=now()-15*60;f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(t,t+1800,t+3600,b.id);
@@ -124,7 +124,7 @@ test('«Заявкой»: the request waits, the person on shift names another t
  const f=await fixture();try{
   const {requestTimes,answerRequest,bayPosts,bayLoad,bayReminders}=await load('bays'),{bayLines}=await load('bay-plan');
   const id=await wash(f,{bookedBays:1,instantConfirm:false,showLoad:false}),start=tomorrow(10),day=Math.floor((start+18000)/86400)*86400-18000;
-  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
+  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
   assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(b.id).status,'requested','«Заявкой»: the owner answers');
   const posts=await bayPosts(f.db,id);
   assert.equal(posts.requests.length,1);assert.equal(posts.instant,false);
@@ -155,7 +155,7 @@ test('the autopilot of a wash asks about the boxes when nobody taps, and about a
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND dedupe LIKE 'bays:ask:'||?||'%'").get(f.owner.userId,id).n,1,'nobody named: the owner is asked');
   await bayReminders(f.db);
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'bays:ask:%'").get().n,1,'once in half an hour');
-  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Кузов',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
+  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
   const t=now()-15*60;f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(t,t+1800,t+3600,b.id);
   await bayReminders(f.db);
   assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'bays:late:'||?||'%'").get(b.id).body,/приехала\?/);

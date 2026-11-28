@@ -18,7 +18,7 @@ export type VenueService={name:string;minutes:number;price:number;prices?:Partia
 export const MAX_SERVICES=20;
 // What a new place of each kind starts with; the owner changes or removes any of it.
 export const SERVICE_STARTERS:Record<string,VenueService[]>={
- carwash:[{name:'Кузов',minutes:30,price:3000,prices:{crossover:3500,suv:4000}},{name:'Комплекс',minutes:60,price:6000,prices:{crossover:7000,suv:8000}},{name:'Мойка двигателя',minutes:30,price:4000}],
+ carwash:[{name:'Мойка кузова',minutes:30,price:3000,prices:{crossover:3500,suv:4000}},{name:'Кузов и салон',minutes:60,price:6000,prices:{crossover:7000,suv:8000}},{name:'Мойка двигателя',minutes:30,price:4000}],
  tires:[{name:'Переобувка R13–R16',minutes:45,price:8000,prices:{crossover:9000,suv:10000}},{name:'Переобувка R17–R20',minutes:60,price:12000,prices:{crossover:13000,suv:15000}},{name:'Балансировка',minutes:30,price:4000}],
  carservice:[{name:'Диагностика',minutes:60,price:5000},{name:'Замена масла',minutes:30,price:4000},{name:'Развал-схождение',minutes:60,price:8000}],
  detailing:[{name:'Химчистка салона',minutes:180,price:30000},{name:'Полировка кузова',minutes:240,price:40000}],

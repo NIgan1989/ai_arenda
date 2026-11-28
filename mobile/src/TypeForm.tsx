@@ -83,12 +83,13 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
    </>)}
    {sec('services',t('Услуги'),<>
     {list.map((s,i)=><View key={i} style={f.item}>
-     <View style={f.itemHead}><View style={f.grow}>{text(t('Услуга'),s.name,v=>put(i,{name:v}),60,t('Кузов, комплекс…'))}</View>{list.length>1&&remove(t('Убрать услугу «{v}»',{v:s.name}),()=>onExtras({services:list.filter((_,j)=>j!==i)}))}</View>
+     <View style={f.itemHead}><View style={f.grow}>{text(t('Услуга'),s.name,v=>put(i,{name:v}),60,t('Например, мойка кузова'))}</View>{list.length>1&&remove(t('Убрать услугу «{v}»',{v:s.name}),()=>onExtras({services:list.filter((_,j)=>j!==i)}))}</View>
      <Stepper label={t('Длится')} value={s.minutes} text={minutesText(s.minutes)} min={15} max={720} step={15} onChange={v=>put(i,{minutes:v})}/>
-     <View style={f.grid}>{money(t('Цена, ₸'),s.price,v=>put(i,{price:v}),1000000)}</View>
+     {/* A price for each kind of car (2026-11-28, owner): a crossover and a jeep take longer; 0 is the price of a car. */}
+     <View style={f.grid}>{money(t('Легковая'),s.price,v=>put(i,{price:v}),1000000)}{money(t('Кроссовер'),s.prices?.crossover||0,v=>put(i,{prices:{...s.prices,crossover:v||undefined}}),1000000)}{money(t('Джип, минивэн'),s.prices?.suv||0,v=>put(i,{prices:{...s.prices,suv:v||undefined}}),1000000)}</View>
     </View>)}
     {list.length<MAX_SERVICES&&link(t('+ Добавить услугу'),()=>onExtras({services:[...list,{name:'',minutes:30,price:0}]}))}
-    <Text style={f.hint}>{t('Цены для кроссоверов и джипов можно задать потом в редакторе.')}</Text>
+    <Text style={f.hint}>{t('Цены в тенге. Пусто у кроссовера или джипа — как у легковой.')}</Text>
    </>,!list.length)}
    {hours}{amenityList}
   </View>;}

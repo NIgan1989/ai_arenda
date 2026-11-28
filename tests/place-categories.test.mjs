@@ -83,17 +83,17 @@ test('a car wash sells its services: the box is held for the service\'s minutes 
   const wash=(await f.owner.saveListing(null,listing('carwash',{details:{...listing('carwash').details,services:SERVICE_STARTERS.carwash}}))).id;
   f.db.raw.prepare('UPDATE properties SET published=1').run();f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
   const start=at(10),ask=(service,minutes,car='Toyota Camry, 123 ABC 14')=>({propertyId:wash,start:iso(start),end:iso(start+minutes*60),guests:1,billingMode:'hourly',service,car});
-  const quote=await f.guest.bookingQuote(ask('Кузов',30));
-  assert.equal(quote.amount,3000);assert.equal(quote.service,'Кузов');assert.equal(quote.serviceLine,'Кузов · Toyota Camry, 123 ABC 14');
+  const quote=await f.guest.bookingQuote(ask('Мойка кузова',30));
+  assert.equal(quote.amount,3000);assert.equal(quote.service,'Мойка кузова');assert.equal(quote.serviceLine,'Мойка кузова · Toyota Camry, 123 ABC 14');
   // The service's own minutes: a wrong end is refused, an unknown service too, a phone in the car field too.
-  await assert.rejects(f.guest.bookingQuote(ask('Кузов',60)),/занимает 30 мин/);
+  await assert.rejects(f.guest.bookingQuote(ask('Мойка кузова',60)),/занимает 30 мин/);
   await assert.rejects(f.guest.bookingQuote(ask('Полёт на Луну',30)),/Такой услуги здесь нет/);
-  await assert.rejects(f.guest.bookingQuote(ask('Кузов',30,'Camry, звоните +7 701 123 45 67')),/без телефона/);
+  await assert.rejects(f.guest.bookingQuote(ask('Мойка кузова',30,'Camry, звоните +7 701 123 45 67')),/без телефона/);
   // Without a service the hour price stays, as for an older app.
   assert.equal((await f.guest.bookingQuote({propertyId:wash,start:iso(start),end:iso(start+3600),guests:1,billingMode:'hourly'})).amount,5000);
-  const made=await f.guest.createBooking({...ask('Комплекс',60),requestKey:'wash',acceptTerms:true,expectedAmount:6000});
+  const made=await f.guest.createBooking({...ask('Кузов и салон',60),requestKey:'wash',acceptTerms:true,expectedAmount:6000});
   const row=f.db.raw.prepare('SELECT b.amount,t.service,t.min_hours FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=?').get(made.id);
-  assert.equal(row.amount,6000);assert.equal(row.service,'Комплекс · Toyota Camry, 123 ABC 14');assert.equal(row.min_hours,1);
+  assert.equal(row.amount,6000);assert.equal(row.service,'Кузов и салон · Toyota Camry, 123 ABC 14');assert.equal(row.min_hours,1);
   // The car place is found by the hour: its least is one hour, whatever the owner's form said.
   assert.equal(f.db.raw.prepare('SELECT min_hours FROM property_policies WHERE property_id=?').get(wash).min_hours,1);
   // A service moves whole: the same minutes at its own price; another length is refused.
@@ -116,19 +116,19 @@ test('a crossover pays its own price, and the queue offers only the free starts 
   const wash=(await f.owner.saveListing(null,listing('carwash',{details:{...listing('carwash').details,services:SERVICE_STARTERS.carwash}}))).id;
   f.db.raw.prepare('UPDATE properties SET published=1').run();f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
   const start=at(10),ask=(service,minutes,carClass)=>({propertyId:wash,start:iso(start),end:iso(start+minutes*60),guests:1,billingMode:'hourly',service,car:'Toyota RAV4',carClass});
-  assert.equal((await f.guest.bookingQuote(ask('Комплекс',60))).amount,6000);
-  const cross=await f.guest.bookingQuote(ask('Комплекс',60,'crossover'));
-  assert.equal(cross.amount,7000);assert.equal(cross.serviceLine,'Комплекс · Кроссовер · Toyota RAV4');
-  assert.equal((await f.guest.bookingQuote(ask('Комплекс',60,'suv'))).amount,8000);
+  assert.equal((await f.guest.bookingQuote(ask('Кузов и салон',60))).amount,6000);
+  const cross=await f.guest.bookingQuote(ask('Кузов и салон',60,'crossover'));
+  assert.equal(cross.amount,7000);assert.equal(cross.serviceLine,'Кузов и салон · Кроссовер · Toyota RAV4');
+  assert.equal((await f.guest.bookingQuote(ask('Кузов и салон',60,'suv'))).amount,8000);
   // A service without its own class price costs the car's price; an unknown class is a car.
   assert.equal((await f.guest.bookingQuote(ask('Мойка двигателя',30,'suv'))).amount,4000);
-  assert.equal((await f.guest.bookingQuote(ask('Комплекс',60,'tank'))).amount,6000);
+  assert.equal((await f.guest.bookingQuote(ask('Кузов и салон',60,'tank'))).amount,6000);
   assert.throws(()=>servicesInput('carwash',[{name:'Кузов',minutes:30,price:3000,prices:{suv:50}}]),/цена от 100/);
   // The queue: 09:00–21:00, every 15 minutes; a booked hour and its cleaning are skipped.
-  const day=at(0),slots=async()=>(await f.guest.serviceSlots({propertyId:wash,service:'Комплекс',day})).starts;
+  const day=at(0),slots=async()=>(await f.guest.serviceSlots({propertyId:wash,service:'Кузов и салон',day})).starts;
   const before=await slots();
   assert.equal(before[0],at(9));assert.equal(before.at(-1),at(20));assert.ok(before.includes(at(10)));
-  await f.guest.createBooking({...ask('Комплекс',60,'crossover'),requestKey:'q1',acceptTerms:true,expectedAmount:7000});
+  await f.guest.createBooking({...ask('Кузов и салон',60,'crossover'),requestKey:'q1',acceptTerms:true,expectedAmount:7000});
   const after=await slots();
   // 10:00–11:00 is booked and cleaned until 11:30; a 09:00 wash with its own cleaning would run into it too.
   assert.equal(after[0],at(11)+1800);assert.ok(!after.includes(at(9)));assert.equal(after.length,before.length-10);
