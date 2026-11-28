@@ -12,12 +12,13 @@ test('every type of place has four openly licensed photos',()=>{
   for(const p of kinds[type]){assert.match(p.license,/^(CC0|Public domain|CC BY(-SA)? \d)/i,p.title);assert.doesNotMatch(p.license,/NC|ND/);assert.ok(p.url&&p.page&&p.creator,p.title);}
  }
 });
-test('the test places cover the kinds of «Досуг», «Спорт», «Авто» and the resort, and are shown only after approval',()=>{
+test('the test places cover the kinds of «Досуг», «Спорт», «Авто» and the resort, written unpublished: the seed shows only the places it has just written',()=>{
  const sql=readFileSync('scripts/demo-venues/demo-venues.sql','utf8'),lines=sql.split('\n');
  const types=new Set([...sql.matchAll(/"type":"(\w+)"/g)].map(m=>m[1]));
  for(const t of ['resort','loft','photostudio','meeting','karaoke_room','playroom','gazebo','quest','field','court','sporthall','billiard','gameclub','carwash','tires','carservice','detailing'])assert.ok(types.has(t),t);
  for(const l of lines.filter(l=>l.startsWith('INSERT OR IGNORE INTO properties(')))assert.match(l,/^INSERT OR IGNORE INTO properties\(id,.*VALUES \('a10e0000-0000-4000-8001-0000210\d{5}'/);
- assert.match(lines.filter(Boolean).at(-1),/^UPDATE properties SET published=1 WHERE id IN/);
+ assert.ok(lines.filter(l=>l.startsWith('INSERT OR IGNORE INTO properties(')).every(l=>/,0,\d+,NULL,1,/.test(l)),'written unpublished');
+ assert.doesNotMatch(sql,/^UPDATE/m);
  // No random id is left: a second run writes over the same rows instead of adding new ones.
  assert.doesNotMatch(sql,/(?<![\w-])(?!a10e0000-0000-4000-80)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
  assert.match(sql,/"type":"karaoke_room"/);

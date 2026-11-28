@@ -17,7 +17,11 @@ async function sql(text){
 const owners=[...new Set(readFileSync(new URL('./demo-venues.sql',import.meta.url),'utf8').match(/a10e0000-0000-4000-8000-0770000001\d\d/g))];
 const found=(await sql(`SELECT id FROM profiles WHERE id IN (${owners.map(o=>`'${o}'`).join(',')})`)).at(-1).results.length;
 if(found!==owners.length){console.log(`::error::Only ${found} of ${owners.length} test owners are in the base.`);process.exit(1);}
-const lines=readFileSync(new URL('./demo-venues.sql',import.meta.url),'utf8').split('\n').filter(l=>/^(INSERT|UPDATE)/.test(l));
-let written=0;
-for(let i=0;i<lines.length;i+=20){const part=await sql(lines.slice(i,i+20).join('\n'));written+=part.reduce((n,r)=>n+Number(r.meta?.changes||0),0);}
-console.log(`${lines.length} rows, ${written} new`);
+const lines=readFileSync(new URL('./demo-venues.sql',import.meta.url),'utf8').split('\n').filter(l=>l.startsWith('INSERT'));
+let written=0;const fresh=[];
+for(let i=0;i<lines.length;i+=20){const part=lines.slice(i,i+20),results=await sql(part.join('\n'));
+ results.forEach((r,j)=>{const n=Number(r.meta?.changes||0);written+=n;const id=/^INSERT OR IGNORE INTO properties\(.*?VALUES \('([^']+)'/.exec(part[j]||'')?.[1];if(n&&id)fresh.push(id);});}
+// Shown only once the platform's approval is in (the base refuses it before), and only the places written just now:
+// a place an owner has since hidden or archived stays as the owner left it.
+if(fresh.length)await sql(`UPDATE properties SET published=1 WHERE id IN (${fresh.map(id=>`'${id}'`).join(',')}) AND published=0 AND archived_at IS NULL`);
+console.log(`${lines.length} rows, ${written} new, ${fresh.length} places shown`);

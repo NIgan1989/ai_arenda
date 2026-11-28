@@ -70,7 +70,6 @@ for(const p of made){
 const SKIP=new Set(['audit_events','notifications','notification_deliveries','administrator_runs','administrator_tasks','administrator_issues','ai_usage','push_outbox','assistant_messages','chat_messages','media','media_prints','rate_limits']);
 const UUID=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const ids=new Map();let place=0,other=0;
-const leads=new Set(made.map(p=>p.id));
 const units=R.prepare('SELECT property_id FROM room_units').all().map(r=>r.property_id);
 for(const p of made){ids.set(p.id,'a10e0000-0000-4000-8001-0000210'+String(++place).padStart(5,'0'));}
 for(const u of units)ids.set(u,'a10e0000-0000-4000-8001-0000210'+String(++place).padStart(5,'0'));
@@ -96,8 +95,7 @@ for(const t of order){
   lines.push(`INSERT OR IGNORE INTO ${t}(${cols.join(',')}) VALUES (${cols.map(c=>lit(fix(r[c]))).join(',')});`);count++;
  }
 }
-const shown=[...ids.entries()].filter(([from])=>leads.has(from)||units.includes(from)).map(([,to])=>lit(to));
-lines.push(`UPDATE properties SET published=1 WHERE id IN (${shown.join(',')}) AND published=0;`);
+// Published by the seed, and only the places this run has just written (seed-demo-venues.mjs).
 // The service's clock was this run's: the places are dated by the run, which is what the live base would show.
 writeFileSync(new URL('./demo-venues.sql',import.meta.url),lines.join('\n')+'\n');
 console.log(`${made.length} places, ${units.length} copies of alike units, ${count} rows → scripts/demo-venues/demo-venues.sql`);
