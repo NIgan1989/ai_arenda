@@ -1,0 +1,30 @@
+name: Pick photos for the test listings
+# Looks for openly licensed photos on Wikimedia Commons for the kinds that have none in scripts/demo-photos/photos.json
+# (scripts/demo-photos/pick-commons.mjs) and commits the candidates with contact sheets back to the branch, so that
+# a person can choose four of each. Never on main, never writes to Cloudflare.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - scripts/demo-photos/pick-commons.mjs
+permissions:
+  contents: write
+jobs:
+  pick:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: command -v montage || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+      - run: node scripts/demo-photos/pick-commons.mjs
+      - name: Candidates back to the branch
+        run: |
+          mkdir -p scripts/demo-photos/sheets && cp outputs/demo-photos/sheet-*.jpg scripts/demo-photos/sheets/ || true
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/demo-photos/candidates.json scripts/demo-photos/sheets
+          git commit -m "Кандидаты фото для тестовых мест" && git push || echo "nothing new"

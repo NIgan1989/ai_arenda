@@ -2,7 +2,7 @@ import {t} from '../../../lib/i18n';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,TextInput,ScrollView,StyleSheet} from 'react-native';
 import {request} from '../api';
-import {a,RowIcon,type MenuIcon} from '../AccountRows';
+import {a,RowIcon,Count,type MenuIcon} from '../AccountRows';
 import {SheetModal,SheetButton} from '../ChoiceSheet';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
@@ -48,10 +48,10 @@ export function Tabs<V extends string>({items,value,onChange}:{items:[V,string,n
 }
 
 /** One line: what, under it who and when, the value on the right; a red dot is urgent or late, a grey one is «not connected». */
-export function Line({title,note,value,dot,icon,onPress,label}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string}){
+export function Line({title,note,value,dot,icon,onPress,label,count}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number}){
  const shown=value!==undefined&&value!==null&&value!=='';
- const body=<><RowIcon icon={icon}/>{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[a.value,{flexGrow:0,flexShrink:1,flexBasis:'auto',maxWidth:'50%'},dot==='red'&&{color:C.danger}]}>{value}</Text>}{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
- return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,value].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,value].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
+ const body=<><RowIcon icon={icon}/>{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[a.value,{flexGrow:0,flexShrink:1,flexBasis:'auto',maxWidth:'50%'},dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
+ return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
 }
 /** A report line: a total in bold, a part indented under it. */
 export function Sum({title,value,part=false,hint}:{title:string;value:number;part?:boolean;hint?:string}){

@@ -11,6 +11,7 @@ import {setTestPayments} from './finance';
 import {cardChargesAdmin,cardChargesAction} from './service-dues';
 import {buildRuntimeHealth} from './runtime-health';
 import {integrationStatus} from './delivery';
+import {adminWaiting,adminSignals,adminSignalDone} from './admin-waiting';
 import {securityState,decideParticipantReview,adminApproveProperty} from './participant-security';
 import {governanceState,savePilotPolicy,updateOperatorTicket} from './pilot-governance';
 import {operationalHealth,retryBackgroundJob} from './background';
@@ -87,6 +88,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const items=await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,o.name owner_name,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id) has_location,(SELECT r.status FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1) review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT 25 OFFSET ?`,pattern,pattern,pattern,page*25);
   await service.audit(service.userId,'admin.properties_viewed').run();return {items,total:total?.count||0,page,limit:25};
  }
+ if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),signals:await adminSignals(service.db,service.userId)};
  if(route==='overview'){
   const [users,properties,bookings,jobs,reviews,issues,reports]=await Promise.all([
    service.one('SELECT COUNT(*) count FROM profiles'),service.one("SELECT COUNT(*) count,SUM(p.published=1) published,SUM(p.published=0) drafts,SUM(p.published=1 AND NOT EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id)) unmapped,SUM(p.published=1 AND COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0)=0) without_photos FROM properties p WHERE p.demo_owner IS NULL"),service.one("SELECT COUNT(*) count FROM bookings WHERE status IN ('requested','confirmed')"),service.one("SELECT COUNT(*) count FROM cleaning_jobs WHERE status IN ('open','assigned','in_progress','submitted')"),service.one("SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),service.one("SELECT COUNT(*) count FROM administrator_issues i WHERE i.status<>'resolved' AND (NOT EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id) OR EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id AND t.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=unixepoch() OR t.assigned_to IS NOT NULL)))"),service.one("SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count")
@@ -109,6 +111,7 @@ async function moneySummary(db:D1Database){
 function namesChecked(body:Row){if(body.namesMatch!==true)throw new DomainError('Отметьте, что ФИО в удостоверении и документах совпадает с профилем и получателем Kaspi.');}
 export async function writePlatformAdmin(service:RentalService,route:string,body:Row,config:Config){
  requirePlatformAdmin(service.userId,config);
+ if(route==='signals/done')return adminSignalDone(service.db,service.userId,body);
  if(route==='admins/add')return addAdmin(service,body,config);
  if(route==='admins/remove')return removeAdmin(service,body,config);
  if(route==='invites/create')return createPartnerCode(service,body);

@@ -518,4 +518,7 @@ export const SERVER_MORE:Words={
  'Запись подтверждена.':['Жазылу расталды.','The booking is confirmed.'],
  'Заявка уже рассмотрена.':['Өтініш қаралып қойған.','The request was already answered.'],
  'Заявки здесь есть только у автомоек и автосервисов.':['Мұнда өтініштер тек жуу орындары мен автосервистерде бар.','Requests here exist only at car washes and car services.'],
+ 'Понятно.':['Түсінікті.','Got it.'],
+ 'Сигналы убраны.':['Белгілер алынды.','The signals are cleared.'],
+ 'Сигнал не найден.':['Белгі табылмады.','The signal was not found.'],
 };

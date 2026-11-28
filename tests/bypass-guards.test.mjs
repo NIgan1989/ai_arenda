@@ -67,7 +67,7 @@ test('a regular guest gets the owner discount, a new guest pays the full price',
   // The discount stays with the booking: a longer stay costs 3 × 9 000, not 3 × 10 000.
   assert.equal(R.prepare('SELECT discount_percent FROM booking_terms WHERE booking_id=?').get(booked.id).discount_percent,10);
   await f.owner.bookingAction(booked.id,{action:'confirm',cleaningFee:3000});
-  const longer=await f.guest.bookingChangeQuote(booked.id,'guest',{start:ask.start,end:iso(now()+13*86400)});
+  const longer=await f.guest.bookingChangeQuote(booked.id,'guest',{start:ask.start,end:iso(Date.parse(ask.start)/1000+3*86400)});
   assert.equal(longer.amount,27000);
  }finally{f.db.close();}
 });

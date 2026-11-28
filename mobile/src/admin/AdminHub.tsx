@@ -2,7 +2,7 @@ import {plural,t} from '../../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,Switch} from 'react-native';
 import {request} from '../api';
-import {Group,Btn,a} from '../AccountRows';
+import {Group,Btn,a,RowIcon} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {BypassWatch} from '../BypassWatch';
 import {AdminClasses} from '../AdminClasses';
@@ -77,13 +77,17 @@ function AdminCode({onVerified}:{onVerified:()=>void}){
 }
 
 function Home({go}:{go:Go}){
- const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports');
+ const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting');
  const [all,setAll]=useState(false);
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
+ const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{};
  const now=Date.now()/1000;
  const items:{key:string;at:number;line:React.ReactNode}[]=[
+  ...signals.map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
+  ...(wc.charges?[{key:'charges',at:0,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
+  ...(money_?.overdue?[{key:'taxes',at:0,line:<Line key="taxes" icon="file" dot="red" title={t('Просрочен налог')} note={t('Бухгалтерия · {v}',{v:money(money_.overdue)})} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>}]:[]),
   ...issues.map(x=>({key:'i'+x.issue_id,at:0,line:<Line key={'i'+x.issue_id} icon="messages" dot={x.priority==='urgent'||x.deadline<=now?'red':undefined} title={x.description?String(x.description).slice(0,60):x.property_title} note={(t({guest:'Гость',owner:'Владелец',cleaner:'Исполнитель'}[x.opened_role as string]||'Участник'))+' · '+(x.deadline<=now?t('срок прошёл'):t('ответить до {v}',{v:when(x.deadline)}))} value={x.priority==='urgent'?t('Срочно'):t('Обращение')} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:g.data?.currentUserId}})}/>})),
   ...reviews.map(x=>({key:'r'+x.id,at:1,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={reviewSummary(x)} value={t('Проверка')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
   ...reports.map(x=>({key:'p'+x.id,at:2,line:<Line key={'p'+x.id} icon="flag" title={x.target_kind==='ai'?t('Ответ ИИ-администратора'):t('Сообщение в чате')} note={t('Причина: {v}',{v:x.reason})} value={t('Жалоба')} onPress={()=>go({id:'report',title:'Жалоба',param:x})}/>})),
@@ -92,28 +96,37 @@ function Home({go}:{go:Go}){
  return <View>
   <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужно проверить состояние')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})}/>
   <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
-   {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, срочных обращений и новых жалоб нет.')}/>}
+   {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, срочных обращений, жалоб и сигналов нет.')}/>}
   </Group>
   {items.length>5&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:items.length})} onPress={()=>setAll(v=>!v)}/>}
+  {signals.length>1&&<Link title={t('Убрать все сигналы · {n}',{n:signals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
+  <Said error={w.error}/>
   <Group title={t('Разделы')}>
-   <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} value={[c.reviews||0,c.issues||0,c.reports||0].join(' · ')} onPress={()=>go({id:'work',title:'Работа'})}/>
+   <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
    <Line icon="users" title={t('Участники')} note={t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
-   <Line icon="wallet" title={t('Деньги')} note={t('Доход, бухгалтерия, финансист')} value={money_?money(money_.net):undefined} onPress={()=>go({id:'money',title:'Деньги'})}/>
+   <Line icon="wallet" title={t('Деньги')} note={wc.charges?t('Списание без ответа банка'):money_?.overdue?t('Просрочен налог'):t('Доход, бухгалтерия, финансист')} value={money_?money(money_.net):undefined} count={(Number(wc.charges)||0)+(money_?.overdue?1:0)} onPress={()=>go({id:'money',title:'Деньги'})}/>
    <Line icon="sliders" title={t('Настройки')} note={t('Правила допуска, состояние, администраторы')} onPress={()=>go({id:'settings',title:'Настройки'})}/>
   </Group>
  </View>;
+}
+// A signal of the autopilot (lib/owner-silence.ts, lib/overdue-cleaning.ts…): its own words, the time, «Понятно».
+const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Гостя не впускают','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий'};
+function Signal({signal,busy,onDone}:{signal:Row;busy:boolean;onDone:()=>void}){
+ const title=t(signalKinds[signal.kind]||'Сигнал автопилота');
+ return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}><RowIcon icon="alert"/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{when(signal.created_at)}</Text></View>
+  <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.value,{color:C.ink,fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
 }
 export const reviewSummary=(x:Row)=>{const checks:Row[]=x.ai_checks||[],bad=checks.filter(c=>c.state==='risk'),fix=checks.filter(c=>c.state==='fix');
  const low=(c:Row)=>String(c.note||'').replace(/^./,ch=>ch.toLowerCase());
  return x.ai_verdict==='escalate'?t('ИИ сомневается: {v}',{v:bad.map(low).join('; ')}):x.ai_verdict==='fix'?t('Не хватает: {v}',{v:fix.map(low).join('; ')}):x.ai_verdict==='approve'?t('ИИ: все правила пройдены'):t('ИИ ещё не проверял');};
 
 function WorkGroup({go}:{go:Go}){
- const o=useAdmin('overview');const c=o.data?.counts||{};
+ const w=useAdmin('waiting');const c=w.data?.waiting||{};
  return <View><Group>
-  <Line icon="shield" title={t('Проверки')} note={t('Жильё и исполнители. ИИ одобряет сам, вам спорное')} value={String(c.reviews??'')} onPress={()=>go({id:'reviews',title:'Проверки'})}/>
-  <Line icon="messages" title={t('Обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} value={String(c.issues??'')} onPress={()=>go({id:'issues',title:'Обращения'})}/>
-  <Line icon="flag" title={t('Жалобы')} note={t('Явное ИИ скрывает сам, остальное решаете вы')} value={String(c.reports??'')} onPress={()=>go({id:'reports',title:'Жалобы'})}/>
- </Group><Said error={o.error}/></View>;
+  <Line icon="shield" title={t('Проверки')} note={t('Жильё и исполнители. ИИ одобряет сам, вам спорное')} count={c.reviews} onPress={()=>go({id:'reviews',title:'Проверки'})}/>
+  <Line icon="messages" title={t('Обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} count={c.issues} onPress={()=>go({id:'issues',title:'Обращения'})}/>
+  <Line icon="flag" title={t('Жалобы')} note={t('Явное ИИ скрывает сам, остальное решаете вы')} count={c.reports} onPress={()=>go({id:'reports',title:'Жалобы'})}/>
+ </Group><Said error={w.error}/></View>;
 }
 function PeopleGroup({go}:{go:Go}){
  const o=useAdmin('overview');const c=o.data?.counts||{};
@@ -126,12 +139,12 @@ function PeopleGroup({go}:{go:Go}){
  <Group space><BypassWatch/></Group></View>;
 }
 function MoneyGroup({go}:{go:Go}){
- const o=useAdmin('overview');const m=o.data?.money;
+ const o=useAdmin('overview'),w=useAdmin('waiting');const m=o.data?.money,charges=Number(w.data?.waiting?.charges)||0;
  return <View>
   {m?<Big label={t('Чистая прибыль · {v}',{v:monthLabel(m.month)})} value={money(m.net)} red={m.net<0} note={t('Комиссия по прогнозу {a} · в банке {b}',{a:money(m.forecastRevenue),b:money(m.cash)})}/>:<Loading error={o.error}/>}
   <Group>
-   <Line icon="wallet" title={t('Доход и балансы')} note={t('Комиссия, бесплатный старт, списания')} value={m?money(m.forecastRevenue):undefined} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
-   <Line icon="file" title={t('Бухгалтерия')} note={m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} value={m?money(m.taxesDue):undefined} dot={m?.overdue?'red':undefined} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>
+   <Line icon="wallet" title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} value={m?money(m.forecastRevenue):undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
+   <Line icon="file" title={t('Бухгалтерия')} note={m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} value={m?money(m.taxesDue):undefined} dot={m?.overdue?'red':undefined} count={m?.overdue?1:0} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>
    <Line icon="chart" title={t('Финансист')} note={t('ОПИУ, ДДС, баланс')} value={m?money(m.net):undefined} onPress={()=>go({id:'finance',title:'Финансист'})}/>
   </Group>
  </View>;

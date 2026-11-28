@@ -1,0 +1,54 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture,load,now} from './helpers/platform.mjs';
+const {adminWaiting,adminSignals,adminSignalDone}=await load('admin-waiting');
+const {manageNativePush,nativeMessage}=await load('native-push');
+// «Показать в админке, что ждёт действия» (2026-11-28): the numbers before the code, the signals, the push.
+const config={ACCESS_ENCRYPTION_KEY:'test-encryption-key-'.repeat(3)};
+const notice=(f,user,dedupe,body,at=now())=>f.db.raw.prepare('INSERT INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)').run(crypto.randomUUID(),user,body,dedupe,at);
+
+test('the autopilot signals of the administrator are counted until «Понятно», the others are not signals',async()=>{
+ const f=await fixture();try{
+  const db=f.db;
+  notice(f,'owner','admin:silence-checkin:b1:owner','Гость оплатил и больше получаса ждёт заселения.');
+  notice(f,'owner','admin:overdue-job:j1:9:owner','Уборка просрочена больше чем на 2 часа.');
+  notice(f,'owner','admin:review:r1:owner','Новая заявка на проверку.');
+  notice(f,'owner','admin:factor-ok:owner:1','Вход подтверждён.');
+  notice(f,'owner','admin:silence-pay:j0:owner','Старый сигнал.',now()-5*86400);
+  notice(f,'guest','admin:silence-checkin:b2:guest','Чужой сигнал.');
+  notice(f,'owner','owner:event:x','Не для администратора.');
+  let w=await adminWaiting(db,'owner');assert.equal(w.signals,2);assert.equal(w.total,w.work+w.charges+2);
+  const list=await adminSignals(db,'owner');assert.deepEqual(list.map(s=>s.kind).sort(),['overdue-job','silence-checkin']);
+  await assert.rejects(adminSignalDone(db,'guest',{id:list[0].id}),e=>e.status===404);
+  await adminSignalDone(db,'owner',{id:list[0].id});
+  w=await adminWaiting(db,'owner');assert.equal(w.signals,1);
+  await adminSignalDone(db,'owner',{all:true});
+  assert.equal((await adminWaiting(db,'owner')).signals,0);
+  assert.equal((await adminWaiting(db,'guest')).signals,1);
+ }finally{f.db.close();}
+});
+
+test('a charge the bank never answered waits for the administrator; a fresh one does not yet',async()=>{
+ const f=await fixture();try{
+  const cols=f.db.raw.prepare("SELECT name FROM pragma_table_info('card_charges') WHERE \"notnull\"=1 AND dflt_value IS NULL").all().map(r=>r.name);
+  const row=(id,status,at,user)=>{const v={id,user_id:user,amount:1000,status,created_at:at,reason:'week',card_mask:'**** 1111'};const keys=[...new Set([...cols,...Object.keys(v)])];f.db.raw.prepare(`INSERT INTO card_charges(${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>v[k]??(k.endsWith('_at')?now():k+id)));};
+  row('c1','unknown',now(),'owner');row('c2','started',now(),'guest');row('c3','started',now()-3600,'cleaner');
+  assert.equal((await adminWaiting(f.db,'owner')).charges,2);
+ }finally{f.db.close();}
+});
+
+test('a notice of the administrator goes to the phone once per app and opens «Управление сервисом»',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare('INSERT OR IGNORE INTO auth_accounts(id,phone,name,password_hash,recovery_hash,created_at) VALUES (?,?,?,?,?,?)').run('owner','+77770000002','owner','test-only','test-only',now());
+  f.db.raw.prepare('INSERT INTO auth_mobile_sessions VALUES (?,?,1,?)').run('ownerm','owner',now()+3600);
+  f.db.raw.prepare("UPDATE profiles SET roles='[\"owner\",\"cleaner\"]' WHERE id='owner'").run();
+  const token='ExponentPushToken['+'a'.repeat(22)+']';
+  await manageNativePush(f.owner,'owner',{action:'register',token,platform:'ios'},config,'ownerm');
+  await manageNativePush(f.owner,'cleaner',{action:'register',token,platform:'ios'},config,'ownerm').catch(()=>undefined);
+  notice(f,'owner','admin:silence-checkin:b1:owner','Гость ждёт заселения.');
+  notice(f,'owner','admin:digest:2026-11-28:owner','Сводка дня.');
+  const sent=f.db.raw.prepare('SELECT COUNT(*) n FROM native_push_deliveries').get().n;assert.equal(sent,1);
+  const m=nativeMessage({dedupe:'admin:silence-checkin:b1:owner',body:'Гость ждёт заселения.',role:'owner',notification_id:'n1'},token,null,false);
+  assert.equal(m.title,'AiQonaq · Управление сервисом');assert.equal(m.body,'Гость ждёт заселения.');assert.deepEqual(m.data,{url:'/admin',role:'owner',admin:true,notice:'n1'});
+ }finally{f.db.close();}
+});

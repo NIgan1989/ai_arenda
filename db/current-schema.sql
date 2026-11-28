@@ -113,6 +113,8 @@
 -- migration 0109_guest_still_here.sql sha256:ed0dd8a1b3ddc6f7897274c0a9fa29b735548996be6db20c995c187d65f48bae
 -- migration 0110_venue_services.sql sha256:819e64c811c836728e2104f0bce6bb878a27a2c23d7a11cbb9f9c13b01b302a9
 -- migration 0111_bay_posts.sql sha256:99816e2340d2a3b833c57970685e2943ae3e12e839d5f46b857d699548b62e4c
+-- migration 0112_chat_arrange.sql sha256:0abd9e03ec72290dcf5e62cc380186295e642cc5750437d59bdbddf44e3428f7
+-- migration 0113_admin_waiting.sql sha256:f64083ee0f77f666e47bfed2bead378119578b4101a64aacd77b3d78f5e55ada
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -178,6 +180,14 @@ CREATE TABLE admin_factor (
  verified_at INTEGER,
  expires_at INTEGER NOT NULL,
  created_at INTEGER NOT NULL
+);
+
+-- table admin_signal_done
+CREATE TABLE admin_signal_done (
+ user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+ done_at INTEGER NOT NULL,
+ PRIMARY KEY(user_id,notification_id)
 );
 
 -- table administrator_commands
@@ -819,7 +829,7 @@ CREATE TABLE discussion_rooms (
 -- table discussion_visits
 CREATE TABLE discussion_visits (
  room_id TEXT NOT NULL REFERENCES discussion_rooms(id),user_id TEXT NOT NULL,role TEXT NOT NULL,
- last_seq INTEGER NOT NULL DEFAULT 0,seen_at INTEGER NOT NULL DEFAULT 0,typing_until INTEGER NOT NULL DEFAULT 0,
+ last_seq INTEGER NOT NULL DEFAULT 0,seen_at INTEGER NOT NULL DEFAULT 0,typing_until INTEGER NOT NULL DEFAULT 0, pinned_at INTEGER, shelved_at INTEGER, cleared_seq INTEGER,
  PRIMARY KEY(room_id,user_id,role)
 );
 
@@ -2701,6 +2711,16 @@ CREATE TRIGGER notification_native_push AFTER INSERT ON notifications BEGIN
  FROM native_push_devices d JOIN auth_mobile_sessions a ON a.hash=d.session_hash AND a.user_id=d.user_id
  JOIN auth_accounts c ON c.id=a.user_id AND c.credential_version=a.credential_version
  WHERE d.user_id=NEW.user_id AND a.expires_at>unixepoch() AND NEW.dedupe LIKE d.role||':%';
+END;
+
+-- trigger notification_native_push_admin
+CREATE TRIGGER notification_native_push_admin AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' AND NEW.dedupe NOT LIKE 'admin:digest:%' BEGIN
+ INSERT OR IGNORE INTO native_push_deliveries(id,device_id,notification_id,available_at,created_at)
+ SELECT lower(hex(randomblob(16))),d.id,NEW.id,NEW.created_at,NEW.created_at
+ FROM native_push_devices d JOIN auth_mobile_sessions a ON a.hash=d.session_hash AND a.user_id=d.user_id
+ JOIN auth_accounts c ON c.id=a.user_id AND c.credential_version=a.credential_version
+ WHERE d.user_id=NEW.user_id AND a.expires_at>unixepoch()
+  AND d.id=(SELECT x.id FROM native_push_devices x WHERE x.session_hash=d.session_hash AND x.user_id=d.user_id ORDER BY x.updated_at DESC,x.id LIMIT 1);
 END;
 
 -- trigger notification_outbox
