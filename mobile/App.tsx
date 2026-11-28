@@ -403,8 +403,11 @@ function Chat(){
    setInviteCode(invite.code);setInvite(null);dropSheets();setMenuStart('invite');openPage('account');
   },[invite,ready,busy,chatsActive,selectedRole,!!data.user,signIn]); // eslint-disable-line react-hooks/exhaustive-deps
   // A tap on a push: the card it is about, through the same check as a link; a chat opens its room.
+  const adminTap=useRef(false),[adminTapSeq,setAdminTapSeq]=useState(0);
+  useEffect(()=>{if(!adminTap.current||!historyReady||!selectedRole)return;adminTap.current=false;dropSheets();setMenuStart('admin');openPage('account');},[adminTapSeq,historyReady,selectedRole]); // eslint-disable-line react-hooks/exhaustive-deps
   usePushTaps(link=>{
-    if(link.kind==='admin'){dropSheets();setMenuStart('admin');openPage('account');return;}
+    // «Управление сервисом» opens once the role's state is in (hydrate() puts the map first, which would drop it).
+    if(link.kind==='admin'){adminTap.current=true;setAdminTapSeq(v=>v+1);return;}
     if(link.kind==='chat'&&link.role===activeRoleRef.current){setChatInitial(link.roomId?{roomId:link.roomId}:null);setPageId('chats');return;}
     processLinks.acceptURL(link.kind==='link'?link.url:'aiarenda://workspace/'+link.role+'/map');
   });
