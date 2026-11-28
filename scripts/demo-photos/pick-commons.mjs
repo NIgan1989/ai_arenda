@@ -7,23 +7,15 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 
 const SEARCH={
- resort:['holiday cottages lake resort','wooden guest cottages forest','recreation center Kazakhstan cottages'],
- loft:['loft interior brick wall','industrial loft event space','loft apartment interior large windows'],
- photostudio:['photo studio softbox','photography studio cyclorama','photo studio interior lighting'],
- meeting:['conference room table chairs','meeting room interior','seminar room projector'],
- karaoke_room:['karaoke room','karaoke box interior','karaoke lounge'],
- playroom:['indoor playground','children play room ball pit','soft play area'],
- gazebo:['yurt interior Kazakhstan','Kazakh yurt','wooden gazebo barbecue'],
- quest:['escape room','escape room puzzle interior','quest room'],
- field:['indoor football pitch artificial turf','futsal court indoor','mini football pitch artificial grass'],
- court:['indoor tennis court','tennis court hard surface','indoor tennis hall'],
- sporthall:['sports hall interior','gymnasium basketball court interior','school sports hall'],
- billiard:['billiard hall tables','pool hall interior','billiard table room'],
- gameclub:['computer gaming club','PC bang','LAN party computers'],
- carwash:['car wash bay','hand car wash','self service car wash'],
- tires:['tire changer machine','tyre fitting workshop','wheel balancing machine'],
- carservice:['car repair shop lift','auto repair workshop interior','car service garage lift'],
- detailing:['car detailing polishing','car polishing machine','car interior cleaning'],
+ resort:['recreation base Kazakhstan','holiday cottage wooden lake','glamping cottages','Burabay cottages'],
+ loft:['loft space exposed brick','industrial interior event venue','coworking loft interior','converted warehouse interior'],
+ photostudio:['photo studio backdrop lights','photography studio interior','photo studio white background'],
+ karaoke_room:['karaoke room interior sofa','KTV room','karaoke private room','karaoke booth'],
+ field:['futsal pitch indoor','indoor football hall artificial turf','five-a-side football pitch','artificial turf football pitch'],
+ gameclub:['computer club gaming room','esports arena computers','gaming room PCs','internet cafe computers'],
+ carwash:['car wash bay interior','self-service car wash bay','car wash foam','automatic car wash tunnel'],
+ carservice:['car lift garage workshop','auto service station interior','car service center lift','automobile repair shop interior'],
+ detailing:['car polishing','car detailing studio','car wax polishing machine','car interior vacuum cleaning'],
 };
 const UA={'user-agent':'ai-arenda-demo-photos/1.0 (https://github.com/NIgan1989/ai_arenda)'};
 const FREE=/^(cc0|public domain|pd|cc by(-sa)? \d(\.\d)?( [a-z]+)?)$/i;
