@@ -622,3 +622,17 @@ test('классы жилья: named in the line, kept by a refinement, sent to 
   const lib = await import('node:fs').then(fs => fs.readFileSync(new URL('../../lib/stay-class.ts', import.meta.url), 'utf8'));
   for (const [id, title] of STAY_CLASS_LIST) assert.ok(lib.includes(id + ":'" + title + "'"), id);
 });
+
+test('an empty answer names what the guest chose, by its type («нет караоке-кабинок»), never «жильё» for a place', async () => {
+  const {noneWords} = await loadPure('mobile/src/ai-request.ts', 'lib/map-search-request.ts');
+  assert.equal(noneWords({kinds: ['karaoke_room']}), 'караоке-кабинок');
+  assert.equal(noneWords({kinds: ['carwash', 'tires']}), 'автомоек и шиномонтажей');
+  assert.equal(noneWords({kinds: ['resort']}), 'баз отдыха');
+  assert.equal(noneWords({kinds: []}), 'вариантов жилья');
+  assert.equal(noneWords({kinds: ['banya', 'sauna']}), 'бань и саун');
+  assert.equal(noneWords({kinds: ['field', 'court', 'sporthall', 'billiard', 'gameclub']}), 'спортивных площадок');
+  assert.equal(noneWords({kinds: ['loft', 'photostudio', 'quest']}), 'лофтов, фотостудий и других');
+  // Every type has its words.
+  const {HOME_KINDS} = await loadPure('mobile/src/ai-request.ts', 'lib/map-search-request.ts');
+  for (const id of Object.keys(HOME_KINDS)) assert.doesNotMatch(noneWords({kinds: [id]}), /жилья|вариантов/, id);
+});
