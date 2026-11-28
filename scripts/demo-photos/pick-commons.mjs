@@ -54,9 +54,10 @@ for(const [kind,queries] of Object.entries(SEARCH)){
  const tiles=[];
  for(const [n,c] of out[kind].entries()){
   const f=`${dir}/${kind}-${n}.jpg`;
-  try{const r=await fetch(c.url.replace(/\/1280px-/,'/320px-'),{headers:UA});if(!r.ok)continue;writeFileSync(f+'.src',Buffer.from(await r.arrayBuffer()));
+  // The 1280 px copy, the size Commons keeps ready: other sizes are often refused to scripts.
+  try{let r;for(let i=1;i<=3;i++){r=await fetch(c.url,{headers:UA});if(r.ok||r.status<429)break;await pause(5000*i);}if(!r.ok){console.log('not fetched',r.status,c.title);continue;}writeFileSync(f+'.src',Buffer.from(await r.arrayBuffer()));
    execFileSync('convert',[f+'.src[0]','-resize','320x200^','-gravity','center','-extent','320x200','-gravity','north','-fill','yellow','-undercolor','#000a','-pointsize','22','-annotate','+0+4',String(n),f]);tiles.push(f);}catch{}
-  await pause(300);
+  await pause(1500);
  }
  if(tiles.length)execFileSync('montage',[...tiles,'-tile','4x','-geometry','+4+4','-background','#222',`${dir}/sheet-${kind}.jpg`]);
  console.log(kind,out[kind].length,'candidates');
