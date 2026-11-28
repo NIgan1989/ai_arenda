@@ -7,15 +7,11 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 
 const SEARCH={
- resort:['recreation base Kazakhstan','holiday cottage wooden lake','glamping cottages','Burabay cottages'],
- loft:['loft space exposed brick','industrial interior event venue','coworking loft interior','converted warehouse interior'],
- photostudio:['photo studio backdrop lights','photography studio interior','photo studio white background'],
- karaoke_room:['karaoke room interior sofa','KTV room','karaoke private room','karaoke booth'],
- field:['futsal pitch indoor','indoor football hall artificial turf','five-a-side football pitch','artificial turf football pitch'],
- gameclub:['computer club gaming room','esports arena computers','gaming room PCs','internet cafe computers'],
- carwash:['car wash bay interior','self-service car wash bay','car wash foam','automatic car wash tunnel'],
- carservice:['car lift garage workshop','auto service station interior','car service center lift','automobile repair shop interior'],
- detailing:['car polishing','car detailing studio','car wax polishing machine','car interior vacuum cleaning'],
+ resort:['incategory:"Holiday_cottages"','incategory:"Glamping"','incategory:"Log_cabins"','lake cabins resort'],
+ loft:['incategory:"Lofts"','incategory:"Coworking_spaces"','brick wall interior event hall','incategory:"Event_venues"'],
+ gameclub:['incategory:"PC_bang"','incategory:"LAN_parties"','incategory:"Esports_venues"','gaming computers room'],
+ carservice:['incategory:"Automobile_repair_shops"','incategory:"Car_lifts"','incategory:"Interiors_of_automobile_repair_shops"','mechanic car lift'],
+ detailing:['incategory:"Auto_detailing"','incategory:"Car_washing"','car polisher','car interior cleaning vacuum'],
 };
 const UA={'user-agent':'ai-arenda-demo-photos/1.0 (https://github.com/NIgan1989/ai_arenda)'};
 const FREE=/^(cc0|public domain|pd|cc by(-sa)? \d(\.\d)?( [a-z]+)?)$/i;
