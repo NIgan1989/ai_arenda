@@ -88,7 +88,7 @@ test('swipe in the list of chats pins, archives and deletes a chat only for the 
   await arrangeDiscussion(f.owner,'owner',{...room,action:'unarchive'});assert.equal((await discussionInbox(f.owner,'owner')).rooms[0].shelved,false);
   await arrangeDiscussion(f.owner,'owner',{...room,action:'delete'});box=await discussionInbox(f.owner,'owner');assert.equal(box.rooms.length,0);assert.deepEqual(box.hidden,[{kind:'booking',entityId:f.booking}]);assert.equal(box.unread,0);
   assert.equal((await discussionInbox(f.guest,'guest')).rooms.length,1);assert.equal((await readDiscussion(f.guest,'guest',room)).messages.length,1);
-  assert.equal((await readDiscussion(f.owner,'owner',{...room,markRead:false})).messages.length,0);
+  const after=await readDiscussion(f.owner,'owner',{...room,markRead:false});assert.equal(after.messages.length,0);assert.ok(after.cleared>0);
   await sendDiscussionMessage(f.guest,'guest',{...room,text:'Я у двери',requestKey:'k2'});box=await discussionInbox(f.owner,'owner');assert.equal(box.rooms.length,1);assert.equal(box.unread,1);
   assert.deepEqual((await readDiscussion(f.owner,'owner',room)).messages.map(m=>m.body),['Я у двери']);
   await assert.rejects(arrangeDiscussion(f.owner,'owner',{...room,action:'mute'}),e=>e.status===400||/действие/.test(e.message));

@@ -75,7 +75,7 @@ export async function readDiscussion(service:RentalService,role:Role,body:Row,co
  const subject=await discussionSubject(service,context);
  // The guest of a flat under autopilot is asked once, right in the chat, whether the AI may read their messages.
  const aiHelper=role==='guest'&&room.channel==='stay'&&room.entity_kind==='booking'&&!archived&&await aiAnswersBooking(service.db,room.entity_id)?{active:true,permission:await aiDataPermission(service)}:null;
- return {room:{id:room.id,sendBlocked,title:room.title,channel:room.channel,members,archived},aiHelper,subject,call:archived?{app:realtimeReady(config),phone:null,note:'Чат в архиве.'}:await discussionCall(service,role,context,subject,sendBlocked,config),media:chatMedia(subject),messages,visits,hasOlder:older,userId:service.userId};
+ return {room:{id:room.id,sendBlocked,title:room.title,channel:room.channel,members,archived},aiHelper,subject,call:archived?{app:realtimeReady(config),phone:null,note:'Чат в архиве.'}:await discussionCall(service,role,context,subject,sendBlocked,config),media:chatMedia(subject),messages,cleared,visits,hasOlder:older,userId:service.userId};
 }
 export async function sendDiscussionMessage(service:RentalService,role:Role,body:Row,config:AIConfig={}){
  const {room,context}=await authorisedRoom(service,role,body);if(room.membership_key!==context.membershipKey)throw new DomainError('Состав участников изменился. Откройте актуальное обсуждение.',409);
@@ -145,10 +145,13 @@ export async function discussionTyping(service:RentalService,role:Role,body:Row)
 }
 export async function discussionInbox(service:RentalService,role:Role){
  await service.authorizeWorkspace(role,'operations');
- const rooms=await rows(service.db,"SELECT r.id FROM discussion_rooms r WHERE r.channel<>'shared' AND EXISTS(SELECT 1 FROM json_each(r.members) m WHERE json_extract(m.value,'$.id')=? AND json_extract(m.value,'$.role')=?) ORDER BY COALESCE((SELECT MAX(created_at) FROM discussion_messages WHERE room_id=r.id),r.created_at) DESC LIMIT 100",service.userId,role),items:Row[]=[],hidden:Row[]=[];
+ // Deleted-for-me rooms do not take a place among the 100, and pinned ones always come first (code review, PR #303).
+ const mineRoom="EXISTS(SELECT 1 FROM json_each(r.members) m WHERE json_extract(m.value,'$.id')=? AND json_extract(m.value,'$.role')=?)",cleared="v.cleared_seq IS NOT NULL AND COALESCE((SELECT MAX(seq) FROM discussion_messages WHERE room_id=r.id),0)<=v.cleared_seq";
+ const rooms=await rows(service.db,`SELECT r.id FROM discussion_rooms r LEFT JOIN discussion_visits v ON v.room_id=r.id AND v.user_id=? AND v.role=? WHERE r.channel<>'shared' AND ${mineRoom} AND NOT (${cleared}) ORDER BY (v.pinned_at IS NOT NULL) DESC,COALESCE((SELECT MAX(created_at) FROM discussion_messages WHERE room_id=r.id),r.created_at) DESC LIMIT 100`,service.userId,role,service.userId,role),items:Row[]=[];
+ const hidden=(await rows(service.db,`SELECT r.entity_kind kind,r.entity_id entityId FROM discussion_rooms r JOIN discussion_visits v ON v.room_id=r.id AND v.user_id=? AND v.role=? WHERE r.channel<>'shared' AND ${mineRoom} AND ${cleared} LIMIT 200`,service.userId,role,service.userId,role)).map(h=>({kind:h.kind,entityId:h.entityId}));
  for(const r of rooms){try{const {room,context}=await authorisedRoom(service,role,{roomId:r.id});const latest=await one(service.db,"SELECT seq,body,created_at,(photo_data<>'') photo,(audio_data<>'') voice,(place<>'') place FROM discussion_messages WHERE room_id=? ORDER BY seq DESC LIMIT 1",r.id),mine=await one(service.db,'SELECT last_seq,pinned_at,shelved_at,cleared_seq FROM discussion_visits WHERE room_id=? AND user_id=? AND role=?',r.id,service.userId,role);
   // Deleted for me: hidden until a new message comes, as in a messenger.
-  if(mine?.cleared_seq!=null&&(latest?.seq||0)<=mine.cleared_seq){hidden.push({kind:room.entity_kind,entityId:room.entity_id});continue;}
+  if(mine?.cleared_seq!=null&&(latest?.seq||0)<=mine.cleared_seq)continue;
   const unread=await one(service.db,'SELECT COUNT(*) n FROM discussion_messages WHERE room_id=? AND sender_id<>? AND seq>?',r.id,service.userId,Math.max(mine?.last_seq||0,mine?.cleared_seq||0));items.push({id:r.id,title:room.title,kind:room.entity_kind,entityId:room.entity_id,channel:room.channel,members:await currentMembers(service,room,context),archived:room.membership_key!==context.membershipKey,latest,unread:unread?.n||0,pinnedAt:mine?.pinned_at||0,shelved:!!mine?.shelved_at});}catch(e){if(!(e instanceof DomainError)||![403,409].includes(e.status))throw e;}}
  return {userId:service.userId,rooms:items,hidden,unread:items.reduce((sum,r)=>sum+r.unread,0),...(await discussionCandidates(service,role))};
 }

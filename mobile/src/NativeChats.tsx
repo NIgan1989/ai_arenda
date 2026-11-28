@@ -122,7 +122,9 @@ export function NativeChats(props:Props){
    if('administrator' in selected)value=ownerOf(await call(more?'operations/administrator/history':'operations/administrator/conversation',more?{before:oldest?.id}:undefined));
    else value=ownerOf(await call('operations/discussion/read',{roomId:selected.roomId,...(more?{before:oldest?.seq,markRead:false}:{markRead:follow.current&&!messageSearch})}));
    if(!still(at)||activeSelection.current!==selected)return;
-   if(more)olderAvailable.current=value.hasOlder;setConversation(previous=>({...value,messages:merge(previous?.messages||[],value.messages||[],'administrator' in selected?'id':'seq'),hasOlder:olderAvailable.current??value.hasOlder}));
+   if(more)olderAvailable.current=value.hasOlder;// A chat deleted for me on another phone: what this one still holds up to that point goes too.
+   const kept=(previous:Row|null)=>(previous?.messages||[]).filter((m:Row)=>!value.cleared||Number(m.seq)>value.cleared);
+   setConversation(previous=>({...value,messages:merge(kept(previous),value.messages||[],'administrator' in selected?'id':'seq'),hasOlder:olderAvailable.current??value.hasOlder}));
    setError('');if(!more&&follow.current)requestAnimationFrame(()=>list.current?.scrollToEnd({animated:!reduceMotion.current}));
   }catch(e){await fail(e,at,true);}finally{if(pollLock.current===pollKey)pollLock.current=null;}
  }
