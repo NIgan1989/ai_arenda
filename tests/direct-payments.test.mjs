@@ -18,6 +18,8 @@ test('«Я оплатил» tells the owner; nothing is paid until the owner con
   await assert.rejects(f.other.bookingAction(f.booking,{action:'report_paid'}),e=>e.status===403||e.status===404);
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'report_paid'}),e=>e.status===403);
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'not_received'}),e=>e.status===409,'nothing was reported yet');
+  // The deposit is paid only at the door, with the stay (2026-11-28): the owner let the guest in earlier.
+  R.prepare('UPDATE booking_terms SET early_checkin_at=? WHERE booking_id=?').run(Math.floor(Date.now()/1000)-60,f.booking);
   const said=await f.guest.bookingAction(f.booking,{action:'report_paid'});assert.match(said.message,/Владелец получил сообщение/);
   assert.ok(terms().payment_reported_at&&terms().deposit_reported_at);assert.equal(status(),'unpaid');assert.equal(terms().deposit_status,'pending');
   const note=R.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:paid-reported:%'").get().body;
@@ -43,11 +45,14 @@ test('«Я оплатил» tells the owner; nothing is paid until the owner con
 });
 
 test('the guest sees one step «Я оплатил» for everything due, and none while the owner checks',()=>{
- const b={status:'confirmed',amount:4000,start:9e9,end:9e9+3600,terms:{paid_amount:0,deposit:10000,deposit_status:'pending'}};
+ // At the door (10 minutes before the arrival) the stay and the deposit are one transfer.
+ const at=Math.floor(Date.now()/1000),b={status:'confirmed',amount:4000,start:at+600,end:at+4200,terms:{paid_amount:0,deposit:10000,deposit_status:'pending'}};
  assert.deepEqual(payDue(b),{left:4000,deposit:10000,sum:14000,reported:false});
- assert.match(guestSteps(b,0)[0].label,/^Я оплатил 14\s000 ₸$/);
+ assert.match(guestSteps(b,at)[0].label,/^Я оплатил 14\s000 ₸$/);
+ // Before the door opens the deposit is not asked, even when the stay is paid in advance.
+ assert.deepEqual(payDue({...b,start:at+86400,end:at+90000}),{left:4000,deposit:0,sum:4000,reported:false});
  const told={...b,terms:{...b.terms,payment_reported_at:1,deposit_reported_at:1}};
- assert.equal(payDue(told).reported,true);assert.ok(!guestSteps(told,0).some(s=>s.id==='pay'));
+ assert.equal(payDue(told).reported,true);assert.ok(!guestSteps(told,at).some(s=>s.id==='pay'));
  const half={...b,terms:{...b.terms,paid_amount:4000}};
  assert.deepEqual(payDue(half),{left:0,deposit:10000,sum:10000,reported:false});
 });
@@ -77,6 +82,8 @@ test('payout details: a Kaspi number and a name, shown only to the payer of a co
 test('a dearer stay agreed after «Я оплатил» is reported again: the old report covers only the old sum',async()=>{
  const f=await fixture(),R=f.db.raw;try{
   const iso=s=>new Date(s*1000).toISOString(),terms=()=>R.prepare('SELECT * FROM booking_terms WHERE booking_id=?').get(f.booking),start=R.prepare('SELECT start FROM bookings WHERE id=?').get(f.booking).start;
+  // The deposit is paid only at the door, with the stay (2026-11-28): the owner let the guest in earlier.
+  R.prepare('UPDATE booking_terms SET early_checkin_at=? WHERE booking_id=?').run(Math.floor(Date.now()/1000)-60,f.booking);
   await f.guest.bookingAction(f.booking,{action:'report_paid'});assert.ok(terms().payment_reported_at);
   const before=terms().amount,body={start:iso(start),end:iso(start+3*3600),billingMode:'hourly'},q=await f.guest.bookingChangeQuote(f.booking,'guest',body);
   const c=await f.guest.proposeBookingChange(f.booking,'guest',{...body,requestKey:'longer',expectedAmount:q.amount,baseVersion:q.baseVersion,policyVersion:q.policyVersion,acceptTerms:true,reason:'Планы изменились'});

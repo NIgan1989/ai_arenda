@@ -35,7 +35,8 @@ export const prepaySum=(amount:number,percent:number)=>percent>=100?Math.max(0,N
 export type Due={left:number;deposit:number;sum:number;reported:boolean;phase:'prepay'|'arrival'};
 // What the guest owes the owner now. Before the arrival opens (15 minutes before the check-in, or when the owner let
 // the guest in earlier) only the prepayment is due; from then on the rest of the stay and the deposit. A booking
-// paid in full in advance (100% or one made before this rule) owes everything, the deposit too, from the confirmation.
+// paid in full in advance (100% or one made before this rule) owes the stay from the confirmation; the deposit is always
+// paid at the door.
 export function dueNow(b:Row,now:number):Due{
  const t=b.terms||{},percent=prepayOf(t),paid=Number(t.paid_amount)||0,amount=Number(b.amount)||0;
  const arrival=percent>=100||checkinOpen(Number(b.start),now,t.early_checkin_at);
@@ -44,7 +45,9 @@ export function dueNow(b:Row,now:number):Due{
  const left=told(t.payment_reported_at,t.payment_reported_amount,Math.max(0,amount-paid))??Math.max(0,(arrival?amount:prepaySum(amount,percent))-paid);
  // A deposit received in part owes only the rest.
  const depositLeft=Math.max(0,Number(t.deposit)-(Number(t.deposit_received_amount)||0));
- const deposit=told(t.deposit_reported_at,t.deposit_reported_amount,depositLeft)??(arrival&&depositLeft>0&&t.deposit_status==='pending'?depositLeft:0);
+ // The deposit is never asked in advance (2026-11-28): it is paid at the door together with the stay, whatever the prepayment.
+ const door=checkinOpen(Number(b.start),now,t.early_checkin_at);
+ const deposit=told(t.deposit_reported_at,t.deposit_reported_amount,depositLeft)??(door&&depositLeft>0&&t.deposit_status==='pending'?depositLeft:0);
  return {left,deposit,sum:left+deposit,reported:(!left||!!t.payment_reported_at)&&(!deposit||!!t.deposit_reported_at),phase:arrival?'arrival':'prepay'};
 }
 /** The payout details are shown when something can be paid: after the confirmation with a prepayment, at the arrival without. */

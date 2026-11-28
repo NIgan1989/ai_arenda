@@ -9,6 +9,7 @@ import {handoverState} from './stay-handover-text';
 import { refundLeft } from './cancellation';
 import { isHome, wordsOf } from './stay-words';
 import { canRate } from './review-window';
+import { dueNow } from './prepay';
 
 type Row = Record<string, any>;
 const tenge = (n: number) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₸';
@@ -102,6 +103,14 @@ function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, 
   return text;
 }
 
+// What the owner waits for from the guest. Nothing is paid before the arrival unless the booking has a prepayment
+// (lib/prepay.ts): then the line says when the money comes, not «ждём перевод» for days (2026-11-28).
+function payLine(b: Row, now: number) {
+  const terms: Row = b.terms || {}, due = dueNow(b, now), deposit = Number(terms.deposit) > 0 && terms.deposit_status === 'pending' ? Number(terms.deposit) : 0;
+  if (due.phase === 'prepay' && !due.sum) return deposit ? tr('Оплата и депозит {sum} — при заселении',{sum:tenge(deposit)}) : tr('Оплата при заселении');
+  return due.deposit ? tr('Ждём от гостя оплату и депозит {sum}',{sum:tenge(due.deposit)}) : tr('Ждём перевод от гостя на ваши реквизиты');
+}
+
 // ---------- Бронь глазами владельца ----------
 export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const did = aiDid(data, 'owner', 'booking', b.id), terms: Row = b.terms || {}, w = wordsOf(b);
@@ -114,7 +123,7 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : tr('Заявка ждёт вашего ответа') },
-    { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : tr('Ждём перевод от гостя на ваши реквизиты') },
+    { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,
       note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : tr('{label} в {when}',{label:w.arrive,when:threadWhen(b.start, now)}) },
     { key: 'stay', label: w.stay, by: 'guest', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined,
