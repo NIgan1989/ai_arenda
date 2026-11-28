@@ -4,6 +4,9 @@ import {decideParticipantReview} from './participant-security';
 import type {RentalService} from './service';
 import {hasContacts,MIN_PHOTOS,CURRENT_PROOF} from './listing-rules';
 import {photoTwins,twinsNote} from './photo-print';
+import {categories,isAuto,isBanquet,isHourlyVenue,isVenue,propertyTypes} from './listings';
+import {ownerPrice} from './place-words';
+import {stayWords} from './stay-words';
 export {hasContacts,MIN_PHOTOS};
 
 // The AI administrator's check of a participant review. Every rule is plain and visible to the platform
@@ -27,26 +30,30 @@ export function normalAddress(city:string,address:string){
 const median=(n:number[])=>{const s=[...n].sort((a,b)=>a-b),m=s.length>>1;return s.length?(s.length%2?s[m]:(s[m-1]+s[m])/2):0;};
 const money=(n:number)=>Math.round(n).toLocaleString('ru-RU').replace(/ /g,' ')+' ₸';
 
-export type FlatFacts={description:string;title:string;photos:number;mapped:boolean;price:number;comparable:number[];duplicateAddress:boolean;rejectedBefore:number;openComplaints:number;rights?:number;rightsKind?:string;identity?:number;twins?:string};
+export type FlatFacts={kind?:string;description:string;title:string;photos:number;mapped:boolean;price:number;comparable:number[];duplicateAddress:boolean;rejectedBefore:number;openComplaints:number;rights?:number;rightsKind?:string;identity?:number;twins?:string};
 // Pure: the rules for an owner and the flat they want to show guests.
 export function flatChecks(f:FlatFacts):ReviewCheck[]{
  const checks:ReviewCheck[]=[];
+ // In the words of the kind (thread «Формы под каждый тип», 2026-11-28): a car wash is priced by its services and
+ // compared with other car washes, and it is «Место не проверено», never «Жильё».
+ const kind=f.kind||'',w=stayWords(kind),venue=isVenue(kind),name=propertyTypes[kind as keyof typeof propertyTypes]||'';
+ const priceWord=isBanquet(kind)?'Цена на гостя':isAuto(kind)?'Самая дешёвая услуга':isHourlyVenue(kind)?'Цена часа':'Цена',among=venue&&name?' в городе среди мест типа «'+name+'»':' в городе';
  const len=f.description.trim().length;
- checks.push({key:'description',label:'Описание',state:len>=MIN_DESCRIPTION?'ok':'fix',note:len>=MIN_DESCRIPTION?'Описание есть':'Описание короче '+MIN_DESCRIPTION+' знаков, допишите пару предложений о жилье'});
+ checks.push({key:'description',label:'Описание',state:len>=MIN_DESCRIPTION?'ok':'fix',note:len>=MIN_DESCRIPTION?'Описание есть':'Описание короче '+MIN_DESCRIPTION+' знаков, допишите пару предложений '+(venue?'о месте':'о жилье')});
  checks.push({key:'photos',label:'Фото',state:f.photos>=MIN_PHOTOS?'ok':'fix',note:f.photos>=MIN_PHOTOS?'Фото: '+f.photos:'Фото: '+f.photos+', нужно не меньше '+MIN_PHOTOS});
- checks.push({key:'map',label:'Точка на карте',state:f.mapped?'ok':'fix',note:f.mapped?'Точка на карте есть':'Не нашли дом по адресу на карте: откройте «Моё жильё» → «Адрес», проверьте адрес и передвиньте карту так, чтобы метка стояла на доме'});
+ checks.push({key:'map',label:'Точка на карте',state:f.mapped?'ok':'fix',note:f.mapped?'Точка на карте есть':venue?'Не нашли здание по адресу на карте: откройте объект → «Адрес», проверьте адрес и передвиньте карту так, чтобы метка стояла на здании':'Не нашли дом по адресу на карте: откройте «Моё жильё» → «Адрес», проверьте адрес и передвиньте карту так, чтобы метка стояла на доме'});
  if(f.comparable.length>=3){const m=median(f.comparable),ratio=f.price/m,odd=ratio<PRICE_LOW||ratio>PRICE_HIGH;
-  checks.push({key:'price',label:'Цена',state:odd?'risk':'ok',note:(odd?'Цена '+money(f.price)+' сильно '+(ratio<1?'ниже':'выше')+' обычной в городе':'Цена '+money(f.price)+' в пределах рынка')+' (обычно '+money(m)+')'});}
- else checks.push({key:'price',label:'Цена',state:f.price>0?'ok':'risk',note:f.price>0?'Цена указана, сравнить пока не с чем':'Цена не указана'});
+  checks.push({key:'price',label:'Цена',state:odd?'risk':'ok',note:(odd?priceWord+' '+money(f.price)+' сильно '+(ratio<1?'ниже':'выше')+' обычной'+among:priceWord+' '+money(f.price)+' в пределах рынка')+' (обычно '+money(m)+')'});}
+ else checks.push({key:'price',label:'Цена',state:f.price>0?'ok':'risk',note:f.price>0?priceWord+' '+money(f.price)+', сравнить пока не с чем':venue?priceWord+' не указана':'Цена не указана'});
  // The same photo on a home of another owner (lib/photo-print.ts): stolen photos are the first sign of a fake home.
  if(f.twins!==undefined)checks.push({key:'photo-twins',label:'Фото не повторяются',state:f.twins?'risk':'ok',note:f.twins||'Фото не повторяют другие объекты'});
- checks.push({key:'address',label:'Адрес',state:f.duplicateAddress?'risk':'ok',note:f.duplicateAddress?'Такой же адрес уже у жилья другого владельца':'Адрес не повторяется'});
+ checks.push({key:'address',label:'Адрес',state:f.duplicateAddress?'risk':'ok',note:f.duplicateAddress?(venue?'Такой же адрес уже у объекта другого владельца':'Такой же адрес уже у жилья другого владельца'):'Адрес не повторяется'});
  const contacts=hasContacts(f.title+' '+f.description);
  checks.push({key:'contacts',label:'Текст',state:contacts?'risk':'ok',note:contacts?'В тексте телефон, ссылка или просьба оплатить напрямую':'Нет контактов и оплаты мимо сервиса'});
  // The right to let the place (lib/property-rights.ts): a photo of the title, or of the notarised consent to sublet.
  // Older callers that do not know the rights pass nothing and are not asked for them.
  // Not required (owner's decision 2026-11-22): without it the place is shown as «Жильё не проверено», so it is never «fix».
- if(f.rights!==undefined)checks.push({key:'rights',label:'Право сдавать',state:'ok',note:f.rights>0?(f.rightsKind==='sublease'?'Приложены договор аренды и согласие собственника на субаренду: сверит администратор, после этого у жилья будет «Жильё проверено»':'Приложен документ о праве собственности: сверит администратор, после этого у жилья будет «Жильё проверено»'):'Документа о праве нет: гости увидят «Жильё не проверено». Приложить его можно в любой момент'});
+ if(f.rights!==undefined)checks.push({key:'rights',label:'Право сдавать',state:'ok',note:f.rights>0?(f.rightsKind==='sublease'?'Приложены договор аренды и согласие собственника на субаренду: сверит администратор, после этого будет «'+w.checked+'»':'Приложен документ о праве собственности: сверит администратор, после этого будет «'+w.checked+'»'):'Документа о праве нет: гости увидят «'+w.unchecked+'». Приложить его можно в любой момент'});
  if(f.identity!==undefined)checks.push(identityCheck(f.identity));
  checks.push({key:'history',label:'История владельца',state:f.rejectedBefore||f.openComplaints?'risk':'ok',note:f.rejectedBefore?'Раньше проверка уже не проходила':f.openComplaints?'Открытые жалобы гостей: '+f.openComplaints:'Отказов и жалоб нет'});
  return checks;
@@ -67,15 +74,28 @@ export function cleanerChecks(f:CleanerFacts):ReviewCheck[]{
 export function verdictOf(checks:ReviewCheck[]):Verdict{return checks.some(c=>c.state==='risk')?'escalate':checks.some(c=>c.state==='fix')?'fix':'approve';}
 export function checksSummary(checks:ReviewCheck[],states:CheckState[]){return checks.filter(c=>states.includes(c.state)).map(c=>c.note).join('; ');}
 
+const KIND_SQL="COALESCE(json_extract(d.details,'$.type'),'apartment')";
+// The price an owner and a guest see for each place (lib/place-words.ts ownerPrice), not the stored day price, which is
+// only technical for a place taken by the hour.
+async function placePrices(db:D1Database,where:string,args:unknown[]):Promise<{kind:string;amount:number}[]>{
+ return (await rows(db,`SELECT p.price,${KIND_SQL} kind,COALESCE(d.details,'{}') details,pp.hourly_price,pp.extra_guest_price FROM properties p LEFT JOIN property_details d ON d.property_id=p.id LEFT JOIN property_policies pp ON pp.property_id=p.id WHERE ${where}`,...args)).map(r=>{
+  let details:Row={};try{details=JSON.parse(String(r.details||'{}'));}catch{}
+  return {kind:String(r.kind),amount:ownerPrice({price:r.price,details:{...details,type:String(r.kind)},policy:{hourly_price:r.hourly_price,extra_guest_price:r.extra_guest_price}}).amount};
+ });
+}
 async function flatFacts(db:D1Database,review:Row):Promise<FlatFacts|null>{
  const p=await one(db,`SELECT p.*,COALESCE(json_array_length(d.photos),0) photos,EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id AND l.address_fingerprint=COALESCE(p.city,'')||'|'||COALESCE(p.district,'')||'|'||COALESCE(p.address,'')) mapped FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=?`,review.property_id);
  if(!p)return null;
- let comparable=(await rows(db,'SELECT price FROM properties WHERE city=? AND rooms=? AND published=1 AND demo_owner IS NULL AND archived_at IS NULL AND id<>? AND price>0 LIMIT 200',p.city,p.rooms,p.id)).map(r=>r.price);
- if(comparable.length<3)comparable=(await rows(db,'SELECT price FROM properties WHERE city=? AND published=1 AND demo_owner IS NULL AND archived_at IS NULL AND id<>? AND price>0 LIMIT 200',p.city,p.id)).map(r=>r.price);
- const mine=normalAddress(p.city,p.address),others=await rows(db,'SELECT city,address FROM properties WHERE owner_id<>? AND demo_owner IS NULL AND archived_at IS NULL AND city=? LIMIT 2000',p.owner_id,p.city);
+ // The price of the kind, against places of the same kind: a car wash by its cheapest service among car washes, a
+ // bath by its hour among baths, a hall per guest among halls, a home by its day among homes with as many rooms.
+ const own=await placePrices(db,'p.id=?',[p.id]),kind=own[0]?.kind||'apartment',stays=categories.stay.types.map(t=>"'"+t+"'").join(',');
+ const others=(where:string,args:unknown[])=>placePrices(db,"p.city=? AND p.published=1 AND p.demo_owner IS NULL AND p.archived_at IS NULL AND p.id<>? AND "+where+' LIMIT 200',[p.city,p.id,...args]).then(list=>list.map(x=>x.amount).filter(n=>n>0));
+ let comparable=isVenue(kind)?await others(KIND_SQL+'=?',[kind]):await others(KIND_SQL+' IN ('+stays+') AND p.rooms=?',[p.rooms]);
+ if(comparable.length<3&&!isVenue(kind))comparable=await others(KIND_SQL+' IN ('+stays+')',[]);
+ const mine=normalAddress(p.city,p.address),neighbours=await rows(db,'SELECT city,address FROM properties WHERE owner_id<>? AND demo_owner IS NULL AND archived_at IS NULL AND city=? LIMIT 2000',p.owner_id,p.city);
  const history=await one(db,"SELECT (SELECT COUNT(*) FROM participant_reviews WHERE user_id=? AND role='owner' AND status='rejected' AND reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues WHERE owner_id=? AND opened_role='guest' AND status<>'resolved') complaints",p.owner_id,epoch()-HISTORY,p.owner_id);
  const rights=await one(db,'SELECT kind,COUNT(*) n FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+' GROUP BY kind ORDER BY MAX(created_at) DESC LIMIT 1',p.id);
- return {description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped,price:p.price,comparable,duplicateAddress:others.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0};
+ return {kind,description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped,price:own[0]?.amount??p.price,comparable,duplicateAddress:neighbours.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0};
 }
 async function cleanerFacts(db:D1Database,review:Row):Promise<CleanerFacts|null>{
  const p=await one(db,"SELECT p.name,d.avatar_id,(SELECT COUNT(*) FROM participant_reviews r WHERE r.user_id=p.id AND r.role='cleaner' AND r.status='rejected' AND r.reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues i WHERE i.other_user=p.id AND i.other_role='cleaner' AND i.status<>'resolved') complaints FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?",epoch()-HISTORY,review.user_id);
@@ -92,12 +112,12 @@ const note=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(db
 
 // Checks one pending review and acts on it. Safe to repeat: decisions are versioned and notices are deduplicated.
 export async function autoReview(db:D1Database,reviewId:string,config:OperationConfig&{PLATFORM_ADMIN_IDS?:string}={}):Promise<Verdict|null>{
- const review=await one(db,"SELECT r.*,p.title,u.name FROM participant_reviews r LEFT JOIN properties p ON p.id=r.property_id LEFT JOIN profiles u ON u.id=r.user_id WHERE r.id=? AND r.status='pending'",reviewId);
+ const review=await one(db,"SELECT r.*,p.title,u.name,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=r.property_id) property_type FROM participant_reviews r LEFT JOIN properties p ON p.id=r.property_id LEFT JOIN profiles u ON u.id=r.user_id WHERE r.id=? AND r.status='pending'",reviewId);
  if(!review)return null;
  const checks=await reviewChecks(db,review);if(!checks)return null;
  const verdict=verdictOf(checks),at=epoch(),policy=await one(db,"SELECT ai_review FROM pilot_policy WHERE id='global'"),auto=!!(policy?.ai_review??1);
  await q(db,"UPDATE participant_reviews SET ai_verdict=?,ai_checks=?,ai_checked_at=? WHERE id=? AND status='pending'",verdict,JSON.stringify(checks),at,reviewId).run();
- const what=review.role==='owner'?'Жильё «'+(review.title||'без названия')+'»':'Анкета исполнителя «'+(review.name||'без имени')+'»';
+ const what=review.role==='owner'?stayWords(review.property_type).place+' «'+(review.title||'без названия')+'»':'Анкета исполнителя «'+(review.name||'без имени')+'»';
  // Nobody is approved by the AI alone: a person looks at the ID (and, for a place, the proof of the right to let it).
  if(auto&&verdict==='approve'&&!['owner','cleaner'].includes(review.role)){
   try{await decideParticipantReview({db,userId:AI_REVIEWER} as unknown as RentalService,{id:reviewId,status:'approved',method:AI_METHOD,notes:'Все правила пройдены: '+checksSummary(checks,['ok']),validUntil:review.role==='cleaner'?new Date((at+CLEANER_VALID)*1000).toISOString():undefined,expectedVersion:review.version},true);return verdict;}
@@ -118,7 +138,7 @@ export async function autoReview(db:D1Database,reviewId:string,config:OperationC
  }
  const list=admins(config);if(list.length){
   const noRights=!!checks.find(c=>c.key==='rights')?.note.startsWith('Документа о праве нет'),noId=!!checks.find(c=>c.key==='identity')?.note.startsWith('Удостоверения нет');
-  const papers=[noRights?'документа о праве нет (жильё будет «не проверено»)':'документ о праве приложен',noId?'удостоверения нет (личность будет «не подтверждена»)':'удостоверение приложено'];
+  const kind=review.property_type||'',papers=[noRights?'документа о праве нет (будет «'+stayWords(kind).unchecked+'»)':'документ о праве приложен',noId?'удостоверения нет (личность будет «не подтверждена»)':'удостоверение приложено'];
   const reason=verdict==='escalate'?'ИИ просит вашего решения: '+checksSummary(checks,['risk']):verdict==='fix'?'Не хватает: '+checksSummary(checks,['fix']):review.role==='owner'?'Правила пройдены, '+papers.join(', ')+'. Проверьте поля, фото и описание'+(noRights&&noId?'':', сверьте ФИО с владельцем и получателем Kaspi')+' и решите':'Правила пройдены, '+papers[1]+'. '+(noId?'Проверьте анкету и решите':'Сверьте его с профилем и решите');
   await db.batch(list.map(admin=>note(db,admin,what+' ждёт проверки. '+reason+'. Админка → Проверки.','admin:review:'+reviewId+':'+admin,at)));
  }

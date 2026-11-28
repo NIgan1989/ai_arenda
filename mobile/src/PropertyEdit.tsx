@@ -61,7 +61,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const back=(key:string,to:()=>void)=>()=>{if(entry.current===key){onClose();return;}entry.current=null;to();};
  const toList=()=>{setOpen(null);if(!held)setError('');};
  // Removing is confirmed with a swipe; the server deletes a place without history and archives one with bookings.
- async function remove(){if(!onRemove||busy)return;setBusy(true);setRemoveError('');try{await onRemove();}catch(x:any){setRemoveError(x?.message||t('Не удалось удалить жильё.'));}finally{setBusy(false);}}
+ async function remove(){if(!onRemove||busy)return;setBusy(true);setRemoveError('');try{await onRemove();}catch(x:any){setRemoveError(x?.message||t('Не удалось удалить.'));}finally{setBusy(false);}}
  // After the address is saved the service has already moved the pin by the new address when it found the house.
  // The owner's own choice on the map (or a house found while he typed) is saved on top; true when a pin now matches the address.
  async function savePin(saved:Row):Promise<boolean|null>{
@@ -77,7 +77,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   try{const fresh=await onSave(editRequest(next,p));let saved=fresh||{...p,listing_version:(p.listing_version||0)+1};const b=fresh?editBody(fresh):next;
    const pinned=what==='place'?await savePin(saved):null;if(pinned!==null)saved={...saved,mapped:pinned||saved.mapped};
    setP(saved);setBase(b);setDraft(b);if(!stay)setOpen(null);setHeld(false);setError('');
-   setDone(what==='place'?(saved.address_check?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.'):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]);}
+   setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]);}
   catch(e:any){const message=e?.message||t('Не удалось сохранить.');errorRu.current=String(e?.ru||message);
    // Publishing waits for the administrator: the place is sent for review instead of failing, and is shown once approved.
    if(what==='publish'&&next.published&&onReview&&needsReview(errorRu.current)){try{const kept={...next,published:false};if(held){const fresh=await onSave(editRequest(kept,p));setP(fresh||p);const b=fresh?editBody(fresh):kept;setBase(b);setDraft(b);}await onReview(reviewRequest({id:p.id,title:next.title,city:next.city,address:next.address}));if(call&&p.id){try{const now=await call('map/spot',{propertyId:p.id});setP((o:Row)=>({...o,mapped:!!now.saved}));}catch{}}setSent(true);setHeld(false);setDone('');setError('');setOpen(null);return;}catch(r:any){setError(r?.message||message);setHeld(true);setOpen(null);return;}}
@@ -103,7 +103,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  if(sub==='posts'&&p.id)return <EditSheet title={t('Посты')} onBack={back('posts',toOverview)} onClose={onClose}><PostsOf propertyId={p.id}/></EditSheet>;
  if(sub==='staff'&&p.id)return <PropertyStaff propertyId={p.id} kind={base.details.type} onBack={back('staff',toOverview)} onClose={onClose} onChanged={name=>setP((o:Row)=>({...o,staff_name:name}))}/>;
  if(sub==='rooms'&&p.id&&call)return <RoomCount property={p} call={call} onBack={back('rooms',toOverview)} onClose={onClose} onChanged={units=>setP((o:Row)=>({...o,units}))}/>;
- if(sub==='rights'&&p.id)return <RightsSheet propertyId={p.id} approved={!!p.verified} onBack={back('rights',toOverview)} onClose={onClose}/>;
+ if(sub==='rights'&&p.id)return <RightsSheet propertyId={p.id} approved={!!p.verified} kind={base.details.type} onBack={back('rights',toOverview)} onClose={onClose}/>;
  // The type is a list of its own over the step «Жильё»: a choice closes it, the step saves it with the rest.
  if(sub==='kind')return <EditSheet title={t('Тип объекта')} onBack={toOverview} onClose={onClose}>
   <KindPicker inline staff={false} kind={d.type} ownStaff={draft.ownStaff} onChange={v=>{setDraft(o=>({...o,ownStaff:v.ownStaff??o.ownStaff,details:{...o.details,type:v.type??o.details.type}}));if(v.type)setSub(null);}}/>
@@ -148,7 +148,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <AddressField kind="city" label={t('Город или село')} value={draft.city} max={80} onChange={v=>{setPlace('');set({city:v});}} onPick={c=>setPlace(c.id||'')}/>
     <AddressField kind="district" label={t('Район')} value={draft.district} city={draft.city} place={place} max={120} placeholder={t('Например, Центр')} onChange={v=>set({district:v})}/>
     <AddressField kind="street" label={t('Точный адрес')} value={draft.address} city={draft.city} place={place} max={300} placeholder={t('Улица, дом, номер')} onChange={v=>set({address:v})} onPick={c=>{if(c.district&&!draft.district.trim())set({district:c.district});}}/>
-    <EditNote text={base.published&&(draft.address!==base.address||draft.city!==base.city||draft.district!==base.district)?t('Новый адрес проверит администратор. До проверки новые гости не увидят жильё, брони останутся в силе.'):t('Адрес увидит только гость с подтверждённой бронью.')}/>
+    <EditNote text={base.published&&(draft.address!==base.address||draft.city!==base.city||draft.district!==base.district)?(isVenue(d.type)?t('Новый адрес проверит администратор. До проверки новые гости не увидят объект, брони останутся в силе.'):t('Новый адрес проверит администратор. До проверки новые гости не увидят жильё, брони останутся в силе.')):t('Адрес увидит только гость с подтверждённой бронью.')}/>
     {!!call&&!!p.id&&<AddressPin propertyId={p.id} city={draft.city} district={draft.district} address={draft.address} place={place} call={call} onChoice={c=>{pick.current=c;}}/>}
    </>}
    {open==='text'&&<>
@@ -171,7 +171,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     {/* «Услуги» of a car place (lib/venue-services.ts): the guest picks one, it holds the box for its minutes at its price. */}
     <EditHeading title={t('Услуги')}/>
     {list.map((s,i)=><View key={i}>
-     <EditField label={t('Услуга {n}',{n:i+1})} value={s.name} onChange={v=>put(i,{name:v})} max={60} placeholder={t('Например, Комплекс')}/>
+     <EditField label={t('Услуга {n}',{n:i+1})} value={s.name} onChange={v=>put(i,{name:v})} max={60} placeholder={t('Например, мойка кузова')}/>
      <EditCount title={t('Время')} value={s.minutes} text={minutesWords(s.minutes)} min={15} max={720} step={15} onChange={n=>put(i,{minutes:n})}/>
      <EditNumber title={t('Цена')} unit="₸" line={t('Легковая')} value={s.price} onChange={n=>put(i,{price:n})}/>
      {/* «Цена по классу машины»: 0 — как у легковой (lib/venue-services.ts servicePrice). */}
@@ -215,25 +215,26 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    </View>}
    {open==='prices'&&<>
     {/* «Предоплата или оплата при заселении» (lib/prepay.ts): a new place is paid at the door until five completed stays. */}
-    <EditChips label={t('Как гость платит')} value={r.prepayPercent} options={PREPAY_CHOICES.map(n=>[n,n?t('Предоплата {n}%',{n}):t('При заселении')] as [number,string])} onChange={n=>setR({prepayPercent:n})}/>
+    <EditChips label={t('Как гость платит')} value={r.prepayPercent} options={PREPAY_CHOICES.map(n=>[n,n?t('Предоплата {n}%',{n}):isVenue(d.type)?t('На месте'):t('При заселении')] as [number,string])} onChange={n=>setR({prepayPercent:n})}/>
     <EditNote text={prepayNote(prepayState(r.prepayPercent,Number(p.prepay?.completed)||0))}/>
     {/* «Скидка постоянного гостя» (lib/rental-policy.ts): a guest who already stayed books again in the app, not by phone. */}
     <EditChips label={t('Скидка постоянным гостям')} value={r.repeatDiscount} options={REPEAT_CHOICES.map(n=>[n,n?'−'+n+'%':t('Нет')] as [number,string])} onChange={n=>setR({repeatDiscount:n})}/>
-    <EditNote text={t('Гость, который уже жил у вас, забронирует снова через приложение, а не по телефону.')}/>
+    <EditNote text={isVenue(d.type)?t('Гость, который уже был у вас, забронирует снова через приложение, а не по телефону.'):t('Гость, который уже жил у вас, забронирует снова через приложение, а не по телефону.')}/>
    </>}
    {open==='checkin'&&<>
     {!isVenue(d.type)&&<View style={x.pair}><View style={x.half}><EditField label={t('Заезд с')} value={r.checkinTime} onChange={v=>setR({checkinTime:v})} max={5} placeholder="14:00" keyboard="numbers-and-punctuation"/></View><View style={x.half}><EditField label={t('Выезд до')} value={r.checkoutTime} onChange={v=>setR({checkoutTime:v})} max={5} placeholder="12:00" keyboard="numbers-and-punctuation"/></View></View>}
-    <EditChips label={isVenue(d.type)?t('Как гости попадут внутрь'):t('Как гость получит ключи')} value={d.checkinMethod} options={Object.entries(checkinMethods) as [string,string][]} onChange={id=>setD({checkinMethod:id})}/>
-    <View><EditNumber title={isVenue(d.type)?t('Перерыв между бронями'):t('Уборка между гостями')} unit={t('мин')} value={draft.cleaningMinutes} max={1440} onChange={n=>set({cleaningMinutes:n})} last/></View>
+    {/* A car comes to its box: nothing to enter. A bath or a hall is opened by its administrator, never «хозяин». */}
+    {!isAuto(d.type)&&<EditChips label={isVenue(d.type)?t('Как гости попадут внутрь'):t('Как гость получит ключи')} value={d.checkinMethod} options={isVenue(d.type)?[['meet',t('Встречает администратор')],['lockbox',checkinMethods.lockbox],['smartlock',checkinMethods.smartlock]]:Object.entries(checkinMethods) as [string,string][]} onChange={id=>setD({checkinMethod:id})}/>}
+    <View><EditNumber title={isAuto(d.type)?t('Перерыв между машинами'):isVenue(d.type)?t('Перерыв между бронями'):t('Уборка между гостями')} unit={t('мин')} value={draft.cleaningMinutes} max={1440} onChange={n=>set({cleaningMinutes:n})} last/></View>
     {!!call&&!!p.id&&<>
-     <EditField label={t('Инструкция для заселения')} value={access} onChange={setAccess} max={2500} placeholder={t('Подъезд 2, код домофона 45, ключ в сейфе у двери, код 1234')} multiline/>
-     <EditNote text={accessState&&accessState!=='…'?accessState:p.access_version>0?t('Инструкция уже сохранена. Новая заменит её.'):t('Её увидят только гость перед заездом и исполнитель на уборке. Хранится зашифрованной.')} tone={accessState&&accessState!=='…'?'error':undefined}/>
+     <EditField label={isAuto(d.type)?t('Как подъехать'):isVenue(d.type)?t('Инструкция для входа'):t('Инструкция для заселения')} value={access} onChange={setAccess} max={2500} placeholder={isAuto(d.type)?t('Въезд с улицы Ломова, боксы справа, администратор в первом боксе'):isVenue(d.type)?t('Вход со двора, звонок у двери, администратор встретит'):t('Подъезд 2, код домофона 45, ключ в сейфе у двери, код 1234')} multiline/>
+     <EditNote text={accessState&&accessState!=='…'?accessState:p.access_version>0?t('Инструкция уже сохранена. Новая заменит её.'):isVenue(d.type)?t('Её увидят только гость перед приходом и исполнитель на уборке. Хранится зашифрованной.'):t('Её увидят только гость перед заездом и исполнитель на уборке. Хранится зашифрованной.')} tone={accessState&&accessState!=='…'?'error':undefined}/>
     </>}
    </>}
    {open==='rules'&&<>
     {/* The rules are strict words: what is allowed is said as a fact («Питомцы разрешены»), parties are not offered. */}
-    <EditChips many value={(['pets','smoking'] as const).filter(k=>d[k])} options={([['pets',t('Питомцы разрешены')],['smoking',t('Курение разрешено')]] as ['pets'|'smoking',string][]).filter(([k])=>!isBanquet(d.type)||k==='smoking')} onChange={k=>setD({[k]:!d[k]})}/>
-    <EditField label={t('Правила и возврат депозита')} value={r.houseRules} onChange={v=>setR({houseRules:v})} max={2500} placeholder={t('Тишина после 23:00. Депозит вернём в день выезда после проверки.')} multiline/>
+    <EditChips many value={(['pets','smoking'] as const).filter(k=>d[k])} options={([['pets',t('Питомцы разрешены')],['smoking',t('Курение разрешено')]] as ['pets'|'smoking',string][]).filter(([k])=>!isVenue(d.type)||k==='smoking')} onChange={k=>setD({[k]:!d[k]})}/>
+    <EditField label={t('Правила и возврат депозита')} value={r.houseRules} onChange={v=>setR({houseRules:v})} max={2500} placeholder={isAuto(d.type)?t('Ценные вещи заберите из машины. Депозит вернём после осмотра бокса.'):isVenue(d.type)?t('Свои продукты по согласованию. Депозит вернём после осмотра в тот же день.'):t('Тишина после 23:00. Депозит вернём в день выезда после проверки.')} multiline/>
     <EditNote text={t('Не пишите здесь коды замков и личные контакты.')}/>
    </>}
    {!!error&&<EditNote text={error} tone="error"/>}
@@ -251,13 +252,13 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   ...(p.id&&isAuto(base.details.type)?[{key:'posts' as Sub,icon:'calendar' as MenuIcon,title:t('Посты'),line:t('Боксы и очередь сейчас')}]:[]),
   ...(p.id?[{key:'staff' as Sub,icon:'user' as MenuIcon,title:t('Сотрудники'),line:p.staff_name||t('Не назначены')}]:[]),
   ...(p.id&&!base.ownStaff?[{key:'cleaner' as Sub,icon:'users' as MenuIcon,title:t('Постоянный исполнитель'),line:p.regular_cleaner_name||t('Не закреплён')}]:[]),
-  ...(p.id?[{key:'calendars' as Sub,icon:'calendar' as MenuIcon,title:t('Календари площадок'),line:t('Airbnb, Booking, Суточно')}]:[]),
+  ...(p.id&&!isVenue(base.details.type)?[{key:'calendars' as Sub,icon:'calendar' as MenuIcon,title:t('Календари площадок'),line:t('Airbnb, Booking, Суточно')}]:[]),
  ];
  const rights=!!p.id&&!p.demo_owner;
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
-  menu={onRemove?[{title:t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
+  menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
   foot={confirm?<View style={x.confirm}>
-   <Text style={x.confirmText}><Text style={x.strong}>{t('Удалить «{title}»?',{title:base.title||t('жильё')})} </Text>{t('Гости больше его не увидят. Если по нему были брони, история броней и оплат сохранится.')}</Text>
+   <Text style={x.confirmText}><Text style={x.strong}>{t('Удалить «{title}»?',{title:base.title||t('без названия')})} </Text>{t('Гости больше его не увидят. Если по нему были брони, история броней и оплат сохранится.')}</Text>
    {!!removeError&&<EditNote text={removeError} tone="error"/>}
    <SwipeConfirm key={removeError} label={t('Проведите, чтобы удалить')} disabled={busy} onConfirm={()=>void remove()}/>
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>

@@ -31,7 +31,9 @@ class D1 {
 }
 const db=new D1(),owner=new RentalService(db,'owner'),guest=new RentalService(db,'guest'),worker=new RentalService(db,'worker'),other=new RentalService(db,'other');
 let property,booking,job;
-const start=Date.now()+2*86400000;
+// Two days ahead at 14:00 in Almaty: a stay that ended at night would move its cleaning to 09:00 (quiet hours of the
+// autopilot, lib/night-hours.ts), and the tests here would then depend on the hour they run.
+const start=(()=>{const d=new Date(Date.now()+2*86400000);d.setUTCHours(9,0,0,0);return d.getTime();})();
 const iso=n=>new Date(n).toISOString();
 function listingBody(photos=[],extra={}){return {title:'Listing form test',city:'Павлодар',district:'Центр',address:'PRIVATE UNIT ADDRESS',description:'Подробное учебное описание квартиры: отдельная спальня, оборудованная кухня, тихий двор и удобный транспорт.',price:15000,rooms:1,capacity:2,cleaningMinutes:90,photos,published:false,expectedVersion:0,policyVersion:0,details:{type:'studio',area:35,beds:2,bathrooms:1,floor:2,floors:5,checkinMethod:'meet',amenities:['wifi','kitchen'],pets:false,smoking:false,parties:false},rental:{hourlyPrice:2000,minHours:2,nightlyPrice:14000,checkinTime:'14:00',checkoutTime:'12:00',deposit:10000,houseRules:'Тихие часы 22:00–08:00. Депозит возвращается после проверки.'},...extra};}
 

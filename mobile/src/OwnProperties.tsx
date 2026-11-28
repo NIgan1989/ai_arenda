@@ -11,7 +11,7 @@ import {T} from './tokens';
 import {money,type Row} from './model';
 import {Photo} from './ListingMedia';
 import {RecordFacts,RecordActions,type RecordAction} from './RecordCard';
-import {propertyTypes,isBanquet,isVenue,isHourlyVenue} from '../../lib/listings';
+import {propertyTypes,isAuto,isBanquet,isVenue,isHourlyVenue} from '../../lib/listings';
 import {servicesOf} from '../../lib/venue-services';
 import {processStatus} from '../../lib/process-status';
 import {clock} from '../../lib/rental-policy';
@@ -101,8 +101,8 @@ function PropertyCard({property:p,first,bookings,busy,open,onToggle,onEdit,onSet
   {open&&<>
    <RecordFacts rows={[
     [t('Адрес'),[p.city,p.district,p.address].filter(Boolean).join(', ')],
-    [t('Гостей'),[bath||hall?t('до {n}',{n:p.capacity||1}):t('{n} · {rooms} комн.',{n:p.capacity||1,rooms:p.rooms||1}),d.area?t('{area} м²',{area:d.area}):''].filter(Boolean).join(' · ')],
-    [t('Цена'),bath&&servicesOf(d).length?ownerPrice(p).line:hall?(perGuest?t('{v} за гостя · от {least} гост.',{v:money(perGuest),least}):t('не задана')):bath&&policy.hourly_price?[t('{v} / ч',{v:money(policy.hourly_price)}),policy.min_hours?t('от {minHours} ч',{minHours:policy.min_hours}):''].filter(Boolean).join(' · '):[t('{v} / сутки',{v:money(p.price)}),policy.hourly_price?t('{v} / ч',{v:money(policy.hourly_price)}):''].filter(Boolean).join(' · ')],
+    isAuto(d.type)?[t('Боксов'),String(Math.max(1,Number(p.units?.total)||1))]:[t('Гостей'),[bath||hall?t('до {n}',{n:p.capacity||1}):t('{n} · {rooms} комн.',{n:p.capacity||1,rooms:p.rooms||1}),d.area?t('{area} м²',{area:d.area}):''].filter(Boolean).join(' · ')],
+    [t('Цена'),(bath||hall)&&ownerPrice(p).line?ownerPrice(p).line+(hall&&perGuest?' · '+t('от {least} гост.',{least}):bath&&!servicesOf(d).length&&policy.min_hours?' · '+t('от {minHours} ч',{minHours:policy.min_hours}):''):hall?(perGuest?t('{v} за гостя · от {least} гост.',{v:money(perGuest),least}):t('не задана')):bath&&policy.hourly_price?[t('{v} / ч',{v:money(policy.hourly_price)}),policy.min_hours?t('от {minHours} ч',{minHours:policy.min_hours}):''].filter(Boolean).join(' · '):[t('{v} / сутки',{v:money(p.price)}),policy.hourly_price?t('{v} / ч',{v:money(policy.hourly_price)}):''].filter(Boolean).join(' · ')],
     (hall||bath)&&[t('Время'),venueSummary(d.type,policy.venue_hours)],
     !bath&&!hall&&[t('Заезд'),t('{v} · выезд {v2}',{v:clock(policy.checkin_minutes??840),v2:clock(policy.checkout_minutes??720)})],
     [t('Фото'),p.photos?.length?String(p.photos.length):t('нет, добавьте, чтобы показать гостям')],

@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {forms,t} from '../../lib/i18n';
 // Adding a place in the app (thread «Сделать формы под каждый тип жилья», 2026-11-28): first the kind, then a form of
 // that kind only, then the address, the photos and publishing. Three steps:
 //  1. «Что вы сдаёте?» — the owner tells about the place in his own words; the AI shows at once which kind it read
@@ -180,7 +180,7 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
    <View style={q.heading}>
     <View style={q.kindHead}><KindIcon id={draft.type} size={28} color={C.ink}/><Text accessibilityRole="header" style={[q.title,{flex:1}]}>{propertyTypes[draft.type as keyof typeof propertyTypes]}</Text>
      <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>{setStep(0);setListOpen(true);setError('');onTop?.();}} hitSlop={8}><Text style={q.rowGo}>{t('Другой тип')}</Text></Pressable></View>
-    <Text style={q.sub}>{found.length?t('ИИ заполнил по рассказу: {n}. Проверьте отмеченное.',{n:found.length}):t('Заполните поля этого типа.')}</Text>
+    <Text style={q.sub}>{found.length?t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')}):t('Заполните поля этого типа.')}</Text>
    </View>
    <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
@@ -221,7 +221,7 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
    <View style={q.doneMark}><Text style={q.doneMarkText}>✓</Text></View>
    {heading(draftTitle(draft),saved.message,(saved.placed?t('Метку на карте ИИ поставил сам по адресу.')+' ':'')+(mode==='auto'?(draft.ownStaff?t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам.'):t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам и закажет уборку.')):t('Запросы гостей будут приходить вам.')))}
    {/* «Право сдавать жильё» right here, not only in the place's card on the map: the owner finds it while the place is fresh. */}
-   <RightDocs propertyId={saved.id} approved={false}/>
+   <RightDocs propertyId={saved.id} approved={false} kind={draft.type}/>
    <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,q.segOn]}/>)}</View>
    {onMap&&<Pressable accessibilityRole="button" onPress={()=>onMap(saved.id)} style={({pressed})=>[q.next,q.wide,pressed&&{opacity:.85}]}><Text style={q.nextText}>{saved.placed?t('Метка по адресу: посмотреть'):t('Показать на карте')}</Text></Pressable>}
    <Pressable accessibilityRole="button" onPress={()=>onDone(saved)} style={({pressed})=>[onMap?q.outline:q.next,q.wide,pressed&&{opacity:.85}]}><Text style={onMap?q.outlineText:q.nextText}>{t('Готово')}</Text></Pressable>

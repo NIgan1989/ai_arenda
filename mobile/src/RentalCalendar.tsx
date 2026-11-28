@@ -1,4 +1,6 @@
 import {dateText,L,t as tr,tServer} from '../../lib/i18n';
+import {isVenue} from '../../lib/listings';
+import {ownerPrice} from '../../lib/place-words';
 import React,{useEffect,useMemo,useState} from 'react';
 import {Image,View,Text,Pressable,StyleSheet} from 'react-native';
 import {menuIcons} from './AccountRows';
@@ -48,7 +50,8 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged}:{
  const advice=owner&&flat?(data.approvals||[]).find((a:Row)=>a.kind==='price'&&a.canDecide&&a.price?.propertyId===flat.id):undefined;
  const dayPanel=owner&&flat&&day>=today&&!dayTaken?<View style={c.ownerDay}>
   <Text style={c.dayState}>{dayShut?tr('Закрыт для гостей'):tr('Свободно')}</Text>
-  {!dayShut&&typeof flat.price==='number'&&<Text style={c.dayPrice}>{money(flat.price)}<Text style={c.dayUnit}>{'  '+tr('за сутки')}</Text></Text>}
+  {/* The price of this kind: a home by the day; a bath, a field or a car place by its hour or service; a hall per guest. */}
+  {!dayShut&&(isVenue(flat.details?.type)?!!ownerPrice(flat).line&&<Text style={c.dayPrice}>{ownerPrice(flat).line}</Text>:typeof flat.price==='number'&&<Text style={c.dayPrice}>{money(flat.price)}<Text style={c.dayUnit}>{'  '+tr('за сутки')}</Text></Text>)}
   {dayShut&&<Text style={c.dayNote}>{tr('Гости из приложения не смогут забронировать этот день.')}</Text>}
   {!!advice&&!dayShut&&<View style={c.advice}><AiMark/><View style={c.copy}><Text style={c.adviceTitle}>{tr('ИИ советует {v}',{v:money(Number(advice.price.to))})}</Text><Text style={c.dayNote}>{[advice.price.reasons?.[0]?tServer(String(advice.price.reasons[0])):'',tr('Цена сменится для всех дней.')].filter(Boolean).join('. ')}</Text></View></View>}
   <View style={c.dayButtons}>

@@ -1,3 +1,4 @@
+import {ownerPrice} from './place-words';
 import {adminInvites,createPartnerCode,setPartnerCodeActive} from './invites';
 import {smsReady} from './sms';
 import {answerObjection,objectionQueue} from './reliability-objection';
@@ -45,8 +46,12 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='reviews'){
   const state=await securityState(service,'guest',true);
   // The AI administrator's checks travel with each request; requests it asks about come first, those waiting on the participant last.
-  const parse=(r:Row)=>{let checks=[];try{checks=JSON.parse(r.ai_checks||'[]');}catch{}return {...r,ai_checks:checks};};
-  const pendingReviews=(await service.all("SELECT r.*,u.name,p.title,p.city,p.district,p.address,p.price,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status='pending' ORDER BY CASE r.ai_verdict WHEN 'escalate' THEN 0 WHEN '' THEN 1 WHEN 'approve' THEN 1 ELSE 2 END,r.created_at LIMIT 100")).map(parse);
+  // The price of the place in the words of its kind (lib/place-words.ts ownerPrice): a car wash «от 3 000 ₸», a bath
+  // «5 000 ₸ / час», a hall «8 000 ₸ за гостя», never the technical day price.
+  const parse=(r:Row)=>{let checks=[],details:Row={};try{checks=JSON.parse(r.ai_checks||'[]');}catch{}try{details=JSON.parse(r.details||'{}');}catch{}
+   const {details:_d,hourly_price,extra_guest_price,...rest}=r;
+   return {...rest,ai_checks:checks,...(r.property_id?{property_type:details.type||'',price_line:ownerPrice({price:r.price,details,policy:{hourly_price,extra_guest_price}}).line}:{})};};
+  const pendingReviews=(await service.all("SELECT r.*,u.name,p.title,p.city,p.district,p.address,p.price,(SELECT d.details FROM property_details d WHERE d.property_id=p.id) details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status='pending' ORDER BY CASE r.ai_verdict WHEN 'escalate' THEN 0 WHEN '' THEN 1 WHEN 'approve' THEN 1 ELSE 2 END,r.created_at LIMIT 100")).map(parse);
   const aiDecided=(await service.all("SELECT r.id,r.role,r.status,r.reviewed_at,r.valid_until,r.ai_checks,u.name,p.title,p.city FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.reviewer_id=? AND r.reviewed_at>? ORDER BY r.reviewed_at DESC LIMIT 30",AI_REVIEWER,Math.floor(Date.now()/1000)-7*86400)).map(parse);
   const policy=await service.one("SELECT ai_review,require_owner_review,require_cleaner_review,version FROM pilot_policy WHERE id='global'");
   await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,policy};

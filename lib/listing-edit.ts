@@ -32,7 +32,7 @@ export function banquetPrice(b:Pick<EditBody,'price'|'rental'>){const least=Math
 export function withBanquetPrice<T extends Pick<EditBody,'price'|'rental'>>(b:T,perGuest:number,least:number):T{const n=Math.max(1,Math.floor(least)||1),g=Math.max(0,Math.floor(perGuest)||0);return {...b,price:Math.max(100,g*n),rental:{...b.rental,includedGuests:n,extraGuestPrice:g,hourlyPrice:0,nightlyPrice:0}};}
 // A bath is not «жильё» and has no check-in hours: its two steps are named for what the owner fills in there.
 export function stepTitle(type:string,key:EditStep):string{
- if(isHourlyVenue(type)){if(key==='flat')return t('Объект');if(key==='checkin')return t('Приход гостей');}
+ if(isHourlyVenue(type)){if(key==='flat')return t('Объект');if(key==='checkin')return isAuto(type)?t('Приезд'):t('Приход гостей');}
  if(isBanquet(type)){if(key==='flat')return t('Зал');if(key==='prices')return t('Цена и меню');if(key==='checkin')return t('Приход гостей');}
  return EDIT_STEPS.find(s=>s.key===key)!.title;
 }
@@ -49,7 +49,7 @@ export function stepLine(b:EditBody,key:EditStep):string{
    if(isAuto(d.type)&&d.services?.length)return [t('Услуги: {n}',{n:d.services.length}),t('от {v}',{v:money(Math.min(...d.services.map(x=>x.price)))}),r.hourlyPrice?t('{v}/ч без услуги',{v:money(r.hourlyPrice)}):''].filter(Boolean).join(' · ');
    return isHourlyVenue(d.type)?[r.hourlyPrice?t('{v}/ч',{v:money(r.hourlyPrice)}):t('Цена за час не задана'),r.hourlyPrice?t('от {minHours} ч',{minHours:r.minHours}):'',r.includedGuests&&r.extraGuestPrice?t('+{v} за гостя сверх {includedGuests}',{v:money(r.extraGuestPrice),includedGuests:r.includedGuests}):''].filter(Boolean).join(' · ')
    :[money(b.price),r.hourlyPrice?t('{v}/ч',{v:money(r.hourlyPrice)}):'',r.repeatDiscount?t('постоянным −{n}%',{n:r.repeatDiscount}):''].filter(Boolean).join(' · ');
-  case 'checkin':return isVenue(d.type)?t('{v} · уборка {cleaningMinutes} мин',{v:(checkinMethods[d.checkinMethod]||t('Не выбрано')),cleaningMinutes:b.cleaningMinutes}):r.checkinTime+'–'+r.checkoutTime;
+  case 'checkin':return isAuto(d.type)?t('Перерыв между машинами {n} мин',{n:b.cleaningMinutes}):isVenue(d.type)?t('{v} · перерыв {cleaningMinutes} мин',{v:(d.checkinMethod==='meet'?t('Встречает администратор'):checkinMethods[d.checkinMethod]||t('Не выбрано')),cleaningMinutes:b.cleaningMinutes}):r.checkinTime+'–'+r.checkoutTime;
   case 'rules':return r.houseRules.trim()?(d.pets?t('с питомцами'):t('без питомцев')):t('Не написаны');
  }
 }
