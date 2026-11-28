@@ -1,3 +1,4 @@
+import {t} from '../../lib/i18n';
 import React,{createContext,useContext,type ReactNode} from 'react';
 import {View,Text,Pressable,Switch,StyleSheet,Image} from 'react-native';
 import {C,type} from './styles';
@@ -25,10 +26,12 @@ export function Group({title,children,space=false}:{title?:string;children:React
 export function Btn({title,onPress,kind='dark',disabled=false,label}:{title:string;onPress:()=>void;kind?:'dark'|'line'|'danger';disabled?:boolean;label?:string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[a.btn,kind==='line'&&a.btnLine,kind==='danger'&&a.btnDanger,(disabled||pressed)&&{opacity:.5}]}><Text style={[a.btnText,kind==='line'&&{color:C.ink}]}>{title}</Text></Pressable>;
 }
-export function Row({title,value,note,onPress,open,danger=false,disabled=false,empty=false,icon,tint}:{icon?:MenuIcon;tint?:string;title:string;value?:string|number|null;note?:string;onPress:()=>void;open?:boolean;danger?:boolean;disabled?:boolean;empty?:boolean}){
+// count: a red number before the chevron, for what waits for the person's own action (not a plain total).
+export function Row({title,value,note,onPress,open,danger=false,disabled=false,empty=false,icon,tint,count=0}:{icon?:MenuIcon;tint?:string;title:string;value?:string|number|null;note?:string;onPress:()=>void;open?:boolean;danger?:boolean;disabled?:boolean;empty?:boolean;count?:number}){
  const shown=value!==undefined&&value!==null&&value!=='';
- return <Pressable accessibilityRole="button" accessibilityState={open===undefined?{disabled}:{expanded:open,disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}><RowIcon icon={icon} tint={danger?C.danger:tint}/><View style={shown?a.grow:a.wide}><Text style={[a.title,danger&&a.danger]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[a.value,empty&&a.empty]}>{value}</Text>}{!danger&&<Text style={a.chevron}>{open?'⌄':'›'}</Text>}</Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityState={open===undefined?{disabled}:{expanded:open,disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}><RowIcon icon={icon} tint={danger?C.danger:tint}/><View style={shown?a.grow:a.wide}><Text style={[a.title,danger&&a.danger]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[a.value,empty&&a.empty]}>{value}</Text>}<Count n={count}/>{!danger&&<Text style={a.chevron}>{open?'⌄':'›'}</Text>}</Pressable>;
 }
+export function Count({n}:{n:number}){return n>0?<View accessible accessibilityLabel={t('Ждут: {n}',{n})} style={a.count}><Text style={a.countText}>{n>99?'99+':n}</Text></View>:null;}
 export function SwitchRow({title,note,checked,onChange,disabled=false,icon,tint}:{icon?:MenuIcon;tint?:string;title:string;note?:string;checked:boolean;onChange:(value:boolean)=>void;disabled?:boolean}){
  return <View style={a.row}><RowIcon icon={icon} tint={tint}/><View style={a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View><Switch accessibilityLabel={title} value={checked} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/></View>;
 }
@@ -48,6 +51,7 @@ export const a=StyleSheet.create({
  title:{...type.label,color:C.ink,fontWeight:'600'},note:{...type.caption,color:C.muted},
  value:{...type.label,color:C.muted,flex:1,minWidth:0,textAlign:'right'},empty:{color:C.ink,fontWeight:'600'},danger:{color:C.danger},
  chevron:{...type.subtitle,color:C.lineStrong,width:12,textAlign:'center'},
+ count:{minWidth:22,height:22,borderRadius:T.radius.full,paddingHorizontal:6,backgroundColor:C.danger,alignItems:'center',justifyContent:'center',marginLeft:8},countText:{fontSize:T.font.caption[0],lineHeight:T.font.caption[1],fontWeight:'700',color:C.onAccent},
  body:{paddingHorizontal:16,paddingBottom:16,gap:12},notice:{paddingHorizontal:16,paddingBottom:12},
  head:{flexDirection:'row',alignItems:'center',gap:12},name:{...type.title,color:C.ink,fontWeight:'600',letterSpacing:-.3},
  edit:{minHeight:T.control.touch,paddingHorizontal:16,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,justifyContent:'center'},editText:{...type.label,color:C.ink,fontWeight:'600'},

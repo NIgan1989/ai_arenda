@@ -3,6 +3,7 @@ import React,{useEffect,useState} from 'react';
 import {Animated,Easing,Modal,Platform,Pressable,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Photo} from './ListingMedia';
+import {CountBadge} from './WorkspaceNavigation';
 import {C,type} from './styles';
 import {T} from './tokens';
 
@@ -12,9 +13,9 @@ import {T} from './tokens';
 // the cleaner's switch takes new offers or stops them.
 const native=Platform.OS!=='web';
 export type PlateToggle={on:boolean;label:string;busy:boolean;onChange:(on:boolean)=>void};
-export function RolePlate({avatarId,avatarName,busy,open,onProfile,title,line,dot,caret=false,expanded,onPress,toggle,width}:{avatarId?:string|null;avatarName?:string;busy:boolean;open:boolean;onProfile:()=>void;title:string;line:string;dot?:string;caret?:boolean;expanded?:boolean;onPress:()=>void;toggle?:PlateToggle;width:number}){
+export function RolePlate({avatarId,avatarName,adminWaiting=0,busy,open,onProfile,title,line,dot,caret=false,expanded,onPress,toggle,width}:{avatarId?:string|null;avatarName?:string;adminWaiting?:number;busy:boolean;open:boolean;onProfile:()=>void;title:string;line:string;dot?:string;caret?:boolean;expanded?:boolean;onPress:()=>void;toggle?:PlateToggle;width:number}){
  return <View style={[p.plate,{width}]}>
-  <Pressable accessibilityRole="button" accessibilityLabel={t('Меню и профиль')} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={onProfile} hitSlop={{top:6,bottom:6,left:8,right:4}} style={p.photo}><Photo id={avatarId} size={36} avatar name={avatarName} alt={t('Профиль')}/></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={adminWaiting>0?t('Меню и профиль. Ждут вас в управлении сервисом: {n}',{n:adminWaiting}):t('Меню и профиль')} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={onProfile} hitSlop={{top:6,bottom:6,left:8,right:4}} style={p.photo}><Photo id={avatarId} size={36} avatar name={avatarName} alt={t('Профиль')}/><CountBadge count={adminWaiting} style={{top:-6,right:-8}}/></Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={title+'. '+line} accessibilityState={caret?{expanded:!!expanded}:undefined} onPress={onPress} hitSlop={{top:4,bottom:4}} style={({pressed})=>[p.words,pressed&&p.dim]}>
    <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={p.title}>{!!dot&&<Text style={{color:dot}}>● </Text>}{title}{caret&&<Text style={p.caret}>{expanded?'  ⌃':'  ⌄'}</Text>}</Text>
    <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={p.line}>{line}</Text>

@@ -72,6 +72,8 @@ const clip=(s:string,n:number)=>s.length>n?s.slice(0,n-1)+'…':s;
 export function nativeMessage(item:Row,token:string,target:{url:string;title:string}|null,urgent:boolean,test=false):Row{
  const l=langOf(item),role=String(item.role);
  if(test)return {to:token,title:'AiQonaq',body:tIn(l,'Уведомления на этом телефоне работают.'),data:{url:'/workspace/'+role+'/map',role},sound:'default',priority:'default',channelId:'default',ttl:300};
+ // A notice of the platform administrator (0113_admin_waiting.sql): its own words, and the tap opens «Управление сервисом».
+ if(String(item.dedupe||'').startsWith('admin:'))return {to:token,title:tIn(l,'AiQonaq · Управление сервисом'),body:clip(String(item.body||''),300),data:{url:'/admin',role,admin:true,notice:String(item.notification_id||'')},sound:'default',priority:urgent?'high':'default',channelId:urgent?'urgent':'default',ttl:urgent?900:3600,...(urgent?{interruptionLevel:'time-sensitive'}:{})};
  const ru=target?.title||'AiQonaq · '+(ROLE_TITLES[role]||'событие');
  const title=ru.split(' · ').map((part,i)=>i===0||ru.startsWith('AiQonaq ·')?tIn(l,part):part).join(' · ');
  const url=target?.url||'/workspace/'+role+'/map';

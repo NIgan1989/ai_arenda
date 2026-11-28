@@ -661,7 +661,7 @@ type Props = {
   data: Row;
   menu?: ReactNode;
   // The owner's and the cleaner's top plate (RolePlate.tsx) in place of the round menu button: the photo opens the menu.
-  account?: { avatarId?: string | null; avatarName?: string; open: boolean; busy: boolean; onProfile: () => void };
+  account?: { avatarId?: string | null; avatarName?: string; adminWaiting?: number; open: boolean; busy: boolean; onProfile: () => void };
   chats?: ReactNode;
   onChanged: () => Promise<unknown>;
   onOpenProcess: (kind: 'booking' | 'job', id: string) => void;
