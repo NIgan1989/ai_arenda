@@ -31,7 +31,8 @@ import {formKind,formPlan,missingFields,publishedLine,startExtras,type FormExtra
 import {feeOf,useOwnerFee} from './RecordCard';
 type Row=Record<string,any>;
 // pinned: every card has its pin on the map (false: the address was not found; undefined: the pin was not asked for).
-type Saved={id:string;message:string;published:boolean;placed?:boolean;pinned?:boolean;cards:number};
+// pinId: the first card left without a pin, the one «Поставить метку на карте» opens.
+type Saved={id:string;message:string;published:boolean;placed?:boolean;pinned?:boolean;pinId?:string;cards:number};
 const R=T.radius,H=T.control;
 const digits=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
 const money=(n:number)=>digits(n)+' ₸';
@@ -117,16 +118,18 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
    }
    // Every card goes on the map by its address right away; the owner only checks the pin. The class goes with it: the
    // owner's choice, or the AI's guess he did not change.
-   let placed=false,pins=0,note='';
+   let placed=false,pins=0,pinId='',note='';
    for(const id of ids){
     if(stayClass&&onClass){try{await onClass({propertyId:id,stayClass,by:chosenClass?'owner':'ai'});}catch{/* the class can be set later in the editor */}}
     // saved: the pin was put now; current: the card already had the pin of this address (a copy of the first card).
-    try{const spot=(await onPlace?.({propertyId:id,...(place?{place}:{})})) as Row|undefined;placed=!!spot?.saved||placed;if(spot?.saved||spot?.current)pins++;}catch{/* the map pin can be set later */}
+    let pin=false;
+    try{const spot=(await onPlace?.({propertyId:id,...(place?{place}:{})})) as Row|undefined;placed=!!spot?.saved||placed;pin=!!(spot?.saved||spot?.current);}catch{/* the map pin can be set later */}
+    if(pin)pins++;else if(!pinId)pinId=id;
     try{await onGuestMode({propertyId:id,mode,cleaningFee:!draft.ownStaff&&draft.cleaningFee>=100?draft.cleaningFee:undefined});}catch(e:any){note=' '+(e?.message||'');}
    }
    const what=ids.length>1?t('Карточек: {n}.',{n:ids.length})+' ':'';
    const pinned=onPlace?pins===ids.length:undefined;
-   setSaved({id:ids[0],cards:ids.length,published,placed,pinned,message:what+(published?publishedLine(draft.type,pinned!==false):review?t('Сохранено черновиком и отправлено на проверку администратору: после проверки появится на карте само.'):photos.length?t('Сохранено черновиком: чтобы показать гостям, пройдите проверку в «Управление → Допуск».'):t('Сохранено черновиком. Добавьте фото, чтобы показать гостям.'))+note});setStep(3);onTop?.();
+   setSaved({id:ids[0],cards:ids.length,published,placed,pinned,pinId:pinId||undefined,message:what+(published?publishedLine(draft.type,pinned!==false):review?t('Сохранено черновиком и отправлено на проверку администратору: после проверки появится на карте само.'):photos.length?t('Сохранено черновиком: чтобы показать гостям, пройдите проверку в «Управление → Допуск».'):t('Сохранено черновиком. Добавьте фото, чтобы показать гостям.'))+note});setStep(3);onTop?.();
   }catch(e:any){setError(e?.message||t(['Не удалось сохранить зал.','Не удалось сохранить объект.','Не удалось сохранить жильё.'][sort]));}finally{setBusy(false);}
  }
  const form=formKind(draft.type),hall=isBanquet(draft.type),venue=isVenue(draft.type);
@@ -227,7 +230,7 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
    <RightDocs propertyId={saved.id} approved={false} kind={draft.type}/>
    <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,q.segOn]}/>)}</View>
    {/* Without a pin the map has nothing to show: the main button opens the address of the new card, where the pin is set. */}
-   {saved.pinned===false&&onPin?<Pressable accessibilityRole="button" onPress={()=>onPin(saved.id)} style={({pressed})=>[q.next,q.wide,pressed&&{opacity:.85}]}><Text style={q.nextText}>{t('Поставить метку на карте')}</Text></Pressable>
+   {saved.pinned===false&&onPin?<Pressable accessibilityRole="button" onPress={()=>onPin(saved.pinId||saved.id)} style={({pressed})=>[q.next,q.wide,pressed&&{opacity:.85}]}><Text style={q.nextText}>{t('Поставить метку на карте')}</Text></Pressable>
    :onMap&&<Pressable accessibilityRole="button" onPress={()=>onMap(saved.id)} style={({pressed})=>[q.next,q.wide,pressed&&{opacity:.85}]}><Text style={q.nextText}>{saved.placed?t('Метка по адресу: посмотреть'):t('Показать на карте')}</Text></Pressable>}
    <Pressable accessibilityRole="button" onPress={()=>onDone(saved)} style={({pressed})=>[onMap||saved.pinned===false&&onPin?q.outline:q.next,q.wide,pressed&&{opacity:.85}]}><Text style={onMap||saved.pinned===false&&onPin?q.outlineText:q.nextText}>{t('Готово')}</Text></Pressable>
   </View>}

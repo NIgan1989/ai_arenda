@@ -95,4 +95,7 @@ test('the line after publishing promises the map only when the card has its pin'
  // The form counts the pins of the saved cards and offers to set the pin when one is missing.
  assert.match(form,/publishedLine\(draft\.type,pinned!==false\)/);
  assert.match(form,/saved\.pinned===false&&onPin/);
+ // Of several cards it opens the one that was left without a pin, not always the first.
+ assert.match(form,/if\(pin\)pins\+\+;else if\(!pinId\)pinId=id;/);
+ assert.match(form,/onPin\(saved\.pinId\|\|saved\.id\)/);
 });
