@@ -36,7 +36,6 @@ export function kzTime(dayOffset:number,hour:number,now=Date.now()){
  const local=new Date(now+5*3600000);
  return new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()+dayOffset,hour)-5*3600000);
 }
-export function kzHour(now=Date.now()){return new Date(now+5*3600000).getUTCHours();}
 export function stayInterval(mode:'daily'|'hourly',dayOffset:number,hour:number,units:number,now=Date.now()){
  const start=kzTime(dayOffset,hour,now),end=mode==='hourly'?new Date(start.getTime()+units*3600000):kzTime(dayOffset+units,12,now);
  return {start:start.toISOString(),end:end.toISOString()};

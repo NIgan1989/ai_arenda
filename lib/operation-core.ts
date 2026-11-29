@@ -12,7 +12,6 @@ export const q=(db:D1Database,sql:string,...args:any[])=>db.prepare(sql).bind(..
 export const rows=async(db:D1Database,sql:string,...args:any[])=>(await q(db,sql,...args).all<Row>()).results;
 export const one=async(db:D1Database,sql:string,...args:any[])=>q(db,sql,...args).first<Row>();
 export function httpsEndpoint(value:string|undefined){let url:URL;try{url=new URL(value||'');}catch{throw new DomainError('Внешнее подключение ещё не настроено.',503);}if(url.protocol!=='https:'||url.username||url.password||/^(localhost|.*\.localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(url.hostname))throw new DomainError('Нужен защищённый адрес внешнего сервиса.',400);return url;}
-export function configuredOrigin(value?:string){return httpsEndpoint(value).origin;}
 export function boundedKey(body:Row){return required(body.requestKey,'Ключ операции',120);}
 export function amountInput(body:Row){if(body.confirmed!==true)throw new DomainError('Подтвердите фактическую операцию.');return number(body.amount,'Сумма, ₸',1,100000000);}
 export async function hmac(secret:string,value:string){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('');}

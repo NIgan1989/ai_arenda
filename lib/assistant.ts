@@ -1,4 +1,4 @@
-import {DomainError,number,type Role} from './domain';
+import {DomainError,type Role} from './domain';
 import {stayWords} from './stay-words';
 import {nightRule} from './night-hours';
 type Row=Record<string,any>;
@@ -7,13 +7,6 @@ const home=(b:Row)=>stayWords(b.property_type).arrive==='Заезд';
 // Quiet hours are on by default, 23:00–08:00 like the autopilot's own night (lib/night-hours.ts); each person can turn them off.
 export const defaultAssistantSettings=Object.freeze({mode:'proactive',leadMinutes:60,repeatMinutes:60,get quietEnabled(){return nightRule.on;},quietStart:'23:00',quietEnd:'08:00',urgentInQuiet:true,version:0});
 function minute(value:unknown){if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw new DomainError('Укажите время в формате ЧЧ:ММ.');const [h,m]=value.split(':').map(Number);return h*60+m;}
-export function assistantSettingsInput(body:Row){
-  if(!['reactive','important','proactive'].includes(body.mode))throw new DomainError('Выберите режим инициативности.');
-  const leadMinutes=number(body.leadMinutes,'Заблаговременность',15,1440),repeatMinutes=number(body.repeatMinutes,'Повтор подсказок',15,1440);
-  minute(body.quietStart);minute(body.quietEnd);
-  if(body.quietEnabled===true&&body.quietStart===body.quietEnd)throw new DomainError('Начало и окончание тихих часов должны отличаться.');
-  return {mode:String(body.mode),leadMinutes,repeatMinutes,quietEnabled:body.quietEnabled===true,quietStart:String(body.quietStart),quietEnd:String(body.quietEnd),urgentInQuiet:body.urgentInQuiet===true};
-}
 export function assistantBrief(data:Row,role:Role,settings:Row,t:number){
   const tasks:Row[]=[],horizon=t+settings.leadMinutes*60;
   const add=(key:string,title:string,reason:string,kind:string,section:string,entityId:string,priority:number,at=t,intent?:string)=>tasks.push({id:key,title,reason,kind,section,entityId,priority,at,intent});

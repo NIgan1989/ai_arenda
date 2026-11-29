@@ -28,7 +28,6 @@ export async function adminWaiting(db:D1Database,userId:string,now=epoch()){
  const n={reviews:Number(reviews?.count)||0,issues:Number(issues?.count)||0,reports:Number(reports?.count)||0,charges:Number(charges?.count)||0,signals:Number(signals?.count)||0};
  return {...n,work:n.reviews+n.issues+n.reports,total:n.reviews+n.issues+n.reports+n.charges+n.signals};
 }
-export type AdminWaiting=Awaited<ReturnType<typeof adminWaiting>>;
 
 // The signals themselves, newest first: the notice's own words and its kind (silence-checkin, overdue-job…).
 export async function adminSignals(db:D1Database,userId:string,now=epoch()){

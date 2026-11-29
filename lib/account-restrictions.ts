@@ -11,9 +11,7 @@ import {NOT_LET_IN} from './stay-result';
 //        looks at the complaint and lifts the hold or blocks.
 // blocked — the platform administrator closes the account: every session ends, nothing works in it, the places stay hidden.
 // The row is the state; every change is written to audit_events with its reason.
-export type Restriction='hold'|'blocked';
 
-export const restrictedOwnerSql=(alias='p')=>{if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(alias))throw new Error('Invalid table alias');return `NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=${alias}.owner_id)`;};
 export async function restrictionOf(db:D1Database,userId:string){return one(db,'SELECT kind,reason,booking_id,created_at FROM account_restrictions WHERE user_id=?',userId);}
 // A hold the background put for an unreturned refund (lib/owner-silence.ts): it lifts itself once the money is back.
 // A guest's «Меня не заселили» takes such a hold over, so only a person lifts it then.

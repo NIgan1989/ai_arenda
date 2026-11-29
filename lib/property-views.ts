@@ -3,7 +3,7 @@ import {q,type Row} from './operation-core';
 // «Показы»: how many times guests saw the card of a place in the search. The phone reports the cards a guest
 // actually had on screen, once for each answer of the search; the server keeps one number per object per day
 // and nothing about the guest. The owner sees the last seven days on the object's card (service.ts views_week).
-export const VIEW_DAYS=7,VIEW_KEEP_DAYS=30,VIEW_BATCH=60;
+export const VIEW_KEEP_DAYS=30,VIEW_BATCH=60;
 // The day in Kazakhstan time (UTC+5), as a whole number of days.
 export const viewDay=(at:number)=>Math.floor((at+18000)/86400);
 /** The ids worth counting from what a phone sent: strings, each once, no more than one search answer holds. */

@@ -9,7 +9,6 @@ import {request} from './api';
 import {SwipeConfirm} from './SwipeConfirm';
 import type {Row} from './model';
 
-export const BUSY_HOURS=[1,2,3,4,6];
 export const hhmm=(at:number)=>dateText(at*1000,{timeZone:'Asia/Almaty',hour:'2-digit',minute:'2-digit'});
 /** The mark that holds now, if any. */
 export const busyNow=(busy:Row[]|undefined,now=Date.now()/1000)=>(busy||[]).find(b=>Number(b.start)<=now+60&&Number(b.end)>now);

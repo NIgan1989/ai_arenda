@@ -5,7 +5,6 @@ import {q,rows} from './operation-core';
 // Storage deletes can fail. A checked photo keeps its pointer until the storage confirmed the delete, and the hourly
 // sweep tries again; a stored photo that no row waits for (refused, removed, replaced) is found by listing the bucket.
 export type PrivateTable='identity_docs'|'property_right_docs';
-export const PRIVATE_PHOTOS:{table:PrivateTable;prefix:string}[]=[{table:'identity_docs',prefix:'identity/'},{table:'property_right_docs',prefix:'property-rights/'}];
 
 // Deletes stored photos one by one. A checked photo loses its pointer only when its delete succeeded.
 // Returns how many are still in the storage.
