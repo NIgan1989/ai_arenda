@@ -101,10 +101,14 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
 
 export async function readAdministratorState(db:D1Database,userId:string,role:Role){
  const scope=role==='owner'?'owner_id=?':'user_id=? AND role=?',args=role==='owner'?[userId]:[userId,role];
- const tasks=(await db.prepare(`SELECT * FROM administrator_tasks WHERE ${scope} AND status='open' ORDER BY priority DESC,deadline,id LIMIT 100`).bind(...args).all<Row>()).results;
- const counts=await db.prepare(`SELECT COUNT(*) total,SUM(CASE WHEN priority=3 THEN 1 ELSE 0 END) urgent FROM administrator_tasks WHERE ${scope} AND status='open'`).bind(...args).first<Row>();
- const issues=(await db.prepare("SELECT i.* FROM administrator_issues i WHERE (i.owner_id=? AND ?='owner') OR (i.opened_by=? AND i.opened_role=?) OR (i.other_user=? AND i.other_role=?) ORDER BY i.status='open' DESC,i.created_at DESC LIMIT 50").bind(userId,role,userId,role,userId,role).all<Row>()).results;
- const run=await db.prepare("SELECT checked_at,last_success,last_error FROM administrator_runs WHERE id=?").bind('owner:'+userId).first<Row>();
- const heartbeat=await db.prepare("SELECT last_success,last_error FROM administrator_runs WHERE id='scheduler'").first<Row>();
+ // Five reads in one round trip to the base: the main screen of every role waits for them.
+ const [taskRows,counts,issueRows,run,heartbeat]=await Promise.all([
+  db.prepare(`SELECT * FROM administrator_tasks WHERE ${scope} AND status='open' ORDER BY priority DESC,deadline,id LIMIT 100`).bind(...args).all<Row>(),
+  db.prepare(`SELECT COUNT(*) total,SUM(CASE WHEN priority=3 THEN 1 ELSE 0 END) urgent FROM administrator_tasks WHERE ${scope} AND status='open'`).bind(...args).first<Row>(),
+  db.prepare("SELECT i.* FROM administrator_issues i WHERE (i.owner_id=? AND ?='owner') OR (i.opened_by=? AND i.opened_role=?) OR (i.other_user=? AND i.other_role=?) ORDER BY i.status='open' DESC,i.created_at DESC LIMIT 50").bind(userId,role,userId,role,userId,role).all<Row>(),
+  db.prepare("SELECT checked_at,last_success,last_error FROM administrator_runs WHERE id=?").bind('owner:'+userId).first<Row>(),
+  db.prepare("SELECT last_success,last_error FROM administrator_runs WHERE id='scheduler'").first<Row>(),
+ ]);
+ const tasks=taskRows.results,issues=issueRows.results;
  return {name:'ИИ-администратор',stages:administratorStages,tasks,total:counts?.total||0,urgent:counts?.urgent||0,issues,checkedAt:role==='owner'?run?.last_success||null:tasks.reduce((at,n)=>Math.max(at,n.updated_at),0)||null,backgroundAlive:!!heartbeat?.last_success&&heartbeat.last_success>Math.floor(Date.now()/1000)-180,backgroundError:heartbeat?.last_error?true:false};
 }

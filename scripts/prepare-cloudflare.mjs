@@ -21,6 +21,12 @@ export function cloudflareConfig({root=process.cwd(),databaseId,accountId,worker
   // Flat photos, job evidence and encrypted backups go to R2 once the bucket exists.
   ...(bucket?{r2_buckets:[{binding:'BUCKET',bucket_name:bucket}]}:{}),
   triggers:{crons:['* * * * *']},
+  // The Worker runs beside its D1 base, not beside the person: the base lives in Eastern Europe (EEUR, served from
+  // Stockholm), and a screen asks it dozens of times. From Almaty each query was a trip of ~90 ms; next to the base it
+  // is a few ms, and the person waits for one trip Almaty–Stockholm instead of dozens. Files of the app (assets) are
+  // still served from the nearest place. Smart Placement does not help here: it only picks places the Worker already
+  // runs in, and the traffic comes from Kazakhstan alone.
+  placement:{region:'aws:eu-north-1'},
   // Runtime secrets are supplied separately; no .dev.vars or live sessions copied.
  };
 }
