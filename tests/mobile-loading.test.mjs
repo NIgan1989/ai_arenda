@@ -44,7 +44,7 @@ test('while a screen shows its own waiting sign the long-action pill stays away'
 
 test('every wait in the product uses the one «thinking» sign, not a spinner of its own',()=>{
  const sources=dir=>readdirSync(dir).filter(f=>f.endsWith('.tsx')).map(f=>dir+'/'+f);
- for(const file of [...sources('components'),'app/chat.tsx'])assert.doesNotMatch(readFileSync(file,'utf8'),/<LoaderCircle\b/,file+' shows its own spinner; use <Thinking/> from components/thinking.tsx');
+ for(const file of sources('components'))assert.doesNotMatch(readFileSync(file,'utf8'),/<LoaderCircle\b/,file+' shows its own spinner; use <Thinking/> from components/thinking.tsx');
  for(const file of [...sources('mobile/src'),'mobile/App.tsx'])assert.doesNotMatch(readFileSync(file,'utf8'),/<ActivityIndicator\b/,file+' shows the system spinner; use <Thinking/> from mobile/src/Thinking.tsx');
  const loader=readFileSync('components/app-loader.tsx','utf8'),css=readFileSync('app/loader.css','utf8');
  assert.match(loader,/<Thinking size="sm"\/>/);assert.match(loader,/localThinking\(\)/);assert.match(css,/@keyframes thinking-turn/);assert.match(loader,/querySelectorAll\('\.thinking-sign'\)/);assert.match(readFileSync('components/thinking.tsx','utf8'),/'thinking-sign'/);

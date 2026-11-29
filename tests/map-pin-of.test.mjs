@@ -1,6 +1,5 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {load} from './helpers/platform.mjs';
 const {pinOf,pinsOf,shortPrice}=await load('map-pin-of');
 const at={longitude:76.95,latitude:52.28};
@@ -25,14 +24,3 @@ test('the site draws each row as the app\'s pin: a price or a state, one colour 
   assert.deepEqual(pinsOf([{mapKey: 'x'}, {mapKey: 'y', location: {longitude: 400, latitude: 1}}, {location: at}]), []);
 });
 
-test('the site map draws pins, beams, heat and the route of the day as the app does', () => {
-  const canvas = readFileSync('components/map-canvas.tsx', 'utf8'), pills = readFileSync('components/map-pills.tsx', 'utf8');
-  const workspace = readFileSync('components/map-workspace.tsx', 'utf8'), guest = readFileSync('components/smart-guest-map.tsx', 'utf8');
-  assert.match(canvas, /<MapPills map=\{map\.current\} pins=\{shownPins\}/);
-  assert.match(canvas, /withEchoes\(pins,echoes\.current,stage\)/);
-  assert.match(pills, /pinEvent\(last\.current/);
-  assert.match(workspace, /ownerPin\(p, processes, now, advice\.get\(p\.id\)\)/);
-  assert.match(workspace, /cleanerPin\(\{ \.\.\.job, \.\.\.p \}/);
-  assert.match(workspace, /heat=\{heat\} sparks=\{sparks\} lines=\{routeLine\}/);
-  assert.match(guest, /beams\(beamFrom, pinsOf\(items\)\)/);
-});

@@ -43,20 +43,12 @@ test('the «Сегодня» tab of a flat: requests first, then today, then wha
   assert.equal(hubLine([entries[0], { ...entries[0], key: 'second' }], now), 'Ждут ответа: 2');
 });
 
-test('the card of a flat on the map is the hub of four tabs, on the site and in the app', () => {
-  const map = read('components/map-workspace.tsx'), hub = read('components/property-hub.tsx'), chat = read('app/chat.tsx');
-  assert.match(map, /<PropertyHub /);
-  assert.doesNotMatch(map, /PropertyListing/, 'the listing is one tap further, under «Как видят гости»');
-  assert.match(map, /ownerStepOnMap\(ownerNext\)/);
-  for (const label of ['Календари площадок', 'Правила и готовность', 'Постоянный исполнитель', 'Точка на карте', 'Как видят гости', 'Создать уборку', 'Изменить цены']) assert.ok(hub.includes(label), label);
-  assert.match(chat, /runOwnerStep\(stay,step as OwnerStepId\)/);
+test('the card of a flat on the map is the hub of its tabs in the app', () => {
   // The «Автопилот» plan is paid per flat: its switch is the first row of the flat's settings, on the site and in the app.
-  assert.match(hub, /tab==='settings'&&<div className="hub-rows">\s*<FlatAutopilotRow propertyId=\{property\.id\}/);
   assert.match(read('mobile/src/FlatHub.tsx'), /<FlatAutopilotRow propertyId=\{flat\.id\}/);
-  assert.match(chat, /ownerSteps\(b,data\.serverTime\)/, 'the card of the booking and the map share one rule');
   const app = read('mobile/src/MapHome.tsx'), flat = read('mobile/src/FlatHub.tsx');
   assert.match(app, /<FlatHubHead /);
   assert.match(app, /setSelected\('property:'\+p\.id\)/, 'a flat in the list opens its card, not the page of all flats');
   assert.match(flat, /hubToday\(/);
-  for (const text of [hub, flat]) assert.doesNotMatch(text, /квартир|уборщиц/i);
+  for (const text of [flat]) assert.doesNotMatch(text, /квартир|уборщиц/i);
 });

@@ -1,2 +1,4 @@
-import SignInScreen from '../../components/sign-in-screen';
-export default async function SignIn({searchParams}:{searchParams:Promise<{next?:string;mode?:string}>}){const params=await searchParams;return <SignInScreen next={params.next} register={params.mode==='register'}/>;}
+import {redirect} from 'next/navigation';
+// The site is the phone app built for the browser (/app, scripts/build-web-app.mjs); old addresses lead there.
+export const dynamic='force-dynamic';
+export default function SignIn(){redirect('/app/');}

@@ -31,14 +31,14 @@ test('the app starts on the white plate of its monochrome splash and every image
  for(const name of used){assert.ok(existsSync(new URL(`../mobile/assets/brand/${name}.png`,import.meta.url)),name);if(name!=='glow')for(const k of [2,3])assert.ok(existsSync(new URL(`../mobile/assets/brand/${name}@${k}x.png`,import.meta.url)),name+'@'+k+'x');}
 });
 
-test('the site and the app draw the same sign on a pin, the same waiting sign and the same ornament',()=>{
+test('the site and the app draw the same sign on a pin, the same waiting sign; the app draws the ornament',()=>{
  const pills=read('components/map-pills.tsx'),pins=read('mobile/src/MapPins.tsx'),css=read('components/map-pills.css');
  for(const source of [pills,pins])assert.match(source,/pinBoxWidth\(pin\.label,pin\.order\)/);
  assert.match(pills,/className="map-pill-sign"/);assert.match(css,/\.map-pill-sign\{[^}]*var\(--brand-sign\)/);assert.match(pins,/dome-glyph\.png/);
  // A booking made flashes the gold rays on both.
  assert.match(pills,/celebrate:[^\n]*rays\.current\?\.animate/);assert.match(css,/\.map-pill-rays\{[^}]*var\(--t-gold\)/);assert.match(pins,/m\.rays[^\n]*flash2/);
  assert.match(read('app/loader.css'),/\.thinking-sign::before\{[^}]*var\(--brand-sign\)/);assert.match(read('mobile/src/Thinking.tsx'),/dome-glyph\.png/);
- assert.match(read('components/map-home.css'),/\.map-home-handle::before \{[^}]*var\(--brand-ornament\)/);assert.match(read('mobile/src/SheetParts.tsx'),/ornament\.png/);
+ assert.match(read('mobile/src/SheetParts.tsx'),/ornament\.png/);
  const [width,height]=brand.ORNAMENT_SIZE;assert.match(read('mobile/src/SheetParts.tsx'),new RegExp(`ornament:\\{width:${width},[^}]*height:${height},`));
 });
 

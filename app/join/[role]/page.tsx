@@ -1,3 +1,4 @@
-import {notFound} from 'next/navigation';
-import RoleEntry from '../../../components/role-entry';
-export default async function Join({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{next?:string}>}){const {role}=await params;if(!['guest','owner','cleaner'].includes(role))notFound();const {next}=await searchParams;return <RoleEntry target={role as 'guest'|'owner'|'cleaner'} returnTo={next}/>;}
+import {redirect} from 'next/navigation';
+// The site is the phone app built for the browser (/app, scripts/build-web-app.mjs); old addresses lead there.
+export const dynamic='force-dynamic';
+export default function Join(){redirect('/app/');}
