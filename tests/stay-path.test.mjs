@@ -28,12 +28,19 @@ test('a prepayment is the step right after the confirmation', async () => {
   const {stayPath} = await load('stay-path');
   const b = {status: 'confirmed', start: now + 86400, end: now + 2 * 86400, payment_status: 'unpaid', terms: {prepay_percent: 30}};
   assert.equal(states(stayPath(b, now)), 'request:done address:done pay:now checkin:next');
+  // Codex on #317: a 30% prepayment the owner confirmed leaves payment_status «unpaid» until the rest is paid.
+  const prepaid = {...b, amount: 20000, terms: {...b.terms, paid_amount: 6000}};
+  assert.equal(states(stayPath(prepaid, now)), 'request:done address:now pay:next checkin:next');
+  assert.match(stayPath(prepaid, now)[2].note, /Предоплата получена/);
+  assert.equal(states(stayPath(prepaid, now + 86400)), 'request:done address:done pay:now checkin:next');
+  assert.equal(states(stayPath({...prepaid, terms: {...prepaid.terms, paid_amount: 3000}}, now)), 'request:done address:done pay:now checkin:next');
 });
 
 test('«где взять ключи» is answered from the booking and its way of check-in', async () => {
   const {keysQuestion, keysAnswer, stayQuestions} = await load('stay-path');
   for (const q of ['Где взять ключи?', 'как попасть в квартиру', 'Код от домофона какой?']) assert.ok(keysQuestion(q), q);
-  for (const q of ['Хочу квартиру на завтра', 'Сколько стоит?']) assert.ok(!keysQuestion(q), q);
+  for (const q of ['Ключи где?', 'а ключ от сейфа']) assert.ok(keysQuestion(q), q);
+  for (const q of ['Хочу квартиру на завтра', 'Сколько стоит?', 'Что включено в стоимость?', 'Включена ли уборка?', 'Как войти в аккаунт?']) assert.ok(!keysQuestion(q), q);
   const when = () => '30 ноября, 14:00';
   assert.match(keysAnswer({status: 'confirmed', title: 'Студия', start: now}, 'lockbox', when), /сейфе для ключей.*заезд|Студия.*сейфе/s);
   assert.match(keysAnswer({status: 'requested', title: 'Студия', start: now}, 'meet', when), /подтверждает заявку/);

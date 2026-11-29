@@ -1,6 +1,8 @@
+import {checkinOpen} from './checkin-window';
 import {t} from './i18n';
+import {prepaySum} from './prepay';
 
-// «Что будет дальше» for a guest (the tester's notes of 2026-11-29): after «Забронировать» it was not clear how long to
+// «Этапы брони» («Что будет дальше») for a guest (the tester's notes of 2026-11-29): after «Забронировать» it was not clear how long to
 // wait, when to pay, how the keys are handed and what the deposit is. The same words go to three places, so they never
 // disagree: the path of a booking in its card (stayPath), the questions on the page of a home (stayQuestions) and the
 // answer of the AI administrator to «где взять ключи» (keysAnswer). The rules themselves are in the guest terms
@@ -31,26 +33,32 @@ export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
   const deposit = Number(terms.deposit) || 0;
   const paid = b.payment_status === 'owner_verified' && (!deposit || terms.deposit_status !== 'pending');
   const told = !!terms.payment_reported_at;
-  const arrivalOpen = now >= Math.min(Number(b.start) || 0, Number(terms.early_checkin_at) || Number(b.start) || 0) - 15 * 60;
+  const arrivalOpen = checkinOpen(Number(b.start) || 0, now, terms.early_checkin_at);
+  // A part prepayment the owner already confirmed keeps payment_status «unpaid» until the rest is paid at the door
+  // (lib/finance.ts): it is received, and nothing more is owed before the arrival (the same rule as lib/prepay.ts dueNow).
+  const received = Number(terms.paid_amount) || 0;
+  const prepaid = !paid && prepay > 0 && prepay < 100 && received > 0 && received >= prepaySum(Number(b.amount) || 0, prepay);
+  const owedBefore = !paid && prepay > 0 && !prepaid;
   const left = Math.max(0, Math.round(((Number(b.expires_at) || now) - now) / 60));
   const payNote = paid
-    ? t('Владелец подтвердил оплату.')
+    ? t('Оплата подтверждена.')
     : told
-      ? t('Владелец проверяет перевод.')
-      : prepay > 0 && prepay < 100
-        ? t('Предоплата {percent}% после подтверждения, остальное при заселении.', {percent: prepay})
-        : prepay >= 100
-          ? t('Оплата после подтверждения, по реквизитам из карточки брони.')
-          : t('Всю сумму платите при заселении, когда вы на месте. Заранее не переводите.');
+      ? t('Платёж на проверке у владельца.')
+      : prepaid
+        ? t('Предоплата получена, остаток при заселении.')
+        : prepay > 0 && prepay < 100
+          ? t('Предоплата {percent}%, остаток при заселении.', {percent: prepay})
+          : prepay >= 100
+            ? t('Полная предоплата по реквизитам в карточке брони.')
+            : t('Оплата при заселении. Предоплата не требуется.');
   const steps: Omit<PathStep, 'state'>[] = [
-    {id: 'request', title: t('Заявка'), note: requested ? (left > 0 ? t('Владелец ответит в течение {n} мин. Если не ответит, заявка снимется сама, деньги не нужны.', {n: Math.min(15, left)}) : t('Ждём ответа владельца.')) : t('Владелец подтвердил бронь.')},
-    {id: 'address', title: t('Адрес и инструкция'), note: requested ? t('Точный адрес и инструкция появятся здесь после подтверждения.') : t('Адрес уже в карточке. Инструкция по заселению придёт за час до заезда.')},
-    {id: 'pay', title: t('Оплата владельцу'), note: payNote + (deposit && !paid ? ' ' + t('Депозит {sum} — при заселении, владелец вернёт его после выезда.', {sum: tenge(deposit)}) : '')},
-    {id: 'checkin', title: t('Заселение'), note: t('Войдите по инструкции и нажмите «Я заселился». Если вас не впускают, нажмите «Не получается заселиться».')},
+    {id: 'request', title: t('Подтверждение'), note: requested ? (left > 0 ? t('Ответ владельца в течение {n} мин. Без ответа заявка отменится автоматически.', {n: Math.min(15, left)}) : t('Ожидается ответ владельца.')) : t('Бронь подтверждена.')},
+    {id: 'address', title: t('Адрес и доступ'), note: requested ? t('Откроются после подтверждения.') : t('Адрес указан в карточке брони. Инструкция по доступу придёт за час до заезда.')},
+    {id: 'pay', title: t('Оплата'), note: payNote + (deposit && !paid ? ' ' + t('Депозит {sum} вносится при заселении и возвращается после выезда.', {sum: tenge(deposit)}) : '')},
+    {id: 'checkin', title: t('Заселение'), note: t('После входа отметьте «Я заселился». Если нет доступа, нажмите «Не получается заселиться».')},
   ];
   // Where the guest is now: the request, then the payment owed before the arrival, then the arrival itself.
-  const payFirst = !paid && prepay > 0;
-  const at = requested ? 0 : payFirst && !told ? 2 : !arrivalOpen ? 1 : !paid ? 2 : 3;
+  const at = requested ? 0 : owedBefore && !told ? 2 : !arrivalOpen ? 1 : !paid ? 2 : 3;
   return steps.map((step, i) => ({...step, state: i < at || (i === 2 && paid) ? 'done' : i === at ? 'now' : 'next'}));
 }
 
@@ -70,7 +78,8 @@ export function stayQuestions(p: Row): {q: string; a: string}[] {
 
 // «Где взять ключи?», «как попасть в квартиру», «код от домофона»: asked of the AI administrator, answered from the
 // guest's own nearest booking at once, without the model (the tester waited and got no answer, 2026-11-29).
-const KEYS = /ключ|как\s+(?:попасть|войти|зайти|заселиться)|код\s+(?:от|для)\s+(?:двер|замк|сейф|домофон)|домофон|кодов\S*\s+замок/u;
+// «ключ» only at the start of a word: «включено в стоимость» is not about keys; «как войти» only into the home.
+const KEYS = /(?:^|[^\p{L}])ключ|как\s+(?:попасть|зайти|заселиться)|как\s+войти\s+(?:в\s+(?:квартир|дом|жиль|номер|подъезд)|внутрь)|код\s+(?:от|для)\s+(?:двер|замк|сейф|домофон)|домофон|кодов\S*\s+замок/u;
 export const keysQuestion = (text: string) => KEYS.test(String(text).toLocaleLowerCase('ru').replace(/ё/g, 'е'));
 
 /** The answer to a keys question; `b` is the guest's nearest request or booking with `method` of its listing. */

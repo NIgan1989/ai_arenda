@@ -6,12 +6,12 @@ import {C,type} from './styles';
 import {T} from './tokens';
 import type {Row} from './model';
 
-// «Что будет дальше» (the tester's notes of 2026-11-29): the guest sees the whole way of a booking at once, the step
+// «Этапы брони» (the tester's notes of 2026-11-29; the owner asked for a business tone the same day): the guest sees the whole way of a booking at once, the step
 // they are on in bold with what to do, the others in one quiet line each. Words: lib/stay-path.ts.
 export function StayPath({booking,now}:{booking:Row;now:number}){
  const steps=stayPath(booking,now);
  if(!steps.length)return null;
- return <View accessibilityLabel={t('Что будет дальше')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Что будет дальше')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done';
+ return <View accessibilityLabel={t('Этапы брони')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Этапы брони')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done';
   return <View key={step.id} style={p.row}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><Text style={[p.title,!on&&p.titleQuiet]}>{step.title}</Text>{(on||done&&step.id==='pay')&&<Text style={p.note}>{step.note}</Text>}{!on&&!done&&<Text numberOfLines={1} style={p.noteQuiet}>{step.note}</Text>}</View></View>;})}</View>;
 }
 
