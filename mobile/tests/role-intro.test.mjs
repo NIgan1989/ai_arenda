@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {loadPure} from './helpers/pure.mjs';
 
-const {INTRO, introKey} = await loadPure('mobile/src/intro-scenes.ts');
+const {INTRO, introKey, firstScenes} = await loadPure('mobile/src/intro-scenes.ts');
 const {tIn} = await loadPure('lib/i18n.ts');
 const clips = readdirSync(new URL('../assets/intro/', import.meta.url)).filter(f => f.endsWith('.mp4')).map(f => f.slice(0, -4));
 const player = readFileSync(new URL('../src/RoleIntro.tsx', import.meta.url), 'utf8');
@@ -11,7 +11,9 @@ const player = readFileSync(new URL('../src/RoleIntro.tsx', import.meta.url), 'u
 test('each role has a short set of clips, and every clip is in the app and loaded by the player', () => {
   const used = Object.values(INTRO).flat().map(scene => scene.clip);
   for (const [role, scenes] of Object.entries(INTRO)) {
-    assert.ok(scenes.length >= 3 && scenes.length <= 7, role);
+    // The first entry stays about a minute; the menu page shows every clip of the role.
+    assert.ok(firstScenes(role).length >= 3 && firstScenes(role).length <= 7, role);
+    assert.ok(scenes.length <= 16, role);
     for (const scene of scenes) assert.ok(scene.clip.startsWith(role + '-'), scene.clip);
   }
   assert.deepEqual([...used].sort(), [...clips].sort());
@@ -24,4 +26,13 @@ test('the words of every clip read in Kazakh and English', () => {
     for (const text of [scene.title, scene.text])
       // A word may stay the same in Kazakh («Автопилот»); English shows that the line is in the dictionary.
       assert.doesNotMatch(tIn('en', text), /[а-яё]/i, text);
+});
+
+test('the full film of the menu page lies on the site in parts the hosting accepts', () => {
+  const page = readFileSync(new URL('../src/HowItWorks.tsx', import.meta.url), 'utf8');
+  const folder = new URL(`../../public/video/${page.match(/API_URL\+'\/video\/([a-z-]+)\/index\.m3u8'/)[1]}/`, import.meta.url);
+  const parts = readFileSync(new URL('index.m3u8', folder), 'utf8').split('\n').filter(line => line.endsWith('.m4s'));
+  assert.ok(parts.length > 10);
+  // Workers assets take files up to 25 MiB.
+  for (const part of ['init.mp4', ...parts]) assert.ok(statSync(new URL(part, folder)).size < 25 * 1024 * 1024, part);
 });
