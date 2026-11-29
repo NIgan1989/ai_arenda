@@ -1,0 +1,43 @@
+import {t} from '../../lib/i18n';
+import React,{useState} from 'react';
+import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {stayPath,stayQuestions} from '../../lib/stay-path';
+import {C,type} from './styles';
+import {T} from './tokens';
+import type {Row} from './model';
+
+// «Что будет дальше» (the tester's notes of 2026-11-29): the guest sees the whole way of a booking at once, the step
+// they are on in bold with what to do, the others in one quiet line each. Words: lib/stay-path.ts.
+export function StayPath({booking,now}:{booking:Row;now:number}){
+ const steps=stayPath(booking,now);
+ if(!steps.length)return null;
+ return <View accessibilityLabel={t('Что будет дальше')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Что будет дальше')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done';
+  return <View key={step.id} style={p.row}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><Text style={[p.title,!on&&p.titleQuiet]}>{step.title}</Text>{(on||done&&step.id==='pay')&&<Text style={p.note}>{step.note}</Text>}{!on&&!done&&<Text numberOfLines={1} style={p.noteQuiet}>{step.note}</Text>}</View></View>;})}</View>;
+}
+
+// «Как проходит заселение» on the page of a home: one row that opens the answers to the questions guests ask.
+export function StayQuestions({property}:{property:Row}){
+ const [open,setOpen]=useState(false),items=stayQuestions(property);
+ return <View style={p.faq}><Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(!open)} style={({pressed})=>[p.faqHead,pressed&&{opacity:.7}]}><Text style={p.faqTitle}>{t('Как проходит заселение')}</Text><Text style={[p.chevron,open&&p.chevronUp]}>⌄</Text></Pressable>{open&&items.map(item=><View key={item.q} style={p.faqItem}><Text style={p.faqQ}>{item.q}</Text><Text style={p.faqA}>{item.a}</Text></View>)}</View>;
+}
+
+const p=StyleSheet.create({
+ box:{marginTop:12,padding:16,borderRadius:T.radius.lg,backgroundColor:C.surfaceAlt,gap:2},
+ head:{...type.label,color:C.ink,fontWeight:'600',marginBottom:8},
+ row:{flexDirection:'row',gap:12},
+ rail:{alignItems:'center',width:24},
+ dot:{width:24,height:24,borderRadius:12,borderWidth:1.5,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center',backgroundColor:C.surface},
+ dotNow:{borderColor:C.accent,backgroundColor:C.accent},
+ dotDone:{borderColor:C.success,backgroundColor:C.success},
+ num:{...type.caption,color:C.muted,fontWeight:'600'},numNow:{color:C.onAccent},
+ tick:{...type.caption,color:C.onAccent,fontWeight:'700'},
+ line:{flex:1,width:1.5,minHeight:12,backgroundColor:C.lineStrong,marginVertical:2},lineDone:{backgroundColor:C.success},
+ words:{flex:1,minWidth:0,paddingBottom:12},
+ title:{...type.body,color:C.ink,fontWeight:'600'},titleQuiet:{color:C.inkSoft,fontWeight:'500'},
+ note:{...type.label,color:C.inkSoft,marginTop:2},noteQuiet:{...type.caption,color:C.muted,marginTop:2},
+ faq:{marginTop:12,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
+ faqHead:{flexDirection:'row',alignItems:'center',minHeight:T.control.touch,paddingTop:8},
+ faqTitle:{...type.body,flex:1,color:C.ink,fontWeight:'600'},
+ chevron:{...type.label,color:C.muted},chevronUp:{transform:[{rotate:'180deg'}]},
+ faqItem:{paddingVertical:8,gap:2},faqQ:{...type.label,color:C.ink,fontWeight:'600'},faqA:{...type.label,color:C.inkSoft},
+});

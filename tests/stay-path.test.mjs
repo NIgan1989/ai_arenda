@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from './helpers/platform.mjs';
+
+// The tester of 2026-11-29 did not know what comes after «Забронировать» and got no answer to «где взять ключи».
+const now = 1_800_000_000;
+const states = steps => steps.map(s => s.id + ':' + s.state).join(' ');
+
+test('a request shows the whole way, the owner\'s answer first', async () => {
+  const {stayPath} = await load('stay-path');
+  const steps = stayPath({status: 'requested', start: now + 86400, end: now + 2 * 86400, expires_at: now + 600, terms: {prepay_percent: 0}}, now);
+  assert.equal(states(steps), 'request:now address:next pay:next checkin:next');
+  assert.match(steps[0].note, /10 мин/);
+});
+
+test('a confirmed booking paid at the door waits for the instruction, then asks for the payment, then the check-in', async () => {
+  const {stayPath} = await load('stay-path');
+  const b = {status: 'confirmed', start: now + 7200, end: now + 86400, payment_status: 'unpaid', terms: {prepay_percent: 0, deposit: 5000, deposit_status: 'pending'}};
+  assert.equal(states(stayPath(b, now)), 'request:done address:now pay:next checkin:next');
+  assert.match(stayPath(b, now)[2].note, /при заселении/);
+  assert.equal(states(stayPath(b, now + 7200)), 'request:done address:done pay:now checkin:next');
+  const paid = {...b, payment_status: 'owner_verified', terms: {...b.terms, deposit_status: 'owner_verified'}};
+  assert.equal(states(stayPath(paid, now + 7200)), 'request:done address:done pay:done checkin:now');
+  assert.deepEqual(stayPath({...paid, terms: {...paid.terms, actual_checkin: now}}, now + 7300), []);
+});
+
+test('a prepayment is the step right after the confirmation', async () => {
+  const {stayPath} = await load('stay-path');
+  const b = {status: 'confirmed', start: now + 86400, end: now + 2 * 86400, payment_status: 'unpaid', terms: {prepay_percent: 30}};
+  assert.equal(states(stayPath(b, now)), 'request:done address:done pay:now checkin:next');
+});
+
+test('«где взять ключи» is answered from the booking and its way of check-in', async () => {
+  const {keysQuestion, keysAnswer, stayQuestions} = await load('stay-path');
+  for (const q of ['Где взять ключи?', 'как попасть в квартиру', 'Код от домофона какой?']) assert.ok(keysQuestion(q), q);
+  for (const q of ['Хочу квартиру на завтра', 'Сколько стоит?']) assert.ok(!keysQuestion(q), q);
+  const when = () => '30 ноября, 14:00';
+  assert.match(keysAnswer({status: 'confirmed', title: 'Студия', start: now}, 'lockbox', when), /сейфе для ключей.*заезд|Студия.*сейфе/s);
+  assert.match(keysAnswer({status: 'requested', title: 'Студия', start: now}, 'meet', when), /подтверждает заявку/);
+  assert.match(keysAnswer(null, '', when), /после того, как подтвердит бронь/);
+  const faq = stayQuestions({policy: {deposit: 10000, prepay_percent: 0}, details: {checkinMethod: 'smartlock'}});
+  assert.equal(faq.length, 5);
+  assert.match(faq.map(x => x.a).join(' '), /кодовый замок/);
+  assert.match(faq.map(x => x.a).join(' '), /10 000 ₸/);
+});
+
+test('the AI administrator answers «где взять ключи» from the guest\'s booking at once, without a model', async () => {
+  const {fixture} = await import('./helpers/platform.mjs');
+  const f = await fixture();
+  try {
+    const original = globalThis.fetch;let called = 0;globalThis.fetch = async () => {called++;throw new Error('no model');};
+    try {
+      const reply = await f.guest.chat({role: 'guest', text: 'Где взять ключи?'});
+      assert.equal(reply.mode, 'scenario');
+      assert.equal(reply.fromAccount, true);
+      assert.match(reply.text, /Test apartment/);
+      assert.match(reply.text, /ключ/i);
+      assert.doesNotMatch(reply.text, /PRIVATE|адрес:/i);
+      assert.equal(reply.screen, 'bookings');
+      assert.equal(called, 0);
+    } finally {globalThis.fetch = original;}
+  } finally {f.db.close();}
+});

@@ -265,7 +265,10 @@ export function GuestResults({ preview, draft, mine, onFavorite, selected, onSel
     if (at > seen) setSeen(at);
     clearTimeout(settle.current);
     settle.current = setTimeout(() => {
-      if (list[at]) onFocus?.(list[at].id);
+      if (!list[at]) return;
+      // Over the map one price is lit: the pin tapped before lets go once another card is swiped to (2026-11-29).
+      if (float && selected && selected !== list[at].id) onSelect('');
+      onFocus?.(list[at].id);
     }, 160);
   };
   // «Сейчас»: the time on the way comes first, it is what the guest decides by.
