@@ -55,7 +55,7 @@ export function GuestTour(){
 function Chip({text,lit,delay,still}:{text:string;lit:boolean;delay:number;still:boolean}){
  const a=useRef(new Animated.Value(still?1:0)).current;
  useEffect(()=>{if(still)return;const run=Animated.sequence([Animated.delay(delay),Animated.spring(a,{toValue:1,friction:6,tension:90,useNativeDriver:true})]);run.start();return()=>run.stop();},[]);
- return <Animated.View style={[g.chip,lit&&g.chipLit,{opacity:a,transform:[{scale:a.interpolate({inputRange:[0,1],outputRange:[.7,lit?1.08:1]})}]}]}><Text style={[g.chipText,lit&&g.chipTextLit]}>{text}</Text></Animated.View>;
+ return <Animated.View style={[g.chip,lit&&g.chipLit,{opacity:a,transform:[{scale:a.interpolate({inputRange:[0,1],outputRange:[.7,lit?1.04:1]})}]}]}><Text style={[g.chipText,lit&&g.chipTextLit]}>{text}</Text></Animated.View>;
 }
 
 const g=StyleSheet.create({
@@ -63,8 +63,8 @@ const g=StyleSheet.create({
  card:{borderRadius:T.radius.xl,backgroundColor:C.surface,padding:20,paddingTop:14,gap:12,marginBottom:12},
  bars:{flexDirection:'row',gap:4},bar:{flex:1,height:3,borderRadius:2,backgroundColor:C.line,overflow:'hidden'},barFill:{height:3,backgroundColor:C.ink},
  kicker:{...type.caption,color:C.muted,fontWeight:'600'},
- stage:{height:96,borderRadius:T.radius.lg,backgroundColor:C.surfaceAlt,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:12,marginBottom:12},
- chip:{paddingHorizontal:12,minHeight:32,borderRadius:T.radius.full,backgroundColor:C.surface,borderWidth:1,borderColor:C.line,justifyContent:'center'},
+ stage:{minHeight:96,borderRadius:T.radius.lg,backgroundColor:C.surfaceAlt,flexDirection:'row',flexWrap:'wrap',alignItems:'center',alignContent:'center',justifyContent:'center',gap:6,padding:12,marginBottom:12},
+ chip:{paddingHorizontal:10,minHeight:32,borderRadius:T.radius.full,backgroundColor:C.surface,borderWidth:1,borderColor:C.line,justifyContent:'center'},
  chipLit:{backgroundColor:C.accent,borderColor:C.accent},
  chipText:{...type.label,color:C.ink,fontWeight:'600'},chipTextLit:{color:C.onAccent},
  title:{...type.subtitle,color:C.ink,fontWeight:'600'},
