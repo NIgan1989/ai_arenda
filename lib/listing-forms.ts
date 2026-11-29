@@ -66,6 +66,14 @@ export function missingFields(d:ListingDraft,x:FormExtras):{step:1|2;label:strin
 }
 
 /** One card to save and what follows it: how many alike it stands for. */
+// What the owner reads after «Опубликовать». «Гости уже видят его на карте» is true only when every card got its pin:
+// when the address was not found or the map did not answer, guests find the place in the list, not on the map, and
+// the owner is told to set the pin.
+export function publishedLine(type:string,pinned:boolean):string{
+ const sort=isBanquet(type)?0:isVenue(type)?1:2;
+ if(pinned)return tr(['Зал опубликован, гости уже видят его на карте.','Объект опубликован, гости уже видят его на карте.','Жильё опубликовано, гости уже видят его на карте.'][sort]);
+ return tr(['Зал опубликован, гости видят его в списке.','Объект опубликован, гости видят его в списке.','Жильё опубликовано, гости видят его в списке.'][sort])+' '+tr('На карте появится, когда поставите метку: адрес найти не удалось.');
+}
 export type CardPlan={body:Row;units:number};
 /** The cards the form saves: a hotel one per room type, every other kind one; a hall's further halls come after. */
 export function formPlan(d:ListingDraft,x:FormExtras,photos:string[],published:boolean):{cards:CardPlan[];halls:{name:string;body:Row}[];venueTitle:string}{

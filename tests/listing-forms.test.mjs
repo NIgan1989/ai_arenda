@@ -3,7 +3,7 @@ import {fixture,load} from './helpers/platform.mjs';
 
 // «Формы под каждый тип» (2026-11-28): the kind comes first, its form fills what the kind adds, and the cards it
 // saves are what the server takes.
-const {formKind,startExtras,missingFields,formPlan}=await load('listing-forms');
+const {formKind,startExtras,missingFields,formPlan,publishedLine}=await load('listing-forms');
 const {emptyDraft,readListingText}=await load('listing-draft');
 const draft=(text)=>readListingText(text,emptyDraft('Павлодар')).draft;
 
@@ -81,4 +81,21 @@ test('the story tells how many alike',async()=>{
  assert.equal(unitsFromText('Мини-футбол, 2 поля','field'),2);
  assert.equal(unitsFromText('Квартира, 2 комнаты','apartment'),0);
  assert.equal(startExtras({...emptyDraft('Павлодар'),type:'carwash'},null,'4 бокса').units,4);
+});
+
+// Found while recording the clips (2026-11-29): the address was not found on the map, the card had no pin, and the
+// app still said «гости уже видят его на карте».
+test('the line after publishing promises the map only when the card has its pin',async()=>{
+ assert.equal(publishedLine('apartment',true),'Жильё опубликовано, гости уже видят его на карте.');
+ assert.equal(publishedLine('apartment',false),'Жильё опубликовано, гости видят его в списке. На карте появится, когда поставите метку: адрес найти не удалось.');
+ assert.match(publishedLine('banquet',false),/^Зал опубликован, гости видят его в списке\./);
+ assert.match(publishedLine('banya',false),/^Объект опубликован, гости видят его в списке\./);
+ const {readFileSync}=await import('node:fs');
+ const form=readFileSync(new URL('../mobile/src/PropertyQuick.tsx',import.meta.url),'utf8');
+ // The form counts the pins of the saved cards and offers to set the pin when one is missing.
+ assert.match(form,/publishedLine\(draft\.type,pinned!==false\)/);
+ assert.match(form,/saved\.pinned===false&&onPin/);
+ // Of several cards it opens the one that was left without a pin, not always the first.
+ assert.match(form,/if\(pin\)pins\+\+;else if\(!pinId\)pinId=id;/);
+ assert.match(form,/onPin\(saved\.pinId\|\|saved\.id\)/);
 });
