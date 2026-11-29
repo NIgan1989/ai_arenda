@@ -91,9 +91,13 @@ export type GroupPlan =
   | { kind: 'pin'; key: string; dots: string[] }
   | { kind: 'cluster'; key: string; members: string[]; house: boolean };
 
-export function planGroup(members: GroupMember[]): GroupPlan {
+// lead: the pin the guest looks at (the card in view or the one tapped). It never hides in a round mark or «N в доме»:
+// it keeps its price and the others of its group stay as dots (the tester's note of 2026-11-29: the card swiped to was
+// lost inside «4 от 9,5 тыс.» on a dense map).
+export function planGroup(members: GroupMember[], lead = ''): GroupPlan {
   const [host, ...rest] = members;
   if (!rest.length) return { kind: 'pin', key: host.key, dots: [] };
+  if (lead && host.key === lead) return { kind: 'pin', key: host.key, dots: rest.map(m => m.key) };
   const house = rest.every(m => Math.abs(m.point[0] - host.point[0]) < HOUSE && Math.abs(m.point[1] - host.point[1]) < HOUSE);
   if (house) return { kind: 'cluster', key: host.key, members: members.map(m => m.key), house: true };
   if (members.length <= DOTS_UP_TO) return { kind: 'pin', key: host.key, dots: rest.map(m => m.key) };

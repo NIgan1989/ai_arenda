@@ -71,3 +71,11 @@ test('round marks close together: the first keeps its label, the next one goes w
   const marks = [{x: 100, y: 100, pin: {key: 'ask', label: 'Заявка'}}, {x: 150, y: 120, pin: {key: 'stay', label: 'Гость до 12:00'}}, {x: 300, y: 300, pin: {key: 'far', label: '10 тыс.'}}];
   assert.deepEqual([...roundLabels(marks)], ['stay']);
 });
+
+test('the pin the guest looks at never hides in a round mark or «N в доме» (2026-11-29)', () => {
+  const many = [0, 1, 2, 3, 4].map(i => at('p' + i, 76.95 + i * 0.002, 52.28));
+  assert.deepEqual(planGroup(many, 'p0'), {kind: 'pin', key: 'p0', dots: ['p1', 'p2', 'p3', 'p4']});
+  const house = [at('a', 76.95, 52.28), at('b', 76.95005, 52.28005)];
+  assert.deepEqual(planGroup(house, 'a'), {kind: 'pin', key: 'a', dots: ['b']});
+  assert.equal(planGroup(many, 'other').kind, 'cluster');
+});

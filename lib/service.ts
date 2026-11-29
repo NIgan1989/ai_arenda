@@ -40,6 +40,8 @@ import {aiDataPermission} from './ai-data-permission';
 import {splitScreen,withScreen} from './assistant-screens';
 import {administratorSearch,isPropertySearch,isSearchRefinement,mayNeedCatalog,previousAdministratorSearch} from './administrator-search';
 import {readAdministratorProcesses,processReadIntent} from './administrator-process-read';
+import {keysAnswer,keysQuestion} from './stay-path';
+import {nowCardWhen} from './now-card';
 import {accrueCommission,accrueAiBookingFee,recalcCommission} from './platform-billing';
 import {offerPriceAdvice,ownerPriceSuggestions,decidePriceSuggestion} from './price-advice';
 import {guestStayOffers,decideStayOffer} from './stay-offers';
@@ -1704,6 +1706,11 @@ export class RentalService {
     if(role==='guest'&&(isPropertySearch(text)||previous&&isSearchRefinement(text))){
       const found=await readSearch();
       reply.text=found.text;reply.action='properties';search=found.result;
+    }else if(role==='guest'&&keysQuestion(text)){
+      // «Где взять ключи?»: from the guest's nearest request or booking and its way of check-in, at once (lib/stay-path.ts).
+      const at=now(),b=await this.one("SELECT p.title,b.start,b.status,(SELECT details FROM property_details WHERE property_id=b.property_id) details FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? AND b.status IN ('requested','confirmed') AND b.end>? AND NOT EXISTS(SELECT 1 FROM booking_terms bt WHERE bt.booking_id=b.id AND bt.actual_checkout IS NOT NULL) ORDER BY b.start LIMIT 1",this.userId,at);
+      let method:unknown='';try{method=JSON.parse(String(b?.details||'{}')).checkinMethod;}catch{/* No details: the general words. */}
+      reply.text=keysAnswer(b,method,start=>nowCardWhen(start,at));fromAccount=true;if(b)screen='bookings';
     }else if(processReadIntent(text,role)){
       // Answered from the person's own bookings and cleaning jobs: no model is needed and none is asked.
       reply.text=(await readAdministratorProcesses(this,role,text)).text;reply.action=role==='cleaner'?'jobs':'bookings';fromAccount=true;
