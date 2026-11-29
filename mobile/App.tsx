@@ -48,6 +48,7 @@ import {useProcessLinks} from './src/use-process-links';
 import {registerPush,setupNotifications,usePushTaps} from './src/NativePush';
 import {resolveProcessLink} from './src/deep-links';
 import { PasskeyOfferHost,offerPasskey,passkeyError,passkeyWords,signInWithPasskey } from './src/PasskeyOffer';
+import {RoleIntroHost,useFirstIntro} from './src/RoleIntro';
 import { passkeyAvailable,readPasskeyNote } from './src/passkey';
 import { API_URL,ApiError,StaleSessionError,getSessionGeneration,isOffline,onLegalRequired,onServerReach,request,restoreLastRole,restoreSession,saveLastRole,saveSession,setWorkspaceRole } from './src/api';
 import { baseQuestions,cleanerQuestions,date,empty,labels,money,parseDate,propertyQuestions,uid,type Flow,type Message,type Question,type Role,type Row } from './src/model';
@@ -1051,6 +1052,10 @@ function Chat(){
   const allIds:string[]=pageId==='catalog'?(byCity?cityFlats:data.properties).map((p:Row)=>p.id):pageId==='properties'?data.ownProperties.map((p:Row)=>p.id):pageTabs?pageTabs.items.filter((item:Row)=>pageTabs.of(item)===tabNow).sort((x:Row,y:Row)=>tabNow==='archive'||pageId==='cleaning'&&tabNow!=='now'?y.start-x.start:0).map((item:Row)=>item.id):data.jobs.map((j:Row)=>j.id);
   const ids=allIds.slice(0,listed.page===pageId?listed.count:12),hidden=allIds.length-ids.length;
   const primary:Message={id:'page-'+pageId,sender:'assistant',text:'',block:pageId==='overview'?undefined:pageId==='properties'||pageId==='catalog'?'properties':pageId==='bookings'?'bookings':['cleaning','jobs','assignments'].includes(pageId)?'jobs':undefined,payload:{ids,role:selectedRole,mode:selectedRole==='owner'?'owner':'guest'}};
+  // «Как это работает» of the role whose map is shown (src/RoleIntro.tsx); a visitor without an account sees the
+  // guest's. It waits while the terms of the service are asked for.
+  const introRole:Role|null=erasureResult?null:selectedRole||(ready&&!opening&&!data.user&&signIn===null?'guest':null);
+  useFirstIntro(introRole,!!(data.user&&((data as Row).legal as LegalState|undefined)?.missing?.length&&!legalLater));
   if(erasureResult)return <SafeAreaView style={s.screen}><ScrollView contentContainerStyle={s.transcript}><View style={s.card}><Text style={s.cardTitle}>{tr('Результат удаления')}</Text><Text style={s.text}>{erasureResult.message}</Text><Text selectable style={s.meta}>{tr('Квитанция: {id}',{id:erasureResult.receipt.id})}</Text><Button title={tr('Продолжить')} onPress={()=>setErasureResult(null)}/></View></ScrollView></SafeAreaView>;
   // No account: the map as a guest sees it. Search, pins, cards and prices work; booking, the chats and the menu ask to sign in.
   if(!selectedRole&&ready&&!opening&&!data.user&&signIn===null)return <ActivityClockProvider serverTime={data.serverTime}><SafeAreaView style={s.screen} edges={['top','bottom']}><KeyboardAvoidingView style={[s.shell,desk&&s.deskShell]} behavior="padding">
@@ -1142,4 +1147,4 @@ function Fonted({children}:{children:React.ReactNode}){const [fonts,fontError]=u
 // the whole app again, so every screen speaks the new language at once.
 startLang();
 setupNotifications();
-export default function App(){useLang();return <SafeAreaProvider><View style={{flex:1}} onStartShouldSetResponderCapture={markGesture}><EntryStatusBar/><Fonted><Chat/></Fonted><LoadingBar/><BrandMoment/><RolePlate/><EntrySplash/><PasskeyOfferHost/></View></SafeAreaProvider>;}
+export default function App(){useLang();return <SafeAreaProvider><View style={{flex:1}} onStartShouldSetResponderCapture={markGesture}><EntryStatusBar/><Fonted><Chat/></Fonted><LoadingBar/><BrandMoment/><RolePlate/><EntrySplash/><RoleIntroHost/><PasskeyOfferHost/></View></SafeAreaProvider>;}

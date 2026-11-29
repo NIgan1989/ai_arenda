@@ -50,7 +50,9 @@ export function passkeyError(error:unknown){
  return kind==='cancelled'?null:kind==='none'?t('На этом телефоне нет ключа входа. Войдите по паролю.'):t('Телефон не подтвердил вход. Попробуйте ещё раз.');
 }
 
-let show:((userId:string)=>void)|null=null;
+let show:((userId:string)=>void)|null=null,shown=false;
+// The intro of a role (RoleIntro.tsx) waits while this sheet is up.
+export const isPasskeyOfferOpen=()=>shown;
 // Right after a sign-in by password: once for each account on this phone, and not when the key is already on here.
 export async function offerPasskey(userId:string){
  if(!userId||!show||!passkeyAvailable())return;
@@ -64,6 +66,7 @@ export function PasskeyOfferHost(){
  const desk=useDesk();
  const [user,setUser]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{show=id=>{setError('');setUser(id);};return()=>{show=null;};},[]);
+ useEffect(()=>{shown=!!user;},[user]);
  const words=passkeyWords(),close=()=>{if(!busy)setUser('');};
  const turnOn=async()=>{setBusy(true);setError('');try{await turnOnPasskey(user);setUser('');}catch(e){const text=passkeyError(e);if(text)setError(text);}finally{setBusy(false);}};
  return <Modal visible={!!user} transparent animationType="slide" onRequestClose={close}>

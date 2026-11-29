@@ -940,4 +940,15 @@ export const GUEST:Words={
 'Что после «Забронировать»?':['«Брондау» басқаннан кейін не болады?','What happens after «Book»?'],
 'Что с депозитом?':['Депозит туралы','What about the deposit?'],
 'Заселение':['Қоныстану','Check-in'],
+ // «Как это работает» of the guest (mobile/src/intro-scenes.ts, 2026-11-29).
+ 'Выберите место на карте':['Картадан орын таңдаңыз','Choose a place on the map'],
+ 'Цены и свободные варианты видны сразу. Список сортируется по цене и расстоянию.':['Бағалар мен бос нұсқалар бірден көрінеді. Тізім баға мен қашықтық бойынша сұрыпталады.','Prices and free places are shown at once. The list sorts by price and distance.'],
+ 'Отправьте заявку':['Өтінім жіберіңіз','Send a request'],
+ 'Сумма, депозит и условия видны до отправки. Владелец отвечает в течение 15 минут.':['Сома, депозит және шарттар жіберер алдында көрінеді. Иесі 15 минут ішінде жауап береді.','The total, the deposit and the terms are shown before sending. The owner replies within 15 minutes.'],
+ 'Адрес и маршрут':['Мекенжай және бағыт','Address and route'],
+ 'После подтверждения в брони появляются адрес и маршрут на машине или пешком.':['Расталғаннан кейін броньда мекенжай және көлікпен не жаяу баратын бағыт шығады.','Once confirmed, the booking shows the address and a route by car or on foot.'],
+ 'Оплата владельцу напрямую':['Иесіне тікелей төлем','Payment straight to the owner'],
+ 'Перевод на Kaspi по реквизитам из брони. Сервис деньги за жильё не принимает.':['Броньдағы деректемелер бойынша Kaspi-ге аударым. Сервис тұрғын үй үшін ақша қабылдамайды.','A Kaspi transfer to the details in the booking. The service does not take money for the stay.'],
+ 'Перед заездом откроется «Как заселиться». На месте проведите «Я заселился».':['Келер алдында «Қалай орналасуға болады» ашылады. Орнында «Мен орналастым» сырғытыңыз.','Before arrival «How to check in» opens. On site, swipe «I have checked in».'],
+ 'Проведите «Я выехал». Владелец проверит жильё и вернёт депозит.':['«Мен шықтым» сырғытыңыз. Иесі тұрғын үйді тексеріп, депозитті қайтарады.','Swipe «I have checked out». The owner checks the place and returns the deposit.'],
 };

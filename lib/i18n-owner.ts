@@ -1312,4 +1312,16 @@ export const OWNER:Words={
  'За приглашения не больше {max} месяцев без комиссии в год. Дни не меняются на деньги. Условия в оферте, п. 5.13.':['Шақыру үшін жылына {max} айдан артық комиссиясыз болмайды. Күндер ақшаға айырбасталмайды. Шарттар офертаның 5.13-тармағында.','Invites give at most {max} months without commission a year. The days can’t be exchanged for money. Terms in the offer, clause 5.13.'],
  'Войдите или создайте аккаунт владельца. Код {code} сохранится.':['Кіріңіз немесе иенің аккаунтын жасаңыз. {code} коды сақталады.','Sign in or create an owner account. The code {code} will be kept.'],
  'Код приглашения вводит владелец. Перейдите в режим владельца и откройте ссылку ещё раз.':['Шақыру кодын иесі енгізеді. Иесі режиміне өтіп, сілтемені қайта ашыңыз.','An invite code is entered by an owner. Switch to the owner mode and open the link again.'],
+ // «Как это работает» of the owner (mobile/src/intro-scenes.ts, 2026-11-29).
+ 'Заявка с оценкой риска':['Тәуекел бағаланған өтінім','A request with a risk check'],
+ 'ИИ-администратор проверяет гостя. После подтверждения брони уборка публикуется сама.':['ЖИ-әкімші қонақты тексереді. Бронь расталған соң тазалау өзі жарияланады.','The AI administrator checks the guest. Once the booking is confirmed, the cleaning is posted by itself.'],
+ 'Оплата от гостя':['Қонақтан төлем','Payment from the guest'],
+ 'Гость платит вам напрямую на Kaspi. Проверьте поступление и подтвердите.':['Қонақ сізге Kaspi-ге тікелей төлейді. Түскенін тексеріп, растаңыз.','The guest pays you straight to Kaspi. Check the transfer and confirm it.'],
+ 'Исполнители откликаются на уборку. В отклике опыт, график и проверка личности.':['Орындаушылар тазалауға өтінім береді. Өтінімде тәжірибе, кесте және жеке басын тексеру бар.','Cleaners apply for the cleaning. An application shows experience, schedule and the identity check.'],
+ 'Отчёт по чек-листу приходит после уборки. Примите работу или верните на доработку.':['Тазалаудан кейін чек-лист бойынша есеп келеді. Жұмысты қабылдаңыз немесе пысықтауға қайтарыңыз.','A checklist report arrives after the cleaning. Accept the work or send it back for rework.'],
+ 'Оплата исполнителю':['Орындаушыға төлем','Payment to the cleaner'],
+ 'Переведите оплату исполнителю напрямую, отметьте перевод и оцените работу.':['Төлемді орындаушыға тікелей аударыңыз, аударымды белгілеп, жұмысты бағалаңыз.','Pay the cleaner directly, mark the transfer and rate the work.'],
+ 'ИИ-администратор отвечает на заявки, выбирает исполнителей и принимает уборки по вашим правилам. Входит в тариф 4% с заселения.':['ЖИ-әкімші сіздің ережелеріңіз бойынша өтінімдерге жауап береді, орындаушыларды таңдайды және тазалауды қабылдайды. Әр орналасудан 4% тарифіне кіреді.','The AI administrator answers requests, picks cleaners and accepts cleanings by your rules. Included in the 4% per check-in fee.'],
+ 'Отчёт автопилота':['Автопилот есебі','Autopilot report'],
+ 'Всё, что ИИ-администратор сделал без вас, собрано в одном списке.':['ЖИ-әкімші сізсіз жасағанның бәрі бір тізімде.','Everything the AI administrator did without you is in one list.'],
 };
