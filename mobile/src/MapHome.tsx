@@ -39,6 +39,7 @@ import {headLine} from './head-line';
 import {ownerJobTab} from '../../lib/job-filters';
 import {GUARANTEE_REASONS,GUARANTEE_WAIT,guaranteeReason} from '../../lib/guarantee-text';
 import {AutopilotThreads,type FeedNeed} from './AutopilotThreads';
+import {DESK_PANEL,isDesk,useDesk} from './desk';
 import {AutopilotHandoff} from './AutopilotHandoff';
 import {PlacePicker,RolePlate,type PickPlace} from './RolePlate';
 import {takenNow} from './own-place';
@@ -245,6 +246,7 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const openPart=(part:Section|'all')=>{if(snap>0&&refine===part){setRefine('');expand(preview?1:0);}else{setRefine(part);expand(2);}},toggleRefine=()=>openPart('all');
  // «Помогайки»: the steps that narrow the answer on the phone, each with the card that was in view when it was taken;
  // the ones taken back are not offered again. A new answer starts clean.
+ const desk=useDesk();
  const [listOpen,setListOpen]=useState(false),[floatChips,setFloatChips]=useState<ReactNode>(null),[catOpen,setCatOpen]=useState(false);
  const [steps,setSteps]=useState<{id:string;at:string}[]>([]),[tried,setTried]=useState<string[]>([]),[anchor,setAnchor]=useState('');
  useEffect(()=>{setSteps([]);setTried([]);setAnchor('');},[preview?.frame||preview?.serverTime]);
@@ -463,7 +465,8 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
   {stay?<View style={[h.floatCard,h.listRow]}><View style={h.grow}><Text numberOfLines={1} style={h.eventTitle}>{stay.title}</Text><Text numberOfLines={1} style={h.note}>{stay.label}</Text></View>{stay.canGo&&<Action title={tr('Маршрут')} onPress={()=>go(stay)}/>}<Action secondary title={tr('Открыть')} onPress={()=>onOpenProcess('booking',stay.id)}/></View>
    :(tripThreads.length>0||stayChecks>0)&&!selected&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Мои брони')+(tripWaiting?'. '+tr('Ждёт вас: {n}',{n:tripWaiting}):'')} onPress={()=>onOpenPage('bookings')} style={({pressed})=>[h.tripsLine,h.floatTrips,pressed&&h.dim]}>{tripWaiting>0&&<View style={h.tripsDot}/>}<Text style={h.tripsTitle}>{tr('Мои брони')}</Text><Text numberOfLines={1} style={[h.note,h.grow]}>{tripWaiting?' · '+tr('{n} ждёт вас',{n:tripWaiting}):' · '+tripThreads.filter(t=>!t.finished).length}</Text><Text style={h.tripsGo}>›</Text></Pressable>}
   {(!!hint||!!error)&&<View style={[h.floatCard,h.picked]}>{!!hint&&<Text accessibilityRole={hint.error?'alert':undefined} accessibilityLiveRegion="polite" style={hint.error?h.error:h.note}>{hint.text}</Text>}{!!hint?.ask&&<Action secondary title={tr('Спросить ИИ-администратора')} onPress={()=>onAsk(hint.ask!)}/>}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{!!error&&<Action secondary title={tr('Изменить условия')} onPress={()=>openPart('all')}/>}</View>}
-  {found?<><Pressable accessibilityRole="button" accessibilityLabel={tr('Список: {n}',{n:shown.length})} onPress={()=>{setListOpen(true);setSelected('');expand(2);}} style={({pressed})=>[h.listPill,pressed&&h.dim]}><Text style={h.listPillText}>☰  {tr('Список · {n}',{n:shown.length})}</Text></Pressable><GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} float onChips={setFloatChips}/></>
+  {/* On a computer the panel has room for the whole list under the conditions; the map beside it shows every pin. */}
+  {found?desk?<GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full catalog={data.properties||[]} onChips={setFloatChips}/>:<><Pressable accessibilityRole="button" accessibilityLabel={tr('Список: {n}',{n:shown.length})} onPress={()=>{setListOpen(true);setSelected('');expand(2);}} style={({pressed})=>[h.listPill,pressed&&h.dim]}><Text style={h.listPillText}>☰  {tr('Список · {n}',{n:shown.length})}</Text></Pressable><GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} float onChips={setFloatChips}/></>
    :empty?<View style={[h.floatCard,h.picked]}><Text accessibilityRole="header" style={h.cardTitle}>{empty.title}</Text>{!!empty.note&&<Text style={h.note}>{empty.note}</Text>}{empty.action?<Action title={empty.action.title} disabled={working} onPress={()=>retry({...draft,...empty.action!.patch})}/>:narrowed?<Action title={tr('Показать без уточнений')} disabled={working} onPress={widen}/>:null}<Action secondary title={tr('Изменить условия')} onPress={()=>openPart('all')}/></View>
    :!error&&<View style={[h.floatCard,h.row]}><Thinking size="sm"/><Text style={h.note}>{tr('Ищем варианты…')}</Text></View>}
  </View>:null;
@@ -692,6 +695,8 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const aim = useRef(target ? targetPin(role, target, data) : null);
   const restore = useRef(kept?.view && !aim.current ? { view: kept.view, key: kept.viewKey } : null).current;
   const screen = useWindowDimensions();
+  // A wide browser window (src/desk.ts): the sheet is a panel on the left of the map, as tall as the window.
+  const desk = isDesk(screen.width);
   const [height, setHeight] = useState(0);
   const [top, setTop] = useState(0);
   const [snap, setSnap] = useState(0);
@@ -749,10 +754,12 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const fit = role === 'guest' && reach ? handleHeight + reach + 16 : 0;
   const heights = [collapsed, Math.min(full, Math.max(collapsed, Math.round(height * 0.55), fit)), full];
   const sheetHeight = height ? heights[snap] : 0;
-  const scrollable = snap > 0 || !head || wanted > collapsed;
+  const scrollable = desk || snap > 0 || !head || wanted > collapsed;
   // The "Сейчас" card is in the collapsed sheet on a phone tall enough for it (700px, as on the site). A shorter one keeps
   // the map: the collapsed sheet is the line and the chips, and the card is shown when the sheet is opened.
   const showNow = screen.height >= 700 ? snap === 0 : snap > 0;
+  // On a computer the panel is always as tall as the window: the owner's and the cleaner's sheet stands opened.
+  useEffect(() => { if (desk && role !== 'guest' && snap === 0) setSnap(1); }, [desk, role, snap]);
 
   // The keyboard moves the sheet with it, evenly: no spring overshoot while it rises or hides.
   const typedBefore = useRef(typing);
@@ -1048,6 +1055,8 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
       onPress={() => setSnap(1)}
       toggle={data.profile ? { on: workOn, label: tr('Принимаю предложения'), busy: switching || account.busy, onChange: v => void setWork(v) } : undefined} />
   ) : null;
+  // The avatar (or the owner's and the cleaner's plate) in the top left corner; on a computer it heads the panel.
+  const corner = !!plate && !floating ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View style={[h.menu, { width: 'auto' }]}>{menu}</View>;
   const HERE_LABEL: Record<HereAction, string> = { settings: tr('Открыть настройки'), retry: tr('Ещё раз'), pick: tr('Указать на карте') };
 
   return (
@@ -1058,7 +1067,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
         setHeight(Math.round(e.nativeEvent.layout.height));
         host.current?.measureInWindow((_x, y) => setTop(Math.round(y) || 0));
       }}
-    ><LiveMap
+    >{(map => desk ? <View style={d.map}>{map}</View> : map)(<><LiveMap
         center={center}
         pins={pins}
         selected={selected}
@@ -1069,7 +1078,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
         onSelect={setSelected}
         onAct={act => onOpenProcess(act.kind, act.id)}
         visit={spotted}
-        bottomInset={spotted ? cover : Math.min(sheetHeight, Math.round(height * 0.5))}
+        bottomInset={desk ? 0 : spotted ? cover : Math.min(sheetHeight, Math.round(height * 0.5))}
         topInset={topInset}
         focusKey={focusKey}
         picking={picking}
@@ -1093,12 +1102,12 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             ))}</View></View>
       )}{!!notice && (
         <Text accessibilityLiveRegion="polite" style={h.mapNotice}>{notice}</Text>
-      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}{/* Without an account the round slot widens for the «Войти» word. */}{!!plate && !floating ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View style={[h.menu, { width: 'auto' }]}>{menu}</View>}{/* The bell and the chats share one pill in the corner. */}{!!chats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{floating && <View pointerEvents="box-none" style={h.floatBar}>{floatBar}</View>}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={[h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}><View {...drag.handle.panHandlers} style={floating ? h.gone : undefined}><Pressable
+      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{floating && !desk && <View pointerEvents="box-none" style={h.floatBar}>{floatBar}</View>}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && floating && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
             accessibilityRole="button"
             accessibilityLabel={snap === 0 ? tr('Развернуть панель') : tr('Свернуть панель')}
             onPress={() => setSnap(snap === 0 ? 1 : 0)}
             style={h.handleArea}
-          ><Grip color={mood === 'calm' ? undefined : MOOD_COLOR[mood]} /></Pressable></View><View style={h.grow} {...drag.body.panHandlers}><ScrollView ref={scroll} scrollEnabled={scrollable} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[h.sheetContent, floating && h.sheetContentFloat]} showsVerticalScrollIndicator={false}><RevealProvider value={reveal}>{role === 'guest' ? (
+          ><Grip color={mood === 'calm' ? undefined : MOOD_COLOR[mood]} /></Pressable></View><View style={h.grow} {...drag.body.panHandlers}><ScrollView ref={scroll} scrollEnabled={scrollable} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[h.sheetContent, floating && !desk && h.sheetContentFloat]} showsVerticalScrollIndicator={false}><RevealProvider value={reveal}>{role === 'guest' ? (
               <GuestPanel {...common} held={held} aimed={!!aim.current} picking={picking} setPicking={setPicking} mapCenter={mapCenter} setCity={setCity} />
             ) : role === 'owner' ? (
               <OwnerPanel {...common} />
@@ -1107,6 +1116,13 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             )}</RevealProvider></ScrollView></View>{!!footBar && !floating && <View style={w.foot}>{footBar}</View>}</Animated.View></View>
   );
 }
+
+// The site on a computer (src/desk.ts): the panel on the left under the avatar, the map and what floats over it on the right.
+const d = StyleSheet.create({
+  map: { position: 'absolute', top: 0, right: 0, bottom: 0, left: DESK_PANEL },
+  panel: { top: 0, right: 'auto', width: DESK_PANEL, paddingTop: 68, backgroundColor: C.surface, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0, borderRightWidth: 1, borderColor: C.line, shadowOpacity: 0, elevation: 0 },
+  floatBar: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 }
+});
 
 const w = StyleSheet.create({
   foot: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, backgroundColor: C.surface },

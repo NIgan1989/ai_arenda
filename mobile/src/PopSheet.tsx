@@ -5,6 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {menuIcons,type MenuIcon} from './AccountRows';
 import {C,type} from './styles';
 import {T} from './tokens';
+import {deskSheet,useDesk} from './desk';
 
 // One small sheet over the screen for one choice or one step (board «Экраны старой версии», 2026-11-26): one head
 // («‹» on the left when there is a step back, the name in the middle, «✕» on the right), the content, and the main
@@ -13,10 +14,11 @@ import {T} from './tokens';
 // its swipe in its own state (the rating, the report of a cleaning, a decision) does.
 export function PopSheet({visible,title,onClose,onBack,children,footer,bare=false}:{visible:boolean;title:string;onClose:()=>void;onBack?:()=>void;children:ReactNode;footer?:ReactNode;bare?:boolean}){
  const insets=useSafeAreaInsets();
+ const desk=useDesk();
  return <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onBack||onClose}>
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={p.fill}>
    <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} onPress={onClose} style={p.shade}/>
-   <View accessibilityViewIsModal style={[p.sheet,{paddingBottom:Math.max(16,insets.bottom+8)}]}>
+   <View accessibilityViewIsModal style={[p.sheet,{paddingBottom:Math.max(16,insets.bottom+8)},desk&&deskSheet]}>
     <View style={p.head}>
      {onBack?<Pressable accessibilityRole="button" accessibilityLabel={t('Назад')} hitSlop={8} onPress={onBack} style={p.side}><Text style={p.sign}>‹</Text></Pressable>:<View style={p.side}/>}
      <Text accessibilityRole="header" numberOfLines={1} style={p.title}>{title}</Text>

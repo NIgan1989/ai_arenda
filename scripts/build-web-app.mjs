@@ -28,8 +28,7 @@ try{
   cpSync(out,target,{recursive:true});
   cpSync(join(root,'scripts','web-app','index.html'),join(target,'index.html'));
   cpSync(join(root,'scripts','web-app','frame.css'),join(target,'frame.css'));
-  // The desktop frame: the app's own wordmark and heading font.
+  // The top bar of the frame: the app's own wordmark.
   cpSync(join(mobile,'assets','brand','wordmark@2x.png'),join(target,'frame','wordmark.png'));
-  cpSync(join(mobile,'assets','fonts','Unbounded-SemiBold.ttf'),join(target,'frame','Unbounded-SemiBold.ttf'));
   console.log('Web app: '+target+' (API '+api+')');
 }finally{rmSync(out,{recursive:true,force:true});}

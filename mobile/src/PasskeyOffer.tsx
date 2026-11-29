@@ -6,6 +6,7 @@ import {menuIcons} from './AccountRows';
 import {passkeyAvailable,passkeyCreate,passkeyFailure,passkeyGet,readPasskeyNote,writePasskeyNote} from './passkey';
 import {C,type} from './styles';
 import {T} from './tokens';
+import {deskSheet,useDesk} from './desk';
 
 // Sign-in with Face ID or a fingerprint instead of the password (passkeys; the server is lib/passkeys.ts). The phone
 // keeps the key in iCloud Keychain or Google Password Manager, so there is nothing to remember and a new phone with the
@@ -60,13 +61,14 @@ export async function offerPasskey(userId:string){
 
 // As the sheet of ChatGPT and Ro after sign-in: one line glyph, a title, a grey line, a dark button and «Не сейчас».
 export function PasskeyOfferHost(){
+ const desk=useDesk();
  const [user,setUser]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{show=id=>{setError('');setUser(id);};return()=>{show=null;};},[]);
  const words=passkeyWords(),close=()=>{if(!busy)setUser('');};
  const turnOn=async()=>{setBusy(true);setError('');try{await turnOnPasskey(user);setUser('');}catch(e){const text=passkeyError(e);if(text)setError(text);}finally{setBusy(false);}};
  return <Modal visible={!!user} transparent animationType="slide" onRequestClose={close}>
   <Pressable accessibilityLabel={t('Закрыть')} onPress={close} style={p.shade}/>
-  <View style={p.sheet} accessibilityViewIsModal>
+  <View style={[p.sheet,desk&&deskSheet]} accessibilityViewIsModal>
    <View style={p.ring}><Image source={words.icon} style={p.icon}/></View>
    <Text accessibilityRole="header" style={p.title}>{words.title}</Text>
    <Text style={p.text}>{words.text}</Text>
