@@ -125,3 +125,24 @@ test('a room under repair is counted apart, and «Свободно сегодн�
   assert.deepEqual(r.rooms,{total:3,taken:1,closed:1,repair:1,free:0},'the working room is closed, not the one under repair');
  }finally{f.db.close();}
 });
+
+// The test hostels and hotels of the live base (migration 0115, 2026-11-29): a hostel sold whole for 16 guests becomes
+// sixteen beds of one guest at the same price each, made exactly like the owner's «Таких мест: N».
+test('migration 0115 turns a test hostel into sixteen beds',async()=>{
+ const f=await fixture();try{
+  const {readFileSync}=await import('node:fs');
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(f.booking);
+  f.db.raw.prepare("INSERT INTO property_details(property_id,details,revision,updated_at) VALUES (?,?,'t',0) ON CONFLICT(property_id) DO UPDATE SET details=excluded.details").run(f.property,JSON.stringify({type:'hostel',beds:16}));
+  f.db.raw.prepare('UPDATE properties SET capacity=16 WHERE id=?').run(f.property);
+  f.db.raw.exec(readFileSync('drizzle/0115_demo_rooms.sql','utf8').replaceAll("LIKE 'a10e0000-0000-4000-8001-%'","='"+f.property+"'"));
+  assert.equal(f.db.raw.prepare('SELECT COUNT(*) n FROM room_units WHERE lead_id=?').get(f.property).n,15);
+  assert.equal(f.db.raw.prepare('SELECT capacity FROM properties WHERE id=?').get(f.property).capacity,1);
+  const start=dayAt(5,14),end=dayAt(6,12),found=(await search(f,start,end)).properties.filter(p=>p.title==='Test apartment');
+  assert.equal(found.length,1);assert.deepEqual(found[0].units,{total:16,free:16});
+  const price=f.db.raw.prepare('SELECT price FROM properties WHERE id=?').get(f.property).price;
+  assert.equal(found[0].estimate.amount,price);
+  // Run twice, it makes nothing more.
+  f.db.raw.exec(readFileSync('drizzle/0115_demo_rooms.sql','utf8').replaceAll("LIKE 'a10e0000-0000-4000-8001-%'","='"+f.property+"'"));
+  assert.equal(f.db.raw.prepare('SELECT COUNT(*) n FROM room_units WHERE lead_id=?').get(f.property).n,15);
+ }finally{f.db.close();}
+});
