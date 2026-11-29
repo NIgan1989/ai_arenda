@@ -167,9 +167,12 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   const aiAccepts = did('ИИ принял уборку', 'ИИ проверил отчёт');
   // Nobody took it and its time is over: the owner decides in the card (new time, cleaned without a cleaner, cancel).
   const late = j.status === 'open' && !j.assigned_to && Number(j.end) <= now;
+  // The owner closed it as cleaned without a performer: nobody was picked and nobody came, and that is the end of it.
+  // Without this the thread stayed on «Подбор» for ever, and the map read the old cleaning as a deal under way that is «Готово ✓».
+  const alone = accepted && !j.assigned_to;
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'pick', label: late ? tr('Срок прошёл') : tr('Подбор'), by: assigned ? (did('ИИ назначил исполнителя') ? 'ai' : 'owner') : auto && !late ? 'ai' : 'you', at: j.created_at,
-      note: late ? tr('Никто не взял уборку · решите в карточке') : assigned ? (did('ИИ назначил исполнителя') ? tr('ИИ назначил исполнителя') : tr('Исполнитель назначен'))
+      note: alone ? tr('Убрано без исполнителя') : late ? tr('Никто не взял уборку · решите в карточке') : assigned ? (did('ИИ назначил исполнителя') ? tr('ИИ назначил исполнителя') : tr('Исполнитель назначен'))
         : pending ? (auto ? tr('Откликнулись: {pending} · ИИ выберет сам',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
           : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
     // A cleaning without a booking (a home cleaning, the owner's own order) waits for nobody's departure, only for its time.
@@ -183,7 +186,7 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   ];
   // Without a booking the step is the performer's arrival: «Я на месте», or the start of the work itself.
   const came = j.booking_id !== null ? !!j.checkout_confirmed : !!j.arrived_at || working || reported;
-  const done = [assigned, came && assigned, reported, accepted, paid];
+  const done = alone ? [true, true, true, true, true] : [assigned, came && assigned, reported, accepted, paid];
   const t = place(steps, done, i => i === 0 || i === 3 || i === 4 || (i === 1 ? now >= j.start - 3600 : working));
   const mine = j.owner_id === userId;
   const yours = mine && !t.finished && t.steps[t.current].by === 'you' && (t.current !== 0 || pending > 0 || late);

@@ -138,3 +138,18 @@ test('once a performer is assigned and the cleaning fits, the pin says the margi
   assert.equal(marginLabel(ownerMargin(state([stay(), next], [job({status: 'open', assigned_to: null})]), 'p1', now)), '');
   assert.equal(marginLabel(null), '');
 });
+
+test('a home cleaning closed without a performer days ago is not «Готово» on the map', () => {
+  // The owner closed it as cleaned without a performer four days ago; a new cleaning waits for a performer in two days.
+  const old = job({id: 'j0', booking_id: null, status: 'completed', assigned_to: null, start: now - 5 * 86400, end: now - 5 * 86400 + 7200, completed_at: now - 4 * 86400, submitted_at: null});
+  const fresh = job({id: 'j2', booking_id: null, status: 'open', assigned_to: null, start: now + 2 * 86400, end: now + 2 * 86400 + 9000, created_at: now - 60, submitted_at: null});
+  assert.equal(ownerDeal(state([], [old]), 'p1', now), null);
+  const deal = ownerDeal(state([], [old, fresh]), 'p1', now);
+  assert.equal(deal.id, 'j2');
+  assert.equal(deal.finished, false);
+  assert.deepEqual(deal.stages.map(s => s.state), ['now', 'wait', 'wait', 'wait']);
+  // Closed within the last hours it is «Готово» for a while, with every step done.
+  const just = ownerDeal(state([], [{...old, completed_at: now - 3600}]), 'p1', now);
+  assert.equal(just.finished, true);
+  assert.ok(just.history.every(s => s.state === 'done'));
+});
