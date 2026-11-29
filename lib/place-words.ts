@@ -53,13 +53,15 @@ export function placeWords(p:Row):PlaceWords{
    price:money(each),priceNote:t('За гостя · от {v}',{v:guests(least)}),choose:t('Выбрать день')};
  }
  const beds=Number(d.beds)||0;
- return {kind:(name||t('Жильё'))+t(' · {rooms} комн.',{rooms:p.rooms})+area+'\n'+t('До {capacity} гостей',{capacity:p.capacity})+(beds?' · '+beds+' '+forms(beds,'спальное место','спальных места','спальных мест'):''),
+ // A hostel bed (lib/listing-forms.ts «Место в общем номере»): one guest a bed, a company takes several (bookingQuote «beds»).
+ const bed=type==='hostel'&&Number(p.capacity)<=1;
+ return {kind:bed?(name||t('Хостел'))+'\n'+t('Место в общем номере · цена за одного гостя'):(name||t('Жильё'))+t(' · {rooms} комн.',{rooms:p.rooms})+area+'\n'+t('До {capacity} гостей',{capacity:p.capacity})+(beds?' · '+beds+' '+forms(beds,'спальное место','спальных места','спальных мест'):''),
   terms:[t('Заезд: {from} · выезд: {to}',{from:clock(policy.checkin_minutes??840),to:clock(policy.checkout_minutes??720)}),how||t('Способ заезда уточняется'),
    ...(d.floor!==undefined||d.bathrooms?[[d.floor!==undefined?t('Этаж {floor} из {floors}',{floor:d.floor,floors:d.floors}):'',d.bathrooms?t('санузлы: {bathrooms}',{bathrooms:d.bathrooms}):''].filter(Boolean).join(' · ')]:[])],
   extra:[...(deposit?[deposit]:[]),...(policy.hourly_price?[t('{price} / ч · от {min} ч',{price:money(policy.hourly_price),min:policy.min_hours})]:[]),...(policy.nightly_price?[t('{price} / ночь',{price:money(policy.nightly_price)})]:[])],
   rulesTitle:t('Правила проживания'),allowed:[smoking,d.pets?t('питомцы: разрешены'):t('питомцы: не допускаются'),d.parties?t('вечеринки: разрешены'):t('вечеринки: запрещены')].join(' · '),
   addressNote:t('Точный адрес доступен после подтверждения брони. Доступность проверим на выбранные даты с учётом уборки.'),
-  price:money(p.price),priceNote:t('За начатые сутки · 24 часа'),choose:t('Проверить даты')};
+  price:money(p.price),priceNote:bed?t('За место · начатые сутки'):t('За начатые сутки · 24 часа'),choose:t('Проверить даты')};
 }
 
 /** The price an owner sees for one of their places, in the list and on its pin (simulation of 2026-11-28). A home has

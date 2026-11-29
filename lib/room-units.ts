@@ -16,6 +16,21 @@ export const ROOM_KINDS=unitKinds;
 export const MAX_ROOMS=200;
 /** The calendar source that holds the rooms the owner closed by hand («Свободно сегодня»), one per room: its key is this and the room id. */
 export const ROOMS_CLOSED='aiqonaq:rooms-closed';
+// «Несколько мест одной бронью» (2026-11-29): a company of more guests than one room or bed holds takes as many alike as
+// it needs. The booking stands on the first of them; each other one is held by a block of its own calendar source
+// (BEDS), so every check of a free time that already knows outside blocks sees it taken. The blocks follow the booking:
+// migration 0116 moves them with its times and removes them once it is no longer requested or confirmed.
+export const BEDS='aiqonaq:beds';
+export const bedsFor=(capacity:number,guests:number)=>Math.max(1,Math.ceil(Math.max(1,Math.floor(Number(guests))||1)/Math.max(1,Math.floor(Number(capacity))||1)));
+/** The statements that hold the other rooms of a booking of several. */
+export function holdBeds(db:D1Database,bookingId:string,ownerId:string,rooms:string[],start:number,until:number):D1PreparedStatement[]{
+ const at=epoch();
+ return rooms.flatMap(room=>[
+  q(db,"INSERT OR IGNORE INTO calendar_sources(id,property_id,owner_id,label,url,created_at,provider,external_property_id) VALUES (?,?,?,'Занято бронью нескольких мест','',?,'manual',?)",'beds:'+room,room,ownerId,at,BEDS+':'+room),
+  q(db,'INSERT INTO external_blocks(id,source_id,property_id,event_uid,start,end) VALUES (?,?,?,?,?,?)',uuid(),'beds:'+room,room,'bed:'+bookingId,start,until)]);
+}
+/** How many rooms a booking holds: itself and its held ones. */
+export async function bedsOf(db:D1Database,bookingId:string){return 1+Number((await one(db,"SELECT COUNT(*) n FROM external_blocks WHERE event_uid=?",'bed:'+bookingId))?.n||0);}
 
 const cols=(table:string)=>accountDeletionColumns[table].split(',');
 const KEEP=new Set(['id','property_id','created_at','archived_at']);
@@ -123,7 +138,7 @@ export async function setRoomCount(s:RentalService,body:Row){
  *  Each room is counted once, in the first of these that applies (audit «Запуск», point 3). */
 export async function roomState(db:D1Database,leadId:string,at=epoch()){
  const ids=await roomsOf(db,leadId),day=Math.floor((at+18000)/86400)*86400-18000,end=day+86400,list=JSON.stringify(ids);
- const takenIds=new Set((await rows(db,"SELECT DISTINCT property_id FROM bookings WHERE property_id IN (SELECT value FROM json_each(?)) AND (status='confirmed' OR (status='requested' AND expires_at>?)) AND start<? AND occupied_until>?",list,at,end,Math.max(at,day))).map(r=>String(r.property_id)));
+ const takenIds=new Set((await rows(db,"SELECT DISTINCT property_id FROM bookings WHERE property_id IN (SELECT value FROM json_each(?1)) AND (status='confirmed' OR (status='requested' AND expires_at>?2)) AND start<?3 AND occupied_until>?4 UNION SELECT DISTINCT property_id FROM external_blocks WHERE event_uid LIKE 'bed:%' AND property_id IN (SELECT value FROM json_each(?1)) AND start<?3 AND end>?4",list,at,end,Math.max(at,day))).map(r=>String(r.property_id)));
  const closedIds=new Set((await rows(db,"SELECT DISTINCT x.property_id FROM external_blocks x JOIN calendar_sources c ON c.id=x.source_id WHERE c.external_property_id=?||':'||x.property_id AND x.property_id IN (SELECT value FROM json_each(?)) AND x.start<? AND x.end>?",ROOMS_CLOSED,list,end,Math.max(at,day))).map(r=>String(r.property_id)).filter(id=>!takenIds.has(id)));
  const repairIds=(await rows(db,"SELECT property_id FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?)) AND readiness IN ('maintenance','blocked')",list)).map(r=>String(r.property_id)).filter(id=>!takenIds.has(id)&&!closedIds.has(id));
  const taken=takenIds.size,closed=closedIds.size,repair=repairIds.length;

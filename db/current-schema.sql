@@ -117,6 +117,7 @@
 -- migration 0113_admin_waiting.sql sha256:f64083ee0f77f666e47bfed2bead378119578b4101a64aacd77b3d78f5e55ada
 -- migration 0114_demo_hall_price.sql sha256:ecf387a50c23b0e92b888b81924a8fb9888c14478a4488a151b8834733294791
 -- migration 0115_demo_rooms.sql sha256:be07f708e7c6e037453916d745a0850209ae9b35a44c5b86144f37b03fa691af
+-- migration 0116_booking_beds.sql sha256:2b081d1acf1f6f9cee83675a7808c13fbe4912957c7f443769185334890433ab
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -2493,6 +2494,21 @@ CREATE TRIGGER account_erased_worker_dispatch_insert BEFORE INSERT ON worker_dis
 
 -- trigger account_erased_worker_dispatch_update
 CREATE TRIGGER account_erased_worker_dispatch_update BEFORE UPDATE ON worker_dispatch WHEN EXISTS(SELECT 1 FROM account_erasure_fences WHERE user_id=NEW.user_id) BEGIN SELECT RAISE(ABORT,'account_erased'); END;
+
+-- trigger booking_beds_delete
+CREATE TRIGGER booking_beds_delete AFTER DELETE ON bookings BEGIN
+ DELETE FROM external_blocks WHERE event_uid='bed:'||OLD.id;
+END;
+
+-- trigger booking_beds_follow
+CREATE TRIGGER booking_beds_follow AFTER UPDATE OF start,end,occupied_until ON bookings WHEN NEW.status IN ('requested','confirmed') BEGIN
+ UPDATE external_blocks SET start=NEW.start,end=MAX(NEW.occupied_until,NEW.start+1) WHERE event_uid='bed:'||NEW.id;
+END;
+
+-- trigger booking_beds_release
+CREATE TRIGGER booking_beds_release AFTER UPDATE OF status ON bookings WHEN NEW.status NOT IN ('requested','confirmed') BEGIN
+ DELETE FROM external_blocks WHERE event_uid='bed:'||NEW.id;
+END;
 
 -- trigger booking_calendar_freshness_insert
 CREATE TRIGGER booking_calendar_freshness_insert BEFORE INSERT ON bookings WHEN NEW.status='confirmed' OR (NEW.status='requested' AND NEW.expires_at>unixepoch()) BEGIN

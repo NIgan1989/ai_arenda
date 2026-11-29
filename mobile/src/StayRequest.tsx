@@ -13,7 +13,7 @@ import {stayFromInterval,defaultStay,settleStay,stayClock,stayDay,stayDays,stayI
 import {recordSpan} from '../../lib/record-span';
 import {homeKinds,homeMinutes,homeAdvice,homeRooms,HOME_MAX_ROOMS,HOME_MAX_WINDOWS,HOME_MIN_FEE,HOME_FEE_STEP,type HomeKind,type HomeDeal} from '../../lib/home-cleaning';
 import {SwipeConfirm} from './SwipeConfirm';
-import {isAuto,isBanquet,isHourlyVenue} from '../../lib/listings';
+import {bedsLine,isAuto,isBanquet,isHourlyVenue} from '../../lib/listings';
 import {venueHours,sessionLine,hhmm,type Session} from '../../lib/venue-hours';
 import {CAR_CLASSES,hasClassPrices,minutesWords,servicePrice,servicesOf,type CarClass,type VenueService} from '../../lib/venue-services';
 import {OCCASIONS,occasionTitle} from './ai-request';
@@ -95,7 +95,9 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  const policy=property.policy||{},type=String(property.details?.type||property.type||''),hall=isBanquet(type),bath=isHourlyVenue(type);
  const modes=useMemo<StayMode[]>(()=>bath?['hourly']:hall?['daily']:stayModes(property),[bath,hall,property.price,policy.hourly_price,policy.nightly_price]);
  const clock=useActivityClock(),[opened]=useState(()=>Math.floor(Date.now()/1000)),now=clock||opened;
- const cap=Math.max(1,Number(property.capacity)||(hall?100:1)),least=hall?Math.max(0,Number(policy.included_guests)||0):0;
+ // A hostel bed or a room of a card of many alike: a company takes several of them at once (server bookingQuote «beds»).
+ const one=Math.max(1,Number(property.capacity)||(hall?100:1)),many=!hall&&!bath?Math.max(1,Number(property.units?.total)||1):1;
+ const cap=one*many,least=hall?Math.max(0,Number(policy.included_guests)||0):0;
  const [choice,setChoice]=useState<StayChoice>(()=>{
   const mode:StayMode=initial?.mode&&modes.includes(initial.mode)?initial.mode:modes[0];
   const from=initial?.start&&initial?.end&&initial.start>opened?stayFromInterval(mode,initial.start,initial.end,policy):defaultStay(mode,policy,opened);
@@ -139,12 +141,12 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  const slotOk=!service||!onSlots||(!!slots&&slots.includes(span.start));
  const ready=!!quote&&!checking&&!busy&&slotOk,risky=!property.verified&&!property.demo_owner;
  // The price in one line, as Airbnb: «10 000 ₸ + депозит 5 000 ₸ ›»; what it is made of opens by a tap.
- const priceLine=quote?money(quote.amount)+(quote.policy?.deposit?' + '+tr('депозит {v}',{v:money(quote.policy.deposit)}):''):'';
+ const priceLine=quote?(Number(quote.beds)>1?tr(type==='hostel'?forms(Number(quote.beds),'{n} место','{n} места','{n} мест'):forms(Number(quote.beds),'{n} номер','{n} номера','{n} номеров'),{n:Number(quote.beds)})+' · ':'')+money(quote.amount)+(quote.policy?.deposit?' + '+tr('депозит {v}',{v:money(quote.policy.deposit)}):''):'';
  const perk=quote?.window?windowBadge(quote.window):quote?.repeat?tr('Скидка постоянного гостя −{n}%',{n:quote.repeat.percent}):'';
  const perGuest=Number(quote?.policy?.extra_guest_price)||0,guestStep=hall&&cap>=40?5:1;
  const dayWord=(day:number)=>day===stayDay(now)?tr('сегодня'):day===stayDay(now)+86400?tr('завтра'):words(day,{day:'numeric',month:'long'});
  return <View style={p.card}>
-  <View style={p.head}><Text accessibilityRole="header" style={p.title}>{property.title}</Text><Text style={p.note}>{[property.city,property.district].filter(Boolean).join(', ')}{property.capacity&&!isAuto(type)?' · '+tr('до {guests}',{guests:guestsWord(property.capacity)}):''}</Text></View>
+  <View style={p.head}><Text accessibilityRole="header" style={p.title}>{property.title}</Text><Text style={p.note}>{[property.city,property.district].filter(Boolean).join(', ')}{property.capacity&&!isAuto(type)?' · '+tr('до {guests}',{guests:guestsWord(cap)}):''}</Text></View>
   {risky&&<LineRow dot={C.warning} title={bath?tr('Место не проверено'):tr('Жильё не проверено')} onPress={()=>setSheet('risk')}/>}
   {hall?<>
    <LineRow title={tr('Когда')} value={dayWord(when.day)+(picked?', '+sessionLine(picked):'')} disabled={busy} onPress={()=>setSheet('when')}/>
@@ -192,6 +194,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   <PopSheet visible={sheet==='price'&&!!quote} title={tr('Цена')} onClose={()=>setSheet('')}>{!!quote&&<>
    <Text style={p.span}>{recordSpan(span.start,span.end)}</Text>
    <View style={p.sum}><Text style={p.amount}>{money(quote.amount)}</Text>{hall?(perGuest>0&&<Text style={p.sumNote}>{tr('{price} за гостя × {n}.',{price:money(perGuest),n:Math.max(guests,least)})}</Text>):<Text style={p.sumNote}>{quote.periods} × {money(quote.price)} · {tr(quote.unitLabel)}</Text>}</View>
+   {Number(quote.beds)>1&&<Text style={p.fact}>{bedsLine(type,Number(quote.beds),money(Math.round(quote.amount/Number(quote.beds))))}</Text>}
    {!!quote.window&&<Text style={p.fact}>{windowBadge(quote.window)}{' · '+tr('обычно {price}/час',{price:money(quote.window.regular)})}</Text>}
    {!!quote.repeat&&<Text style={p.fact}>{tr('Скидка постоянного гостя −{n}%',{n:quote.repeat.percent})}{' · '+tr('без неё {price}',{price:money(quote.repeat.regular*quote.periods)})}</Text>}
    {bath&&Number(quote.extraGuests)>0&&<Text style={p.fact}>{tr('В цене гостей: {included}. Доплата за ещё {extra}: {sum}.',{included:guests-Number(quote.extraGuests),extra:Number(quote.extraGuests),sum:money(Number(quote.guestSurcharge)*Number(quote.periods))})}</Text>}

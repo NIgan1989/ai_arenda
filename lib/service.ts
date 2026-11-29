@@ -53,7 +53,7 @@ import {homePlaces,homeDeals} from './home-order';
 import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
 import {reportNamesFit} from './cleaning-report';
 import {venuesFor} from './venue';
-import {leadOf,pickRoom,roomCounts,roomState,roomsOf} from './room-units';
+import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsOf} from './room-units';
 import {carClassInput,carInput,freeStarts,minutesWords,serviceLine,serviceNamed,serviceQuote} from './venue-services';
 import {showWaiting} from './show-waiting';
 import {ownerForecasts,decideForecast} from './load-forecast';
@@ -102,9 +102,18 @@ export function collapseRooms(items:Row[],leads:Map<string,string>,counts:Map<st
     if(total<2){out.push(p);continue;}
     const first=seen.get(lead);
     if(first){if(timed)first.units.free++;continue;}
-    const card={...p,units:timed?{total,free:1}:{total}};seen.set(lead,card);out.push(card);
+    const card={...p,lead,units:timed?{total,free:1}:{total}};seen.set(lead,card);out.push(card);
   }
   return out;
+}
+// A company on a card of several beds or rooms: the card stays only when enough of them are free, and its price is
+// that of one times as many as the company needs (bookingQuote prices it the same way).
+export function sharedBeds(items:Row[],guests:number){
+  return items.flatMap(p=>{
+    const beds=bedsFor(Number(p.capacity)||1,guests);if(beds<2)return [p];
+    if(p.units&&p.units.free!==undefined&&p.units.free<beds)return [];
+    return [p.estimate?{...p,estimate:{...p.estimate,amount:p.estimate.amount*beds,rate:p.estimate.rate*beds,beds}}:p];
+  });
 }
 /** The guest said «Я оплатил» and the owner has not answered yet: the transfer is «на проверке». */
 export const onReview=(terms:Row|null|undefined)=>!!(terms?.payment_reported_at||terms?.deposit_reported_at);
@@ -580,8 +589,8 @@ export class RentalService {
     // Completed stays per own place: prepayments open after five of them (lib/prepay.ts).
     const stays=new Map<string,number>((ownProperties.length?await this.all("SELECT b.property_id,COUNT(*) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=? AND b.status='completed' AND t.actual_checkout IS NOT NULL AND b.guest_id<>p.owner_id GROUP BY b.property_id",this.userId):[]).map(r=>[r.property_id,Number(r.n)]));
     const guests=await reliabilityFor(this.db,'guest',bookings.filter(b=>b.owner_id===this.userId&&b.status==='requested').map(b=>b.guest_id));
-    const roomCountsOwn=ownProperties.length?await roomCounts(this.db):new Map<string,number>();
-    const state={ profile, properties:(await this.enrichProperties(properties.map(p=>({...p,policy:publicPolicy(policyFor(p))})))).map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:await this.enrichProperties(await Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))),true), bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
+    const roomCountsOwn=ownProperties.length||properties.length?await roomCounts(this.db):new Map<string,number>();
+    const state={ profile, properties:(await this.enrichProperties(properties.map(p=>({...p,...(roomCountsOwn.has(p.id)?{units:{total:roomCountsOwn.get(p.id)}}:{}),policy:publicPolicy(policyFor(p))})))).map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:await this.enrichProperties(await Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))),true), bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
     return {...state,workspaces:Object.fromEntries(roles.map(role=>[role,operationOverview(state,this.userId,role,serverTime)]))};
   }
   async publicCatalog(options:{syntheticPreview?:boolean;rooms?:boolean}={}) {
@@ -600,7 +609,10 @@ export class RentalService {
     const cityKey=city.toLocaleLowerCase('ru'),exactCity=catalog.properties.some(p=>String(p.city).toLocaleLowerCase('ru')===cityKey);
     // Homes unless the bath category is asked for by name or by its types: a bath never shows among homes.
     const kinds=Array.isArray(filters.kinds)?filters.kinds:[],category=categories[filters.category]?filters.category:searchCategory(kinds);
-    let items=catalog.properties.filter(p=>(!city||(exactCity?String(p.city).toLocaleLowerCase('ru')===cityKey:String(p.city).toLocaleLowerCase('ru').includes(cityKey)))&&p.capacity>=guests&&(mode!=='hourly'||p.policy.hourly_price>0)&&kindCategory(p.details?.type)===category&&(!options.exactKinds||!kinds.length||(kinds as string[]).includes(p.details?.type)));
+    // A card of many alike (lib/room-units.ts) also takes a company larger than one of its beds or rooms: as many as it needs.
+    const roomLead=new Map<string,string>(catalog.properties.filter(p=>p.room_lead).map(p=>[String(p.id),String(p.room_lead)])),roomTotal=new Map<string,number>();
+    for(const lead of roomLead.values())roomTotal.set(lead,(roomTotal.get(lead)||1)+1);
+    let items=catalog.properties.filter(p=>(!city||(exactCity?String(p.city).toLocaleLowerCase('ru')===cityKey:String(p.city).toLocaleLowerCase('ru').includes(cityKey)))&&(p.capacity>=guests||(roomTotal.get(roomLead.get(String(p.id))||String(p.id))||1)*p.capacity>=guests)&&(mode!=='hourly'||p.policy.hourly_price>0)&&kindCategory(p.details?.type)===category&&(!options.exactKinds||!kinds.length||(kinds as string[]).includes(p.details?.type)));
     let range:{start:number;end:number}|null=null,later:Row[]=[],arrivalSet:{steps:number[];at:number}|null=null;
     const arrivalOf=new Map<string,string>();
     if(filters.start||filters.end){
@@ -647,7 +659,7 @@ export class RentalService {
     items=items.filter(p=>(!rooms||(filters.roomsExact==='1'?p.rooms===rooms:p.rooms>=rooms))&&rate(p)>=minPrice&&rate(p)<=maxPrice);
     if(sort!=='recommended')items.sort((a,b)=>(sort==='price-asc'?1:-1)*(rate(a)-rate(b))||String(a.id).localeCompare(String(b.id)));
     // «Номера одного типа»: one card per type of room, saying how many of its rooms are free at the asked time.
-    {const leads=new Map<string,string>(catalog.properties.filter(p=>p.room_lead).map(p=>[String(p.id),String(p.room_lead)]));if(leads.size){const counts=new Map<string,number>();for(const lead of leads.values())counts.set(lead,(counts.get(lead)||1)+1);items=collapseRooms(items,leads,counts,!!range);later=collapseRooms(later,leads,counts,!!range);}}
+    if(roomLead.size){items=sharedBeds(collapseRooms(items,roomLead,roomTotal,!!range),guests);later=sharedBeds(collapseRooms(later,roomLead,roomTotal,!!range),guests);}
     // A car place whose load nobody marks goes after those that do (lib/bay-plan.ts «Загрузка не обновлялась»).
     if(sort==='recommended'&&items.some(p=>p.bays?.stale))items=[...items.filter(p=>!p.bays?.stale),...items.filter(p=>p.bays?.stale)];
     const total=items.length,totalPages=Math.max(1,Math.ceil(total/limit)),page=Math.min(pageInput,totalPages);
@@ -751,7 +763,19 @@ export class RentalService {
     await assertPilotAllowed(this,'booking',p.id);
     // An owner on hold after a guest's «Меня не заселили», or blocked, takes no new bookings.
     if(p.restricted)throw new DomainError('Этот объект временно не принимает новые брони. Выберите другой.',409);
-    const {start,end}=interval(body.start,body.end), guests=number(body.guests,'Гости',1,p.capacity), occupiedUntil=end+p.cleaning_minutes*60;
+    const {start,end}=interval(body.start,body.end), askedGuests=number(body.guests,'Гости',1,1000), occupiedUntil=end+p.cleaning_minutes*60;
+    // «Несколько мест одной бронью» (lib/room-units.ts BEDS): a company larger than one bed or room of a card of many alike
+    // takes as many free ones as it needs, each at its own price; the booking stands on the first, the others are held.
+    let beds=1,bedRooms:string[]=[];
+    if(askedGuests>p.capacity){
+     const lead=await leadOf(this.db,p.id),all=await roomsOf(this.db,lead);
+     if(all.length<2)number(askedGuests,'Гости',1,p.capacity);
+     beds=bedsFor(p.capacity,askedGuests);
+     if(beds>all.length)throw new DomainError('Здесь '+all.length+' '+(p.capacity>1?'номеров':'мест')+', всего на '+all.length*p.capacity+' гостей.',409);
+     bedRooms=(await freeRooms(this.db,lead,start,occupiedUntil,true)).filter(id=>id!==p.id).slice(0,beds-1);
+     if(bedRooms.length<beds-1)throw new DomainError('На это время свободно '+(bedRooms.length+1)+' из '+beds+' нужных '+(p.capacity>1?'номеров':'мест')+'. Выберите другое время или меньше гостей.',409);
+    }
+    const guests=askedGuests;
     const policy={...defaultPolicy,...await this.one('SELECT * FROM property_policies WHERE property_id=?',p.id)},op=await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id);
     if(op&&(['maintenance','blocked'].includes(op.readiness)||(start<=now()+60&&op.readiness!=='ready')))throw new DomainError('Жильё сейчас не готово к новым заездам.',409);
     // The owner needs time to get the place ready (to heat a bath): nothing starts sooner, unless the owner says it is ready.
@@ -762,10 +786,12 @@ export class RentalService {
     const service=isAuto(kind)&&body.service?serviceNamed(details,body.service):null;
     if(isAuto(kind)&&body.service&&!service)throw new DomainError('Такой услуги здесь нет. Выберите услугу из списка.',409);
     const car=service?carInput(body.car):'',carClass=carClassInput(body.carClass);
-    const hall=hallRate(kind,p.price,policy),base=service?serviceQuote(service,start,end,carClass):rentalPrice(hall.price,hall.policy,start,end,mode),guestPricing=service?base:withGuests(windowQuote(base,policy.hourly_price,base.billingMode==='hourly'?await openWindowFor(this.db,p.id,start,end):null),hall.policy,guests);
+    const hall=hallRate(kind,p.price,policy),base=service?serviceQuote(service,start,end,carClass):rentalPrice(hall.price,hall.policy,start,end,mode),guestPricing=service?base:withGuests(windowQuote(base,policy.hourly_price,base.billingMode==='hourly'?await openWindowFor(this.db,p.id,start,end):null),hall.policy,Math.min(guests,p.capacity));
     // «Скидка постоянного гостя»: the guest already stayed with this owner through the service (lib/rental-policy.ts).
     const regular=Number(policy.repeat_discount)>0&&!!this.userId&&this.userId!==p.owner_id&&!!await this.one("SELECT b.id FROM bookings b JOIN properties x ON x.id=b.property_id WHERE b.guest_id=? AND x.owner_id=? AND b.status='completed' LIMIT 1",this.userId,p.owner_id);
-    const pricing=regular?withRepeatDiscount(guestPricing,policy.repeat_discount):guestPricing;
+    const single=regular?withRepeatDiscount(guestPricing,policy.repeat_discount):guestPricing;
+    // Several beds or rooms: each costs what one does, so the rate of a period is the rate of one times their number.
+    const pricing=beds>1?{...single,price:single.price*beds,amount:single.amount*beds,beds}:single;
     await assertCalendarAvailable(this.db,p.id,start,occupiedUntil);
     const occupied=await this.one("SELECT id FROM bookings WHERE property_id=? AND (status='confirmed' OR (status='requested' AND expires_at>?) OR "+quickDone('bookings.')+") AND start<? AND occupied_until>?",p.id,now(),now(),occupiedUntil,start);
     // A cleaning moved to the morning after a night checkout holds the place from the checkout on (lib/night-hours.ts).
@@ -773,7 +799,7 @@ export class RentalService {
     if(occupied||cleaning) throw new DomainError('Этот интервал уже занят, включая время уборки. Выберите другое время.',409);
     // How this guest pays the owner (lib/prepay.ts): the owner's share, or at the arrival while the place is new.
     const prepay=await placePrepay(this.db,p.id,policy.prepay_percent),payment={prepayPercent:prepay.percent,prepay:prepaySum(pricing.amount,prepay.percent),label:prepayLabel(prepay.percent,isVenue(kind)),newPlace:prepay.left>0};
-    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment};
+    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,...(beds>1?{beds,bedRooms}:{}),currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment};
   }
   async saveProfile(body: Row) {
     const name=required(body.name,'Имя',100), contact=required(body.contact,'Контакт',120), city=required(body.city,'Город',80);
@@ -847,6 +873,7 @@ export class RentalService {
       this.query('INSERT INTO booking_terms(booking_id,billing_mode,rate,units,amount,deposit,deposit_status,house_rules,policy_version,original_end,min_hours,occasion,prepay_percent,discount_percent,service) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',bookingId,checked.billingMode,checked.price,checked.periods,amount,checked.policy.deposit,checked.policy.deposit?'pending':'not_required',checked.policy.house_rules,checked.policy.version,end,served?1:Math.max(1,Number(checked.policy.min_hours)||1),occasion,checked.payment.prepayPercent,Number((checked as Row).repeat?.percent)||0,served),
       ...(accepting?[]:[this.notify(owner!.owner_id,risk.held?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${riskLabel.high.toLowerCase()} (${risk.reasons.slice(0,2).join(', ')}).${unready?' '+unready+'.':''} Решите в течение ${minutesLabel(answer)}.`:autoConfirm&&unready?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${unready[0].toLowerCase()+unready.slice(1)}. Отметьте «Жильё готово», если успеете, или решите сами в течение ${minutesLabel(answer)}.`:autoConfirm?`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`:`Новая заявка на «${checked.title}».${event} ${riskLabel[risk.level]}.${unready?' '+unready+'.':''} Подтвердите её в течение ${minutesLabel(answer)}.`,`booking:${bookingId}`,'owner')]),this.audit(bookingId,'booking.requested'),
       saveRiskSql(this.db,bookingId,p.id,this.userId,owner!.owner_id,risk),
+      ...holdBeds(this.db,bookingId,owner!.owner_id,(checked as Row).bedRooms||[],start,end+p.cleaning_minutes*60),
       ...(!risk.phone&&risk.level!=='low'&&!(autoConfirm&&!risk.held&&!unready)?[this.notify(this.userId,'Подтвердите телефон в профиле: владельцу так спокойнее, и заявку на «'+checked.title+'» подтвердят быстрее.','phone-ask:'+bookingId,'guest')]:[])
     ]);
     const policy=policyNow!;
@@ -1255,6 +1282,7 @@ export class RentalService {
   }
   async bookingChangeQuote(bookingId:string,roleValue:unknown,body:Row){
     const {role,b,terms,policy}=await this.changeContext(bookingId,roleValue);
+    if(await bedsOf(this.db,bookingId)>1)throw new DomainError('Бронь нескольких мест изменить нельзя. Отмените её и забронируйте заново.',409);
     const start=Math.floor(Date.parse(String(body.start))/1000),end=Math.floor(Date.parse(String(body.end))/1000),t=now();
     if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end<=t||end-start>90*86400)throw new DomainError('Проверьте даты проживания: выезд должен быть в будущем, срок — до 90 дней.');
     if(terms.actual_checkin&&start!==b.start)throw new DomainError('После заселения время заезда изменить нельзя.');
