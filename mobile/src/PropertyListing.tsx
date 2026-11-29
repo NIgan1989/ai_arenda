@@ -3,10 +3,11 @@ import React,{useState} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet} from 'react-native';
 import {C,s,type} from './styles';
 import {T} from './tokens';
-import {stayWhen} from '../../lib/map-search-request';
+import {banquetWhen,plural,stayWhen} from '../../lib/map-search-request';
+import {hallRate} from '../../lib/rental-policy';
 import {Photo,m} from './ListingMedia';
 import {PhotoTap} from './PhotoGallery';
-import {amenities,isAuto,isVenue} from '../../lib/listings';
+import {amenities,isAuto,isBanquet,isVenue} from '../../lib/listings';
 import {bayLines,queueOnly} from '../../lib/bay-plan';
 import {placeWords} from '../../lib/place-words';
 import {money,type Row} from './model';
@@ -30,10 +31,12 @@ export function PropertyListing({property:p,owner,onChoose,onEdit,onSettings,cho
 }
 // The bottom of a place's own page, as in Airbnb: the price and the stay on the left, one dark button on the right.
 // With the searched stay it shows that stay's price; without the searched price it shows the rate with its unit and then the dates.
-export function PlaceBar({property:p,stay,busy,onChoose}:{property:Row;stay?:{start:string;end:string;mode?:string;amount?:number};busy:boolean;onChoose:()=>void}){
+export function PlaceBar({property:p,stay,busy,onChoose}:{property:Row;stay?:{start:string;end:string;mode?:string;amount?:number;guests?:number};busy:boolean;onChoose:()=>void}){
  // A car place without boxes «по записи» (lib/bay-plan.ts): nothing to book, the guest just comes.
  if(queueOnly(p.bays))return <View style={l.bar}><View style={l.barText}><Text style={l.barPrice}>{p.bays.selfService?t('Самообслуживание'):t('Живая очередь')}</Text><Text numberOfLines={2} style={l.barWhen}>{t('Без записи: приезжайте в часы работы')}</Text></View></View>;
- const w=placeWords(p),dates=stay?stayWhen(stay.start,stay.end,stay.mode||'daily'):'',total=Number(stay?.amount)>0,price=total?money(Number(stay!.amount)):w.price,when=total?dates:[w.priceNote,dates].filter(Boolean).join(' · '),title=stay?t('Забронировать'):w.choose;
+ // A hall (2026-11-29): its day and time of the event, not «5–6 декабря», and the guests the sum is for: «100 гостей × 9 000 ₸».
+ const hall=isBanquet(p.details?.type),rate=hall?hallRate(String(p.details?.type),Number(p.price)||0,p.policy||{}).policy:null,heads=hall&&stay?Math.max(Number(stay.guests)||0,Number(rate!.included_guests)||1):0;
+ const w=placeWords(p),dates=stay?(hall?banquetWhen(stay.start):stayWhen(stay.start,stay.end,stay.mode||'daily')):'',total=Number(stay?.amount)>0,price=total?money(Number(stay!.amount)):w.price,when=total?(hall?[dates,t('{guests} × {price}',{guests:heads+' '+plural(heads,'гость','гостя','гостей'),price:money(Number(rate!.extra_guest_price)||0)})].join(' · '):dates):[w.priceNote,dates].filter(Boolean).join(' · '),title=stay?t('Забронировать'):w.choose;
  return <View style={l.bar}><View style={l.barText}><Text style={l.barPrice}>{price}</Text><Text numberOfLines={2} style={l.barWhen}>{when}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={title+': '+p.title} disabled={busy} onPress={onChoose} style={({pressed})=>[l.barButton,(pressed||busy)&&s.disabled]}><Text style={l.barButtonText}>{title}</Text></Pressable></View>;
 }
 const l=StyleSheet.create({

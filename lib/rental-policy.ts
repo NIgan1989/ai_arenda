@@ -2,6 +2,7 @@ import {t as tr} from './i18n';
 import {DomainError,number,required} from './domain';
 import {prepayChoice} from './prepay';
 import {servicesOf} from './venue-services';
+import {kindCategory} from './listings';
 type Row=Record<string,any>;
 export const defaultPolicy={hourly_price:0,min_hours:2,nightly_price:0,checkin_minutes:840,checkout_minutes:720,deposit:0,house_rules:'',auto_confirm:0,auto_assign:0,cleaning_fee:0,cleaning_budget:0,max_discount_percent:0,minimum_rate:0,repair_budget:0,auto_extension:0,max_extension_hours:0,mandate_until:0,escalation_contact:'',included_guests:0,extra_guest_price:0,prep_minutes:0,prepay_percent:0,repeat_discount:0,venue_hours:'',version:0};
 export function mandateActive(policy:Row,t=Math.floor(Date.now()/1000)){return !policy.mandate_until||policy.mandate_until>t;}
@@ -42,6 +43,14 @@ export function guestSurcharge(policy:Row,guests:number){
   const included=Number(policy?.included_guests)||0,extra=Number(policy?.extra_guest_price)||0;
   return included>0&&extra>0?Math.max(0,Math.floor(Number(guests)||0)-included)*extra:0;
 }
+// A banquet hall or a cafe is sold by the guest (2026-11-29): the amount is the price per guest × the guests, never
+// fewer than the least order. A place saved before that (no price per guest) keeps its price as the price per guest,
+// as its card already shows it (lib/place-words.ts), so the sum always grows with the guests.
+export function hallRate(kind:string,dailyPrice:number,policy:Row){
+  if(kindCategory(kind)!=='banquet')return {price:dailyPrice,policy};
+  const least=Math.max(1,Math.floor(Number(policy?.included_guests))||1),each=Number(policy?.extra_guest_price)||Math.round((Number(dailyPrice)||0)/least);
+  return {price:each*least,policy:{...policy,included_guests:least,extra_guest_price:each}};
+}
 export function withGuests<T extends {periods:number;price:number;amount:number}>(pricing:T,policy:Row,guests:number){
   const add=guestSurcharge(policy,guests);
   return add?{...pricing,price:pricing.price+add,amount:pricing.amount+add*pricing.periods,guestSurcharge:add,extraGuests:Math.floor(guests)-Number(policy.included_guests)}:pricing;
@@ -64,7 +73,8 @@ export type RentalPrice={billingMode:string;periods:number;price:number;amount:n
 export function placePrice(p:Row,start:number,end:number,mode:unknown='daily'):RentalPrice{
   const services=servicesOf(p.details);
   if(services.length&&mode==='hourly'){const least=Math.min(...services.map(s=>s.price));return {billingMode:'hourly',periods:1,price:least,amount:least,unitLabel:'услуга'};}
-  return rentalPrice(p.price,p.policy,start,end,mode);
+  const hall=hallRate(String(p.details?.type||''),p.price,p.policy);
+  return rentalPrice(hall.price,hall.policy,start,end,mode);
 }
 export function rentalPrice(dailyPrice:number,policy:Row,start:number,end:number,mode:unknown='daily'):RentalPrice{
   let units:number,price:number,label:string;

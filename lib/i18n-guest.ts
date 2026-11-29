@@ -381,6 +381,7 @@ export const GUEST:Words={
  '{rooms} комн.':['{rooms} бөлме','{rooms} rooms'],
  'до {guests}':['{guests:dat} дейін','up to {guests}'],
  '{v} за гостя':['бір қонаққа {v}','{v} per guest'],
+ '{guests} × {price}':['{guests} × {price}','{guests} × {price}'],
  'Уточняем готовность':['Дайындығын нақтылап жатырмыз','Checking readiness'],
  'Искать без этих условий':['Бұл шарттарсыз іздеу','Search without these conditions'],
  'Изменить условия':['Шарттарды өзгерту','Change conditions'],

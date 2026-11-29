@@ -12,7 +12,7 @@ import { ratingsFor } from './stay-reviews';
 import { markDeals } from './price-deal';
 import { generateAnswer, assistantContext, type AIConfig,type AIToolExecutor } from './ai';
 import { operationOverview } from './operations';
-import { defaultPolicy,publicPolicy,policyInput,rentalPrice,placePrice,changeRentalPrice,mandateActive ,withGuests,withRepeatDiscount,tooSoon,prepSeconds,prepWords} from './rental-policy';
+import { defaultPolicy,publicPolicy,policyInput,rentalPrice,placePrice,changeRentalPrice,mandateActive ,withGuests,hallRate,withRepeatDiscount,tooSoon,prepSeconds,prepWords} from './rental-policy';
 import { parseRole,commandRole } from './access';
 import {assistantBrief,defaultAssistantSettings} from './assistant';
 import {defaultAccountSettings,accountSettingsInput,userSearchInput} from './account';
@@ -627,7 +627,7 @@ export class RentalService {
           if(first<0)first=[...codes].map((c,i)=>c!=='-'?i:-1).filter(i=>i>=0).pop()??-1;
           arrivalOf.set(p.id,codes);
           if(first<0)return [];
-          try{const at=steps[first],price=withGuests(windowQuote(placePrice(p,at,at+length,mode),p.policy.hourly_price,windowAt(stripWindows,p.id,at,at+length)),p.policy,guests);return [{...p,arrival:codes,arrivalFrom:at,estimate:{amount:price.amount,periods:price.periods,rate:price.price,unitLabel:price.unitLabel,billingMode:price.billingMode,surcharge:Number((price as Row).guestSurcharge)||0,...(price.window?{window:price.window}:{})}}];}catch(error){if(error instanceof DomainError)return [];throw error;}
+          try{const at=steps[first],price=withGuests(windowQuote(placePrice(p,at,at+length,mode),p.policy.hourly_price,windowAt(stripWindows,p.id,at,at+length)),hallRate(String(p.details?.type||''),p.price,p.policy).policy,guests);return [{...p,arrival:codes,arrivalFrom:at,estimate:{amount:price.amount,periods:price.periods,rate:price.price,unitLabel:price.unitLabel,billingMode:price.billingMode,surcharge:Number((price as Row).guestSurcharge)||0,...(price.window?{window:price.window}:{})}}];}catch(error){if(error instanceof DomainError)return [];throw error;}
         });
         arrivalSet={steps,at:start};
       }
@@ -635,7 +635,7 @@ export class RentalService {
         // A place that is made ready before the guests is not offered sooner than that takes.
         &&(options.ignorePrep||options.readyIds?.includes(p.id)||!tooSoon(p.policy,start,now())));
       const windows=mode==='hourly'?await openWindowsFor(this.db,start,end):new Map();
-      items=items.flatMap(p=>{try{const price=withGuests(windowQuote(placePrice(p,start,end,mode),p.policy.hourly_price,windows.get(p.id)),p.policy,guests);return [{...p,estimate:{amount:price.amount,periods:price.periods,rate:price.price,unitLabel:price.unitLabel,billingMode:price.billingMode,surcharge:Number((price as Row).guestSurcharge)||0,...(price.window?{window:price.window}:{})}}];}catch(error){if(error instanceof DomainError)return [];throw error;}});
+      items=items.flatMap(p=>{try{const price=withGuests(windowQuote(placePrice(p,start,end,mode),p.policy.hourly_price,windows.get(p.id)),hallRate(String(p.details?.type||''),p.price,p.policy).policy,guests);return [{...p,estimate:{amount:price.amount,periods:price.periods,rate:price.price,unitLabel:price.unitLabel,billingMode:price.billingMode,surcharge:Number((price as Row).guestSurcharge)||0,...(price.window?{window:price.window}:{})}}];}catch(error){if(error instanceof DomainError)return [];throw error;}});
       // «Цена выгодная»: compared with the other free flats of the city for the same dates, before any budget or page cuts them.
       items=markDeals(items);
     }
@@ -762,7 +762,7 @@ export class RentalService {
     const service=isAuto(kind)&&body.service?serviceNamed(details,body.service):null;
     if(isAuto(kind)&&body.service&&!service)throw new DomainError('Такой услуги здесь нет. Выберите услугу из списка.',409);
     const car=service?carInput(body.car):'',carClass=carClassInput(body.carClass);
-    const base=service?serviceQuote(service,start,end,carClass):rentalPrice(p.price,policy,start,end,mode),guestPricing=service?base:withGuests(windowQuote(base,policy.hourly_price,base.billingMode==='hourly'?await openWindowFor(this.db,p.id,start,end):null),policy,guests);
+    const hall=hallRate(kind,p.price,policy),base=service?serviceQuote(service,start,end,carClass):rentalPrice(hall.price,hall.policy,start,end,mode),guestPricing=service?base:withGuests(windowQuote(base,policy.hourly_price,base.billingMode==='hourly'?await openWindowFor(this.db,p.id,start,end):null),hall.policy,guests);
     // «Скидка постоянного гостя»: the guest already stayed with this owner through the service (lib/rental-policy.ts).
     const regular=Number(policy.repeat_discount)>0&&!!this.userId&&this.userId!==p.owner_id&&!!await this.one("SELECT b.id FROM bookings b JOIN properties x ON x.id=b.property_id WHERE b.guest_id=? AND x.owner_id=? AND b.status='completed' LIMIT 1",this.userId,p.owner_id);
     const pricing=regular?withRepeatDiscount(guestPricing,policy.repeat_discount):guestPricing;
@@ -1267,7 +1267,7 @@ export class RentalService {
     // A car place's service (lib/venue-services.ts) moves whole: the same minutes at the agreed price of the service (Codex, PR #290).
     const served=isAuto(kind)&&!!terms.service,held=Number(b.end)-Number(b.start);
     if(served&&end-start!==held)throw new DomainError('Услугу можно только перенести: она занимает '+minutesWords(Math.round(held/60))+'. Выберите новое время начала.');
-    const pricing=served?{billingMode:'hourly',periods:1,price:Number(terms.rate),amount:Number(terms.rate)*Math.max(1,Number(terms.units)||1),unitLabel:String(terms.service).split(' · ')[0],extraHours:0,extraRate:0}:withGuests(changeRentalPrice(b.price,policy,start,end,mode),policy,guests);
+    const pricing=served?{billingMode:'hourly',periods:1,price:Number(terms.rate),amount:Number(terms.rate)*Math.max(1,Number(terms.units)||1),unitLabel:String(terms.service).split(' · ')[0],extraHours:0,extraRate:0}:(()=>{const hall=hallRate(kind,b.price,policy);return withGuests(changeRentalPrice(hall.price,hall.policy,start,end,mode),hall.policy,guests);})();
     const discount=number(body.discountPercent??terms.discount_percent??0,'Скидка, %',0,50);
     if(role==='guest'&&discount!==(terms.discount_percent||0))throw new DomainError('Скидку предлагает владелец.',403);
     // The discount already in the terms (a regular guest's, lib/rental-policy.ts) stays with the booking whatever the owner's limit.
