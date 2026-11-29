@@ -9,7 +9,7 @@ test('cloud deployment preparation rejects placeholder destinations and cannot c
  const input={root,databaseId:'12345678-1234-4234-8234-123456789abc',accountId:'a'.repeat(32)};
  assert.throws(()=>cloudflareConfig({...input,databaseId:'00000000-0000-4000-8000-000000000000'}),/real D1/);
  assert.throws(()=>cloudflareConfig({...input,accountId:''}),/account ID/);
- const config=cloudflareConfig(input);assert.equal(config.workers_dev,true);assert.deepEqual(config.triggers.crons,['* * * * *']);assert.equal(config.d1_databases[0].binding,'DB');assert.equal(config.assets.run_worker_first,false);assert.equal('vars' in config,false);assert.equal('services' in config,false);assert.equal(JSON.stringify(config).includes('private-fixture'),false);
+ const config=cloudflareConfig(input);assert.equal(config.workers_dev,true);assert.deepEqual(config.triggers.crons,['* * * * *']);assert.equal(config.d1_databases[0].binding,'DB');assert.equal(config.assets.run_worker_first,false);assert.deepEqual(config.placement,{region:'aws:eu-north-1'});assert.equal('vars' in config,false);assert.equal('services' in config,false);assert.equal(JSON.stringify(config).includes('private-fixture'),false);
 });
 
 test('automatic publishing keeps stored Worker secrets and never reads local ones',async()=>{

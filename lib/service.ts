@@ -307,33 +307,42 @@ export class RentalService {
   }
   async enrichProperties(items:Row[],owner=false):Promise<Row[]>{
     if(!items.length)return [];
+    // Every read below needs only the list, so they go to the base together: from the Worker each query is a trip,
+    // and one after another they kept the map and the owner's places waiting (PR «Ускорить загрузку экранов»).
     // The owner's reliability travels with each flat; the owner's id itself stays private.
-    const owners=owner?[]:await this.all('SELECT id,owner_id FROM properties WHERE id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))),hosts=await reliabilityFor(this.db,'owner',owners.map(o=>o.owner_id));
-    const hostOf=(id:string)=>hosts.get(owners.find(o=>o.id===id)?.owner_id);
-    const [ratings,details,operations,busy]=await Promise.all([ratingsFor(this.db,items.map(p=>p.id)),this.all(`SELECT d.*,${verifiedPlaceSql('d.property_id')} verified FROM property_details d WHERE d.property_id IN (SELECT value FROM json_each(?))`,JSON.stringify(items.map(p=>p.id))),this.all('SELECT * FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.map(p=>p.id))),this.all("SELECT DISTINCT property_id FROM bookings WHERE (status='confirmed' OR (status='requested' AND expires_at>?)) AND start<=? AND occupied_until>?",now(),now(),now())]);
     // The owner sees whether the flat's pin still matches its address (a pin from an old address does not count).
-    const pins=owner?await this.all('SELECT property_id,address_fingerprint FROM property_locations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):[];
     // Only the version of the check-in instruction travels to the owner (it says whether one is saved); the text stays encrypted.
-    const access=owner?await this.all('SELECT property_id,version FROM property_access WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):[];
     // A shown flat waiting for the check of a new address: the owner sees why new guests do not find it yet.
-    const unchecked=owner?await this.all("SELECT a.id FROM pilot_property_admissions a WHERE a.owner_reviewed=0 AND COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=1 AND a.id IN (SELECT value FROM json_each(?))",JSON.stringify(items.slice(0,500).map(p=>p.id))):[];
     // Approved by a person at the platform: the owner's proof of the right to let it is settled (lib/property-rights.ts).
-    const approvedIds=owner?new Set((await this.all('SELECT id FROM pilot_property_admissions WHERE owner_reviewed=1 AND id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id)))).map(a=>a.id)):new Set();
     // A refused check of the current address and its reason stay on the owner's card with «Отправить на проверку снова».
-    const refused=owner?new Map((await this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision)",JSON.stringify(items.slice(0,500).map(p=>p.id)))).map(r=>[r.property_id,r.notes||''])):new Map();
     // «Заведение»: the halls of one place carry its name, for the guest and for the owner (lib/venue.ts).
-    const venues=await venuesFor(this.db);
+    const [owners,ratings,details,operations,busy,pins,access,unchecked,approvedRows,refusedRows,venues]=await Promise.all([
+      owner?Promise.resolve([] as Row[]):this.all('SELECT id,owner_id FROM properties WHERE id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))),
+      ratingsFor(this.db,items.map(p=>p.id)),this.all(`SELECT d.*,${verifiedPlaceSql('d.property_id')} verified FROM property_details d WHERE d.property_id IN (SELECT value FROM json_each(?))`,JSON.stringify(items.map(p=>p.id))),this.all('SELECT * FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.map(p=>p.id))),this.all("SELECT DISTINCT property_id FROM bookings WHERE (status='confirmed' OR (status='requested' AND expires_at>?)) AND start<=? AND occupied_until>?",now(),now(),now()),
+      owner?this.all('SELECT property_id,address_fingerprint FROM property_locations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all('SELECT property_id,version FROM property_access WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all("SELECT a.id FROM pilot_property_admissions a WHERE a.owner_reviewed=0 AND COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=1 AND a.id IN (SELECT value FROM json_each(?))",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all('SELECT id FROM pilot_property_admissions WHERE owner_reviewed=1 AND id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision)",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      venuesFor(this.db),
+    ]);
+    const approvedIds=new Set(approvedRows.map(a=>a.id)),refused=new Map(refusedRows.map(r=>[r.property_id,r.notes||'']));
     // The load of a car place now (lib/bays.ts): what is free, the queue, the next booking.
-    const bays=await baysFor(this.db,items.map(p=>{const d=details.find(d=>d.property_id===p.id);return {id:p.id,details:d?JSON.parse(d.details):{}};}));
+    const [hosts,bays]=await Promise.all([reliabilityFor(this.db,'owner',owners.map(o=>o.owner_id)),baysFor(this.db,items.map(p=>{const d=details.find(d=>d.property_id===p.id);return {id:p.id,details:d?JSON.parse(d.details):{}};}))]);
+    const hostOf=(id:string)=>hosts.get(owners.find(o=>o.id===id)?.owner_id);
     return items.map(p=>{const d=details.find(d=>d.property_id===p.id),op=operations.find(o=>o.property_id===p.id);return {...p,...(bays.has(p.id)?{bays:bays.get(p.id)}:{}),...(venues.has(p.id)?{venue:venues.get(p.id)}:{}),...(owner?{address_check:Number(p.published)===1&&!p.demo_owner&&unchecked.some(u=>u.id===p.id),mapped:pins.some(l=>l.property_id===p.id&&l.address_fingerprint===[p.city,p.district,p.address].join('|')),access_version:access.find(a=>a.property_id===p.id)?.version||0,approved:approvedIds.has(p.id),review_refused:refused.get(p.id)??null}:{host:hostOf(p.id)||null}),details:d?JSON.parse(d.details):{},photos:d?JSON.parse(d.photos):[],listing_version:d?.version||0,rating:ratings.get(p.id)||null,verified:!!d?.verified,display_status:propertyStatus(p,op,busy.some(b=>b.property_id===p.id),d?String(JSON.parse(d.details).type||''):''),...(owner?{}:{published:undefined})};});
   }
   async workerCard(userId:string){
     const p=await this.one('SELECT p.name,p.city,p.districts,p.experience,p.availability,d.avatar_id,d.work_status FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?',userId);
     if(!p)return null;
-    const jobs=await this.all("SELECT start,end,status FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted')",userId);
-    return {...p,display_status:cleanerStatus(p.work_status,jobs,now()),admission:await cleanerAdmission(this.db,userId),reliability:(await reliabilityFor(this.db,'cleaner',[userId])).get(userId)};
+    const [jobs,admission,reliability]=await Promise.all([this.all("SELECT start,end,status FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted')",userId),cleanerAdmission(this.db,userId),reliabilityFor(this.db,'cleaner',[userId])]);
+    return {...p,display_status:cleanerStatus(p.work_status,jobs,now()),admission,reliability:reliability.get(userId)};
   }
-  async accountState(role?:Role){return {identity:await identityOf(this.db,this.userId),reliability:role?(await reliabilityFor(this.db,role,[this.userId])).get(this.userId):undefined,profile:await this.profile(),workerStatus:(await this.workerCard(this.userId))?.display_status,settings:await this.one('SELECT payment_provider,payment_notifications,version FROM account_preferences WHERE user_id=?',this.userId)||defaultAccountSettings};}
+  async accountState(role?:Role){
+    // Read together: the profile screen waits for all five.
+    const [identity,reliability,profile,worker,settings]=await Promise.all([identityOf(this.db,this.userId),role?reliabilityFor(this.db,role,[this.userId]):Promise.resolve(null),this.profile(),this.workerCard(this.userId),this.one('SELECT payment_provider,payment_notifications,version FROM account_preferences WHERE user_id=?',this.userId)]);
+    return {identity,reliability:reliability?.get(this.userId),profile,workerStatus:worker?.display_status,settings:settings||defaultAccountSettings};
+  }
   async saveAccountSettings(body:Row){
     const {provider,notifications,version}=accountSettingsInput(body);if(!await this.profile())throw new DomainError('Сначала заполните профиль.',403);
     if(!await this.one('SELECT user_id FROM account_preferences WHERE user_id=?',this.userId)&&version!==0)throw new DomainError('Обновите настройки аккаунта.',409);
@@ -361,7 +370,39 @@ export class RentalService {
     const jobs=role==='guest'?[]:state.jobs.filter((j:Row)=>role==='owner'?j.owner_id===this.userId:j.assigned_to===this.userId||(j.status==='open'&&j.end>state.serverTime)).map((j:Row)=>role==='owner'||j.assigned_to===this.userId&&j.status!=='cancelled'?j:{...j,address:null,owner_contact:null,report:'',checklist:'[]'});
     const jobIds=new Set(jobs.map((j:Row)=>j.id));
     const entityIds=[...bookings,...jobs].map((item:Row)=>item.id);
-    const accountPreference=await this.one('SELECT payment_notifications FROM account_preferences WHERE user_id=?',this.userId);
+    // The owner's advice, the guest's offers, the cleaner's offers, the shift, home cleanings and the administrator:
+    // separate tables, so they are read in one round trip, started at once beside the reads below. Each helper still
+    // expires its own old rows before reading them.
+    const t=state.serverTime,none=Promise.resolve(undefined);
+    const extras=Promise.all([
+      role==='owner'?ownerPriceSuggestions(this.db,this.userId,t):none,
+      role==='owner'?ownerWindows(this.db,this.userId,t):none,
+      role==='owner'?ownerForecasts(this.db,this.userId,t):none,
+      role==='owner'?ownerListingTips(this.db,this.userId,t):none,
+      role==='owner'?ownerCleaningTips(this.db,this.userId,t):none,
+      role==='guest'?guestStayOffers(this.db,this.userId,t):none,
+      role==='guest'?guestFavorites(this.db,this.userId):none,
+      // The owner's closed days (lib/closed-days.ts) for the calendar; the cleaner's own offers with their time to answer
+      // and how many objects the cleaner is pinned to as «Постоянный исполнитель» (lib/dispatch.ts).
+      role==='owner'?ownerClosedDays(this.db,this.userId,t):none,
+      role==='cleaner'?cleanerOffers(this.db,this.userId,t):none,
+      // «Смена»: how many objects this person marks guests for (lib/staff.ts), in any role.
+      staffPlaces(this.db,this.userId),
+      // The private addresses of home cleanings (lib/home-order.ts): a repeated order takes two taps, in any role.
+      homePlaces(this),
+      // What executors of the city really took home orders for: the price advice of a new order leans on it.
+      role!=='cleaner'?homeDeals(this,String(state.profile?.city||'Павлодар')):none,
+      readAdministratorState(this.db,this.userId,role),
+    ]);
+    // Awaited below; a failure of the reads in between must not leave it as an unhandled rejection meanwhile.
+    extras.catch(()=>undefined);
+    // What the screen needs besides the state is read together, not one query after another (each is a trip to the base).
+    const workerIds=role==='owner'?[...new Set([...state.applications.map(a=>a.user_id),...jobs.map(j=>j.assigned_to).filter(Boolean)])] as string[]:[];
+    const [accountPreference,ownAdmission,workerCards]=await Promise.all([
+      this.one('SELECT payment_notifications FROM account_preferences WHERE user_id=?',this.userId),
+      role==='cleaner'?cleanerAdmission(this.db,this.userId):Promise.resolve(undefined),
+      Promise.all(workerIds.map(userId=>this.workerCard(userId))),
+    ]);
     const notifications=state.notifications.filter((n:Row)=>{
       if(accountPreference?.payment_notifications===0&&/:(paid|payment|deposit):/.test(n.dedupe))return false;
       if(/^(guest|owner|cleaner):/.test(n.dedupe))return n.dedupe.startsWith(role+':');
@@ -370,26 +411,20 @@ export class RentalService {
       const legacyRole=/^(booking|checkout-reported|application|submitted|overdue):/.test(n.dedupe)?'owner':/^(confirmed|paid):/.test(n.dedupe)?'guest':/^(assigned|approved):/.test(n.dedupe)?'cleaner':null;
       return legacyRole===role&&entityIds.some(entityId=>n.dedupe.includes(entityId));
     });
-    const ownAdmission=role==='cleaner'?await cleanerAdmission(this.db,this.userId):undefined;
-    const workers=new Map<string,Row|null>();if(role==="owner"){for(const userId of new Set([...state.applications.map(a=>a.user_id),...jobs.map(j=>j.assigned_to).filter(Boolean)]))workers.set(userId,await this.workerCard(userId));}
+    const workers=new Map<string,Row|null>(workerIds.map((userId,i)=>[userId,workerCards[i]]));
     const result={...state,profile:state.profile?{...state.profile,display_status:cleanerStatus(state.profile.work_status,state.jobs.filter(j=>j.assigned_to===this.userId),state.serverTime),...(role==='cleaner'?{admission:ownAdmission}:{})}:null,activeRole:role,properties:role==='guest'?state.properties:[],ownProperties:role==='owner'?state.ownProperties:[],bookings,jobs:jobs.map((j:Row):Row=>({...j,worker:role==='owner'?workers.get(j.assigned_to):null})),
       notifications,applications:state.applications.filter(a=>jobIds.has(a.job_id)&&(role==='owner'||a.user_id===this.userId)).map(a=>({...a,worker:role==='owner'?workers.get(a.user_id):null,
       // Training flats skip the platform check on the server, so their responses never wait for it.
       admission:a.job_demo?'not_required':role==='owner'?workers.get(a.user_id)?.admission:ownAdmission})),messages:state.messages.filter(m=>m.scope===role)};
-    if(role==='owner'){(result as Row).priceSuggestions=await ownerPriceSuggestions(this.db,this.userId,state.serverTime);(result as Row).calendarWindows=await ownerWindows(this.db,this.userId,state.serverTime);(result as Row).loadForecasts=await ownerForecasts(this.db,this.userId,state.serverTime);(result as Row).listingTips=await ownerListingTips(this.db,this.userId,state.serverTime);(result as Row).cleaningTips=await ownerCleaningTips(this.db,this.userId,state.serverTime);}
-    if(role==='guest'){(result as Row).stayOffers=await guestStayOffers(this.db,this.userId,state.serverTime);Object.assign(result,await guestFavorites(this.db,this.userId));}
-    // The owner's closed days (lib/closed-days.ts) for the calendar; the cleaner's own offers with their time to answer
-    // and how many objects the cleaner is pinned to as «Постоянный исполнитель» (lib/dispatch.ts).
-    if(role==='owner')(result as Row).closedDays=await ownerClosedDays(this.db,this.userId,state.serverTime);
-    if(role==='cleaner')Object.assign(result,await cleanerOffers(this.db,this.userId,state.serverTime));
-    // «Смена»: how many objects this person marks guests for (lib/staff.ts), in any role.
-    (result as Row).staffPlaces=await staffPlaces(this.db,this.userId);
-    // The private addresses of home cleanings (lib/home-order.ts): a repeated order takes two taps, in any role.
-    (result as Row).homePlaces=await homePlaces(this);
-    // What executors of the city really took home orders for: the price advice of a new order leans on it.
-    if(role!=='cleaner')(result as Row).homeDeals=await homeDeals(this,String((result as Row).profile?.city||'Павлодар'));
+    const [priceSuggestions,calendarWindows,loadForecasts,listingTips,cleaningTips,stayOffers,favorites,closedDays,offers,staffPlacesNow,homePlacesNow,homeDealsNow,administrator]=await extras;
+    if(role==='owner')Object.assign(result,{priceSuggestions,calendarWindows,loadForecasts,listingTips,cleaningTips});
+    if(role==='guest'){(result as Row).stayOffers=stayOffers;Object.assign(result,favorites);}
+    if(role==='owner')(result as Row).closedDays=closedDays;
+    if(role==='cleaner')Object.assign(result,offers);
+    (result as Row).staffPlaces=staffPlacesNow;
+    (result as Row).homePlaces=homePlacesNow;
+    if(role!=='cleaner')(result as Row).homeDeals=homeDealsNow;
     const assistantSettings={...defaultAssistantSettings};
-    const administrator=await readAdministratorState(this.db,this.userId,role);
     return {...result,administrator,approvals:approvalCards(result,role,this.userId,state.serverTime),assistantSettings,assistantBrief:assistantBrief(result,role,assistantSettings,state.serverTime),workspaces:{[role]:operationOverview(result,this.userId,role,state.serverTime)}};
   }
   async resolveAdministratorIssue(roleValue:unknown,body:Row){
@@ -577,11 +612,12 @@ export class RentalService {
     const serverTime=now();
     // Only the rules of the places this person sees: the whole table would be read on every refresh of the app.
     const placeIds=JSON.stringify([...new Set([...properties,...ownProperties].map(p=>p.id).concat(bookings.map(b=>b.property_id)))]);
-    const [policies,operations,terms,changes]=await Promise.all([this.all('SELECT * FROM property_policies WHERE property_id IN (SELECT value FROM json_each(?))',placeIds),this.all('SELECT * FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',placeIds),this.all('SELECT t.* FROM booking_terms t JOIN bookings b ON b.id=t.booking_id JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? OR p.owner_id=?',this.userId,this.userId),this.all('SELECT c.* FROM booking_changes c JOIN bookings b ON b.id=c.booking_id JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? OR p.owner_id=? ORDER BY c.created_at DESC',this.userId,this.userId)]);
-    const [financeBalances,jobPayments]=await Promise.all([
+    // The rules and the money of the places go in one round trip to the base (each query is a trip from the Worker).
+    const [[policies,operations,terms,changes],[financeBalances,jobPayments]]=await Promise.all([Promise.all([this.all('SELECT * FROM property_policies WHERE property_id IN (SELECT value FROM json_each(?))',placeIds),this.all('SELECT * FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',placeIds),this.all('SELECT t.* FROM booking_terms t JOIN bookings b ON b.id=t.booking_id JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? OR p.owner_id=?',this.userId,this.userId),this.all('SELECT c.* FROM booking_changes c JOIN bookings b ON b.id=c.booking_id JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? OR p.owner_id=? ORDER BY c.created_at DESC',this.userId,this.userId)]),
+      Promise.all([
       this.all("SELECT f.booking_id,SUM(CASE WHEN f.kind='deposit' THEN f.amount ELSE 0 END) deposit_received,SUM(CASE WHEN f.kind='deposit_return' THEN f.amount ELSE 0 END) deposit_returned,SUM(CASE WHEN f.kind='refund' THEN f.amount ELSE 0 END) refunded FROM finance_entries f JOIN bookings b ON b.id=f.booking_id JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? OR p.owner_id=? GROUP BY f.booking_id",this.userId,this.userId),
       this.all("SELECT f.job_id,SUM(f.amount) paid FROM finance_entries f JOIN cleaning_jobs j ON j.id=f.job_id WHERE f.kind='job_payment' AND (j.owner_id=? OR j.assigned_to=?) GROUP BY f.job_id",this.userId,this.userId)
-    ]);
+    ])]);
     const enrichedTerms:Row[]=terms.map(t=>{const f=financeBalances.find(f=>f.booking_id===t.booking_id),received=f?.deposit_received??(t.deposit_status==='owner_verified'?t.deposit:0),returned=f?.deposit_returned??(t.deposit_returned_at?t.deposit:0);return {...t,deposit_received_amount:received,deposit_returned_amount:returned,deposit_balance:Math.max(0,received-returned-(Number(t.deposit_kept)||0)),refunded_amount:f?.refunded||0};});
     const policyFor=(p:Row)=>policies.find(v=>v.property_id===p.id)||defaultPolicy;
     // What cancelling right now would cost, for the card: the same rule the cancel action applies.
@@ -589,10 +625,18 @@ export class RentalService {
       const waited=(()=>{try{const g=b.guarantee_row?JSON.parse(b.guarantee_row):null;return !!g&&Number(g.reportedAt)+GUARANTEE_WAIT<=serverTime&&!t.checkin_reported_at;}catch{return false;}})();
       return cancellationTerms({by:b.owner_id===this.userId||b.agreed_row||waited?'owner':'guest',status:b.status,mode:t.billing_mode,rate:t.rate,units:t.units,amount:b.amount,paid:t.paid_amount,deposit:t.deposit_status==='owner_verified'?t.deposit:0,start:b.start,minHours:t.min_hours||policies.find(v=>v.property_id===b.property_id)?.min_hours||1,at:serverTime,banquet:!!t.occasion});};
     // Completed stays per own place: prepayments open after five of them (lib/prepay.ts).
-    const stays=new Map<string,number>((ownProperties.length?await this.all("SELECT b.property_id,COUNT(*) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=? AND b.status='completed' AND t.actual_checkout IS NOT NULL AND b.guest_id<>p.owner_id GROUP BY b.property_id",this.userId):[]).map(r=>[r.property_id,Number(r.n)]));
-    const guests=await reliabilityFor(this.db,'guest',bookings.filter(b=>b.owner_id===this.userId&&b.status==='requested').map(b=>b.guest_id));
-    const roomCountsOwn=ownProperties.length||properties.length?await roomCounts(this.db):new Map<string,number>();
-    const state={ profile, properties:(await this.enrichProperties(properties.map(p=>({...p,...(roomCountsOwn.has(p.id)?{units:{total:roomCountsOwn.get(p.id)}}:{}),policy:publicPolicy(policyFor(p))})))).map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:await this.enrichProperties(await Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))),true), bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
+    const [stayRows,guests,roomCountsOwn]=await Promise.all([
+      ownProperties.length?this.all("SELECT b.property_id,COUNT(*) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=? AND b.status='completed' AND t.actual_checkout IS NOT NULL AND b.guest_id<>p.owner_id GROUP BY b.property_id",this.userId):Promise.resolve([] as Row[]),
+      reliabilityFor(this.db,'guest',bookings.filter(b=>b.owner_id===this.userId&&b.status==='requested').map(b=>b.guest_id)),
+      ownProperties.length||properties.length?roomCounts(this.db):Promise.resolve(new Map<string,number>()),
+    ]);
+    const stays=new Map<string,number>(stayRows.map(r=>[r.property_id,Number(r.n)]));
+    // The catalogue and the person's own places are read together.
+    const [shownProperties,shownOwn]=await Promise.all([
+      this.enrichProperties(properties.map(p=>({...p,...(roomCountsOwn.has(p.id)?{units:{total:roomCountsOwn.get(p.id)}}:{}),policy:publicPolicy(policyFor(p))}))),
+      Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))).then(list=>this.enrichProperties(list,true)),
+    ]);
+    const state={ profile, properties:shownProperties.map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:shownOwn, bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
     return {...state,workspaces:Object.fromEntries(roles.map(role=>[role,operationOverview(state,this.userId,role,serverTime)]))};
   }
   async publicCatalog(options:{syntheticPreview?:boolean;rooms?:boolean}={}) {

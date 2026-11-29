@@ -21,27 +21,32 @@ const detailsOf=(raw:unknown):Row=>{try{return JSON.parse(String(raw||'{}'))||{}
 
 /** The boxes of a card and its rules: the card (lead) first. */
 async function card(db:D1Database,propertyId:string){
- const lead=await leadOf(db,propertyId),ids=await roomsOf(db,lead);
- const p=await one(db,'SELECT p.id,p.title,p.owner_id,p.cleaning_minutes,(SELECT details FROM property_details WHERE property_id=p.id) details FROM properties p WHERE p.id=?',lead);
+ // Each step that does not need the one before it goes in the same round trip to the base: from the Worker every query
+ // is a trip, and the guest's map waits for the load of every car place (PR «Ускорить загрузку экранов»).
+ const lead=await leadOf(db,propertyId);
+ const [ids,p,stored]=await Promise.all([roomsOf(db,lead),one(db,'SELECT p.id,p.title,p.owner_id,p.cleaning_minutes,(SELECT details FROM property_details WHERE property_id=p.id) details FROM properties p WHERE p.id=?',lead),one(db,'SELECT * FROM property_policies WHERE property_id=?',lead)]);
  if(!p)throw new DomainError('Объект недоступен.',404);
- const details=detailsOf(p.details),policy={...defaultPolicy,...await one(db,'SELECT * FROM property_policies WHERE property_id=?',lead)};
+ const details=detailsOf(p.details),policy={...defaultPolicy,...stored};
  return {lead,ids,p,details,policy,plan:bayPlan(details,ids.length),hours:venueHours(String(details.type||''),policy.venue_hours)};
 }
 /** What holds a box over [from, to): bookings with their time after, cleanings and calendar blocks. */
 // A finished wash at a place with its own staff still holds its break (lib/service.ts quickDone, PR #295).
 export async function busyIntervals(db:D1Database,id:string,from:number,to:number,at:number,except=''):Promise<[number,number][]>{
- return [...await rows(db,"SELECT start,occupied_until e FROM bookings WHERE property_id=? AND (status='confirmed' OR (status='requested' AND expires_at>?) OR (status='completed' AND occupied_until>? AND EXISTS(SELECT 1 FROM properties q WHERE q.id=bookings.property_id AND q.own_staff=1))) AND start<? AND occupied_until>? AND id<>?",id,at,at,to,from,except),
-  ...await rows(db,"SELECT start,end e FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted') AND start<? AND end>?",id,to,from),
-  ...await rows(db,'SELECT x.start,x.end e FROM external_blocks x JOIN calendar_sources s ON s.id=x.source_id WHERE x.property_id=? AND s.enabled=1 AND x.start<? AND x.end>?',id,to,from)].map(r=>[Number(r.start),Number(r.e)] as [number,number]);
+ const [booked,cleaning,blocks]=await Promise.all([rows(db,"SELECT start,occupied_until e FROM bookings WHERE property_id=? AND (status='confirmed' OR (status='requested' AND expires_at>?) OR (status='completed' AND occupied_until>? AND EXISTS(SELECT 1 FROM properties q WHERE q.id=bookings.property_id AND q.own_staff=1))) AND start<? AND occupied_until>? AND id<>?",id,at,at,to,from,except),
+  rows(db,"SELECT start,end e FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted') AND start<? AND end>?",id,to,from),
+  rows(db,'SELECT x.start,x.end e FROM external_blocks x JOIN calendar_sources s ON s.id=x.source_id WHERE x.property_id=? AND s.enabled=1 AND x.start<? AND x.end>?',id,to,from)]);
+ return [...booked,...cleaning,...blocks].map(r=>[Number(r.start),Number(r.e)] as [number,number]);
 }
 /** The free starts of a day for a service of `minutes` over the boxes that take bookings, a box under repair skipped. */
 export async function bookingStarts(db:D1Database,c:Awaited<ReturnType<typeof card>>,minutes:number,day:number,at:number,except=''){
  const ids=c.ids.slice(0,c.plan.booked);if(!ids.length)return [];
  const earliest=Math.max(at,at+prepSeconds(c.policy));
  const states=new Map((await rows(db,'SELECT property_id,readiness FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(ids))).map(r=>[String(r.property_id),String(r.readiness)]));
- const free=new Set<number>();
- for(const id of ids){const state=states.get(id);if(state&&CLOSED.includes(state))continue;
-  for(const start of freeStarts({day,minutes,cleanMinutes:Number(c.p.cleaning_minutes)||0,busy:await busyIntervals(db,id,day,day+2*86400,at,except),earliest:state&&state!=='ready'?Math.max(earliest,at+61):earliest,fits:(a,b)=>!c.hours||fitsHours(c.hours,a,b)}))free.add(start);}
+ const free=new Set<number>(),open=ids.filter(id=>{const state=states.get(id);return !(state&&CLOSED.includes(state));});
+ // The boxes are read together, not one after another.
+ const busy=await Promise.all(open.map(id=>busyIntervals(db,id,day,day+2*86400,at,except)));
+ for(const [i,id] of open.entries()){const state=states.get(id);
+  for(const start of freeStarts({day,minutes,cleanMinutes:Number(c.p.cleaning_minutes)||0,busy:busy[i],earliest:state&&state!=='ready'?Math.max(earliest,at+61):earliest,fits:(a,b)=>!c.hours||fitsHours(c.hours,a,b)}))free.add(start);}
  return [...free].sort((a,b)=>a-b);
 }
 export const cardOf=card;
@@ -66,7 +71,9 @@ export async function baysFor(db:D1Database,items:Row[]):Promise<Map<string,BayL
  const auto=items.filter(p=>isAuto(p.details?.type));if(!auto.length)return new Map();
  const copies=new Set((await rows(db,'SELECT property_id FROM room_units WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(auto.map(p=>p.id)))).map(r=>String(r.property_id)));
  const out=new Map<string,BayLoad>(),at=epoch();
- for(const p of auto)if(!copies.has(p.id))out.set(p.id,await bayLoad(db,p.id,at));
+ // Every car place at once: one after another, a city of car washes kept the guest's map waiting seconds.
+ const own=auto.filter(p=>!copies.has(p.id)),loads=await Promise.all(own.map(p=>bayLoad(db,p.id,at)));
+ for(const [i,p] of own.entries())out.set(p.id,loads[i]);
  return out;
 }
 
