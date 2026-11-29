@@ -281,5 +281,3 @@ export const legalGroup=(group:LegalDocument['group'])=>LEGAL_DOCUMENTS.filter(d
 export function legalParts(text:string):({text:string}|{field:keyof typeof OPERATOR;value:string;gap:boolean})[]{
  return text.split(/(\{(?:name|bin|address|email|phone|bank|site|service)\})/).filter(Boolean).map(part=>{const m=/^\{(\w+)\}$/.exec(part);if(!m)return {text:part};const field=m[1] as keyof typeof OPERATOR;const value=OPERATOR[field];return {field,value:value||'['+OPERATOR_GAPS[field]+']',gap:!value};});
 }
-export const legalText=(text:string)=>legalParts(text).map(p=>'text' in p?p.text:p.value).join('');
-export const operatorGaps=()=>(Object.keys(OPERATOR) as (keyof typeof OPERATOR)[]).filter(k=>!OPERATOR[k]).map(k=>OPERATOR_GAPS[k]);

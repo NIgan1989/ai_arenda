@@ -111,7 +111,6 @@ export const CHECKIN_TIME = '14:00';
 export const CHECKOUT_TIME = '12:00';
 // Sent as the budget when the guest named none: the largest amount the matching API accepts.
 export const NO_BUDGET = '100000000';
-export const HOUR_CHOICES = [2, 3, 4, 6, 12];
 // The longest stay the line searches for by the hour and by the day, and the largest party the service accepts.
 export const MAX_HOURS = 23;
 export const MAX_DAYS = 30;

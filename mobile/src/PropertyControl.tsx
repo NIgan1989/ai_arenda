@@ -33,7 +33,6 @@ export function controlRequest(property:Row,v:Values):Row{const p=property.polic
  return {dailyPrice:day,hourlyPrice:v.hourlyPrice,minHours:v.minHours,nightlyPrice:v.nightlyPrice,deposit:v.deposit,cleaningFee:v.cleaningFee,cleaningBudget:Math.max(p.cleaning_budget||0,v.cleaningFee),
   checkinTime:clock(p.checkin_minutes??840),checkoutTime:clock(p.checkout_minutes??720),houseRules:p.house_rules||property.description||tr('Правила уточняются.'),
   maxDiscountPercent:v.maxDiscountPercent,minimumRate:v.minimumRate,autoConfirm:v.autoConfirm,autoExtension:v.autoExtension,maxExtensionHours:v.autoExtension?Math.max(1,v.maxExtensionHours):v.maxExtensionHours,...venueRequest(v.venue),expectedVersion:p.version||0};}
-export const aiLine=(v:Values)=>[v.autoConfirm?tr('подтверждает брони'):tr('брони подтверждаете вы'),v.autoExtension&&tr('продлевает до {v} ч',{v:Math.max(1,v.maxExtensionHours)}),v.maxDiscountPercent>0&&tr('скидка до {maxDiscountPercent}%',{maxDiscountPercent:v.maxDiscountPercent})].filter(Boolean).join(' · ');
 
 // Stays that are booked and not yet lived in: closing the home asks what to do with them.
 export function upcomingStays(bookings:Row[],propertyId:string,at:number){const list=(bookings||[]).filter(b=>b.property_id===propertyId&&b.status==='confirmed'&&b.end>at&&!b.terms?.actual_checkin).sort((a,b)=>a.start-b.start);return {count:list.length,next:list[0]?.start||0};}

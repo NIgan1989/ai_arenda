@@ -4,7 +4,6 @@ import {coordinateDispatch} from './dispatch';
 import {COMMAND_CATALOG} from './command-catalog';
 import {epoch,uuid,q,one,rows,hash,type Row} from './operation-core';
 
-export type PreparedCommand={id:string;kind:string;preview:Row;status:string;version:number;expires_at:number};
 export async function listCommands(service:RentalService,role:Role){return (await rows(service.db,'SELECT id,kind,preview,status,version,expires_at,result,lease_until FROM administrator_commands WHERE user_id=? AND role=? ORDER BY created_at DESC LIMIT 30',service.userId,role)).map(c=>({...c,preview:JSON.parse(c.preview),result:c.result?JSON.parse(c.result):null}));}
 export async function prepareAdministratorCommand(service:RentalService,role:Role,args:Row,requestKey:string){
  await service.authorizeWorkspace(role,'chat');const kind=required(args.action,'Действие',50);
