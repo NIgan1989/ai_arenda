@@ -31,7 +31,8 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
   {
     // The app is shorter still: two rows about what goes on (the autopilot, the profile), then settings and help.
     // The notices open from the bell over the map, next to the chats, in a sheet of their own name.
-    // «autopilot» holds the journal for every role, the decision rules of the guest and the owner, the plan of the cleaner.
+    // «autopilot» is the owner's and the cleaner's (a guest has no row and no page, 2026-11-29): the journal and the rules of
+    // the owner, the plan of the cleaner, both inside ScreenGuard so a failed draw does not close the app.
     // Reliability is read inside the profile; the data pages and joining another role are inside the settings.
     const text = read('mobile/src/AccountControl.tsx');
     // «money» is the owner's «Доходы» (OwnerAnalytics.tsx).
@@ -41,9 +42,8 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
     for (const title of ['Автопилот', 'Настройки', 'Помощь']) assert.match(text, new RegExp("<Row (?:[^<>]*? )?title=\\{t\\('" + title + "'\\)\\}"), title);
     assert.doesNotMatch(text, /title=\{t\('(Надёжность|Что сделал ИИ|Тариф и автопилот)'\)\}[^\n]*onPress=\{\(\)=>go/, 'no separate rows for what the three rows hold');
     // The owner's autopilot is its own screen (journal and rules in tabs), the performer's journal lives in its plan screen.
-    assert.match(text, /view==='autopilot'&&owner&&<OwnerAutopilot [^\n]*journal=\{journal\}/);
-    assert.match(text, /view==='autopilot'&&worker&&<NativeAutopilotPlan [^\n]*journal=\{journal\}/);
-    assert.match(text, /view==='autopilot'&&!owner&&!worker&&<><Group title=\{t\('Что сделал ИИ'\)\}><AiJournal [^\n]*<NativeDecisionRules /);
+    assert.match(text, /view==='autopilot'&&\(owner\|\|worker\)&&<ScreenGuard [^\n]*owner\?<OwnerAutopilot [^\n]*journal=\{journal\}[^\n]*:<NativeAutopilotPlan [^\n]*journal=\{journal\}/);
+    assert.match(text, /active!=='guest'&&<Row icon="shanyrak" tint=\{ink\} title=\{t\('Автопилот'\)\}/);
     const pilot = read('mobile/src/OwnerAutopilot.tsx');
     assert.match(pilot, /<AiJournal [^\n]*icons\/><\/Group>:<NativeDecisionRules /);
     // The profile opens with the reliability card: the score, its word and up to three facts.

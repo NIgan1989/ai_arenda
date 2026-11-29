@@ -264,6 +264,7 @@ export const COMMON:Words={
   // ── No connection, loading ──
   'Нет связи. Проверьте интернет.':['Байланыс жоқ. Интернетті тексеріңіз.','No connection. Check your internet.'],
   'Повторить':['Қайталау','Try again'],
+  'Не удалось открыть экран.':['Экранды ашу мүмкін болмады.','Could not open the screen.'],
   'Загрузка':['Жүктелуде','Loading'],
   'Секунду…':['Бір сәт…','One moment…'],
 

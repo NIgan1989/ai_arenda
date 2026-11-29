@@ -157,3 +157,14 @@ test('a notice and the terms of the service read back with their parts, even an 
   assert.equal(noticeIn('kk','Такого уведомления нет в таблицах.'),'Такого уведомления нет в таблицах.');
   assert.equal(noticeIn('ru','ИИ-администратор: уборка «Дом» просрочена.'),'ИИ-администратор: уборка «Дом» просрочена.');
 });
+
+// Hermes on iPhone may not know «Asia/Qyzylorda» and throws (the «Автопилот» crash of 2026-11-29): dateText writes that
+// zone as UTC+5, which every engine knows, with the same result.
+test('dateText writes Asia/Qyzylorda as UTC+5 without asking the engine for that zone',async()=>{
+  const {dateText}=await load('i18n');
+  const at=Date.UTC(2026,10,29,20,30),options={timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'};
+  assert.equal(dateText(at,options),new Date(at).toLocaleString('ru-RU',options));
+  const real=Intl.DateTimeFormat;
+  globalThis.Intl.DateTimeFormat=function(locale,o){if(o?.timeZone==='Asia/Qyzylorda')throw new RangeError('Incorrect timeZone information provided');return new real(locale,o);};
+  try{assert.equal(dateText(at,{timeZone:'Asia/Qyzylorda',weekday:'short'}),'пн');}finally{globalThis.Intl.DateTimeFormat=real;}
+});

@@ -175,7 +175,13 @@ export const kkDateNames=(text:string)=>text.replace(/[а-яё]+\.?/gi,word=>{
 });
 const kkByHand=()=>current==='kk'&&!kkDatesWork();
 /** A date in the words of the current language: dateText(date, {day:'numeric', month:'long'}). */
+// Kazakhstan has one time, UTC+5, since 1 March 2024. Hermes on iPhone checks a time zone against the phone's own list and
+// throws a RangeError for a name missing there (Asia/Kolkata is known as Asia/Calcutta). «Автопилот», the only screen
+// that always wrote «Asia/Qyzylorda», closed the app on an iPhone (TestFlight, 2026-11-29). So that zone is written as
+// UTC shifted by five hours, which every engine knows.
+const KZ_ZONE='Asia/Qyzylorda',KZ_SHIFT=5*3600*1000;
 export function dateText(date:Date|number,options:Intl.DateTimeFormatOptions):string{
+  if(options.timeZone===KZ_ZONE){date=+date+KZ_SHIFT;options={...options,timeZone:'UTC'};}
   return kkByHand()?kkDateNames(new Intl.DateTimeFormat(LOCALE.ru,options).format(date)):new Intl.DateTimeFormat(LOCALE[current],options).format(date);
 }
 /** The locale of dates in the current language, for a place where only numbers are written. Dates with the names of
