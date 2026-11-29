@@ -92,7 +92,7 @@ export function feeOf(amount:number,fee:OwnerFee,at:number){
 export type OwnerAsk={card:Row;onDecide:(body:Row)=>void;onReview:()=>void;payout?:Row|null;onMethod?:(page:'payout')=>void};
 // «•• 45 67»: only the last digits of a Kaspi number, as a bank card shows «•• 0222».
 const tail=(phone:string)=>{const d=String(phone||'').replace(/\D/g,'');return d.length>=4?'•• '+d.slice(-4,-2)+' '+d.slice(-2):'';};
-export function DealCard({kind,item,role,userId,application,thread,line:own,actions,busy,always,details,extra,onMap,compact=false,startOpen=false,request,place}:{request?:OwnerAsk;kind:'booking'|'job';item:Row;role:string;userId:string;application?:Row;thread?:ProcessThread|null;line?:string|null;actions:Maybe<RecordAction>[];busy:boolean;always?:React.ReactNode;details?:React.ReactNode;extra?:React.ReactNode;onMap?:()=>void;compact?:boolean;startOpen?:boolean;place?:React.ReactNode}){
+export function DealCard({kind,item,role,userId,application,thread,line:own,actions,busy,always,details,extra,onMap,compact=false,startOpen=false,request,place,onRoute}:{onRoute?:()=>void;request?:OwnerAsk;kind:'booking'|'job';item:Row;role:string;userId:string;application?:Row;thread?:ProcessThread|null;line?:string|null;actions:Maybe<RecordAction>[];busy:boolean;always?:React.ReactNode;details?:React.ReactNode;extra?:React.ReactNode;onMap?:()=>void;compact?:boolean;startOpen?:boolean;place?:React.ReactNode}){
  const [open,setOpen]=useState(false),[more,setMore]=useState(false),[unfolded,setUnfolded]=useState(startOpen),clock=useActivityClock();
  const ownerFee=useOwnerFee(kind==='booking'&&!!request);
  let pics:string[]=[];try{pics=Array.isArray(item.property_photos)?item.property_photos:JSON.parse(item.property_photos||'[]');}catch{pics=[];}
@@ -100,7 +100,8 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  const rating=kind==='booking'&&role==='guest'&&item.guest_id===userId&&clock>0&&canRate(item,clock);
  const status=rating?{label:wordsOf(item).rate,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
  const total=thread?thread.steps.length:flow.labels.length,done=thread?thread.finished:flow.done,step=Math.min(thread?thread.current:flow.current,total-1),line=flow.stopped?flow.hint:thread?thread.line:own||flow.hint;
- const all=actions.filter(Boolean) as RecordAction[],main=all.find(a=>a.kind==='main'),rowed=all.filter(a=>a.row&&a!==main),rest:Maybe<RecordAction>[]=[...all.filter(a=>a!==main&&!rowed.includes(a)),!!onMap&&{title:t('Показать на карте'),kind:'side' as const,icon:'map' as const,onPress:onMap}];
+ // «Маршрут» to the home on our map, for the guest from a day before the arrival till leaving (2026-11-29).
+ const all=[...actions,!!onRoute&&{title:t('Маршрут'),kind:'side' as const,row:true,onPress:onRoute}].filter(Boolean) as RecordAction[],main=all.find(a=>a.kind==='main'),rowed=all.filter(a=>a.row&&a!==main),rest:Maybe<RecordAction>[]=[...all.filter(a=>a!==main&&!rowed.includes(a)),!!onMap&&{title:t('Показать на карте'),kind:'side' as const,icon:'map' as const,onPress:onMap}];
  const hasMore=rest.some(Boolean)||!!extra;
  const dots=(on:boolean,show:boolean)=>show?<Pressable accessibilityRole="button" accessibilityLabel={on?t('Скрыть'):t('Ещё')} accessibilityState={{expanded:on}} hitSlop={8} onPress={()=>{smooth();setMore(v=>!v);}} style={({pressed})=>[r.dots,pressed&&r.dim]}><Text style={r.dotsText}>•••</Text></Pressable>:null;
  const flip=()=>{smooth();setOpen(v=>!v);};
@@ -124,7 +125,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
    <View style={r.rowHead}><Text numberOfLines={2} style={[r.dealTitle,r.grow]}>{item.title}</Text><Text style={r.rowSum}>{sum}</Text></View>
    <Text numberOfLines={1} style={r.rowWhen}>{recordSpan(item.start,item.end)}{kind==='booking'&&!!hallLine(item)&&<Text>{' · '+hallLine(item)}</Text>}{!!item.demo_owner&&<Text style={r.rowDemo}>{' · '+(kind==='job'?t('Учебное'):t('Учебная'))}</Text>}</Text>
-   <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+next}</Text>}</Text><Text style={r.chevron}>⌄</Text></View>
+   <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+next}</Text>}</Text>{!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={t('Маршрут')+': '+item.title} hitSlop={6} onPress={onRoute} style={({pressed})=>[r.rowRoute,pressed&&r.dim]}><Text style={r.rowRouteText}>{t('Маршрут')}</Text></Pressable>}<Text style={r.chevron}>⌄</Text></View>
   </Pressable>;
  }
  // The owner answers a guest's request, as a driver takes an order (concept 2026-11-25): who asks, a round timer of the
@@ -227,7 +228,7 @@ const r=StyleSheet.create({
  state:{flexDirection:'row',alignItems:'center',gap:8},stateText:{...type.caption,fontWeight:'600',color:C.inkSoft},tag:{...type.caption,fontWeight:'500',color:C.muted,backgroundColor:C.surfaceAlt,paddingHorizontal:8,paddingVertical:2,borderRadius:R.sm,overflow:'hidden'},
  dots:{minWidth:H.touch,minHeight:32,marginRight:-8,alignItems:'center',justifyContent:'center'},dotsText:{...type.label,color:C.ink,fontWeight:'600',letterSpacing:1},
  row:{gap:4,marginTop:8,paddingVertical:12},rowTop:{flexDirection:'row',alignItems:'center',gap:8},rowHead:{flexDirection:'row',alignItems:'flex-start',gap:8},rowSum:{...type.label,color:C.ink,fontWeight:'600'},rowWhen:{...type.label,color:C.inkSoft},
- rowStatus:{...type.caption,fontWeight:'600',color:C.inkSoft},rowDo:{color:C.accentPressed},rowDemo:{color:C.muted,fontWeight:'600'},dot:{width:8,height:8,borderRadius:R.full},
+ rowStatus:{...type.caption,fontWeight:'600',color:C.inkSoft},rowDo:{color:C.accentPressed},rowRoute:{paddingHorizontal:12,minHeight:32,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},rowRouteText:{...type.caption,fontWeight:'600',color:C.ink},rowDemo:{color:C.muted,fontWeight:'600'},dot:{width:8,height:8,borderRadius:R.full},
  chevron:{...type.label,color:C.muted,lineHeight:16},chevronUp:{transform:[{rotate:'180deg'}]},pressed:{opacity:.7},dealTitle:{...type.body,color:C.ink,fontWeight:'600'},dealLine:{...type.label,color:C.inkSoft},
  whereRow:{flexDirection:'row',alignItems:'center',gap:8},whereText:{flex:1,minWidth:0},
  wait:{gap:4,padding:16,borderRadius:R.lg,backgroundColor:C.surface,borderWidth:1,borderColor:C.line},waitLabel:{...type.label,color:C.muted},waitDigits:{...type.display,color:C.ink,fontWeight:'600',letterSpacing:-1,fontVariant:['tabular-nums']},

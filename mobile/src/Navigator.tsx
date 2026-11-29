@@ -21,26 +21,30 @@ export type Trip={kind:'job'|'booking';id:string;title:string;target:MapPoint};
 type Status='idle'|'locating'|'routing'|'driving'|'arrived';
 const REROUTE_AFTER=30000,POINT_EVERY=5000;
 const asPosition=(fix:HereFix)=>({coords:{longitude:fix.point[0],latitude:fix.point[1],accuracy:fix.accuracy,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:fix.at}) as Location.LocationObject;
+// The guest's way: by car or on foot (2026-11-29). The last choice is kept while the app is open.
+export type TripMode='driving'|'walking';
+let lastMode:TripMode='driving';
 const fail=(e:unknown)=>e instanceof Error&&e.message?e.message:tr('Не удалось построить маршрут. Попробуйте ещё раз.');
 
 // skew: the server's clock minus the phone's, in seconds, so positions carry the server's time.
 export function useTrip(role:'cleaner'|'guest',skew:number){
  const [trip,setTrip]=useState<Trip|null>(null),[route,setRoute]=useState<NavRoute|null>(null),[here,setHere]=useState<{point:MapPoint;accuracy:number}|null>(null);
- const [status,setStatus]=useState<Status>('idle'),[error,setError]=useState(''),[rerouted,setRerouted]=useState(0);
- const watch=useRef<Location.LocationSubscription|null>(null),sharing=useRef(''),lastRoute=useRef(0),lastPoint=useRef(0),routing=useRef(false),live=useRef({trip,route,skew});
- live.current={trip,route,skew};
+ const [mode,setModeState]=useState<TripMode>(lastMode),[status,setStatus]=useState<Status>('idle'),[error,setError]=useState(''),[rerouted,setRerouted]=useState(0);
+ const watch=useRef<Location.LocationSubscription|null>(null),sharing=useRef(''),lastRoute=useRef(0),lastPoint=useRef(0),routing=useRef(false),lastPos=useRef<Location.LocationObject|null>(null),live=useRef({trip,route,skew,mode});
+ live.current={trip,route,skew,mode};
  const stamp=(at:number)=>Math.round(at/1000+live.current.skew);
  async function stopSharing(){const id=sharing.current;sharing.current='';if(id)await request('/api/operations/map/journey/stop',{id},undefined,undefined,role).catch(()=>{});}
  function stopWatch(){watch.current?.remove();watch.current=null;}
  async function reroute(t:Trip,pos:Location.LocationObject){
   if(routing.current)return;routing.current=true;
   try{
-   const result=await request('/api/operations/map/route',{kind:t.kind,entityId:t.id,mode:'driving',routingConsent:true,shareWithOwner:role==='cleaner',longitude:pos.coords.longitude,latitude:pos.coords.latitude,accuracy:Math.min(500,Math.round(pos.coords.accuracy??50)),recordedAt:stamp(pos.timestamp)},undefined,undefined,role);
+   const result=await request('/api/operations/map/route',{kind:t.kind,entityId:t.id,mode:role==='guest'?live.current.mode:'driving',routingConsent:true,shareWithOwner:role==='cleaner',longitude:pos.coords.longitude,latitude:pos.coords.latitude,accuracy:Math.min(500,Math.round(pos.coords.accuracy??50)),recordedAt:stamp(pos.timestamp)},undefined,undefined,role);
    setRoute(result.route);if(result.sharing?.id)sharing.current=result.sharing.id;lastRoute.current=Date.now();setRerouted(n=>n+1);setStatus('driving');setError('');
   }finally{routing.current=false;}
  }
  function onPosition(pos:Location.LocationObject){
   const t=live.current.trip;if(!t)return;
+  lastPos.current=pos;
   offerFix(pos);
   const point:MapPoint=[pos.coords.longitude,pos.coords.latitude],accuracy=pos.coords.accuracy??50;setHere({point,accuracy});
   if(arrived(point,t.target)){void finish(true);return;}
@@ -60,17 +64,30 @@ export function useTrip(role:'cleaner'|'guest',skew:number){
    // The server takes a position measured within the last minute: an older remembered one is not sent.
    if(Date.now()-fix.at>ROUTE_MAX_AGE)throw Error(tr('Телефон пока не уточнил, где вы. Выйдите ближе к окну или на улицу и нажмите «Маршрут» ещё раз.'));
    if(fix.accuracy>ROUTE_ACCURACY)throw Error(found.reduced?tr('Телефон даёт только примерное место. Включите «Точная геопозиция» для AiQonaq в настройках.'):tr('Телефон знает место только примерно. Выйдите на открытое место и попробуйте ещё раз.'));
-   const pos=asPosition(fix);
+   const pos=asPosition(fix);lastPos.current=pos;
    setHere({point:[pos.coords.longitude,pos.coords.latitude],accuracy:pos.coords.accuracy??50});setStatus('routing');
    await reroute(t,pos);
    stopWatch();watch.current=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:4000,distanceInterval:8},onPosition);
   }catch(e){stopWatch();await stopSharing();setStatus('idle');setTrip(null);setError(fail(e));}
  }
+ // «На машине / Пешком»: the same trip, the way asked again from where the person is now.
+ async function setMode(next:TripMode){
+  if(next===live.current.mode)return;
+  lastMode=next;live.current.mode=next;setModeState(next);
+  const t=live.current.trip;if(!t||status==='arrived'||status==='locating')return;
+  setRoute(null);setStatus('routing');setError('');
+  try{
+   let pos=lastPos.current;
+   // The server takes a position measured within the last minute: standing still, the watch sends none, so ask the phone.
+   if(!pos||Date.now()-pos.timestamp>45000)pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
+   lastPos.current=pos;await reroute(t,pos);
+  }catch(e){setStatus('driving');setError(fail(e));}
+ }
  async function finish(done:boolean){stopWatch();await stopSharing();if(done){setStatus('arrived');setRoute(null);}else{setStatus('idle');setTrip(null);setRoute(null);}}
  function close(){setStatus('idle');setTrip(null);setRoute(null);setHere(null);}
  useEffect(()=>()=>{stopWatch();void stopSharing();},[]);
  const state:NavState|null=route&&here?navState(route,here.point):null;
- return {trip,route,here,status,error,state,rerouted,start,stop:()=>finish(false),close,clearError:()=>setError('')};
+ return {trip,route,here,status,error,state,rerouted,mode,setMode,start,stop:()=>finish(false),close,clearError:()=>setError('')};
 }
 export type TripControl=ReturnType<typeof useTrip>;
 
@@ -78,7 +95,7 @@ export type TripControl=ReturnType<typeof useTrip>;
 // left and the next turn, the address large, and one row of three buttons as in a courier app (talabat): the deal, the
 // chat with the owner and a call through the app (the number is not shown). For a cleaning the swipe «я на месте»,
 // which tells the owner. Ending the route is a quiet link under it.
-export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall}:{nav:TripControl;onOpen:()=>void;address?:string;detail?:string;onArrived?:()=>Promise<unknown>|void;onChat?:()=>void;onCall?:()=>void}){
+export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall,modes=false}:{nav:TripControl;onOpen:()=>void;address?:string;detail?:string;onArrived?:()=>Promise<unknown>|void;onChat?:()=>void;onCall?:()=>void;modes?:boolean}){
  const {trip,status,state}=nav;if(!trip)return null;
  const waiting=status==='locating'||status==='routing'||!state,there=status==='arrived';
  const strip=there?tr('Вы на месте'):status==='locating'?tr('Ищем вас на карте…'):waiting?tr('Строим маршрут…'):tr('Через {time} на месте · {left}',{time:minutesText(state.secondsLeft),left:distanceText(state.left)});
@@ -89,6 +106,8 @@ export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall}:{na
   <View style={n.body}>
    <View><Text numberOfLines={2} style={n.big}>{address||trip.title}</Text>
    {!!(detail||address)&&<Text numberOfLines={1} style={h.note}>{detail||trip.title}</Text>}</View>
+   {modes&&!there&&<View accessibilityRole="radiogroup" style={n.modes}>{([['driving',tr('На машине')],['walking',tr('Пешком')]] as [TripMode,string][]).map(([m,title])=>{const on=nav.mode===m;return <Pressable key={m} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{selected:on,disabled:status==='routing'}} disabled={status==='routing'} onPress={()=>void nav.setMode(m)} style={({pressed})=>[n.mode,on&&n.modeOn,pressed&&n.pressed]}><Text numberOfLines={1} style={[n.modeText,on&&n.modeTextOn]}>{title}</Text></Pressable>;})}</View>}
+   {!!nav.error&&<Text accessibilityRole="alert" style={n.error}>{nav.error}</Text>}
    <View style={n.buttons}>{[button(trip.kind==='booking'?tr('Бронь'):tr('Задание'),'file',onOpen),onChat&&button(tr('Владелец'),'messages',onChat),onCall&&button(tr('Звонок'),'phone',onCall)]}</View>
    {!!onArrived&&<SwipeConfirm label={tr('Проведите: я на месте')} onConfirm={()=>void onArrived()}/>}
    <Pressable accessibilityRole="button" accessibilityLabel={there?tr('Закрыть маршрут'):tr('Завершить маршрут')} onPress={there?nav.close:()=>void nav.stop()} style={({pressed})=>[n.quiet,pressed&&n.pressed]}><Text style={n.quietText}>{there?tr('Закрыть маршрут'):tr('Завершить маршрут')}</Text></Pressable>
@@ -104,5 +123,6 @@ const n=StyleSheet.create({
  // Icon over the word, as a courier's buttons: three fit in a row on a narrow phone and in any language.
  button:{flex:1,minHeight:T.control.primary+8,paddingHorizontal:4,paddingVertical:8,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},
  icon:{width:20,height:20,tintColor:C.ink},buttonText:{...type.caption,color:C.ink,fontWeight:'600',textAlign:'center'},pressed:{opacity:.6},
+ modes:{flexDirection:'row',gap:4,padding:4,borderRadius:T.radius.lg,backgroundColor:C.surfaceAlt},mode:{flex:1,minHeight:T.control.touch-8,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',paddingHorizontal:8},modeOn:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},modeText:{...type.label,color:C.muted,fontWeight:'600'},modeTextOn:{color:C.ink},error:{...type.label,color:C.danger},
  quiet:{minHeight:T.control.touch,alignItems:'center',justifyContent:'center',marginTop:-4},quietText:{...type.label,color:C.muted,fontWeight:'600'}
 });

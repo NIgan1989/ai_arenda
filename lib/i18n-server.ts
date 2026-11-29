@@ -352,6 +352,7 @@ export const SERVER:Words={
  'Некорректная версия точки.':['Нүкте нұсқасы дұрыс емес.','Wrong version of the point.'],
  'Точка уже изменена. Обновите карту.':['Нүкте өзгеріп қойған. Картаны жаңартыңыз.','The point has already changed. Refresh the map.'],
  'Передача доступна только перед заездом или назначенной уборкой.':['Беру тек кіру алдында немесе тағайындалған тазалау алдында қолжетімді.','Sharing is available only before check-in or an assigned cleaning.'],
+ 'Маршрут доступен от суток до заезда и до выезда.':['Бағыт кіруге бір тәулік қалғаннан бастап шыққанға дейін қолжетімді.','The route is available from a day before check-in until check-out.'],
  'Сессия недоступна.':['Сессия қолжетімсіз.','The session is not available.'],
  'Назначение изменилось.':['Тағайындау өзгерді.','The assignment has changed.'],
  'Выберите способ пути и разрешите передачу владельцу.':['Жол түрін таңдап, иесіне беруге рұқсат етіңіз.','Choose a way to travel and allow sharing with the owner.'],
