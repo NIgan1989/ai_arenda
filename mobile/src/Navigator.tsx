@@ -72,16 +72,17 @@ export function useTrip(role:'cleaner'|'guest',skew:number){
  }
  // «На машине / Пешком»: the same trip, the way asked again from where the person is now.
  async function setMode(next:TripMode){
-  if(next===live.current.mode)return;
+  const prev=live.current.mode;if(next===prev)return;
   lastMode=next;live.current.mode=next;setModeState(next);
   const t=live.current.trip;if(!t||status==='arrived'||status==='locating')return;
-  setRoute(null);setStatus('routing');setError('');
+  // The old way stays on the map until the new one comes: a failed ask keeps the trip and its mode as they were.
+  setStatus('routing');setError('');
   try{
    let pos=lastPos.current;
    // The server takes a position measured within the last minute: standing still, the watch sends none, so ask the phone.
    if(!pos||Date.now()-pos.timestamp>45000)pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
    lastPos.current=pos;await reroute(t,pos);
-  }catch(e){setStatus('driving');setError(fail(e));}
+  }catch(e){lastMode=prev;live.current.mode=prev;setModeState(prev);setStatus('driving');setError(fail(e));}
  }
  async function finish(done:boolean){stopWatch();await stopSharing();if(done){setStatus('arrived');setRoute(null);}else{setStatus('idle');setTrip(null);setRoute(null);}}
  function close(){setStatus('idle');setTrip(null);setRoute(null);setHere(null);}

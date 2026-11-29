@@ -316,10 +316,13 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const routeSeen=useRef(0),routeAt=useRef(Date.now()/1000);
  useEffect(()=>{
   if(!route||routeSeen.current===route.n)return;
-  const v=stays.find(x=>x.id===route.id),fresh=!!mapData&&Number(mapData.receivedAt)>=routeAt.current-1;
+  // A booking in another city is not in this city's map: the map moves there first, as «На карте» does.
+  const own=(data.bookings||[]).find((x:Row)=>x.id===route.id),where=String(own?.city||'');
+  if(where&&mapCities[where]&&where!==city){setCity(where);return;}
+  const v=stays.find(x=>x.id===route.id),fresh=!!mapData&&Number(mapData.receivedAt)>=routeAt.current-1&&(!where||!mapCities[where]||mapData.city===where);
   if(v?.canGo){routeSeen.current=route.n;onRouteDone?.();go(v);return;}
   if(fresh){routeSeen.current=route.n;onRouteDone?.();notify(tr('Маршрут откроется за сутки до заезда, когда владелец подтвердит бронь и точку жилья.'));}
- },[route?.n,staysKey,mapData?.receivedAt]);
+ },[route?.n,staysKey,mapData?.receivedAt,city]);
  // Each beam goes along the roads, like a route: the first few are asked from the server one by one, the rest stay straight.
  const [roads,setRoads]=useState<BeamRoads>({}),roadAsked=useRef(new Set<string>());
  const askRoads=(lines:MapLine[])=>{
