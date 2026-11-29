@@ -13,6 +13,7 @@ import {Photo} from './ListingMedia';
 import {PhotoTap} from './PhotoGallery';
 import {processJourney} from '../../lib/process-journey';
 import {processStatus} from '../../lib/process-status';
+import {canRate} from '../../lib/review-window';
 import {recordSpan,hallLine} from '../../lib/record-span';
 import type {ProcessThread} from '../../lib/process-threads';
 import type {MenuIcon} from './AccountRows';
@@ -95,7 +96,9 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  const [open,setOpen]=useState(false),[more,setMore]=useState(false),[unfolded,setUnfolded]=useState(startOpen),clock=useActivityClock();
  const ownerFee=useOwnerFee(kind==='booking'&&!!request);
  let pics:string[]=[];try{pics=Array.isArray(item.property_photos)?item.property_photos:JSON.parse(item.property_photos||'[]');}catch{pics=[];}
- const status=processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
+ // A finished stay not yet rated waits for the guest: «Мои брони · 1 ждёт вас» on the map counts it, so the row says why (2026-11-29).
+ const rating=kind==='booking'&&role==='guest'&&item.guest_id===userId&&clock>0&&canRate(item,clock);
+ const status=rating?{label:wordsOf(item).rate,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
  const total=thread?thread.steps.length:flow.labels.length,done=thread?thread.finished:flow.done,step=Math.min(thread?thread.current:flow.current,total-1),line=flow.stopped?flow.hint:thread?thread.line:own||flow.hint;
  const all=actions.filter(Boolean) as RecordAction[],main=all.find(a=>a.kind==='main'),rowed=all.filter(a=>a.row&&a!==main),rest:Maybe<RecordAction>[]=[...all.filter(a=>a!==main&&!rowed.includes(a)),!!onMap&&{title:t('Показать на карте'),kind:'side' as const,icon:'map' as const,onPress:onMap}];
  const hasMore=rest.some(Boolean)||!!extra;

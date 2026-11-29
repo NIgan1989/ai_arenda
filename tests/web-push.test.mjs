@@ -68,6 +68,9 @@ test('a push says what happened and opens the booking, cleaning, flat or chat it
   assert.equal(await pushTarget(f.db,'other','owner','owner:confirmed:'+f.booking),null);
   assert.equal(await pushTarget(f.db,'guest','guest','owner:confirmed:'+f.booking),null);
   assert.equal(await pushTarget(f.db,'guest','guest','guest:confirmed:missing'),null);
+  // A task of the AI administrator keeps its id as JSON: the push opens the booking it is about.
+  assert.equal((await pushTarget(f.db,'guest','guest','guest:administrator:'+JSON.stringify(['owner','booking',f.booking,'checkout','guest','guest'])+':1'))?.url,'/workspace/guest/bookings?entity='+f.booking);
+  assert.equal(await pushTarget(f.db,'guest','guest','guest:administrator:[broken:1'),null);
   // A chat message names the sender, the chat and the words.
   f.db.raw.prepare("INSERT INTO discussion_rooms VALUES ('room1','booking',?,'stay','k',?,'Проживание · Test apartment',?)").run(f.booking,JSON.stringify([{id:'owner',role:'owner'},{id:'guest',role:'guest'}]),now());
   f.db.raw.prepare("INSERT INTO discussion_messages(room_id,sender_id,sender_role,body,request_key,created_at) VALUES ('room1','guest','guest','Во сколько можно заехать?','r1',?)").run(now());

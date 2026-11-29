@@ -362,7 +362,10 @@ function Chat(){
       if(!session.current||!guard.isCurrent())return;
       const view=resolveProcessLink(link,state,guard.accountId);
       setWorkspaceRole(link.role);activeRoleRef.current=link.role;setData(state);historyEnd.current=pruneHistory(history.messages||[]).at(-1)?.id||'';setMessages(pruneHistory(history.messages||[]));setFlow(keptFlow(history.flow));setActor(link.role);setSelectedRole(link.role);setPageId(keptFlow(history.flow)?'overview':view.section);setHistoryReady(true);setOnline(true);seen.current=new Set(state.notifications.map((n:Row)=>n.id));
-      if(keptFlow(history.flow))setLinkError(tr('В этой роли сохранён незавершённый ввод. Завершите или отмените его, затем откройте ссылку повторно.'));else if(view.block)say(tr('Открыто по ссылке.'),view.block,view.payload);
+      // A booking or a cleaning from a push or a link opens as its own card, the same as from the map, with the step it
+      // waits for: not the list with a chat line «Открыто по ссылке» under it (2026-11-29).
+      const dealKind=view.block==='bookings'?'booking':view.block==='jobs'?'job':null;
+      if(keptFlow(history.flow))setLinkError(tr('В этой роли сохранён незавершённый ввод. Завершите или отмените его, затем откройте ссылку повторно.'));else if(dealKind&&link.entityId){dealFrom.current='';scrollMessage.current=null;setDealCover(0);setDeal({kind:dealKind,id:link.entityId,after:historyEnd.current});setPageId('overview');scroll.current?.scrollTo({y:0,animated:false});}else if(view.block)say(tr('Открыто по ссылке.'),view.block,view.payload);
     }finally{locked.current=false;setBusy(false);}
   }});
   // A place a friend shared (src/ShareStay.tsx): the app opens it as the guest, with the dates of the link if it has them.
@@ -412,6 +415,8 @@ function Chat(){
     // «Управление сервисом» opens once the role's state is in (hydrate() puts the map first, which would drop it).
     if(link.kind==='admin'){adminTap.current=true;setAdminTapSeq(v=>v+1);return;}
     if(link.kind==='chat'&&link.role===activeRoleRef.current){setChatInitial(link.roomId?{roomId:link.roomId}:null);setPageId('chats');return;}
+    // Open chats hold links back until they close: a tap on a push leaves them for the screen it names.
+    setChatsActive(false);
     processLinks.acceptURL(link.kind==='link'?link.url:'aiarenda://workspace/'+link.role+'/map');
   });
   const finish=(id:string,result=tr('Сохранено'))=>setMessages(prev=>prev.map(m=>m.id===id?{...m,done:true,result}:m));
