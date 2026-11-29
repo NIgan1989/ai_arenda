@@ -1,0 +1,6 @@
+/* The phone app in a browser. On a phone it fills the screen; on a wide screen it stands in a phone-wide column. */
+html,body{background:#f8f7f4;}
+@media (min-width:760px){
+  body{background:#ecebe6;}
+  #root{max-width:440px;width:100%;margin:0 auto;background:#f8f7f4;box-shadow:0 0 0 1px rgba(28,27,24,.08);position:relative;overflow:hidden;}
+}
