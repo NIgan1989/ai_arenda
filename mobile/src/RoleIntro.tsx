@@ -5,7 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {useEventListener} from 'expo';
 import {useVideoPlayer,VideoView} from 'expo-video';
-import {INTRO,introKey,introRoleName} from './intro-scenes';
+import {INTRO,firstScenes,introKey,introRoleName} from './intro-scenes';
 import {isEntryCovered} from './loading';
 import {isPasskeyOfferOpen} from './PasskeyOffer';
 import {useDesk} from './desk';
@@ -25,6 +25,16 @@ const CLIPS:Record<string,number>={
  'owner-cleaner':require('../assets/intro/owner-cleaner.mp4'),'owner-acceptance':require('../assets/intro/owner-acceptance.mp4'),
  'owner-pay-cleaner':require('../assets/intro/owner-pay-cleaner.mp4'),'owner-autopilot':require('../assets/intro/owner-autopilot.mp4'),
  'owner-report':require('../assets/intro/owner-report.mp4'),
+ 'guest-page':require('../assets/intro/guest-page.mp4'),'guest-way':require('../assets/intro/guest-way.mp4'),
+ 'guest-return':require('../assets/intro/guest-return.mp4'),'guest-categories':require('../assets/intro/guest-categories.mp4'),
+ 'guest-bath':require('../assets/intro/guest-bath.mp4'),'guest-hall':require('../assets/intro/guest-hall.mp4'),
+ 'guest-roles':require('../assets/intro/guest-roles.mp4'),
+ 'owner-checkin':require('../assets/intro/owner-checkin.mp4'),'owner-checkout':require('../assets/intro/owner-checkout.mp4'),
+ 'owner-deposit':require('../assets/intro/owner-deposit.mp4'),'owner-rules':require('../assets/intro/owner-rules.mp4'),
+ 'guest-chat':require('../assets/intro/guest-chat.mp4'),'guest-ask':require('../assets/intro/guest-ask.mp4'),
+ 'owner-add':require('../assets/intro/owner-add.mp4'),'owner-publish':require('../assets/intro/owner-publish.mp4'),
+ 'owner-chat':require('../assets/intro/owner-chat.mp4'),'owner-ask':require('../assets/intro/owner-ask.mp4'),
+ 'cleaner-day':require('../assets/intro/cleaner-day.mp4'),'cleaner-earnings':require('../assets/intro/cleaner-earnings.mp4'),
  'cleaner-offer':require('../assets/intro/cleaner-offer.mp4'),'cleaner-start':require('../assets/intro/cleaner-start.mp4'),
  'cleaner-report':require('../assets/intro/cleaner-report.mp4'),
 };
@@ -35,10 +45,10 @@ const browserStore=()=>{try{return globalThis.localStorage??null;}catch{return n
 async function seen(role:Role){const key=introKey(role);try{return (Platform.OS==='web'?browserStore()?.getItem(key):await SecureStore.getItemAsync(key))==='1';}catch{return true;}}
 async function remember(role:Role){const key=introKey(role);try{if(Platform.OS==='web')browserStore()?.setItem(key,'1');else await SecureStore.setItemAsync(key,'1');}catch{/* Not kept: it may show once more. */}}
 
-let open:((role:Role)=>void)|null=null,current:Role|null=null;
+let open:((role:Role,all:boolean)=>void)|null=null,current:Role|null=null;
 const opening=new Set<()=>void>();
-// The menu page «Как это работает» (HowItWorks.tsx).
-export function showRoleIntro(role:Role){open?.(role);}
+// The menu page «Как это работает» (HowItWorks.tsx): every clip of the role.
+export function showRoleIntro(role:Role){open?.(role,true);}
 // Whatever plays under the clips stops when they open: the full film of the menu page keeps its place.
 export function useOnIntroOpen(listener:()=>void){
  const latest=useRef(listener);latest.current=listener;
@@ -56,7 +66,7 @@ export function useFirstIntro(role:Role|null,hold:boolean){
    if(isEntryCovered()||isPasskeyOfferOpen()||current){timer=setTimeout(()=>void tryOpen(),1500);return;}
    if(await seen(role)||!on)return;
    await remember(role);
-   if(on)open?.(role);
+   if(on)open?.(role,false);
   };
   void seen(role).then(done=>{if(on&&!done)timer=setTimeout(()=>void tryOpen(),1200);});
   return()=>{on=false;if(timer)clearTimeout(timer);};
@@ -64,15 +74,15 @@ export function useFirstIntro(role:Role|null,hold:boolean){
 }
 
 export function RoleIntroHost(){
- const [role,setRole]=useState<Role|null>(null);
- useEffect(()=>{open=r=>{opening.forEach(stop=>stop());setRole(r);};return()=>{open=null;};},[]);
- useEffect(()=>{current=role;},[role]);
- if(!role)return null;
- return <IntroPlayer key={role} role={role} onClose={()=>setRole(null)}/>;
+ const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null);
+ useEffect(()=>{open=(role,all)=>{opening.forEach(stop=>stop());setShown({role,all});};return()=>{open=null;};},[]);
+ useEffect(()=>{current=shown?.role||null;},[shown]);
+ if(!shown)return null;
+ return <IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>;
 }
 
-function IntroPlayer({role,onClose}:{role:Role;onClose:()=>void}){
- const list=INTRO[role],insets=useSafeAreaInsets(),desk=useDesk();
+function IntroPlayer({role,all,onClose}:{role:Role;all:boolean;onClose:()=>void}){
+ const list=all?INTRO[role]:firstScenes(role),insets=useSafeAreaInsets(),desk=useDesk();
  const [at,setAt]=useState(0),[still,setStill]=useState<boolean|null>(null),[progress,setProgress]=useState(0),[box,setBox]=useState({w:0,h:0});
  useEffect(()=>{let on=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(on)setStill(v);}).catch(()=>{if(on)setStill(false);});return()=>{on=false;};},[]);
  useEffect(()=>{if(Platform.OS!=='android')return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{onClose();return true;});return()=>back.remove();},[onClose]);

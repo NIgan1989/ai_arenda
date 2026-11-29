@@ -1324,4 +1324,20 @@ export const OWNER:Words={
  'ИИ-администратор отвечает на заявки, выбирает исполнителей и принимает уборки по вашим правилам. Входит в тариф 4% с заселения.':['ЖИ-әкімші сіздің ережелеріңіз бойынша өтінімдерге жауап береді, орындаушыларды таңдайды және тазалауды қабылдайды. Әр орналасудан 4% тарифіне кіреді.','The AI administrator answers requests, picks cleaners and accepts cleanings by your rules. Included in the 4% per check-in fee.'],
  'Отчёт автопилота':['Автопилот есебі','Autopilot report'],
  'Всё, что ИИ-администратор сделал без вас, собрано в одном списке.':['ЖИ-әкімші сізсіз жасағанның бәрі бір тізімде.','Everything the AI administrator did without you is in one list.'],
+
+ 'Гость отмечает заселение, вы подтверждаете. Начинается отсчёт до выезда.':['Қонақ орналасқанын белгілейді, сіз растайсыз. Шығуға дейінгі кері санақ басталады.','The guest marks the check-in and you confirm it. The countdown to check-out starts.'],
+ 'Выезд без поездки':['Бармай-ақ шығу','Check-out without a trip'],
+ 'Если вы не ответили за полчаса, выезд гостя подтверждает ИИ-администратор.':['Жарты сағатта жауап бермесеңіз, қонақтың шыққанын ЖИ-әкімші растайды.','If you do not answer within half an hour, the AI administrator confirms the guest’s check-out.'],
+ 'Возврат депозита':['Депозитті қайтару','Deposit return'],
+ 'Отметьте, что жильё в порядке, и верните депозит гостю напрямую.':['Тұрғын үй ретте екенін белгілеп, депозитті қонаққа тікелей қайтарыңыз.','Mark that the place is in order and return the deposit to the guest directly.'],
+ 'Правила автопилота':['Автопилот ережелері','Autopilot rules'],
+ 'Задайте, через сколько минут без вашего ответа ИИ-администратор действует сам.':['Сіз жауап бермесеңіз, ЖИ-әкімші неше минуттан кейін өзі әрекет ететінін белгілеңіз.','Set after how many minutes without your answer the AI administrator acts on its own.'],
+
+ 'Добавление объекта':['Нысан қосу','Adding a property'],
+ 'Расскажите об объекте своими словами. ИИ-администратор заполнит поля, останется проверить.':['Нысан туралы өз сөзіңізбен айтыңыз. ЖИ-әкімші өрістерді толтырады, сізге тек тексеру қалады.','Describe the property in your own words. The AI administrator fills in the fields, and you only check them.'],
+ 'Публикация':['Жариялау','Publishing'],
+ 'Адрес, фото и предпросмотр глазами гостя. После публикации объект появляется на карте.':['Мекенжай, фото және қонақ көзімен алдын ала қарау. Жарияланғаннан кейін нысан картада пайда болады.','The address, photos and a preview as the guest sees it. After publishing, the property appears on the map.'],
+ 'Чат с гостем':['Қонақпен чат','Chat with the guest'],
+ 'Гость пишет вам в приложении. Звонок тоже идёт внутри приложения.':['Қонақ сізге қосымшада жазады. Қоңырау да қосымша ішінде өтеді.','The guest writes to you in the app. Calls also go inside the app.'],
+ 'Спросите, что требует внимания. В ответе неподтверждённые оплаты и план на день.':['Не назар аударуды қажет ететінін сұраңыз. Жауапта расталмаған төлемдер мен күн жоспары болады.','Ask what needs attention. The answer lists unconfirmed payments and the plan for the day.'],
 };

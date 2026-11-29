@@ -951,4 +951,21 @@ export const GUEST:Words={
  'Перевод на Kaspi по реквизитам из брони. Сервис деньги за жильё не принимает.':['Броньдағы деректемелер бойынша Kaspi-ге аударым. Сервис тұрғын үй үшін ақша қабылдамайды.','A Kaspi transfer to the details in the booking. The service does not take money for the stay.'],
  'Перед заездом откроется «Как заселиться». На месте проведите «Я заселился».':['Келер алдында «Қалай орналасуға болады» ашылады. Орнында «Мен орналастым» сырғытыңыз.','Before arrival «How to check in» opens. On site, swipe «I have checked in».'],
  'Проведите «Я выехал». Владелец проверит жильё и вернёт депозит.':['«Мен шықтым» сырғытыңыз. Иесі тұрғын үйді тексеріп, депозитті қайтарады.','Swipe «I have checked out». The owner checks the place and returns the deposit.'],
+
+ 'Страница жилья':['Тұрғын үй беті','The place page'],
+ 'Фото, цена, правила и гарантия заселения. Видно, подтвердил ли владелец личность.':['Фото, баға, ережелер және орналасу кепілдігі. Иесі жеке басын растағаны көрінеді.','Photos, price, rules and the check-in guarantee. You can see whether the owner confirmed their identity.'],
+ 'В пути':['Жолда','On the way'],
+ 'Приложение ведёт по поворотам и сообщает, когда вы на месте.':['Қосымша бұрылыстар бойынша бастайды және орнына жеткеніңізді хабарлайды.','The app guides you turn by turn and tells you when you have arrived.'],
+ 'Возврат депозита и отзыв':['Депозитті қайтару және пікір','Deposit return and review'],
+ 'Подтвердите возврат депозита и оцените проживание. Расчёт по брони закрыт.':['Депозиттің қайтарылғанын растап, тұруды бағалаңыз. Бронь бойынша есеп жабылды.','Confirm the deposit return and rate the stay. The booking is settled.'],
+ 'Не только жильё':['Тек тұрғын үй емес','Not only places to stay'],
+ 'Баня, банкетный зал, досуг, спорт и авто бронируются так же: выбор в «Что ищете».':['Монша, банкет залы, демалыс, спорт және авто да осылай брондалады: «Не іздейсіз» ішінен таңдаңыз.','A bathhouse, a banquet hall, leisure, sport and car services are booked the same way: choose in «What are you looking for».'],
+ 'Баня по часам':['Сағаттық монша','A bathhouse by the hour'],
+ 'Выберите часы. Сумма, депозит и условия видны до заявки.':['Сағаттарды таңдаңыз. Сома, депозит және шарттар өтінімге дейін көрінеді.','Choose the hours. The total, the deposit and the terms are shown before the request.'],
+ 'Цена за гостя. Итог за всех гостей приложение считает само.':['Баға бір қонаққа. Барлық қонақтың жалпы сомасын қосымша өзі есептейді.','The price is per guest. The app works out the total for all guests itself.'],
+ 'Три роли в одном аккаунте':['Бір аккаунтта үш рөл','Three roles in one account'],
+ 'Гость, владелец и исполнитель переключаются в одно касание.':['Қонақ, иесі және орындаушы бір рет басу арқылы ауысады.','Guest, owner and cleaner switch with one tap.'],
+
+ 'Вопросы по брони решаются в чате. Звонок тоже идёт внутри приложения.':['Бронь бойынша сұрақтар чатта шешіледі. Қоңырау да қосымша ішінде өтеді.','Questions about the booking are settled in the chat. Calls also go inside the app.'],
+ 'Спросите, например, где взять ключи. Ответ приходит сразу и относится к вашей брони.':['Мысалы, кілтті қайдан алуға болатынын сұраңыз. Жауап бірден келеді және сіздің броніңізге қатысты.','Ask, for example, where to get the keys. The answer comes at once and is about your booking.'],
 };

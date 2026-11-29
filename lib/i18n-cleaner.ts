@@ -126,4 +126,7 @@ export const CLEANER:Words={
 'Адрес, время и оплата в одной карточке. После свайпа идёт таймер уборки.':['Мекенжай, уақыт және төлем бір карточкада. Сырғытқаннан кейін тазалау таймері басталады.','The address, the time and the pay are on one card. After the swipe the cleaning timer runs.'],
 'Чек-лист и отчёт':['Чек-лист және есеп','Checklist and report'],
 'Отметьте пункты и отправьте отчёт. После приёмки владелец переводит оплату вам напрямую.':['Тармақтарды белгілеп, есепті жіберіңіз. Қабылдағаннан кейін иесі төлемді сізге тікелей аударады.','Tick the items and send the report. Once accepted, the owner pays you directly.'],
+
+ 'Уборки на день собраны в маршрут: время, расстояние и сумма. Рядом план на неделю.':['Күндік тазалаулар бір бағытқа жиналған: уақыт, қашықтық және сома. Қасында апталық жоспар.','The day’s cleanings are gathered into a route: time, distance and total. The week’s plan is next to it.'],
+ 'Заработок за неделю по дням. Видно, какие уборки оплачены и какие ждут оплаты.':['Аптадағы табыс күндер бойынша. Қай тазалау төленгені және қайсысы төлем күтіп тұрғаны көрінеді.','Earnings for the week by day. You can see which cleanings are paid and which are waiting for payment.'],
 };
