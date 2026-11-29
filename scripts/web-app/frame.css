@@ -1,6 +1,33 @@
-/* The phone app in a browser. On a phone it fills the screen; on a wide screen it stands in a phone-wide column. */
-html,body{background:#f8f7f4;}
+/* The phone app in a browser (scripts/build-web-app.mjs). On a phone it fills the screen.
+   On a wide screen it stands in a phone-wide column under a thin top bar, with a short word about the service beside it
+   (layout after Zillow and Airbnb on the web: one bar, the working panel, calm text). Colours are the app's «Киіз үй». */
+@font-face{font-family:'Unbounded frame';src:url('/app/frame/Unbounded-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap;}
+:root{--bg:#F9F9F8;--surface:#FFFFFF;--alt:#F1F0EF;--ink:#21201C;--soft:#63635E;--line:#DAD9D6;--action:#815E46;}
+html,body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+.frame{height:100%;display:flex;flex-direction:column;}
+.frame-top,.frame-about{display:none;}
+.frame-main{flex:1;display:flex;min-height:0;}
+.frame-app{flex:1;display:flex;min-height:0;}
+.frame-app #root{flex:1;}
 @media (min-width:760px){
-  body{background:#ecebe6;}
-  #root{max-width:440px;width:100%;margin:0 auto;background:#f8f7f4;box-shadow:0 0 0 1px rgba(28,27,24,.08);position:relative;overflow:hidden;}
+  body{background:var(--alt);}
+  .frame-top{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--line);flex:none;}
+  .frame-brand{display:flex;}
+  .frame-get{display:flex;gap:8px;}
+  .frame-get a{display:inline-flex;align-items:center;height:36px;padding:0 16px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none;background:var(--surface);}
+  .frame-get a:hover{border-color:var(--ink);}
+  .frame-main{justify-content:center;align-items:stretch;gap:64px;padding:24px 32px;}
+  .frame-app{flex:none;width:420px;border:1px solid var(--line);border-radius:24px;overflow:hidden;background:var(--bg);position:relative;}
+}
+@media (min-width:1100px){
+  .frame-about{display:flex;flex-direction:column;justify-content:center;max-width:460px;}
+  .frame-eyebrow{margin:0 0 16px;color:var(--soft);font-size:14px;}
+  .frame-about h1{margin:0;font-family:'Unbounded frame',system-ui,sans-serif;font-weight:600;font-size:36px;line-height:44px;letter-spacing:-.01em;}
+  .frame-lead{margin:20px 0 32px;color:var(--soft);font-size:17px;line-height:26px;}
+  .frame-roles{list-style:none;margin:0;padding:0;border-top:1px solid var(--line);}
+  .frame-roles li{display:flex;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--soft);}
+  .frame-roles b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px;}
+  .frame-icon{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--surface);}
+  .frame-icon svg{width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+  .frame-note{margin:24px 0 0;color:var(--soft);font-size:14px;}
 }

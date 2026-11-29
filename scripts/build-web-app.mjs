@@ -19,6 +19,7 @@ try{
   const move=text=>text.replaceAll('"/_expo/','"'+base+'/_expo/').replaceAll('"/assets/','"'+base+'/assets/');
   const html=move(readFileSync(join(out,'index.html'),'utf8'))
     .replace('<html lang="en">','<html lang="ru">')
+    .replace('<div id="root"></div>',readFileSync(join(root,'scripts','web-app','frame.html'),'utf8').trim())
     .replace('</head>','  <link rel="icon" href="/favicon.svg" />\n    <link rel="manifest" href="/manifest.webmanifest" />\n    <meta name="theme-color" content="#f8f7f4" />\n    <link rel="stylesheet" href="'+base+'/frame.css" />\n  </head>');
   writeFileSync(join(out,'index.html'),html);
   const scripts=join(out,'_expo','static','js','web');
@@ -26,5 +27,8 @@ try{
   rmSync(target,{recursive:true,force:true});
   cpSync(out,target,{recursive:true});
   cpSync(join(root,'scripts','web-app','frame.css'),join(target,'frame.css'));
+  // The desktop frame: the app's own wordmark and heading font.
+  cpSync(join(mobile,'assets','brand','wordmark@2x.png'),join(target,'frame','wordmark.png'));
+  cpSync(join(mobile,'assets','fonts','Unbounded-SemiBold.ttf'),join(target,'frame','Unbounded-SemiBold.ttf'));
   console.log('Web app: '+target+' (API '+api+')');
 }finally{rmSync(out,{recursive:true,force:true});}
