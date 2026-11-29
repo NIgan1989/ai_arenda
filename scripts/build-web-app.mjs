@@ -19,13 +19,14 @@ try{
   const move=text=>text.replaceAll('"/_expo/','"'+base+'/_expo/').replaceAll('"/assets/','"'+base+'/assets/');
   const html=move(readFileSync(join(out,'index.html'),'utf8'))
     .replace('<html lang="en">','<html lang="ru">')
-    .replace('<div id="root"></div>',readFileSync(join(root,'scripts','web-app','frame.html'),'utf8').trim())
-    .replace('</head>','  <link rel="icon" href="/favicon.svg" />\n    <link rel="manifest" href="/manifest.webmanifest" />\n    <meta name="theme-color" content="#f8f7f4" />\n    <link rel="stylesheet" href="'+base+'/frame.css" />\n  </head>');
-  writeFileSync(join(out,'index.html'),html);
+    .replace('</head>','  <link rel="icon" href="/favicon.svg" />\n    <link rel="manifest" href="/manifest.webmanifest" />\n    <meta name="theme-color" content="#f9f9f8" />\n  </head>');
+  // run.html is the app itself; index.html is the frame that shows it on a wide screen (scripts/web-app/index.html).
+  writeFileSync(join(out,'run.html'),html);rmSync(join(out,'index.html'));
   const scripts=join(out,'_expo','static','js','web');
   for(const file of readdirSync(scripts))if(file.endsWith('.js'))writeFileSync(join(scripts,file),move(readFileSync(join(scripts,file),'utf8')));
   rmSync(target,{recursive:true,force:true});
   cpSync(out,target,{recursive:true});
+  cpSync(join(root,'scripts','web-app','index.html'),join(target,'index.html'));
   cpSync(join(root,'scripts','web-app','frame.css'),join(target,'frame.css'));
   // The desktop frame: the app's own wordmark and heading font.
   cpSync(join(mobile,'assets','brand','wordmark@2x.png'),join(target,'frame','wordmark.png'));

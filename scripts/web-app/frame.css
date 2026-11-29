@@ -1,14 +1,14 @@
-/* The phone app in a browser (scripts/build-web-app.mjs). On a phone it fills the screen.
+/* The frame around the phone app in a browser (scripts/build-web-app.mjs, /app/index.html). A phone opens /app/run.html instead.
    On a wide screen it stands in a phone-wide column under a thin top bar, with a short word about the service beside it
    (layout after Zillow and Airbnb on the web: one bar, the working panel, calm text). Colours are the app's «Киіз үй». */
 @font-face{font-family:'Unbounded frame';src:url('/app/frame/Unbounded-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap;}
 :root{--bg:#F9F9F8;--surface:#FFFFFF;--alt:#F1F0EF;--ink:#21201C;--soft:#63635E;--line:#DAD9D6;--action:#815E46;}
-html,body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
 .frame{height:100%;display:flex;flex-direction:column;}
 .frame-top,.frame-about{display:none;}
 .frame-main{flex:1;display:flex;min-height:0;}
 .frame-app{flex:1;display:flex;min-height:0;}
-.frame-app #root{flex:1;}
+.frame-app iframe{flex:1;width:100%;height:100%;border:0;display:block;}
 @media (min-width:760px){
   body{background:var(--alt);}
   .frame-top{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--line);flex:none;}
