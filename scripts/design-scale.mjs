@@ -11,7 +11,7 @@ export const snapSpace=n=>{const a=Math.abs(n),sign=n<0?-1:1;if(a<=2)return n;if
 export const snapControl=n=>n<38||n>58?n:nearest(n,controls);
 export const snapLine=n=>Math.ceil((n-1)/4)*4;
 const dir=(p,ext)=>readdirSync(new URL(p,root)).filter(f=>f.endsWith(ext)).map(f=>p+f);
-export const cssFiles=()=>[...dir('app/','.css'),...dir('components/','.css'),...dir('components/patterns/','.css')].filter(f=>f!=='app/tokens.css');
+export const cssFiles=()=>[...dir('app/','.css'),...dir('components/','.css')].filter(f=>f!=='app/tokens.css');
 export const nativeFiles=()=>['mobile/App.tsx',...dir('mobile/src/','.tsx'),'mobile/src/styles.ts'];
 const px=(value,snap)=>value.replace(/(-?\d*\.?\d+)px/g,(m,n)=>{const x=Number(n);return Number.isInteger(x)?snap(x)+'px':m;});
 export function snapCss(text){

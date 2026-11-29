@@ -58,12 +58,9 @@ test('the steps of a booking keep their order; the map offers the first one that
 
 test('the guest reaches bookings and results from the sheet of the map, not from separate pages',()=>{
  const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
- const intro=read('components/public-search-intro.tsx'),map=read('components/smart-guest-map.tsx'),role=read('components/map-workspace.tsx'),menu=read('components/account-control.tsx'),chat=read('app/chat.tsx'),appMenu=read('mobile/src/AccountControl.tsx'),appMap=read('mobile/src/MapHome.tsx');
- assert.match(intro,/request-trips/);assert.doesNotMatch(intro,/onRoute/);
- assert.match(map,/smart-list/);assert.match(map,/guestTripsLabel\(trips\)/);assert.doesNotMatch(map,/Другой вариант/);
- assert.match(role,/guestStep\(guestStay/);assert.match(role,/CheckinGuide/);assert.match(role,/Мои брони/);
- assert.match(chat,/runGuestStep\(stay,step/);assert.match(chat,/<CheckinGuide/);
- for(const source of [menu,appMenu])assert.match(source,/'catalog','bookings','calendar'/);
+ // The site is the app built for the browser (/app), so only the app's screens are read.
+ const appMenu=read('mobile/src/AccountControl.tsx'),appMap=read('mobile/src/MapHome.tsx');
+ assert.match(appMenu,/'catalog','bookings','calendar'/);
  // Concept of 2026-11-25: on the map sheet the guest's bookings are one line «Мои брони», which leads to their feed.
  assert.match(appMap,/tr\('Мои брони'\)/);assert.match(appMap,/onPress=\{\(\)=>onOpenPage\('bookings'\)\}/);assert.doesNotMatch(appMap,/Открыть каталог/);
 });

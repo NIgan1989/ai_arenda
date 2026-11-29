@@ -7,8 +7,13 @@ export {StaleSessionError} from './session-state';
 export const API_URL=(process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:5174').replace(/\/$/,'');
 const sessionKey='ai-arenda-shared-session-v2';
 function checkedServer(){const url=new URL(API_URL);if(url.username||url.password||url.search||url.hash||url.pathname!=='/'||url.protocol!=='https:'&&(!__DEV__||url.protocol!=='http:'))throw new Error(t('Укажите защищённый адрес общего сервера приложения.'));return url.origin;}
+// In the browser (the site at /app) the session is kept in localStorage, so a reload does not sign the person out;
+// memory is the fallback when storage is off. Phones keep it in SecureStore as before.
 let memoryRecord:string|null=null;
-const sessions=new SessionState({read:async()=>Platform.OS==='web'?memoryRecord:SecureStore.getItemAsync(sessionKey),write:async record=>{if(Platform.OS==='web'){memoryRecord=record;return;}if(record!==null)await SecureStore.setItemAsync(sessionKey,record);else await SecureStore.deleteItemAsync(sessionKey);}});
+const webStore=()=>{try{return globalThis.localStorage??null;}catch{return null;}};
+function readWebSession(){try{return webStore()?.getItem(sessionKey)??memoryRecord;}catch{return memoryRecord;}}
+function writeWebSession(record:string|null){memoryRecord=record;try{const store=webStore();if(record!==null)store?.setItem(sessionKey,record);else store?.removeItem(sessionKey);}catch{/* Storage is off: the session stays in memory. */}}
+const sessions=new SessionState({read:async()=>Platform.OS==='web'?readWebSession():SecureStore.getItemAsync(sessionKey),write:async record=>{if(Platform.OS==='web'){writeWebSession(record);return;}if(record!==null)await SecureStore.setItemAsync(sessionKey,record);else await SecureStore.deleteItemAsync(sessionKey);}});
 let workspaceRole:string|null=null;
 export function setWorkspaceRole(role:string|null){workspaceRole=role;}
 export function getSessionGeneration(){return sessions.currentGeneration();}
@@ -25,7 +30,7 @@ export function onServerReach(listener:((reached:boolean)=>void)|null){reachList
 let legalListener:(()=>void)|null=null;
 export function onLegalRequired(listener:(()=>void)|null){legalListener=listener;}
 // The role used last on this device, so the app opens straight on its map. Not a secret; kept beside the session.
-// In the browser preview it is kept in localStorage (the session itself stays in memory there), or in memory when storage is off.
+// In the browser it is kept in localStorage, like the session, or in memory when storage is off.
 const roleKey='ai-arenda-last-role-v1';
 let memoryRole:string|null=null;
 const browserStore=()=>{try{return globalThis.localStorage??null;}catch{return null;}};

@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {load} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {load} from './helpers/platform.mjs';
 const {workspaceTarget,sheetTitle}=await load('map-shell'),{rolePages}=await load('access');
 const origin='https://ai-arenda.example',owner=rolePages.owner.map(p=>p.id);
 
@@ -25,29 +25,9 @@ test('every section of every role has a name for the head of its sheet',()=>{
  assert.equal(sheetTitle('guest','bookings'),'Мои брони');
 });
 
-test('a phone has no bottom bar and no floating AI button: the map carries the menu and the chats',()=>{
- const nav=readFileSync(new URL('../components/workspace-navigation.tsx',import.meta.url),'utf8'),css=readFileSync(new URL('../components/workspace-release.css',import.meta.url),'utf8'),shell=readFileSync(new URL('../components/map-shell.css',import.meta.url),'utf8'),chrome=readFileSync(new URL('../components/map-chrome.tsx',import.meta.url),'utf8');
- assert.doesNotMatch(nav+css,/release-bottom-nav/);
- assert.match(shell,/\.map-shell \.administrator-orb\{display:none!important\}/);
- assert.match(chrome,/\/account/);assert.match(chrome,/\/chats/);
-});
-
 test('the menu is short: a few rows open their own screens, the rest stays one tap away', async () => {
   const { readFileSync } = await import('node:fs');
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-  {
-    // The site.
-    const text = read('components/account-control.tsx');
-    // «journal» is the short row «Что сделал ИИ» of the guest and the owner; the cleaner reads the same journal inside «plan».
-    // The owner's plan is paid per flat, so it is switched in the flat's settings, not in the menu.
-    // «decisions» is «Автопилот: решения и сроки» of the guest and the owner: what the AI decides alone and how long it waits.
-    assert.match(text, /type MenuView=''\|'profile'\|'trust'\|'plan'\|'journal'\|'decisions'\|'settings'\|'safety'/);
-    assert.match(text, /!worker&&[^\n]*'Автопилот: решения и сроки'/, 'the decision rules are the guest\'s and the owner\'s');
-    assert.match(text, /!worker&&[^<]*'Что сделал ИИ'|!worker&&journal\.length>0&&<Row (?:[^<>]*? )?title="Что сделал ИИ"/, 'the journal row is the guest\'s and the owner\'s');
-    assert.match(text, /worker&&(open\(Sparkles,|<Row (?:[^<>]*? )?title=)["']Тариф и автопилот/, 'only the cleaner has the plan in the menu');
-    for (const view of ['profile', 'trust', 'plan', 'decisions', 'settings', 'safety']) assert.ok(text.includes("view==='" + view + "'"), view);
-    assert.match(text, /'properties'\]:\['jobs'\]/, "the owner's objects and the cleaner's search for jobs live on the map");
-  }
   {
     // The app is shorter still: two rows about what goes on (the autopilot, the profile), then settings and help.
     // The notices open from the bell over the map, next to the chats, in a sheet of their own name.

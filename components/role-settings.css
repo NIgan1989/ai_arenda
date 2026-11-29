@@ -1,7 +1,0 @@
-.role-management{--role-tint:var(--t-accent-soft);--role-ink:var(--t-accent)}
-.role-management.role-guest{--role-tint:#eaf1f7;--role-ink:#365f7d}
-.role-management.role-cleaner{--role-tint:var(--t-success-soft);--role-ink:#366856}
-.platform-admin-tools>p,.platform-admin-tools>.admin-users{font-size:12px}
-.role-management-intro{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}.role-management-intro>span{font-size:12px;color:var(--role-ink);background:var(--role-tint);padding:8px 8px;border-radius:24px;font-weight:600}.role-management-intro p{font-size:12px;margin:0;color:var(--muted-foreground);line-height:1.5}
-.role-management .operations-subtabs{display:flex;gap:8px;flex-wrap:wrap}.role-management .operations-subtabs button{font-size:12px}
-.role-management .operations-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.role-management .operations-totals>div{padding:16px;border-radius:16px;background:var(--role-tint);display:grid;gap:8px}.role-management .operations-totals strong{font-size:22px!important;color:var(--role-ink)}

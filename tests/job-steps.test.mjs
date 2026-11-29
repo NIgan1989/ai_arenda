@@ -34,13 +34,8 @@ test('a stop of the day says what it waits for', () => {
   assert.equal(cleanerLine({ status: 'submitted' }), 'Отчёт у владельца на приёмке');
 });
 
-test('the card of the job, the map of the site and the map of the app share the rule', () => {
-  const chat = read('app/chat.tsx'), map = read('components/map-workspace.tsx'), app = read('mobile/src/MapHome.tsx');
-  assert.match(chat, /function runJobStep\(/);
-  assert.match(chat, /runJobStep\(work,step as JobStepId\)/);
-  assert.match(map, /cleanerStep\(actual \|\| chosen/);
-  assert.match(map, /Маршрут до жилья/);
-  assert.ok(map.indexOf('{daySummary}') < map.indexOf("'Задания рядом"), 'the day comes before the jobs nearby');
+test('the map of the app takes the cleaner\'s step from the shared rule', () => {
+  const app = read('mobile/src/MapHome.tsx');
   assert.match(app, /cleanerStep\(j,undefined,userId\)/);
   assert.match(app, /act\(j\.id,'start'\)/);
 });
