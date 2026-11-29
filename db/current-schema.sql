@@ -115,6 +115,7 @@
 -- migration 0111_bay_posts.sql sha256:99816e2340d2a3b833c57970685e2943ae3e12e839d5f46b857d699548b62e4c
 -- migration 0112_chat_arrange.sql sha256:0abd9e03ec72290dcf5e62cc380186295e642cc5750437d59bdbddf44e3428f7
 -- migration 0113_admin_waiting.sql sha256:f64083ee0f77f666e47bfed2bead378119578b4101a64aacd77b3d78f5e55ada
+-- migration 0114_demo_hall_price.sql sha256:ecf387a50c23b0e92b888b81924a8fb9888c14478a4488a151b8834733294791
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);

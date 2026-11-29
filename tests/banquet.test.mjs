@@ -133,3 +133,23 @@ test('a banquet nobody came to is cancelled with everything returned',async()=>{
   assert.deepEqual({...after},{status:'cancelled',refund_due:200000});
  }finally{f.db.close();}
 });
+
+// A hall saved before the price per guest (the test halls, 2026-11-29): its price is the price of one guest, so the sum
+// grows with the guests in the search and in the booking, not 9 000 ₸ for the whole hall.
+test('a hall without a price per guest is priced by the guest',async()=>{
+ const {hallRate}=await load('rental-policy');
+ assert.deepEqual(hallRate('banquet',9000,{included_guests:0,extra_guest_price:0}),{price:9000,policy:{included_guests:1,extra_guest_price:9000}});
+ assert.deepEqual(hallRate('banquet',400000,{included_guests:50,extra_guest_price:8000}).price,400000);
+ assert.deepEqual(hallRate('apartment',9000,{included_guests:0,extra_guest_price:0}),{price:9000,policy:{included_guests:0,extra_guest_price:0}});
+ const f=await fixture();try{
+  const id=(await f.owner.saveListing(null,{...hall(),price:9000,rental:{...hall().rental,includedGuests:0,extraGuestPrice:0}})).id;f.db.raw.prepare('UPDATE properties SET published=1 WHERE id=?').run(id);
+  f.db.raw.prepare("UPDATE property_operations SET readiness='ready' WHERE property_id=?").run(id);
+  f.db.raw.prepare("UPDATE property_policies SET included_guests=0,extra_guest_price=0 WHERE property_id=?").run(id);f.db.raw.prepare('UPDATE properties SET price=9000 WHERE id=?').run(id);
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(f.booking);
+  const day=Math.floor((epoch()+3*86400)/86400)*86400,start=day+7*3600,end=day+12*3600;
+  const found=await f.guest.publicSearch({city:'Павлодар',mode:'daily',guests:'100',kinds:['banquet','cafe'],start:iso(start),end:iso(end)});
+  assert.deepEqual(found.properties.map(p=>[p.id,p.estimate.amount]),[[id,900000]]);
+  const quote=await f.guest.bookingQuote({propertyId:id,start:iso(start),end:iso(end),guests:100,billingMode:'daily'});
+  assert.equal(quote.amount,900000);
+ }finally{f.db.close();}
+});
