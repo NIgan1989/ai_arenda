@@ -119,4 +119,11 @@ export const CLEANER:Words={
 'Завтра свободно':['Ертең бос','Tomorrow is free'],
 'Владельцы платят вам напрямую':['Иелер сізге тікелей төлейді','Owners pay you directly'],
 '{paid} оплачено · {waiting} ждут':['{paid} төленді · {waiting} күтуде','{paid} paid · {waiting} waiting'],
+// «Как это работает» of the cleaner (mobile/src/intro-scenes.ts, 2026-11-29).
+'Уборки рядом':['Жақын маңдағы тазалаулар','Cleanings nearby'],
+'Район, время и оплата видны заранее. Проведите по кнопке, и отклик уйдёт владельцу.':['Аудан, уақыт және төлем алдын ала көрінеді. Батырманы сырғытсаңыз, өтінім иесіне жіберіледі.','The area, the time and the pay are shown in advance. Swipe the button and your application goes to the owner.'],
+'Начало уборки':['Тазалауды бастау','Starting the cleaning'],
+'Адрес, время и оплата в одной карточке. После свайпа идёт таймер уборки.':['Мекенжай, уақыт және төлем бір карточкада. Сырғытқаннан кейін тазалау таймері басталады.','The address, the time and the pay are on one card. After the swipe the cleaning timer runs.'],
+'Чек-лист и отчёт':['Чек-лист және есеп','Checklist and report'],
+'Отметьте пункты и отправьте отчёт. После приёмки владелец переводит оплату вам напрямую.':['Тармақтарды белгілеп, есепті жіберіңіз. Қабылдағаннан кейін иесі төлемді сізге тікелей аударады.','Tick the items and send the report. Once accepted, the owner pays you directly.'],
 };

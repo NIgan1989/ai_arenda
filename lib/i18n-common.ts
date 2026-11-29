@@ -612,4 +612,14 @@ export const COMMON:Words={
   'Как считаем':['Қалай есептейміз','How we count'],
   'Начисления':['Есептелгендер','Charges'],
   'пока нет':['әзірге жоқ','none yet'],
+  // «Как это работает»: short clips of each role (mobile/src/RoleIntro.tsx, 2026-11-29).
+  'Как это работает':['Бұл қалай жұмыс істейді','How it works'],
+  'Как это работает · {role}':['Бұл қалай жұмыс істейді · {role}','How it works · {role}'],
+  'Шаг {n} из {total}':['{total} қадамның {n}-қадамы','Step {n} of {total}'],
+  'Смотреть':['Көру','Watch'],
+  'Короткие ролики':['Қысқа роликтер','Short clips'],
+  'Как работает AiQonaq':['AiQonaq қалай жұмыс істейді','How AiQonaq works'],
+  'Смотреть ролик «Как работает AiQonaq»':['«AiQonaq қалай жұмыс істейді» роликін көру','Watch «How AiQonaq works»'],
+  'Ролик не загрузился. Проверьте интернет и нажмите ещё раз.':['Ролик жүктелмеді. Интернетті тексеріп, қайта басыңыз.','The video did not load. Check the internet and tap again.'],
+  '4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя':['4:49 · іздеуден есеп айырысуға дейінгі бронь: қонақ, иесі және орындаушы','4:49 · a booking from search to settlement as the guest, the owner and the cleaner see it'],
 };
