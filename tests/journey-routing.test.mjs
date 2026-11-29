@@ -83,3 +83,12 @@ test('a search beam follows the roads to the public point of a published home, f
   await assert.rejects(buildBeamRoute(f.guest,'guest',{propertyId:f.property,...place},key),e=>e.status===404);
  }finally{globalThis.fetch=original;f.db.close();}
 });
+test('a staying guest still gets the way to the home till leaving, but never shares the position after check-in',async()=>{
+ const f=await ready(),original=globalThis.fetch;globalThis.fetch=async()=>Response.json(payload);
+ try{f.db.raw.prepare('UPDATE booking_terms SET actual_checkin=? WHERE booking_id=?').run(now(),f.booking);
+ const result=await buildJourneyRoute(f.guest,'guest',body(f,{mode:'driving'}));assert.equal(result.route.mode,'driving');assert.equal(result.sharing,null);
+ await assert.rejects(buildJourneyRoute(f.guest,'guest',body(f,{shareWithOwner:true})),e=>e.status===409);
+ f.db.raw.prepare('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=?').run(now(),f.booking);
+ await assert.rejects(buildJourneyRoute(f.guest,'guest',body(f)),e=>e.status===409);
+ }finally{globalThis.fetch=original;f.db.close();}
+});

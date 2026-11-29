@@ -121,7 +121,7 @@ function useNow(active:boolean){const [now,setNow]=useState(Date.now()/1000);use
 function GuestFloatBar({title,line,busy,chips,choice,onKind,onEdit}:{title:string;line:string;busy:boolean;chips:ReactNode;choice:{id:string;title:string};onKind:()=>void;onEdit:()=>void}){
  return <><View style={h.capRow}><Pressable accessibilityRole="button" accessibilityLabel={tr('Категория: {title}. Выбрать',{title:choice.title})} disabled={busy} onPress={onKind} style={({pressed})=>[h.capRound,h.capKind,pressed&&h.dim]}><KindIcon id={choice.id} size={22} color={C.ink}/><Image source={backIcon} style={h.capChevron} accessibilityIgnoresInvertColors/></Pressable><Pressable accessibilityRole="button" accessibilityLabel={tr('Фильтр: {v}. Изменить',{v:[title,line].filter(Boolean).join(', ')})} disabled={busy} onPress={onEdit} style={({pressed})=>[h.capsule,h.capsuleRow,pressed&&h.dim]}><View style={h.grow}><Text numberOfLines={1} style={h.capTitle}>{title}</Text>{!!line&&<Text numberOfLines={1} style={h.capLine}>{line}</Text>}</View><View style={h.sliders}><View style={[h.slider,{width:16}]}/><View style={[h.slider,{width:10}]}/><View style={[h.slider,{width:16}]}/></View></Pressable></View>{chips}</>;
 }
-function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held}:Common&{held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
+function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held,route,onRouteDone}:Common&{route?:{id:string;n:number}|null;onRouteDone?:()=>void;held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
  const kept=useRef(aimed?undefined:guestSearches.get(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
  const [draft,setDraft]=useState<GuestDraft>(()=>kept?.draft||newDraft(city));
@@ -307,10 +307,22 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const tripText=tripWaiting?' · '+(tripWhat||tr('{n} ждёт вас',{n:tripWaiting})):' · '+tripThreads.filter(t=>!t.finished).length;
  const stays:(MapPin&{id:string;start:number;canGo:boolean})[]=(mapData?.processes||[]).flatMap((p:Row)=>{
   const own=p.kind==='booking'?(data.bookings||[]).find((b:Row)=>b.id===p.id):null,point=pointOf(p),state=own?guestPin(own,stayNow,data.paymentMode):null;
-  return own&&point&&state?[{key:'booking:'+p.id,id:String(p.id),point,title:p.title,label:state.label,tone:state.tone,act:pinAct('guest',tripThreads,data,stayNow,t=>t.id===p.id)||undefined,chain:(t=>t?threadChain(t):undefined)(tripThreads.find(t=>t.id===p.id)),start:Number(own.start),canGo:p.location?.precision==='exact'&&!own.terms?.actual_checkin&&!own.terms?.actual_checkout&&own.start<stayNow+86400&&own.end>stayNow}]:[];
+  return own&&point&&state?[{key:'booking:'+p.id,id:String(p.id),point,title:p.title,label:state.label,tone:state.tone,act:pinAct('guest',tripThreads,data,stayNow,t=>t.id===p.id)||undefined,chain:(t=>t?threadChain(t):undefined)(tripThreads.find(t=>t.id===p.id)),start:Number(own.start),canGo:p.location?.precision==='exact'&&own.status==='confirmed'&&!own.terms?.actual_checkout&&own.start<stayNow+86400&&own.end>stayNow}]:[];
  }).sort((a:{start:number},b:{start:number})=>a.start-b.start);
  const staysKey=stays.map(v=>v.key+v.label+(v.act?.label||'')+(v.chain?.states.join('')||'')).join();
  const go=(stay:{id:string;title?:string;point:MapPoint})=>{setSelected('');expand(0);void nav.start({kind:'booking',id:stay.id,title:stay.title||tr('Жильё'),target:stay.point});};
+ // «Маршрут» from the card of a booking or a row of «Мои брони» (App.tsx, 2026-11-29): the way starts as soon as the
+ // stay is on the map. A map answer older than this visit may not have the booking yet, so only a fresh one says no.
+ const routeSeen=useRef(0),routeAt=useRef(Date.now()/1000);
+ useEffect(()=>{
+  if(!route||routeSeen.current===route.n)return;
+  // A booking in another city is not in this city's map: the map moves there first, as «На карте» does.
+  const own=(data.bookings||[]).find((x:Row)=>x.id===route.id),where=String(own?.city||'');
+  if(where&&mapCities[where]&&where!==city){setCity(where);return;}
+  const v=stays.find(x=>x.id===route.id),fresh=!!mapData&&Number(mapData.receivedAt)>=routeAt.current-1&&(!where||!mapCities[where]||mapData.city===where);
+  if(v?.canGo){routeSeen.current=route.n;onRouteDone?.();go(v);return;}
+  if(fresh){routeSeen.current=route.n;onRouteDone?.();notify(tr('Маршрут откроется за сутки до заезда, когда владелец подтвердит бронь и точку жилья.'));}
+ },[route?.n,staysKey,mapData?.receivedAt,city]);
  // Each beam goes along the roads, like a route: the first few are asked from the server one by one, the rest stay straight.
  const [roads,setRoads]=useState<BeamRoads>({}),roadAsked=useRef(new Set<string>());
  const askRoads=(lines:MapLine[])=>{
@@ -478,7 +490,7 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
    :empty?<View style={[h.floatCard,h.picked]}><Text accessibilityRole="header" style={h.cardTitle}>{empty.title}</Text>{!!empty.note&&<Text style={h.note}>{empty.note}</Text>}{empty.action?<Action title={empty.action.title} disabled={working} onPress={()=>retry({...draft,...empty.action!.patch})}/>:narrowed?<Action title={tr('Показать без уточнений')} disabled={working} onPress={widen}/>:null}<Action secondary title={tr('Изменить условия')} onPress={()=>openPart('all')}/></View>
    :!error&&<View style={[h.floatCard,h.row]}><Thinking size="sm"/><Text style={h.note}>{tr('Ищем варианты…')}</Text></View>}
  </View>:null;
- return <View style={h.block}><HeadSlot onHeight={onHead}>{picking?pickView:nav.trip?<TripHead nav={nav} onOpen={()=>{const id=nav.trip!.id;nav.close();onOpenProcess('booking',id);}} onChat={onChat?()=>onChat('booking',nav.trip!.id):undefined} onCall={onChat?()=>onChat('booking',nav.trip!.id,true):undefined}/>:requestId||listOpen?null:floatHead||head}</HeadSlot>{!picking&&!floatOn&&body}</View>;
+ return <View style={h.block}><HeadSlot onHeight={onHead}>{picking?pickView:nav.trip?<TripHead modes nav={nav} onOpen={()=>{const id=nav.trip!.id;nav.close();onOpenProcess('booking',id);}} onChat={onChat?()=>onChat('booking',nav.trip!.id):undefined} onCall={onChat?()=>onChat('booking',nav.trip!.id,true):undefined}/>:requestId||listOpen?null:floatHead||head}</HeadSlot>{!picking&&!floatOn&&body}</View>;
 }
 
 // The line of the AI under the opened sheet of the owner and of the cleaner (concept of 2026-11-27): the question is
@@ -686,6 +698,9 @@ type Props = {
   // «На карте» on a page: the pin to bring into view and choose; onTargetDone when it was shown (or cannot be).
   target?: MapTarget | null;
   onTargetDone?: () => void;
+  // «Маршрут» from a booking's card (guest): the booking to lead to; n tells one ask from the next.
+  route?: { id: string; n: number } | null;
+  onRouteDone?: () => void;
   // The card of one booking or cleaning is open over the map: the map shows where it is. cover: how much of the
   // map that card hides, from the bottom, so the pin stands in the part that is still seen.
   spot?: MapTarget | null;
@@ -694,7 +709,7 @@ type Props = {
 
 // The screen itself: the map, the avatar button over it, and the sheet with its three positions
 // (0: only the head, 1: a little over half of the screen, 2: almost all of it).
-export function MapHome({ role, accountId, data, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, target, onTargetDone, spot, cover = 0 }: Props) {
+export function MapHome({ role, accountId, data, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, target, onTargetDone, route, onRouteDone, spot, cover = 0 }: Props) {
   // What the map kept from the last visit of this account in this role (map-memory.ts): the view, the chosen pin,
   // the last map answer and how each pin looked. A pin asked for by «На карте» wins over the remembered view.
   const scope = accountId + ':' + role;
@@ -1116,7 +1131,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             onPress={() => setSnap(snap === 0 ? 1 : 0)}
             style={h.handleArea}
           ><Grip color={mood === 'calm' ? undefined : MOOD_COLOR[mood]} /></Pressable></View><View style={h.grow} {...drag.body.panHandlers}><ScrollView ref={scroll} scrollEnabled={scrollable} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={64} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[h.sheetContent, floating && !desk && h.sheetContentFloat]} showsVerticalScrollIndicator={false}><RevealProvider value={reveal}>{role === 'guest' ? (
-              <GuestPanel {...common} held={held} aimed={!!aim.current} picking={picking} setPicking={setPicking} mapCenter={mapCenter} setCity={setCity} />
+              <GuestPanel {...common} route={route} onRouteDone={onRouteDone} held={held} aimed={!!aim.current} picking={picking} setPicking={setPicking} mapCenter={mapCenter} setCity={setCity} />
             ) : role === 'owner' ? (
               <OwnerPanel {...common} />
             ) : (
