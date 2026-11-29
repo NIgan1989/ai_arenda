@@ -3,17 +3,19 @@ import React from 'react';
 import {Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
+import {deskSheet,useDesk} from './desk';
 
 // A short choice in a sheet from below (board «Экраны старой версии», 2026-11-26; Airbnb's and Uber's pickers):
 // a title, one line of explanation, the options as rows with a mark on the chosen one, then one button at the bottom.
 // A row with the value stays on the screen; this sheet replaces chips and forms under the row.
 export function SheetModal({visible,title,note,onClose,children}:{visible:boolean;title:string;note?:string;onClose:()=>void;children:React.ReactNode}){
+ const desk=useDesk();
  // A fee typed into the sheet raises the number pad: the sheet rides up over it (iOS), a tap on the sheet or on the
  // shade first puts the keyboard away (the number pad has no «Готово»), and only a second tap on the shade closes.
  return <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
   <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
    <Pressable accessibilityLabel={t('Закрыть')} onPress={()=>{if(Keyboard.isVisible())Keyboard.dismiss();else onClose();}} style={c.shade}/>
-   <Pressable accessible={false} onPress={Keyboard.dismiss} style={c.sheet} accessibilityViewIsModal>
+   <Pressable accessible={false} onPress={Keyboard.dismiss} style={[c.sheet,desk&&deskSheet]} accessibilityViewIsModal>
     <View style={c.grab}/>
     <Text accessibilityRole="header" numberOfLines={2} style={c.title}>{title}</Text>
     {!!note&&<Text style={c.note}>{note}</Text>}

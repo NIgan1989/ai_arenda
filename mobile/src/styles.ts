@@ -1,5 +1,6 @@
 import { StyleSheet,Platform } from 'react-native';
 import {T} from './tokens';
+import {DESK_PANEL} from './desk';
 // The app paints in the palette «Киіз үй» (design/tokens.json → appColor, Radix Colors): the warm grey of felt for
 // the ground and the text, the brown of the wood of a кереге for the main action, the gold of the шаңырақ for the swipe.
 // Ink stays for what is chosen (tabs, chips, dots); brown only for the one main action of a screen, links and the chosen
@@ -29,6 +30,8 @@ export const s=StyleSheet.create({
   // Over the map with the card of one deal: the map stays bright, so the pin of that deal and its mood are seen.
   sheetScrimDeal:{opacity:.4},
   pageSheetFill:{flex:1,marginTop:44},pageSheet:{minHeight:0,backgroundColor:C.bg,borderTopLeftRadius:R.xl,borderTopRightRadius:R.xl,overflow:'hidden'},pageSheetFull:{marginTop:0,borderTopLeftRadius:0,borderTopRightRadius:0},
+  // The site on a computer (src/desk.ts): the app takes the whole window, and a page is the panel on the left of the map.
+  deskShell:{maxWidth:'100%'},deskPage:{flex:1,width:DESK_PANEL,alignSelf:'flex-start',marginTop:0,maxHeight:'100%',borderTopLeftRadius:0,borderTopRightRadius:0,borderRightWidth:1,borderRightColor:C.line},
   // One opened booking or cleaning: the sheet is as tall as its card, so the map stays in view above it.
   // It must never carry `flex`: on a phone `flex:1` beats `flexBasis:'auto'` (Yoga reads «auto» as «not set»), and the sheet gets no height at all.
   pageSheetFit:{flexGrow:0,flexShrink:1,marginTop:'auto',maxHeight:'92%'},fitScroll:{flexGrow:0,flexShrink:1},fitContent:{flexGrow:0},
