@@ -36,8 +36,14 @@ async function seen(role:Role){const key=introKey(role);try{return (Platform.OS=
 async function remember(role:Role){const key=introKey(role);try{if(Platform.OS==='web')browserStore()?.setItem(key,'1');else await SecureStore.setItemAsync(key,'1');}catch{/* Not kept: it may show once more. */}}
 
 let open:((role:Role)=>void)|null=null,current:Role|null=null;
-// The menu row «Как это работает».
+const opening=new Set<()=>void>();
+// The menu page «Как это работает» (HowItWorks.tsx).
 export function showRoleIntro(role:Role){open?.(role);}
+// Whatever plays under the clips stops when they open: the full film of the menu page keeps its place.
+export function useOnIntroOpen(listener:()=>void){
+ const latest=useRef(listener);latest.current=listener;
+ useEffect(()=>{const call=()=>latest.current();opening.add(call);return()=>{opening.delete(call);};},[]);
+}
 
 // The first time a role's map is shown on this phone: after the splash, the terms of the service and the offer of a
 // passkey, so that the first clip is not played under another sheet.
@@ -59,7 +65,7 @@ export function useFirstIntro(role:Role|null,hold:boolean){
 
 export function RoleIntroHost(){
  const [role,setRole]=useState<Role|null>(null);
- useEffect(()=>{open=r=>setRole(r);return()=>{open=null;};},[]);
+ useEffect(()=>{open=r=>{opening.forEach(stop=>stop());setRole(r);};return()=>{open=null;};},[]);
  useEffect(()=>{current=role;},[role]);
  if(!role)return null;
  return <IntroPlayer key={role} role={role} onClose={()=>setRole(null)}/>;

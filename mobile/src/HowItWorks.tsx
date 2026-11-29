@@ -6,7 +6,7 @@ import {useVideoPlayer,VideoView} from 'expo-video';
 import {API_URL} from './api';
 import {Group,Row} from './AccountRows';
 import {INTRO,introRoleName} from './intro-scenes';
-import {showRoleIntro} from './RoleIntro';
+import {showRoleIntro,useOnIntroOpen} from './RoleIntro';
 import {C,type} from './styles';
 import {T} from './tokens';
 import type {Role} from './model';
@@ -31,6 +31,7 @@ function Film(){
  const player=useVideoPlayer(null,p=>{p.loop=false;});
  const [started,setStarted]=useState(false),[failed,setFailed]=useState(false);
  useEventListener(player,'statusChange',({status})=>{if(status==='error'){setFailed(true);setStarted(false);}});
+ useOnIntroOpen(()=>player.pause());
  const watch=async()=>{
   setFailed(false);setStarted(true);
   try{await player.replaceAsync({uri:FILM_URL,contentType:'hls'});player.play();}catch{setFailed(true);setStarted(false);}
