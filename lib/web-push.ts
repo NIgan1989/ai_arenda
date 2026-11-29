@@ -85,7 +85,12 @@ const ownerMapKinds=new Set(['price','window','forecast','listing','cleaning-fee
 // against the database, so a key can only point at a booking, cleaning, flat or chat the person really takes part in.
 export async function pushTarget(db:D1Database,userId:string,role:Role,dedupe:string):Promise<PushTarget|null>{
  const parts=String(dedupe||'').split(':');if(parts[0]!==role)return null;
- const kind=parts[1]||'',ids=parts.slice(2).filter(v=>pushId.test(v)).slice(0,4),base='/workspace/'+role+'/';
+ const kind=parts[1]||'',base='/workspace/'+role+'/';
+ // A task of the AI administrator («Сообщить о выезде», «Оплатить проживание») keeps its id as JSON
+ // («role:administrator:["owner","booking","<id>",step,user,role]:revision», lib/administrator-runtime.ts): the push
+ // leads to that booking or cleaning, not to the map (2026-11-29: a tap on «Сообщить о выезде» opened only the map).
+ let ids=parts.slice(2).filter(v=>pushId.test(v)).slice(0,4);
+ if(kind==='administrator'){const m=String(dedupe).match(/^[a-z]+:administrator:(\[.*\]):\d+$/);let task:unknown=null;try{task=m?JSON.parse(m[1]):null;}catch{task=null;}ids=Array.isArray(task)&&typeof task[2]==='string'&&pushId.test(task[2])?[task[2]]:[];}
  if(kind==='discussion'&&ids[0]){
   const room=await one(db,"SELECT r.id,r.title FROM discussion_rooms r,json_each(r.members) m WHERE r.id=? AND json_extract(m.value,'$.id')=?",ids[0],userId);
   return room?{url:base+'chats?room='+room.id,title:'Сообщение · '+room.title}:{url:base+'chats',title:'Новое сообщение'};
