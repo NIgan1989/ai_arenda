@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AiQonaq — жильё, баня и зал на часы и сутки</title>
+    <!-- A phone opens the app itself; a wide screen shows it in a phone-wide frame. The frame is an iframe, so the app
+         measures its own width (useWindowDimensions) as the column, not as the whole browser window. -->
+    <script>if(matchMedia('(max-width: 759px)').matches)location.replace('/app/run.html'+location.search+location.hash);</script>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#f9f9f8" />
+    <link rel="stylesheet" href="/app/frame.css" />
+  </head>
+  <body>
+    <div class="frame">
+      <header class="frame-top">
+        <a class="frame-brand" href="/app/" aria-label="AiQonaq"><img src="/app/frame/wordmark.png" alt="AiQonaq" width="105" height="28" /></a>
+        <nav class="frame-get" aria-label="Приложение на телефон">
+          <a href="https://testflight.apple.com/join/unp87bMn" rel="noopener">iPhone</a>
+          <a href="https://github.com/NIgan1989/ai_arenda/releases/download/android-latest/ai-arenda.apk" rel="noopener">Android</a>
+        </nav>
+      </header>
+      <main class="frame-main">
+        <section class="frame-about">
+          <p class="frame-eyebrow">Павлодар · закрытая бета</p>
+          <h1>Жильё, баня и зал на часы и сутки</h1>
+          <p class="frame-lead">Ищите на карте и бронируйте. Платёж идёт владельцу напрямую, брони и уборки ведёт ИИ-администратор.</p>
+          <ul class="frame-roles">
+            <li><span class="frame-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><span><b>Гостям</b>поиск и бронь за минуту</span></li>
+            <li><span class="frame-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 2 2m-4 0 2 2"/></svg></span><span><b>Владельцам</b>автопилот броней и уборок</span></li>
+            <li><span class="frame-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4 20 10M5 19l7.5-7.5m-1.5-1.5 4 4-5 5H5v-5z"/></svg></span><span><b>Исполнителям</b>уборки рядом с вами</span></li>
+          </ul>
+          <p class="frame-note">Справа то же приложение, что на телефоне.</p>
+        </section>
+        <div class="frame-app"><iframe src="/app/run.html" title="AiQonaq" allow="geolocation; microphone; camera; clipboard-write; publickey-credentials-get *; publickey-credentials-create *"></iframe></div>
+      </main>
+    </div>
+  </body>
+</html>

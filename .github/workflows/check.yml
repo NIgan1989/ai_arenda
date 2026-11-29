@@ -44,3 +44,5 @@ jobs:
         run: npm run typecheck
       - name: Mobile API and lifecycle tests
         run: npm test
+      - name: The app builds for the browser (/app on the site)
+        run: node ../scripts/build-web-app.mjs --api https://ai-arenda.ai-arenda-kz.workers.dev
