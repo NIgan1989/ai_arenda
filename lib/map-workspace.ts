@@ -133,5 +133,3 @@ export async function findPlace(s:RentalService,b:Row,lookup:typeof fetch=fetch,
  }catch{/* Not found is an answer too. */}
  return {found:false};
 }
-// Whether the flat has a pin that matches its address now (a pin from an old address does not count).
-export async function hasFreshPoint(db:D1Database,p:Row){const l=await one(db,'SELECT address_fingerprint FROM property_locations WHERE property_id=?',p.id);return !!l&&l.address_fingerprint===fingerprint(p);}

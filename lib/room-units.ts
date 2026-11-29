@@ -35,10 +35,6 @@ export async function leadOf(db:D1Database,propertyId:string):Promise<string>{
 export async function roomsOf(db:D1Database,leadId:string):Promise<string[]>{
  return [leadId,...(await rows(db,'SELECT u.property_id FROM room_units u JOIN properties p ON p.id=u.property_id WHERE u.lead_id=? AND p.archived_at IS NULL ORDER BY u.created_at,u.property_id',leadId)).map(r=>String(r.property_id))];
 }
-/** unit id -> lead id, for every live room copy. */
-export async function roomLeads(db:D1Database):Promise<Map<string,string>>{
- return new Map((await rows(db,'SELECT u.property_id,u.lead_id FROM room_units u JOIN properties p ON p.id=u.property_id WHERE p.archived_at IS NULL')).map(r=>[String(r.property_id),String(r.lead_id)]));
-}
 /** lead id -> number of rooms (the lead included), for the leads that have copies. */
 export async function roomCounts(db:D1Database):Promise<Map<string,number>>{
  return new Map((await rows(db,'SELECT u.lead_id,COUNT(*)+1 n FROM room_units u JOIN properties p ON p.id=u.property_id WHERE p.archived_at IS NULL GROUP BY u.lead_id')).map(r=>[String(r.lead_id),Number(r.n)]));

@@ -24,7 +24,6 @@ type Current={version?:string;pk?:string[]};
 async function current(bucket?:BookBucket){return await readJson<Current>(bucket,PREFIX+'current.json',10*60_000);}
 async function version(bucket?:BookBucket){const c=await current(bucket);return c?.version&&/^[\w.-]{1,40}$/.test(c.version)?c.version:'';}
 async function bookFile<T>(bucket:BookBucket|undefined,path:string){const v=await version(bucket);return v?readJson<T>(bucket,PREFIX+v+'/'+path,60*60_000):null;}
-export async function hasAddressBook(bucket?:BookBucket){return !!await version(bucket);}
 
 const place=(p:BookPlace):Place=>({id:p.i,name:p.n,...(p.k?{kk:p.k}:{}),...(p.r?{region:p.r}:{}),...(p.a&&!/Г\.\s*А\.?$/.test(p.a)?{raion:p.a}:{}),kind:p.t,center:p.c,streets:p.s>0});
 async function placesFor(bucket:BookBucket|undefined,tokens:string[]){

@@ -39,11 +39,6 @@ async function ownPlace(s:RentalService,propertyId:string){
  if(!p||p.owner_id!==s.userId)throw new DomainError('Жильё не найдено.',404);
  return p;
 }
-// Whether the place has its proof for its current address, and of which kind: what the review and the owner's card read.
-export async function rightsOf(db:D1Database,propertyId:string){
- const r=await one(db,'SELECT kind,COUNT(*) n FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+' GROUP BY kind ORDER BY MAX(created_at) DESC LIMIT 1',propertyId);
- return r?{kind:r.kind as RightKind,count:Number(r.n)}:null;
-}
 // Settled once a person at the platform checked the document: the proof then stays as it was checked. The document is
 // not required (owner's decision 2026-11-22): a place approved without it can get it later and is then checked again.
 const approved=(db:D1Database,propertyId:string)=>one(db,'SELECT 1 x FROM property_right_docs WHERE property_id=? AND checked_at IS NOT NULL AND '+CURRENT_PROOF,propertyId);

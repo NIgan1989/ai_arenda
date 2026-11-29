@@ -1,4 +1,4 @@
-import {forms,t} from '../../lib/i18n';
+import {t} from '../../lib/i18n';
 // «Моё жильё»: the owner's objects as short cards, opened from the «Жильё» shortcut of the home sheet.
 // A card says what it is, its state, its price and what is happening there now; a tap opens the facts and
 // the actions. Changing an object is the step editor (PropertyEdit), adding one is the AI form (PropertyQuick).
@@ -117,8 +117,6 @@ function PropertyCard({property:p,first,bookings,busy,open,onToggle,onEdit,onSet
  </View>;
 }
 
-// How often guests were shown the card in the search in the last seven days (lib/property-views.ts).
-export const shownWords=(n:number)=>n>0?t(forms(n,'{n} показ за неделю','{n} показа за неделю','{n} показов за неделю'),{n}):t('Нет показов за неделю');
 
 const R=T.radius,H=T.control;
 const o=StyleSheet.create({
