@@ -1,4 +1,4 @@
-import {L,t as tr} from './i18n';
+import {forms,L,t as tr} from './i18n';
 import {DomainError,number,required} from './domain';
 import {servicesInput} from './venue-services';
 import {bayInput} from './bay-plan';
@@ -63,6 +63,8 @@ const UNIT_WORDS:Record<string,UnitWords>={
  court:{title:'Корты',count:'Таких кортов',free:'Свободно кортов: {free} из {total}',forms:['{n} корт','{n} корта','{n} кортов']},
  billiard:{title:'Столы',count:'Таких столов',free:'Свободно столов: {free} из {total}',forms:['{n} стол','{n} стола','{n} столов']},
  gameclub:{title:'Места',count:'Таких мест',free:'Свободно мест: {free} из {total}',forms:['{n} место','{n} места','{n} мест']},
+ // A hostel sells beds in shared rooms (lib/listing-forms.ts «Место в общем номере»): the guest sees beds, not rooms.
+ hostel:{title:'Места',count:'Таких мест',free:'Свободно мест: {free} из {total}',forms:['{n} место','{n} места','{n} мест']},
  karaoke_room:{title:'Кабинки',count:'Таких кабинок',free:'Свободно кабинок: {free} из {total}',forms:['{n} кабинка','{n} кабинки','{n} кабинок']},
 };
 const BAY_WORDS:UnitWords={title:'Боксы',count:'Таких боксов',free:'Свободно боксов: {free} из {total}',forms:['{n} бокс','{n} бокса','{n} боксов']};
@@ -141,3 +143,6 @@ export function jpegInput(value:unknown,kind:string){
  if(!scan||!width||!height||width>limit||height>limit)throw new DomainError('Изображение не прошло проверку размера. Загрузите его через форму.');
  const clean=parts.join('');return {data:'data:image/jpeg;base64,'+btoa(clean),width,height,bytes:clean.length};
 }
+
+/** «2 места × 4 000 ₸»: a company on several beds of a hostel or rooms of a hotel (server bookingQuote «beds»). */
+export const bedsLine=(type:string|undefined,beds:number,price:string)=>tr(type==='hostel'?forms(beds,'{n} место × {price}','{n} места × {price}','{n} мест × {price}'):forms(beds,'{n} номер × {price}','{n} номера × {price}','{n} номеров × {price}'),{n:beds,price});

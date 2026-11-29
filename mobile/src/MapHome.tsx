@@ -236,7 +236,8 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  // The searched stay for one place (with the event of a banquet), and its page opened with that stay and its searched price.
  const stayOf=(property:Row):MapStay=>({mode:tariffOf(draft,property),start:draft.start,end:draft.end,guests:draft.guests,...(draft.occasion?{occasion:draft.occasion}:{})});
  // The owner's reliability found by the search goes with it: the page says it too, as the short card did.
- const openFlat=(property:Row)=>onIntent('property:'+property.id,{...stayOf(property),...(Number(property.estimate?.amount)>0?{amount:Number(property.estimate.amount)}:{}),...(property.host?{host:property.host}:{})});
+ // A card of many alike may show a free room while the first one is taken: its page is the page of the first (lead).
+ const openFlat=(property:Row)=>onIntent('property:'+(property.lead||property.id),{...stayOf(property),...(Number(property.estimate?.amount)>0?{amount:Number(property.estimate.amount)}:{}),...(property.host?{host:property.host}:{})});
  // What narrows a search beyond the place, the time and the guests. An empty result offers to drop these and look again.
  const narrowed=!!(draft.district||draft.maxPrice||draft.features.length||draft.priority!=='balanced'||draft.near||(categoryOf(draft)!=='stay'?draft.kinds.length<allKinds(categoryOf(draft)).length:draft.kinds.length)||draft.rooms||draft.now);
  const retry=(next:GuestDraft)=>{setHint(null);setError('');setDraft(next);setPreview(null);void find(next);};

@@ -125,3 +125,56 @@ test('a room under repair is counted apart, and «Свободно сегодн�
   assert.deepEqual(r.rooms,{total:3,taken:1,closed:1,repair:1,free:0},'the working room is closed, not the one under repair');
  }finally{f.db.close();}
 });
+
+// The test hostels and hotels of the live base (migration 0115, 2026-11-29): a hostel sold whole for 16 guests becomes
+// sixteen beds of one guest at the same price each, made exactly like the owner's «Таких мест: N».
+test('migration 0115 turns a test hostel into sixteen beds',async()=>{
+ const f=await fixture();try{
+  const {readFileSync}=await import('node:fs');
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(f.booking);
+  f.db.raw.prepare("INSERT INTO property_details(property_id,details,revision,updated_at) VALUES (?,?,'t',0) ON CONFLICT(property_id) DO UPDATE SET details=excluded.details").run(f.property,JSON.stringify({type:'hostel',beds:16}));
+  f.db.raw.prepare('UPDATE properties SET capacity=16 WHERE id=?').run(f.property);
+  f.db.raw.exec(readFileSync('drizzle/0115_demo_rooms.sql','utf8').replaceAll("LIKE 'a10e0000-0000-4000-8001-%'","='"+f.property+"'"));
+  assert.equal(f.db.raw.prepare('SELECT COUNT(*) n FROM room_units WHERE lead_id=?').get(f.property).n,15);
+  assert.equal(f.db.raw.prepare('SELECT capacity FROM properties WHERE id=?').get(f.property).capacity,1);
+  const start=dayAt(5,14),end=dayAt(6,12),found=(await search(f,start,end)).properties.filter(p=>p.title==='Test apartment');
+  assert.equal(found.length,1);assert.deepEqual(found[0].units,{total:16,free:16});
+  const price=f.db.raw.prepare('SELECT price FROM properties WHERE id=?').get(f.property).price;
+  assert.equal(found[0].estimate.amount,price);
+  // Run twice, it makes nothing more.
+  f.db.raw.exec(readFileSync('drizzle/0115_demo_rooms.sql','utf8').replaceAll("LIKE 'a10e0000-0000-4000-8001-%'","='"+f.property+"'"));
+  assert.equal(f.db.raw.prepare('SELECT COUNT(*) n FROM room_units WHERE lead_id=?').get(f.property).n,15);
+ }finally{f.db.close();}
+});
+
+// «Несколько мест одной бронью» (2026-11-29): three friends take three beds of a hostel, each at the price of one;
+// the beds held for them are taken for everyone else until the booking ends or is cancelled.
+test('a company books several beds of a hostel at once',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(f.booking);
+  f.db.raw.prepare("INSERT INTO property_details(property_id,details,revision,updated_at) VALUES (?,?,'t',0) ON CONFLICT(property_id) DO UPDATE SET details=excluded.details").run(f.property,JSON.stringify({type:'hostel',beds:1}));
+  f.db.raw.prepare('UPDATE properties SET capacity=1 WHERE id=?').run(f.property);
+  await setRoomCount(f.owner,{propertyId:f.property,count:4});
+  const start=dayAt(5,14),end=dayAt(6,12),price=f.db.raw.prepare('SELECT price FROM properties WHERE id=?').get(f.property).price;
+  const look=async guests=>(await f.guest.publicSearch({city:'Павлодар',mode:'daily',guests:String(guests),start:iso(start),end:iso(end)})).properties.find(p=>p.title==='Test apartment');
+  const three=await look(3);
+  assert.ok(three,'a hostel is found for three');assert.equal(three.estimate.amount,3*price);assert.equal(three.estimate.beds,3);
+  assert.equal(await look(5),undefined,'four beds do not take five');
+  const quote=await f.guest.bookingQuote({propertyId:f.property,start:iso(start),end:iso(end),guests:3,billingMode:'daily'});
+  assert.equal(quote.amount,3*price);assert.equal(quote.beds,3);
+  await assert.rejects(f.guest.bookingQuote({propertyId:f.property,start:iso(start),end:iso(end),guests:5,billingMode:'daily'}),/4 мест/);
+  const b=await f.guest.createBooking({propertyId:f.property,start:iso(start),end:iso(end),guests:3,billingMode:'daily',requestKey:'company',acceptTerms:true,expectedAmount:3*price});
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM external_blocks WHERE event_uid=?").get('bed:'+b.id).n,2);
+  assert.deepEqual((await look(1)).units,{total:4,free:1});
+  assert.equal(await look(2),undefined,'one bed is left');
+  // Confirmed by the owner: the booking and its held beds stay taken on the day of the stay.
+  f.db.raw.prepare("UPDATE bookings SET status='confirmed' WHERE id=?").run(b.id);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM external_blocks WHERE event_uid=?").get('bed:'+b.id).n,2);
+  assert.equal((await roomState(f.db,f.property,start+3600)).taken,3);
+  await assert.rejects(f.guest.bookingChangeQuote(b.id,'guest',{start:iso(start),end:iso(end+86400)}),/нескольких мест/);
+  // Cancelled: the held beds are free again.
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(b.id);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM external_blocks WHERE event_uid=?").get('bed:'+b.id).n,0);
+  assert.deepEqual((await look(3)).units,{total:4,free:4});
+ }finally{f.db.close();}
+});
