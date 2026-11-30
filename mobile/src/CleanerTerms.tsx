@@ -49,7 +49,7 @@ export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadiu
   <Line name={tr('Что убирать')}>{TERM_KINDS.map(k=><Chip key={k} busy={busy} on={kinds.includes(k)} title={tr(KIND_TITLES[k])} onPress={()=>setKinds(k)}/>)}</Line>
   <Line name={tr('Размер')}><Chip busy={busy} on={!!(terms.sizes&SIZE_SMALL)} title={tr('До 2 комнат')} onPress={()=>setSize(SIZE_SMALL)}/><Chip busy={busy} on={!!(terms.sizes&SIZE_LARGE)} title={tr('3 и больше')} onPress={()=>setSize(SIZE_LARGE)}/></Line>
   <Line name={tr('Уборок в день')}>{LOADS.map(n=><Chip key={n} busy={busy} on={terms.maxPerDay===n} title={String(n)} onPress={()=>onChange({maxPerDay:n})}/>)}</Line>
-  <Line name={tr('Чьи заказы берёт автопилот')}><Chip busy={busy} on={!terms.askNewOwner} title={tr('Все')} onPress={()=>onChange({askNewOwner:false})}/><Chip busy={busy} on={terms.askNewOwner} title={tr('Только знакомые владельцы')} onPress={()=>onChange({askNewOwner:true})}/></Line>
+  <Line name={tr('Чьи заказы берёт автопилот')}><Chip busy={busy} on={!terms.askNewOwner} title={tr('Все')} onPress={()=>onChange({askNewOwner:false})}/><Chip busy={busy} on={terms.askNewOwner} title={tr('Только свои')} onPress={()=>onChange({askNewOwner:true})}/></Line>
   <IconRow icon="shanyrak" title={tr('Автопилот берёт сам')} value={live?tr('Включён'):tr('Выключен')} onPress={onAutopilot}/>
   <Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>
  </View>;
