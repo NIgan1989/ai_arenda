@@ -6,6 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import {useEventListener} from 'expo';
 import {useVideoPlayer,VideoView} from 'expo-video';
 import {INTRO,firstScenes,introKey,introRoleName} from './intro-scenes';
+import {ROLE_FILMS} from './role-films';
 import {isEntryCovered} from './loading';
 import {isPasskeyOfferOpen} from './PasskeyOffer';
 import {useDesk} from './desk';
@@ -18,6 +19,8 @@ import type {Role} from './model';
 // уведомления»): the first time a role's map is shown on this phone a small card over the map offers them, with
 // «Смотреть» and «Позже»; either answer is kept, and the clips stay on the menu page «Как это работает». A tap on the clip pauses it; «Далее» and «Назад» move between the steps. With
 // «reduce motion» a clip does not start by itself and the next one does not follow: the person presses play.
+// A role with a film of its own (role-films.ts) is offered the film instead: it opens over the app with the player's
+// own controls.
 const CLIPS:Record<string,number>={
  'guest-map':require('../assets/intro/guest-map.mp4'),'guest-request':require('../assets/intro/guest-request.mp4'),
  'guest-route':require('../assets/intro/guest-route.mp4'),'guest-pay':require('../assets/intro/guest-pay.mp4'),
@@ -78,16 +81,18 @@ export function useFirstIntro(role:Role|null,hold:boolean){
 }
 
 export function RoleIntroHost(){
- const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null);
+ const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null),[film,setFilm]=useState<Role|null>(null);
  useEffect(()=>{
   open=(role,all)=>{opening.forEach(stop=>stop());setOffered(null);setShown({role,all});};
   offer=role=>setOffered(role);
   withdraw=role=>setOffered(was=>was===role?null:was);
   return()=>{open=null;offer=null;withdraw=null;};
  },[]);
- useEffect(()=>{current=shown?.role||offered||null;},[shown,offered]);
+ useEffect(()=>{current=shown?.role||film||offered||null;},[shown,film,offered]);
+ const watch=(role:Role)=>{void remember(role);if(ROLE_FILMS[role]){opening.forEach(stop=>stop());setFilm(role);}else open?.(role,false);};
  return <>
-  {!!offered&&!shown&&<IntroOffer key={offered} role={offered} onWatch={()=>{void remember(offered);open?.(offered,false);}} onLater={()=>{void remember(offered);}} onDone={()=>setOffered(null)}/>}
+  {!!offered&&!shown&&!film&&<IntroOffer key={offered} role={offered} onWatch={()=>watch(offered)} onLater={()=>{void remember(offered);}} onDone={()=>setOffered(null)}/>}
+  {!!film&&!shown&&<FilmLayer key={film} role={film} onClose={()=>setFilm(null)}/>}
   {!!shown&&<IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>}
  </>;
 }
@@ -96,7 +101,7 @@ export function RoleIntroHost(){
 // «Смотреть» and the quiet «Позже». After «Позже» it says for a moment where the clips are, then goes.
 const thumb=require('../assets/intro/film-poster.jpg');
 function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;onLater:()=>void;onDone:()=>void}){
- const insets=useSafeAreaInsets(),desk=useDesk(),n=firstScenes(role).length;
+ const insets=useSafeAreaInsets(),desk=useDesk(),n=firstScenes(role).length,film=ROLE_FILMS[role];
  const shown=useRef(new Animated.Value(0)).current,[later,setLater]=useState(false),calm=useRef(false);
  const move=(to:number,then?:()=>void)=>{if(calm.current){shown.setValue(to);then?.();return;}Animated.timing(shown,{toValue:to,duration:to?320:220,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start(()=>then?.());};
  useEffect(()=>{let on=true;AccessibilityInfo.isReduceMotionEnabled().catch(()=>false).then(v=>{if(!on)return;calm.current=v;move(1);});return()=>{on=false;};},[]);
@@ -108,10 +113,10 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
    <Text style={q.laterText}>{t('Ролики в меню, раздел «Как это работает».')}</Text>
   </Pressable>:<>
    <View style={q.top}>
-    <Image source={thumb} style={q.thumb} accessibilityIgnoresInvertColors/>
+    <Image source={film?.poster??thumb} style={q.thumb} accessibilityIgnoresInvertColors/>
     <View style={q.words}>
      <Text accessibilityRole="header" style={q.title}>{t('Как это работает · {role}',{role:t(introRoleName[role])})}</Text>
-     <Text style={q.text}>{n+' '+plural(n,['короткий ролик','коротких ролика','коротких роликов'],['short clip','short clips'],'қысқа ролик')+', '+t('около минуты, без звука.')}</Text>
+     <Text style={q.text}>{film?film.length+' · '+t(film.note):n+' '+plural(n,['короткий ролик','коротких ролика','коротких роликов'],['short clip','short clips'],'қысқа ролик')+', '+t('около минуты, без звука.')}</Text>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} hitSlop={8} onPress={skip} style={q.close}><Text style={q.closeText}>✕</Text></Pressable>
    </View>
@@ -122,6 +127,35 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
   </>}
  </Animated.View>;
 }
+
+// The film of a role over the app: the head, the upright film as large as it fits, the player's own controls.
+function FilmLayer({role,onClose}:{role:Role;onClose:()=>void}){
+ const film=ROLE_FILMS[role]!,insets=useSafeAreaInsets(),desk=useDesk();
+ const player=useVideoPlayer(null,p=>{p.loop=false;});
+ const [failed,setFailed]=useState(false),[box,setBox]=useState({w:0,h:0});
+ useEffect(()=>{if(Platform.OS!=='android')return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{onClose();return true;});return()=>back.remove();},[onClose]);
+ useEventListener(player,'statusChange',({status})=>{if(status==='error')setFailed(true);});
+ const load=async()=>{setFailed(false);try{await player.replaceAsync({uri:film.url,contentType:'hls'});player.play();}catch{setFailed(true);}};
+ const frameH=Math.max(0,Math.min(box.h,box.w/FILM_ASPECT)),frameW=frameH*FILM_ASPECT,ready=frameH>0;
+ // Once the view is mounted (it waits for the size of the stage): the web player plays only the videos on screen.
+ useEffect(()=>{if(ready)void load();},[ready]);
+ return <View style={[o.layer,{paddingTop:insets.top+8,paddingBottom:insets.bottom+12}]} accessibilityViewIsModal>
+  <View style={[o.column,desk&&o.columnDesk]}>
+   <View style={o.head}>
+    <Text style={o.kicker} numberOfLines={1}>{t('Как это работает · {role}',{role:t(introRoleName[role])})}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} onPress={onClose} hitSlop={8} style={({pressed})=>[o.close,pressed&&{opacity:.6}]}><Text style={o.closeText}>✕</Text></Pressable>
+   </View>
+   <View style={o.stage} onLayout={e=>{const {width,height}=e.nativeEvent.layout;setBox({w:width,h:height});}}>
+    {frameH>0&&<View style={[o.frame,{width:frameW,height:frameH}]}>
+     <VideoView player={player} style={o.video} contentFit="contain" nativeControls allowsPictureInPicture={false} fullscreenOptions={{enable:true,orientation:'portrait'}}/>
+    </View>}
+   </View>
+   {failed&&<Pressable accessibilityRole="button" onPress={()=>void load()} style={o.retry}><Text style={o.retryText}>{t('Ролик не загрузился. Проверьте интернет и нажмите ещё раз.')}</Text></Pressable>}
+  </View>
+ </View>;
+}
+// The films are upright 720×1280.
+const FILM_ASPECT=9/16;
 
 function IntroPlayer({role,all,onClose}:{role:Role;all:boolean;onClose:()=>void}){
  const list=all?INTRO[role]:firstScenes(role),insets=useSafeAreaInsets(),desk=useDesk();
@@ -203,6 +237,7 @@ const o=StyleSheet.create({
  play:{width:T.control.primary,height:T.control.primary,borderRadius:T.radius.full,backgroundColor:C.scrim,alignItems:'center',justifyContent:'center',paddingLeft:4},
  playMark:{width:0,height:0,borderLeftWidth:18,borderTopWidth:11,borderBottomWidth:11,borderLeftColor:C.surface,borderTopColor:'transparent',borderBottomColor:'transparent'},
  words:{minHeight:104,gap:4},
+ retry:{minHeight:T.control.compact,justifyContent:'center'},retryText:{...type.label,color:C.danger,textAlign:'center'},
  title:{...type.subtitle,color:C.ink,fontWeight:'600'},
  text:{...type.body,color:C.inkSoft},
  actions:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},

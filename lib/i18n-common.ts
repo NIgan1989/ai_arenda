@@ -622,7 +622,8 @@ export const COMMON:Words={
   'около минуты, без звука.':['шамамен бір минут, дыбыссыз.','about a minute, no sound.'],
   'Ролики в меню, раздел «Как это работает».':['Роликтер мәзірде, «Бұл қалай жұмыс істейді» бөлімінде.','The clips are in the menu, under «How it works».'],
   'Как работает AiQonaq':['AiQonaq қалай жұмыс істейді','How AiQonaq works'],
-  'Смотреть ролик «Как работает AiQonaq»':['«AiQonaq қалай жұмыс істейді» роликін көру','Watch «How AiQonaq works»'],
+  'Смотреть ролик «{title}»':['«{title}» роликін көру','Watch «{title}»'],
+  'Путь гостя: поиск, бронь, дорога, оплата, заселение, выезд и отзыв.':['Қонақтың жолы: іздеу, брондау, жол, төлем, қоныстану, шығу және пікір.','The guest\'s path: search, booking, the way, payment, check-in, check-out and review.'],
   'Ролик не загрузился. Проверьте интернет и нажмите ещё раз.':['Ролик жүктелмеді. Интернетті тексеріп, қайта басыңыз.','The video did not load. Check the internet and tap again.'],
   '4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя':['4:49 · іздеуден есеп айырысуға дейінгі бронь: қонақ, иесі және орындаушы','4:49 · a booking from search to settlement as the guest, the owner and the cleaner see it'],
 };
