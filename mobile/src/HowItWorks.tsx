@@ -44,13 +44,13 @@ function Film({url,poster:still,title,note}:{url:string;poster:number;title:stri
  const openHeight=Math.round(Math.min(width/FILM_ASPECT,Math.max(240,windowHeight-220)));
  useEventListener(player,'statusChange',({status})=>{if(status==='error'){setFailed(true);setStarted(false);}});
  useOnIntroOpen(()=>player.pause());
+ const stopMe=useRef(()=>{try{player.pause();}catch{/* released */}}).current;
+ // One film plays at a time: when one starts, by the poster or by the player's own button, the others on the page stop.
+ useEventListener(player,'playingChange',({isPlaying})=>{if(isPlaying)opened.forEach(stop=>stop!==stopMe&&stop());});
  const watch=async()=>{
-  // One film plays at a time: the others on the page stop.
-  opened.forEach(stop=>stop!==stopMe&&stop());
   setFailed(false);setStarted(true);
   try{await player.replaceAsync({uri:url,contentType:'hls'});player.play();}catch{setFailed(true);setStarted(false);}
  };
- const stopMe=useRef(()=>{try{player.pause();}catch{/* released */}}).current;
  useEffect(()=>{opened.add(stopMe);return()=>{opened.delete(stopMe);};},[]);
  return <View style={[f.card,!started&&f.closed]} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
   <View style={started?[f.screen,{height:openHeight}]:f.thumb}>
