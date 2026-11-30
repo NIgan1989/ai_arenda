@@ -49,6 +49,7 @@ import {registerPush,setupNotifications,usePushTaps} from './src/NativePush';
 import {resolveProcessLink} from './src/deep-links';
 import { PasskeyOfferHost,offerPasskey,passkeyError,passkeyWords,signInWithPasskey } from './src/PasskeyOffer';
 import {RoleIntroHost,useFirstIntro} from './src/RoleIntro';
+import {PaidStartHost,usePaidStart} from './src/PaidStart';
 import { passkeyAvailable,readPasskeyNote } from './src/passkey';
 import { API_URL,ApiError,StaleSessionError,getSessionGeneration,isOffline,onLegalRequired,onServerReach,request,restoreLastRole,restoreSession,saveLastRole,saveSession,setWorkspaceRole } from './src/api';
 import { baseQuestions,cleanerQuestions,date,empty,labels,money,parseDate,propertyQuestions,uid,type Flow,type Message,type Question,type Role,type Row } from './src/model';
@@ -1056,6 +1057,8 @@ function Chat(){
   // guest's. It waits while the terms of the service are asked for.
   const introRole:Role|null=erasureResult?null:selectedRole||(ready&&!opening&&!data.user&&signIn===null?'guest':null);
   useFirstIntro(introRole,!!(data.user&&((data as Row).legal as LegalState|undefined)?.missing?.length&&!legalLater));
+  // The end of the free days of the owner and the performer (src/PaidStart.tsx), once per stage on this phone.
+  usePaidStart(erasureResult?null:selectedRole,userId||'',!!((data as Row).legal as LegalState|undefined)?.missing?.length&&!legalLater,()=>{setMenuStart('billing');openPage('account');});
   if(erasureResult)return <SafeAreaView style={s.screen}><ScrollView contentContainerStyle={s.transcript}><View style={s.card}><Text style={s.cardTitle}>{tr('Результат удаления')}</Text><Text style={s.text}>{erasureResult.message}</Text><Text selectable style={s.meta}>{tr('Квитанция: {id}',{id:erasureResult.receipt.id})}</Text><Button title={tr('Продолжить')} onPress={()=>setErasureResult(null)}/></View></ScrollView></SafeAreaView>;
   // No account: the map as a guest sees it. Search, pins, cards and prices work; booking, the chats and the menu ask to sign in.
   if(!selectedRole&&ready&&!opening&&!data.user&&signIn===null)return <ActivityClockProvider serverTime={data.serverTime}><SafeAreaView style={s.screen} edges={['top','bottom']}><KeyboardAvoidingView style={[s.shell,desk&&s.deskShell]} behavior="padding">
@@ -1147,4 +1150,4 @@ function Fonted({children}:{children:React.ReactNode}){const [fonts,fontError]=u
 // the whole app again, so every screen speaks the new language at once.
 startLang();
 setupNotifications();
-export default function App(){useLang();return <SafeAreaProvider><View style={{flex:1}} onStartShouldSetResponderCapture={markGesture}><EntryStatusBar/><Fonted><Chat/></Fonted><LoadingBar/><BrandMoment/><RolePlate/><EntrySplash/><RoleIntroHost/><PasskeyOfferHost/></View></SafeAreaProvider>;}
+export default function App(){useLang();return <SafeAreaProvider><View style={{flex:1}} onStartShouldSetResponderCapture={markGesture}><EntryStatusBar/><Fonted><Chat/></Fonted><LoadingBar/><BrandMoment/><RolePlate/><EntrySplash/><RoleIntroHost/><PasskeyOfferHost/><PaidStartHost/></View></SafeAreaProvider>;}
