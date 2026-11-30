@@ -68,6 +68,9 @@ function Pick({ title, on, icon, onPress, disabled }: { title: string; on: boole
 // The guest's conditions as fields, for those who prefer them to free text. The AI line fills the same conditions,
 // so what was typed there is already chosen here. Only the look follows the concept; the search is the same.
 export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe, onSubmit, busy, count, onFoot }: Props) {
+  // Every condition at once (the three lines of the map plate): without the city and the type, which have their own
+  // ways in on that plate (2026-11-30). What is left of «Где» is the district and the point.
+  const whole = only === 'all';
   const hourly = draft.mode === 'hourly';
   const startMinutes = Number(draft.start.slice(11, 13)) * 60 + Number(draft.start.slice(14, 16));
   const units = draftUnits(draft);
@@ -95,7 +98,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const priceKey = draft.city + '|' + category + '|' + draft.mode, usual = useRef<{ key: string; low: number; high: number } | null>(null);
   if (count?.low && count.high) usual.current = { key: priceKey, low: count.low, high: count.high };
   const usualPrice = usual.current?.key === priceKey ? usual.current : null;
-  const [open, setOpen] = useState<Part[]>(['kind', 'class', 'price']);
+  const [open, setOpen] = useState<Part[]>(['when', 'class', 'price']);
   const [allKindsShown, setAllKindsShown] = useState(false), [allWishesShown, setAllWishesShown] = useState(false);
   const toggleWish = (id: string) =>
     onChange({ ...draft, features: draft.features.includes(id) ? draft.features.filter(v => v !== id) : [...draft.features, id] });
@@ -160,13 +163,13 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
             onChangeText={text => { const maxPrice = text.replace(/[^\d]/g, ''); setTypedPrice(maxPrice); onChange({ ...draft, maxPrice, perUnit: text ? draft.perUnit : true }); }}
             editable={!busy}
           /></View>{!!usualPrice && <Text style={f.hint}>{t('Обычно здесь сдают за {low} – {high} ₸', { low: money(usualPrice.low), high: money(usualPrice.high) }) + ' ' + (hall ? t('на гостя') : hourly ? t('в час') : draft.mode === 'night' ? t('за ночь') : t('в сутки')) + '.'}</Text>}</>,
-    where: <><Chips
+    where: <>{!whole && <Chips
         label={t('Город')}
         value={draft.city}
         options={Object.keys(mapCities).map(city => [city, city])}
         onChange={city => onChange(city === draft.city ? draft : { ...draft, city, district: '', near: null })}
         disabled={busy}
-      /><AddressField
+      />}<AddressField
           kind="district"
           label={t('Район')}
           labelStyle={h.label}
@@ -196,9 +199,9 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   };
   const titles = Object.fromEntries(SECTION_TITLES(draft)) as Record<Section, string>;
   const typed = venue ? draft.kinds.length < allKinds(category).length : draft.kinds.length > 0;
-  const partTitle = (id: Part) => id === 'kind' ? (hall ? t('Зал или кафе') : bath ? t('Баня или сауна') : car ? t('Какой сервис') : venue ? t('Какое место') : t('Тип жилья')) : id === 'class' ? t('Класс жилья') : id === 'rooms' ? t('Комнаты') : titles[id];
+  const partTitle = (id: Part) => id === 'kind' ? (hall ? t('Зал или кафе') : bath ? t('Баня или сауна') : car ? t('Какой сервис') : venue ? t('Какое место') : t('Тип жилья')) : id === 'class' ? t('Класс жилья') : id === 'rooms' ? t('Комнаты') : id === 'where' && whole ? t('Район') : titles[id];
   const partWords = (id: Part) => id === 'kind' ? (typed ? cap(homeWords({ kinds: draft.kinds, rooms: '' })) : bath ? t('Любая') : venue && !hall && !car ? t('Любое') : t('Любой'))
-    : id === 'class' ? classWords(draft.classes) || t('Любой') : id === 'rooms' ? roomOptions[roomAt][1] : sectionWords(draft, id);
+    : id === 'class' ? classWords(draft.classes) || t('Любой') : id === 'rooms' ? roomOptions[roomAt][1] : id === 'where' && whole ? (draft.near ? t('Рядом с точкой') : draft.district || t('Любой')) : sectionWords(draft, id);
   const partsOf = (section: Section) => PARTS[section].filter(id => (!venue || (id !== 'class' && id !== 'rooms')) && !(car && id === 'guests'));
   // «Комнаты» is one line with its counter: there is nothing to fold.
   const rooms = <View style={f.roomsRow}><Text style={f.title}>{t('Комнаты')}</Text><View style={f.counter}>
@@ -230,7 +233,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     {!onFoot && bar}</>;
   // One token was tapped: only its part of the form, with the way to the rest.
   if (only !== 'all') return <>{sections(partsOf(only), false)}{foot}</>;
-  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf), true)}{foot}</>;
+  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind'), true)}{foot}</>;
 }
 
 const f = StyleSheet.create({

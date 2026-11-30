@@ -17,17 +17,14 @@ import type {Role} from './model';
 const ORDER:Role[]=['guest','owner','cleaner'];
 const icons:Record<Role,any>={guest:require('../assets/navigation/catalog.png'),owner:require('../assets/navigation/properties.png'),cleaner:require('../assets/navigation/cleaning.png')};
 const name=(role:Role)=>role==='guest'?t('Гость'):role==='owner'?t('Владелец'):t('Исполнитель уборки');
-const short=(role:Role)=>role==='cleaner'?t('Исполнитель'):name(role);
 const about=(role:Role)=>role==='guest'?t('Поиск жилья, бронирования и проживание'):role==='owner'?t('Жильё, заявки гостей и уборки'):t('Доступные задания, назначения и отчёты');
 const native=Platform.OS!=='web';
 
-/** Over the map, in place of the round profile button: the photo opens the profile, the role next to it opens the roles. */
-export function MapAccountButton({role,busy,open,avatarId,avatarName,adminWaiting=0,onProfile,onRoles}:{role:Role;busy:boolean;open:boolean;avatarId?:string|null;avatarName?:string;adminWaiting?:number;onProfile:()=>void;onRoles:()=>void}){
+/** Over the map, the round profile button: the photo opens the menu. The role is changed in the menu («Сменить роль»),
+ *  not next to the photo (2026-11-30): the top row belongs to the search plate. */
+export function MapAccountButton({busy,open,avatarId,avatarName,adminWaiting=0,onProfile}:{busy:boolean;open:boolean;avatarId?:string|null;avatarName?:string;adminWaiting?:number;onProfile:()=>void}){
  return <View style={b.pill}>
   <Pressable accessibilityRole="button" accessibilityLabel={adminWaiting>0?t('Меню и профиль. Ждут вас в управлении сервисом: {n}',{n:adminWaiting}):t('Меню и профиль')} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={onProfile} style={b.photo}><Photo id={avatarId} size={36} avatar name={avatarName} alt={t('Профиль')}/><CountBadge count={adminWaiting} style={{top:0,right:-4}}/></Pressable>
-  <Pressable accessibilityRole="button" accessibilityLabel={t('Сменить роль')+': '+name(role)} accessibilityState={{disabled:busy}} disabled={busy} onPress={onRoles} hitSlop={{top:6,bottom:6,right:6}} style={({pressed})=>[b.role,pressed&&{opacity:.6}]}>
-   <Text numberOfLines={1} style={b.roleText}>{short(role)}</Text><Text style={b.caret}>▾</Text>
-  </Pressable>
  </View>;
 }
 
@@ -108,8 +105,6 @@ const R=T.radius,H=T.control,shadow={shadowColor:C.ink,shadowOpacity:.12,shadowR
 const b=StyleSheet.create({
  pill:{flexDirection:'row',alignItems:'center',height:H.touch,borderRadius:R.full},
  photo:{width:H.touch,height:H.touch,borderRadius:R.full,alignItems:'center',justifyContent:'center'},
- role:{flexDirection:'row',alignItems:'center',gap:4,height:H.touch,paddingLeft:2,paddingRight:12,maxWidth:150},
- roleText:{...type.label,fontWeight:'600',color:C.ink,flexShrink:1},caret:{fontSize:12,color:C.muted,marginTop:1},
  sheet:{position:'absolute',left:0,right:0,bottom:0,backgroundColor:C.surface,borderTopLeftRadius:24,borderTopRightRadius:24,paddingTop:8,paddingHorizontal:16,...shadow},
  grip:{alignSelf:'center',width:40,height:5,borderRadius:4,backgroundColor:C.lineStrong,marginBottom:12},
  title:{...type.subtitle,fontWeight:'600',color:C.ink,marginBottom:12,marginLeft:4},
