@@ -36,3 +36,16 @@ test('the full film of the menu page lies on the site in parts the hosting accep
   // Workers assets take files up to 25 MiB.
   for (const part of ['init.mp4', ...parts]) assert.ok(statSync(new URL(part, folder)).size < 25 * 1024 * 1024, part);
 });
+
+test('the film of each role lies on the site in parts the hosting accepts, with its poster in the app', () => {
+  const films = readFileSync(new URL('../src/role-films.ts', import.meta.url), 'utf8');
+  const found = [...films.matchAll(/API_URL\+'\/video\/([a-z-]+)\/index\.m3u8',poster:require\('\.\.\/assets\/intro\/([a-z-]+\.jpg)'\)/g)];
+  assert.ok(found.length >= 1);
+  for (const [, dir, poster] of found) {
+    const folder = new URL(`../../public/video/${dir}/`, import.meta.url);
+    const parts = readFileSync(new URL('index.m3u8', folder), 'utf8').split('\n').filter(line => line.endsWith('.m4s'));
+    assert.ok(parts.length > 10, dir);
+    for (const part of ['init.mp4', ...parts]) assert.ok(statSync(new URL(part, folder)).size < 25 * 1024 * 1024, part);
+    assert.ok(statSync(new URL(`../assets/intro/${poster}`, import.meta.url)).size > 0, poster);
+  }
+});

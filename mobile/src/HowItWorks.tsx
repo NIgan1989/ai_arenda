@@ -1,11 +1,12 @@
 import {plural,t} from '../../lib/i18n';
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Image,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useEventListener} from 'expo';
 import {useVideoPlayer,VideoView} from 'expo-video';
 import {API_URL} from './api';
 import {Group,Row} from './AccountRows';
 import {INTRO,introRoleName} from './intro-scenes';
+import {ROLE_FILMS} from './role-films';
 import {showRoleIntro,useOnIntroOpen} from './RoleIntro';
 import {C,type} from './styles';
 import {T} from './tokens';
@@ -17,6 +18,8 @@ import type {Role} from './model';
 // and on Android without the server having to answer byte ranges. It is the upright cut (720×1280, the owner's
 // «подготовь вертикальную версию»): on a phone the screen of the app is read without turning it. The first,
 // landscape cut stays at public/video/how-it-works/ for the builds made before this one.
+// Below it the film of each role that has one (role-films.ts, the person's own role first), the same card; the roles
+// still without a film keep their short clips.
 // Nothing is loaded until «Смотреть»: the card is one row with a small poster. Then it opens to the film's own
 // shape, and the player's own controls give the pause, the time and the full screen.
 export const FILM_URL=API_URL+'/video/how-it-works-vertical/index.m3u8';
@@ -25,13 +28,15 @@ const FILM_ASPECT=9/16;
 const ROLES:Role[]=['guest','owner','cleaner'];
 
 export function HowItWorks({role}:{role:Role}){
+ const order=[role,...ROLES.filter(r=>r!==role)],clips=order.filter(r=>!ROLE_FILMS[r]);
  return <View style={f.page}>
-  <Film/>
-  <Group title={t('Короткие ролики')}>{[role,...ROLES.filter(r=>r!==role)].map(r=>{const n=INTRO[r].length;return <Row key={r} icon="play" title={t(introRoleName[r])} value={n+' '+plural(n,['ролик','ролика','роликов'],['clip','clips'],'ролик')} onPress={()=>showRoleIntro(r)}/>;})}</Group>
+  <Film url={FILM_URL} poster={poster} title={t('Как работает AiQonaq')} note={t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}/>
+  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r} url={film.url} poster={film.poster} title={t('Как это работает · {role}',{role:t(introRoleName[r])})} note={film.length+' · '+t(film.note)}/>:null;})}
+  {clips.length>0&&<Group title={t('Короткие ролики')}>{clips.map(r=>{const n=INTRO[r].length;return <Row key={r} icon="play" title={t(introRoleName[r])} value={n+' '+plural(n,['ролик','ролика','роликов'],['clip','clips'],'ролик')} onPress={()=>showRoleIntro(r)}/>;})}</Group>}
  </View>;
 }
 
-function Film(){
+function Film({url,poster:still,title,note}:{url:string;poster:number;title:string;note:string}){
  const player=useVideoPlayer(null,p=>{p.loop=false;});
  const [started,setStarted]=useState(false),[failed,setFailed]=useState(false),[width,setWidth]=useState(0);
  const {height:windowHeight}=useWindowDimensions();
@@ -39,23 +44,28 @@ function Film(){
  const openHeight=Math.round(Math.min(width/FILM_ASPECT,Math.max(240,windowHeight-220)));
  useEventListener(player,'statusChange',({status})=>{if(status==='error'){setFailed(true);setStarted(false);}});
  useOnIntroOpen(()=>player.pause());
+ const stopMe=useRef(()=>{try{player.pause();}catch{/* released */}}).current;
+ // One film plays at a time: when one starts, by the poster or by the player's own button, the others on the page stop.
+ useEventListener(player,'playingChange',({isPlaying})=>{if(isPlaying)opened.forEach(stop=>stop!==stopMe&&stop());});
  const watch=async()=>{
   setFailed(false);setStarted(true);
-  try{await player.replaceAsync({uri:FILM_URL,contentType:'hls'});player.play();}catch{setFailed(true);setStarted(false);}
+  try{await player.replaceAsync({uri:url,contentType:'hls'});player.play();}catch{setFailed(true);setStarted(false);}
  };
+ useEffect(()=>{opened.add(stopMe);return()=>{opened.delete(stopMe);};},[]);
  return <View style={[f.card,!started&&f.closed]} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
   <View style={started?[f.screen,{height:openHeight}]:f.thumb}>
    <VideoView player={player} style={f.video} contentFit="contain" nativeControls={started} allowsPictureInPicture={false} fullscreenOptions={{enable:true,orientation:'portrait'}}/>
-   {!started&&<Image source={poster} style={f.poster} resizeMode="cover" accessibilityIgnoresInvertColors/>}
+   {!started&&<Image source={still} style={f.poster} resizeMode="cover" accessibilityIgnoresInvertColors/>}
    {!started&&<View style={f.playWrap}><View style={f.play}><View style={f.playMark}/></View></View>}
   </View>
   <View style={started?f.words:f.wordsClosed}>
-   <Text accessibilityRole="header" style={f.title}>{t('Как работает AiQonaq')}</Text>
-   <Text style={failed?f.error:f.note}>{failed?t('Ролик не загрузился. Проверьте интернет и нажмите ещё раз.'):t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}</Text>
+   <Text accessibilityRole="header" style={f.title}>{title}</Text>
+   <Text style={failed?f.error:f.note}>{failed?t('Ролик не загрузился. Проверьте интернет и нажмите ещё раз.'):note}</Text>
   </View>
-  {!started&&<Pressable accessibilityRole="button" accessibilityLabel={t('Смотреть ролик «Как работает AiQonaq»')} onPress={()=>void watch()} style={({pressed})=>[f.tap,pressed&&f.tapPressed]}/>}
+  {!started&&<Pressable accessibilityRole="button" accessibilityLabel={t('Смотреть ролик «{title}»',{title})} onPress={()=>void watch()} style={({pressed})=>[f.tap,pressed&&f.tapPressed]}/>}
  </View>;
 }
+const opened=new Set<()=>void>();
 
 const f=StyleSheet.create({
  page:{gap:16,paddingTop:8},
