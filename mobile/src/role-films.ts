@@ -9,4 +9,5 @@ import type {Role} from './model';
 export type RoleFilm={url:string;poster:number;length:string;note:string};
 export const ROLE_FILMS:Partial<Record<Role,RoleFilm>>=/* i18n */{
  guest:{url:API_URL+'/video/role-guest/index.m3u8',poster:require('../assets/intro/guest-film-poster.jpg'),length:'5:25',note:'Путь гостя: поиск, бронь, дорога, оплата, заселение, выезд и отзыв.'},
+ owner:{url:API_URL+'/video/role-owner/index.m3u8',poster:require('../assets/intro/owner-film-poster.jpg'),length:'8:24',note:'Путь владельца: объект, заявка, исполнитель, заселение, выезд, уборка и автопилот.'},
 };
