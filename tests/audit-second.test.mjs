@@ -37,7 +37,7 @@ test('a cleaner takes an application back before the owner answers, and can appl
 });
 
 test('what the cleaner does from the app is allowed in the cleaner role',()=>{
- for(const action of ['apply','withdraw','start','submit','vacant','late','release','extend','issue'])assert.ok(commandRole('jobs/x',{action}).includes('cleaner'),action);
+ for(const action of ['apply','withdraw','start','submit','vacant','late','release','extend','issue','payment_received'])assert.ok(commandRole('jobs/x',{action}).includes('cleaner'),action);
  for(const action of ['assign','approve','cancel','close'])assert.deepEqual(commandRole('jobs/x',{action}),['owner'],action);
  assert.deepEqual(commandRole('bookings/x',{action:'keep_deposit'}),['owner']);
 });
