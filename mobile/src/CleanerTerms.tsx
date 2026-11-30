@@ -31,8 +31,9 @@ function Line({name,children}:{name:string;children:React.ReactNode}){
  return <View style={c.line}><Text style={c.name}>{name}</Text><View style={c.chips}>{children}</View></View>;
 }
 
-export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void}){
- if(!terms)return <View style={c.wait}><Thinking/></View>;
+export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void}){
+ // Terms that were not read are not shown as chips: a tap would save defaults over what the cleaner chose before.
+ if(!terms)return error?<View><Text accessibilityRole="alert" style={h.error}>{error}</Text><IconRow icon="sliders" title={tr('Повторить')} onPress={onRetry}/></View>:<View style={c.wait}><Thinking/></View>;
  const days=[tr('Пн'),tr('Вт'),tr('Ср'),tr('Чт'),tr('Пт'),tr('Сб'),tr('Вс')];
  const kinds=terms.kinds.length?terms.kinds:[...TERM_KINDS];
  const setKinds=(k:TermKind)=>{const next=kinds.includes(k)?kinds.filter(x=>x!==k):[...kinds,k];if(next.length)onChange({kinds:next.length===TERM_KINDS.length?[]:TERM_KINDS.filter(x=>next.includes(x))});};

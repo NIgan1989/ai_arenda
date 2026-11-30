@@ -82,7 +82,10 @@ test('the cleaner chooses the place too: how far it is, its kind and its size',a
   const home={longitude:76.9512345,latitude:52.2854321};
   f.db.raw.prepare('DELETE FROM property_locations WHERE property_id=?').run(f.property);
   assert.equal(await fits({kinds:[],radiusKm:5,home}),false);
-  f.db.raw.prepare("INSERT INTO property_locations(property_id,longitude,latitude,source,address_fingerprint,version,updated_at) VALUES (?,?,?,'fixture','x',1,?)").run(f.property,76.97,52.29,now());
+  f.db.raw.prepare("INSERT INTO property_locations(property_id,longitude,latitude,source,address_fingerprint,version,updated_at) VALUES (?,?,?,'fixture','old address',1,?)").run(f.property,76.97,52.29,now());
+  // A point of an address the place no longer has is no point.
+  assert.equal(await fits({radiusKm:5,home}),false);
+  f.db.raw.prepare("UPDATE property_locations SET address_fingerprint=(SELECT city||'|'||district||'|'||address FROM properties WHERE id=property_id) WHERE property_id=?").run(f.property);
   assert.equal(await fits({radiusKm:5,home}),true);assert.equal(await fits({radiusKm:1,home}),false);
   // The point is kept to about a hundred metres; the rules wizard, which sends no terms, leaves them as they were.
   let rules=(await planState(f.cleaner,'cleaner')).rules;assert.deepEqual(rules.home,{longitude:76.951,latitude:52.285});assert.equal(rules.radiusKm,1);

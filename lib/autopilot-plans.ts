@@ -206,7 +206,8 @@ export async function autopilotFits(db:D1Database,worker:string,job:Row,at=epoch
  // The place itself (lib/cleaner-terms.ts): its kind, its size, how far it is from the cleaner's point.
  let kinds:string[]=[];try{kinds=JSON.parse(r.kinds||'[]');}catch{}
  if(kinds.length||Number(r.sizes)!==SIZE_ANY||Number(r.radius_km)>0){
-  const p=await one(db,"SELECT p.rooms,json_extract(d.details,'$.type') type,l.longitude,l.latitude FROM properties p LEFT JOIN property_details d ON d.property_id=p.id LEFT JOIN property_locations l ON l.property_id=p.id WHERE p.id=?",job.property_id);
+  // A point counts only while it is of the address the place has now (lib/map-workspace.ts): a stale one is no point.
+  const p=await one(db,"SELECT p.rooms,json_extract(d.details,'$.type') type,l.longitude,l.latitude FROM properties p LEFT JOIN property_details d ON d.property_id=p.id LEFT JOIN property_locations l ON l.property_id=p.id AND l.address_fingerprint=p.city||'|'||p.district||'|'||p.address WHERE p.id=?",job.property_id);
   const home=r.home_longitude!=null&&r.home_latitude!=null?{longitude:Number(r.home_longitude),latitude:Number(r.home_latitude)}:null;
   if(!placeFits({radiusKm:Number(r.radius_km),home,kinds,sizes:Number(r.sizes)},{type:p?.type,rooms:p?.rooms,point:p?.longitude!=null&&p?.latitude!=null?{longitude:Number(p.longitude),latitude:Number(p.latitude)}:null}))return false;
  }
