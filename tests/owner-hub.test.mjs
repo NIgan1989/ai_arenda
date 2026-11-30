@@ -48,7 +48,8 @@ test('the card of a flat on the map is the hub of its tabs in the app', () => {
   assert.match(read('mobile/src/FlatHub.tsx'), /<FlatAutopilotRow propertyId=\{flat\.id\}/);
   const app = read('mobile/src/MapHome.tsx'), flat = read('mobile/src/FlatHub.tsx');
   assert.match(app, /<FlatHubHead /);
-  assert.match(app, /setSelected\('property:'\+p\.id\)/, 'a flat in the list opens its card, not the page of all flats');
+  // The list of places drops under the top plate (OwnerPlate.tsx); the screen selects the picked one.
+  assert.match(app, /plate\.onPick\(p\.id\)/, 'a flat in the list opens its card, not the page of all flats');
   assert.match(flat, /hubToday\(/);
   for (const text of [flat]) assert.doesNotMatch(text, /квартир|уборщиц/i);
 });

@@ -62,7 +62,7 @@ test('the guest reaches bookings and results from the sheet of the map, not from
  const appMenu=read('mobile/src/AccountControl.tsx'),appMap=read('mobile/src/MapHome.tsx');
  assert.match(appMenu,/'catalog','bookings','calendar'/);
  // Concept of 2026-11-25: on the map sheet the guest's bookings are one line «Мои брони», which leads to their feed.
- assert.match(appMap,/tr\('Мои брони'\)/);assert.match(appMap,/onPress=\{\(\)=>onOpenPage\('bookings'\)\}/);assert.doesNotMatch(appMap,/Открыть каталог/);
+ assert.match(appMap,/tr\('Мои брони'\)/);assert.match(appMap,/onPress=\{\(\)=>booking\?onOpenProcess\('booking',booking\.id\):onOpenPage\('bookings'\)\}/);assert.doesNotMatch(appMap,/Открыть каталог/);
 });
 
 test('the guest\'s own booking on the map says the next thing to do',async()=>{
