@@ -173,7 +173,7 @@ function Clip({source,play,width,height,onProgress,onEnd}:{source:number;play:bo
 
 const q=StyleSheet.create({
  card:{position:'absolute',left:12,right:12,zIndex:110,elevation:10,padding:12,gap:12,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.accentLine,backgroundColor:C.surface,shadowColor:C.ink,shadowOffset:{width:0,height:8},shadowOpacity:.16,shadowRadius:24},
- cardDesk:{left:'50%',right:undefined,width:420,marginLeft:-210},
+ cardDesk:{left:'50%',right:undefined,width:416,marginLeft:-208},
  top:{flexDirection:'row',alignItems:'center',gap:12},
  thumb:{width:44,height:56,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
  words:{flex:1,minWidth:0,gap:2},
