@@ -36,6 +36,7 @@ import {PayoutForm,type Payout,type PendingPayout} from './PayoutDetails';
 import {AdminHub} from './admin/AdminHub';
 import {waitingNote,type AdminCount} from './admin/waiting';
 import {ServiceBilling} from './ServiceBilling';
+import {paidStartNotice} from './PaidStart';
 import {InviteOwners} from './InviteOwners';
 import {s,C,type} from './styles';
 import {T} from './tokens';
@@ -138,7 +139,7 @@ export function AccountControl({adminWaiting,onHead,waiting=[],jobs=[],userId=''
   {view==='payout'&&active!=='guest'&&<PayoutForm initial={payout} pending={payoutPending} role={active} onSaved={(v,next)=>{if(v)setPayout(v);setPayoutPending(next);void onChanged?.();}}/>}
   {view==='billing'&&active!=='guest'&&<ServiceBilling key={'billing:'+active} role={active}/>}
   {view==='money'&&(worker?<CleanerEarnings jobs={jobs} userId={userId} now={Date.now()/1000} regular={regularPlaces}/>:<OwnerAnalytics tint={ink}/>)}
-  {view==='notices'&&<><View style={m.invites}><NativePush key={'push:'+active} role={active} tint={ink} invite/><NativeTelegram tint={ink} invite/></View><NoticeList list={events} now={clock} waiting={waiting} fresh={n=>freshIds.includes(String(n.id))} onOpen={n=>active!=='guest'&&String(n.dedupe||'').startsWith('service:')&&!String(n.dedupe).startsWith('service:bypass-warning:')?()=>go('billing'):onOpenNotice?.(n)}/></>}
+  {view==='notices'&&<><View style={m.invites}><NativePush key={'push:'+active} role={active} tint={ink} invite/><NativeTelegram tint={ink} invite/></View><NoticeList list={events} now={clock} waiting={waiting} fresh={n=>freshIds.includes(String(n.id))} onOpen={n=>active!=='guest'&&(String(n.dedupe||'').startsWith('service:')&&!String(n.dedupe).startsWith('service:bypass-warning:')||paidStartNotice(n.dedupe))?()=>go('billing'):onOpenNotice?.(n)}/></>}
   {view==='autopilot'&&(owner||worker)&&<ScreenGuard key={'guard:'+active}>{owner?<OwnerAutopilot key={'autopilot:'+active} journal={journal} now={clock} tint={ink} onOpen={onOpenEntry}/>:<NativeAutopilotPlan key={'plan:'+active} role="cleaner" journal={journal} now={clock} onOpen={onOpenEntry}/>}</ScreenGuard>}
   {/* As the concept (Airbnb's host profile): a card with the photo and the numbers others see, the identity in one
       line with «Подтвердить», then the data as rows with «Изменить». The photo of the ID is taken after the tap. */}

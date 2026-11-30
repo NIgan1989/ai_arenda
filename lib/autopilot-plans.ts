@@ -214,11 +214,36 @@ async function freeStart(db:D1Database,user:string,role:PlanRole){
   :"SELECT s.free_days days,s.plan_charge enabled,(SELECT MIN(created_at) FROM service_fees WHERE user_id=? AND kind='cleaning' AND mode<>'shadow') since FROM platform_billing s WHERE s.id='global'",user);
  const days=Number(r?.days||0),since=r?.since==null?null:Number(r.since),until=days&&since!=null&&r?.enabled?since+days*DAY:null;
  if(role!=='owner'||!r?.enabled)return {freeDays:days,freeUntil:until,inviteUntil:null};
- // Invite days (lib/invites.ts) follow each other and the free start, so the latest end of those running or ahead is the
- // end of the free time.
- const invite=await one(db,"SELECT MAX(starts_at+days*86400) until FROM invite_bonuses WHERE user_id=? AND role='owner' AND starts_at IS NOT NULL AND starts_at+days*86400>?",user,epoch());
+ // Invite days (lib/invites.ts) follow each other and the free start, so the latest end of them all is the end of the
+ // free time; an end already past is kept, so the start of the fee after invite days is still told (sweepPaidStart).
+ const invite=await one(db,"SELECT MAX(starts_at+days*86400) until FROM invite_bonuses WHERE user_id=? AND role='owner' AND starts_at IS NOT NULL",user);
  const inviteUntil=invite?.until==null?null:Number(invite.until);
  return {freeDays:days,freeUntil:inviteUntil!=null&&inviteUntil>(until??0)?inviteUntil:until,inviteUntil};
+}
+// «Начало оплаты» (2026-11-30): three days before the free days end and on the day they end the owner and the performer
+// get a notice (the list, push, Telegram); the app shows the same in its own sheet (mobile/src/PaidStart.tsx). Only
+// while the service takes money: free days are counted only then (freeStart). Each notice is written once (dedupe).
+// The key starts with the role, so the notice goes to push and Telegram too; in the app it opens «Оплата услуг».
+async function sweepPaidStart(db:D1Database,at:number){
+ const list=await rows(db,`SELECT DISTINCT user_id,role FROM (
+  SELECT p.owner_id user_id,'owner' role,MAX(s.starts_at,MIN(p.created_at))+s.free_days*86400 until FROM properties p,platform_billing s WHERE s.id='global' AND s.enabled=1 AND s.free_days>0 AND p.demo_owner IS NULL GROUP BY p.owner_id
+  UNION ALL SELECT f.user_id,'cleaner',MIN(f.created_at)+s.free_days*86400 FROM service_fees f,platform_billing s WHERE s.id='global' AND s.plan_charge=1 AND s.free_days>0 AND f.kind='cleaning' AND f.mode<>'shadow' GROUP BY f.user_id
+  UNION ALL SELECT ib.user_id,'owner',MAX(ib.starts_at+ib.days*86400) FROM invite_bonuses ib,platform_billing s WHERE s.id='global' AND s.enabled=1 AND ib.role='owner' AND ib.starts_at IS NOT NULL GROUP BY ib.user_id
+ ) WHERE until>?-86400 AND until<=?+3*86400 LIMIT 500`,at,at);
+ if(!list.length)return 0;
+ const r=await one(db,"SELECT rate_bp,max_fee,cleaner_rate_bp FROM platform_billing WHERE id='global'"),pct=(bp:number)=>String(bp/100).replace('.',',')+'%';
+ let sent=0;
+ for(const x of list){
+  const role=x.role as PlanRole,{freeUntil:until}=await freeStart(db,x.user_id,role);if(!until)continue;
+  const left=until-at,soon=left>0&&left<=3*DAY,started=left<=0&&left>-DAY;if(!soon&&!started)continue;
+  const card=!!(await one(db,'SELECT 1 x FROM service_billing WHERE user_id=? AND card_mask IS NOT NULL',x.user_id));
+  const fee=role==='owner'?`${pct(Number(r?.rate_bp??400))} с заселения гостя${Number(r?.max_fee)>0?`, не больше ${money(Number(r?.max_fee))}`:''}`:`${pct(Number(r?.cleaner_rate_bp??500))} с уборки через приложение`;
+  const body=(soon?`Бесплатный период заканчивается ${dateText(until)}. Дальше сервис берёт ${fee}.`:`Бесплатный период закончился. С ${dateText(until)} сервис берёт ${fee}.`)
+   +(card?' Списание раз в неделю, по понедельникам, с привязанной карты.':' Привяжите карту: Меню, «Настройки», «Оплата услуг».');
+  const w=await notice(db,x.user_id,body,`${role}:paid-${soon?'soon':'start'}:${x.user_id}:${until}`,at).run();
+  if(w.meta.changes)sent++;
+ }
+ return sent;
 }
 export async function planState(service:RentalService,role:PlanRole){
  const db=service.db,at=epoch(),s=await planSettings(db),plan=await planOf(db,service.userId,role),week=at-7*DAY;
@@ -301,6 +326,8 @@ export async function sweepPlans(db:D1Database,at=epoch(),config:{PLATFORM_ADMIN
    if(r.meta.changes)result.reports++;
   }
  }
+ // Three days before the free days end and on the day they end: a notice to the owner and the performer.
+ result.paidStart=await sweepPaidStart(db,at);
  // The month of every hall that had a booking through the app (written once a month, safe to repeat).
  result.hallMonths=await sweepHallMonths(db,at);
  // The weekly card charge for all service fees; a debt unpaid for seven days pauses the debtor's plans.

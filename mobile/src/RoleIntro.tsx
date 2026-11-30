@@ -49,6 +49,8 @@ let open:((role:Role,all:boolean)=>void)|null=null,current:Role|null=null;
 const opening=new Set<()=>void>();
 // The menu page «Как это работает» (HowItWorks.tsx): every clip of the role.
 export function showRoleIntro(role:Role){open?.(role,true);}
+// The sheet of the paid start (PaidStart.tsx) waits while the clips play.
+export const isRoleIntroOpen=()=>current!==null;
 // Whatever plays under the clips stops when they open: the full film of the menu page keeps its place.
 export function useOnIntroOpen(listener:()=>void){
  const latest=useRef(listener);latest.current=listener;
