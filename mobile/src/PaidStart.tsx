@@ -31,6 +31,9 @@ export function paidStage(until:number|null|undefined,at:number):Stage|null{
  return left>0&&left<=SOON?'soon':left<=0&&-left<LATE?'start':null;
 }
 
+/** The server's notice of the same (lib/autopilot-plans.ts sweepPaidStart): a tap opens «Оплата услуг». */
+export const paidStartNotice=(dedupe:unknown)=>/^(owner|cleaner):paid-(soon|start):/.test(String(dedupe||''));
+
 const browserStore=()=>{try{return globalThis.localStorage??null;}catch{return null;}};
 const keyOf=(user:string,role:string,stage:Stage,until:number)=>('paidstart.'+user+'.'+role+'.'+stage+'.'+until).replace(/[^\w.-]/g,'_');
 async function seen(key:string){try{return (Platform.OS==='web'?browserStore()?.getItem(key):await SecureStore.getItemAsync(key))==='1';}catch{return true;}}
