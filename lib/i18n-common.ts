@@ -624,6 +624,7 @@ export const COMMON:Words={
   'Как работает AiQonaq':['AiQonaq қалай жұмыс істейді','How AiQonaq works'],
   'Смотреть ролик «{title}»':['«{title}» роликін көру','Watch «{title}»'],
   'Путь гостя: поиск, бронь, дорога, оплата, заселение, выезд и отзыв.':['Қонақтың жолы: іздеу, брондау, жол, төлем, қоныстану, шығу және пікір.','The guest\'s path: search, booking, the way, payment, check-in, check-out and review.'],
+  'Путь владельца: объект, заявка, исполнитель, заселение, выезд, уборка и автопилот.':['Иесінің жолы: нысан, өтінім, орындаушы, қоныстану, шығу, тазалау және автопилот.','The owner\'s path: listing, request, cleaner, check-in, check-out, cleaning and autopilot.'],
   'Ролик не загрузился. Проверьте интернет и нажмите ещё раз.':['Ролик жүктелмеді. Интернетті тексеріп, қайта басыңыз.','The video did not load. Check the internet and tap again.'],
   '4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя':['4:49 · іздеуден есеп айырысуға дейінгі бронь: қонақ, иесі және орындаушы','4:49 · a booking from search to settlement as the guest, the owner and the cleaner see it'],
 };
