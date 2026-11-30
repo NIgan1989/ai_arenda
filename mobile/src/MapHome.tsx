@@ -65,8 +65,10 @@ import {guestPin,guestTrips} from '../../lib/guest-trips';
 import type {HubTab} from '../../lib/property-hub';
 import {cleanerLine,cleanerStep} from '../../lib/job-steps';
 import {ownerResponses,ownerWaiting} from '../../lib/now-card';
-import {OwnerPlate,PlateRow,WeekLoad,type OwnerDrop} from './OwnerPlate';
+import {CleanerPlate,OwnerPlate,PlateRow,WeekLoad,WeekPick,type CleanerDrop,type OwnerDrop} from './OwnerPlate';
 import {AiJournal,type JournalEntry} from './AiJournal';
+import {CleanerTermsForm,DEFAULT_TERMS,termsLine,type Terms} from './CleanerTerms';
+import {termsFit} from '../../lib/cleaner-terms';
 import {FlatHub,FlatHubHead} from './FlatHub';
 import {RevealProvider,useKeyboardOpen,useKeyboardReveal} from './Keyboard';
 import {ECHO_WINDOW,pinStates,recallMap,rememberMap,stageOf,targetPin,withEchoes,type MapTarget} from './map-memory';
@@ -554,9 +556,9 @@ function ownerCleanings(jobs:Row[]){
 
 // The owner's sheet, tab «Автопилот»: what the autopilot did by itself, the newest first. The guests' requests are not
 // here: they live under their button of the top plate.
-function PilotFeed({onOpenProcess,onOpenPage}:{onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void}){
+function PilotFeed({role='owner',onOpenProcess,onOpenPage}:{role?:'owner'|'cleaner';onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void}){
  const [list,setList]=useState<JournalEntry[]|null>(null),[at,setAt]=useState(Date.now()/1000);
- usePoll(async()=>{try{const a:Row=await request('/api/account',undefined,undefined,undefined,'owner');setList(Array.isArray(a?.aiJournal)?a.aiJournal:[]);setAt(Number(a?.serverTime)||Date.now()/1000);}catch{/* The feed stays as it was. */}},60000,true);
+ usePoll(async()=>{try{const a:Row=await request('/api/account',undefined,undefined,undefined,role);setList(Array.isArray(a?.aiJournal)?a.aiJournal:[]);setAt(Number(a?.serverTime)||Date.now()/1000);}catch{/* The feed stays as it was. */}},60000,true);
  return <View>{list===null?null:list.length?<AiJournal icons entries={list.slice(0,8)} now={at} onOpen={open=>open.kind==='booking'||open.kind==='job'?()=>onOpenProcess(open.kind as 'booking'|'job',open.id):undefined}/>:<Text style={h.note}>{tr('Автопилот сегодня ничего не делал.')}</Text>}<IconRow icon="shanyrak" title={tr('Весь журнал и правила')} onPress={()=>onOpenPage('account:autopilot')}/></View>;
 }
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
@@ -642,8 +644,28 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}</View>;
 }
 
-function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,setFocus}:Common){
+// What the screen knows for the cleaner's top plate: whether the cleaner is on the line and the switch of it.
+type CleanerPlateData={on:boolean;busy:boolean;can:boolean;onSwitch:(on:boolean)=>void};
+function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,setFocus,plate,setTop}:Common&{plate?:CleanerPlateData;setTop?:(bar:ReactNode|null)=>void}){
  const [asked,setAsked]=useState(''),clock=serverNow(data),[sheetTab,setSheetTab]=useState<'day'|'near'|'week'>('day');
+ const [drop,setDrop]=useState<CleanerDrop>(''),inset=useContext(PlateInset),[pickDay,setPickDay]=useState(0),[pilotTab,setPilotTab]=useState<'pilot'|'near'>('pilot');
+ // «Условия» (CleanerTerms.tsx, lib/cleaner-terms.ts): read once, each chip saves them; they dim what does not fit.
+ const [terms,setTerms]=useState<Terms|null>(null),[pilotLive,setPilotLive]=useState(false),[termsBusy,setTermsBusy]=useState(false),[termsError,setTermsError]=useState('');
+ const readTerms=(state:Row)=>{const r=state?.rules;setTerms(r?{...DEFAULT_TERMS,radiusKm:Number(r.radiusKm)||0,home:r.home||null,kinds:Array.isArray(r.kinds)?r.kinds:[],sizes:Number(r.sizes)||3,days:Number(r.days),fromMinute:Number(r.fromMinute),toMinute:Number(r.toMinute),minFee:Number(r.minFee)||0,maxPerDay:Number(r.maxPerDay)||4,askNewOwner:!!r.askNewOwner}:DEFAULT_TERMS);setPilotLive(!!state?.live);};
+ useEffect(()=>{if(!plate)return;let live=true;request('/api/operations/autopilot/state',undefined,undefined,undefined,'cleaner').then(v=>{if(live)readTerms(v);}).catch(()=>{if(live)setTerms(DEFAULT_TERMS);});return()=>{live=false;};},[!!plate]);
+ async function saveTerms(patch:Partial<Terms>){
+  if(!terms||termsBusy)return;const before=terms,next={...terms,...patch};
+  setTerms(next);setTermsBusy(true);setTermsError('');
+  // The districts give way to the distance: the terms are saved without them.
+  try{const r=await request('/api/operations/autopilot/rules',{...next,districts:[]},undefined,undefined,'cleaner');if(r?.state)readTerms(r.state);}catch(e){setTerms(before);setTermsError(message(e));}finally{setTermsBusy(false);}
+ }
+ async function setRadius(km:number){
+  if(!km){await saveTerms({radiusKm:0,home:null});return;}
+  setTermsError('');const fix=getHere().fix||(await locate({ask:'always'})).fix;
+  if(!fix){setTermsError(tr('Чтобы считать расстояние, разрешите приложению геолокацию.'));return;}
+  await saveTerms({radiusKm:km,home:{longitude:fix.point[0],latitude:fix.point[1]}});
+ }
+ const termsKey=terms?JSON.stringify(terms):'';
  const [error,setError]=useState(''),[working,setWorking]=useState(''),lock=useRef(false);
  const userId=data.user?.id,jobs:Row[]=data.jobs||[],applications:Row[]=data.applications||[];
  const mine=jobs.filter(j=>j.assigned_to===userId&&['assigned','in_progress','submitted'].includes(j.status)).sort((a,b)=>a.start-b.start);
@@ -659,9 +681,14 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // "Рядом" is the city the map shows (the cleaner's own): the same open jobs as the pins, matched the way the server matches them.
  // Jobs in other cities are one tap away, on the page of all jobs.
  const nearby=open.filter(j=>String(j.city||'').toLocaleLowerCase('ru').includes(city.trim().toLocaleLowerCase('ru'))),nearbyIds=nearby.map(j=>j.id).join();
+ // With the plate the terms narrow what is offered: a job that does not fit stays on the map, dimmed, and is one tap
+ // away on the page of all jobs.
+ const kindOf=(j:Row)=>{try{return String((typeof j.property_details==='string'?JSON.parse(j.property_details||'{}'):j.property_details||{}).type||'');}catch{return '';}};
+ const fits=(j:Row)=>{if(!plate||!terms)return true;const at=located.get(j.id);return termsFit(terms,{fee:j.fee,start:j.start,end:j.end,type:kindOf(j),rooms:j.rooms,point:at?{longitude:at[0],latitude:at[1]}:null});};
+ const fitting=nearby.filter(fits),fittingIds=fitting.map(j=>j.id).join();
  // «Новое задание» (CleanerOffer.tsx): the best paid open job nearby the cleaner has not answered or skipped, while no cleaning is under way.
  const [skipped,setSkipped]=useState<string[]>([]);
- const offers=nearby.filter(j=>!applied(j.id)&&!skipped.includes(j.id)).sort((a,b)=>Number(b.fee)-Number(a.fee)||a.start-b.start);
+ const offers=fitting.filter(j=>!applied(j.id)&&!skipped.includes(j.id)).sort((a,b)=>Number(b.fee)-Number(a.fee)||a.start-b.start);
  // A cleaning offered to this person with a time to answer (lib/dispatch.ts) comes first, wherever it is: it waits for
  // this answer only. Its card counts the time down and leaves when the time is up or the answer is given.
  const [passed,setPassed]=useState<string[]>([]);
@@ -677,7 +704,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   // Each job says what to do now; the day's stops carry their number and are joined by the route line in order.
   const shown=(mapData?.processes||[]).filter((p:Row)=>p.kind==='job'&&(p.status!=='open'||nearby.some(j=>j.id===p.id)));
   const at=serverNow(mapData||data),byId=new Map(jobs.map(j=>[j.id,j])),threads=cleanerThreads(data,at);
-  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
+  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&!fitting.some(j=>j.id===p.id),chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
   const placed=new Map<string,MapPoint|null>(shown.map((p:Row)=>[p.id,pointOf(p)]));
   // On a trip the map shows only the way: the object, the cleaner's point and the road between them; it frames them at the start and after a new route.
   if(nav.trip){
@@ -686,8 +713,10 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
    publish([...target,...me],'nav:'+nav.trip.id+':'+nav.rerouted,{lines:path&&path.length>1?[{key:'nav:'+nav.trip.id,from:path[0],to:path[path.length-1],tone:'nav',path}]:[]});
    return;
   }
-  publish(pins,'cleaner:'+(mapData?.processes?.length||0),{lines:routeLines(route.map(r=>placed.get(r.id)))});
- },[mapData,nearbyIds,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId]);
+  // The chosen distance is a ring around the cleaner's point (48 short lines, drawn the same on both maps).
+  const ring:MapLine[]=plate&&terms?.radiusKm&&terms.home?Array.from({length:48},(_,i)=>{const at=(k:number):MapPoint=>{const a=k/48*2*Math.PI,lat=terms.home!.latitude+terms.radiusKm/111.32*Math.sin(a);return [terms.home!.longitude+terms.radiusKm/(111.32*Math.cos(terms.home!.latitude*Math.PI/180))*Math.cos(a),lat];};return {key:'reach:'+terms.radiusKm+':'+i,from:at(i),to:at(i+1),tone:'route' as const};}):[];
+  publish(pins,'cleaner:'+(mapData?.processes?.length||0),{lines:[...routeLines(route.map(r=>placed.get(r.id))),...ring]});
+ },[mapData,nearbyIds,fittingIds,terms?.radiusKm,terms?.home?.longitude,terms?.home?.latitude,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId]);
  // The offered job's pin is the chosen one on the map: dark, with the ✦, as the order in a taxi app. It runs after the
  // pins are published, which clears the focus of a new set of pins.
  useEffect(()=>{setFocus(offerId?'job:'+offerId:'');},[offerId,mapData]);
@@ -710,14 +739,36 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
   :<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Новых заданий рядом нет')} line={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/>;
  const week=cleanerWeek(jobs,userId||'',clock);
+
+ // ── The top plate (CleanerPlate in OwnerPlate.tsx) and what drops under it: the day in its order, the terms. ──
+ const shut=(run:()=>void)=>()=>{setDrop('');run();};
+ const dayRow=(j:Row,i:number,list:Row[],close:boolean)=>{
+  const step=cleanerStep(j,undefined,userId),isNext=j.id===next,wrap=(run:()=>void)=>close?shut(run):run;
+  const button=step?.id==='start'?{title:working===j.id?tr('Начинаем…'):step.label,run:()=>void act(j.id,'start')}:step?.id==='report'?{title:step.label,run:wrap(()=>onOpenProcess('job',j.id))}:isNext?{title:tr('Поехали'),run:wrap(()=>go(j))}:null;
+  return <TimeRow key={j.id} now={isNext||j.status==='in_progress'} last={i===list.length-1} time={timeLabel(j.start,clock)} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={cleanerLine(j)} button={button?.title} onButton={button?.run} busy={!!working||(!!nav.trip&&button?.title===tr('Поехали'))} onPress={wrap(()=>onOpenProcess('job',j.id))}/>;
+ };
+ // The calendar: the week as seven days, the picked day with its cleanings in time order and the step of each.
+ const zone=18000,dayOf=(t:number)=>Math.floor((Number(t)+zone)/86400),today=dayOf(clock),dayNames=[tr('Чт'),tr('Пт'),tr('Сб'),tr('Вс'),tr('Пн'),tr('Вт'),tr('Ср')];
+ const own=jobs.filter(j=>j.assigned_to===userId&&j.status!=='cancelled').sort((a,b)=>a.start-b.start);
+ const weekDays=Array.from({length:7},(_,i)=>{const d=today+i,list=own.filter(j=>dayOf(j.start)===d);return {label:dayNames[((d%7)+7)%7],date:new Date(d*86400000).getUTCDate(),count:list.length,list,sum:list.reduce((n,j)=>n+(Number(j.fee)||0),0)};});
+ const shownDay=weekDays[pickDay]||weekDays[0],weekCount=weekDays.reduce((n,d)=>n+d.count,0),weekSum=weekDays.reduce((n,d)=>n+d.sum,0);
+ const dropped=!plate?null:drop==='day'?<>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}<WeekPick days={weekDays} value={pickDay} onPick={setPickDay}/>
+   <Text accessibilityRole="header" style={h.label}>{shownDay.count?plural(shownDay.count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(shownDay.count))+' · '+money(shownDay.sum):tr('Свободно')}</Text>
+   {shownDay.list.map((j,i,list)=>dayRow(j,i,list,true))}
+   <IconRow icon="wallet" title={tr('Неделя')} value={weekCount?plural(weekCount,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(weekCount))+' · '+money(weekSum):tr('Свободно')} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('График')} onPress={shut(()=>onOpenPage('calendar'))}/></>
+  :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))}/>:null;
+ const plateLine=!plate?'':proposal?tr('Новое предложение ждёт ответа'):plate.on?summary||(mine[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(mine[0].start,clock)}):(terms&&termsLine(terms))||tr('Сегодня заданий нет')):tr('Задания не придут');
+ useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} on={plate.on} busy={plate.busy} can={plate.can} title={plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={plate.onSwitch}>{dropped}</CleanerPlate>);},
+  [inset,plate?.on,plate?.busy,plate?.can,plateLine,!!proposal,drop,pickDay,weekSum,termsKey,termsBusy,termsError,pilotLive,fittingIds,working,error,routeIds,own.map(j=>j.id+j.status).join(),mine.map(j=>j.id+j.status).join(),next,week.sum,nav.trip?.id,data.profile?.profile_version]);
+ useEffect(()=>()=>setTop?.(null),[]);
  if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{await act(id,'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
  const navError=!!nav.error&&<Text accessibilityRole="alert" style={h.error}>{nav.error}</Text>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/></View></HeadSlot></View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
- const free=nearby.filter(j=>!applied(j.id));
+ const free=fitting.filter(j=>!applied(j.id));
  const tabs=<SheetTabs value={sheetTab} onChange={setSheetTab} tabs={[{id:'day',title:tr('Мой день'),count:mine.length||undefined},{id:'near',title:tr('Рядом'),count:free.length||undefined},{id:'week',title:tr('Неделя')}]}/>;
  const ask=<AskLine role="cleaner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const body=sheetTab==='near'?<View>{nearby.slice(0,12).map((j,i,list)=><TimeRow key={j.id} last={i===list.length-1} time={timeLabel(j.start,clock)} title={money(j.fee)+' · '+j.title} line={[applied(j.id)?tr('Отклик отправлен'):'',date(j.start)+' → '+date(j.end),j.district].filter(Boolean).join(' · ')} onPress={()=>onOpenProcess('job',j.id)}/>)}{!nearby.length&&<Text style={h.note}>{tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}</Text>}<IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
@@ -727,6 +778,12 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
     const button=step?.id==='start'?{title:working===j.id?tr('Начинаем…'):step.label,run:()=>act(j.id,'start')}:step?.id==='report'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:isNext?{title:tr('Поехали'),run:()=>go(j)}:null;
     return <TimeRow key={j.id} now={isNext||j.status==='in_progress'} last={i===mine.length-1} time={timeLabel(j.start,clock)} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={cleanerLine(j)} button={button?.title} onButton={button?.run} busy={!!working||(!!nav.trip&&button?.title===tr('Поехали'))} onPress={()=>onOpenProcess('job',j.id)}/>;
    })}</View>}<View><AutopilotLine role="cleaner" onOpen={()=>onOpenPage('account:autopilot')}/></View><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>;
+ // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the
+ // autopilot did by itself and the open jobs nearby. The deal of the folded sheet stays on top.
+ if(plate){
+  const nearList=<View>{fitting.slice(0,12).map((j,i,list)=><TimeRow key={j.id} last={i===list.length-1} time={timeLabel(j.start,clock)} title={money(j.fee)+' · '+j.title} line={[applied(j.id)?tr('Отклик отправлен'):'',date(j.start)+' → '+date(j.end),j.district].filter(Boolean).join(' · ')} onPress={()=>onOpenProcess('job',j.id)}/>)}{!fitting.length&&<Text style={h.note}>{nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}</Text>}<IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
+  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Автопилот')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{nowCard}{lead!=='offer'&&offerCard}<PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}{ask}</View>;
+ }
  return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}</View>;
 }
 
@@ -1145,7 +1202,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   ) : null;
   // The avatar (or the owner's and the cleaner's plate) in the top left corner; on a computer it heads the panel.
   // On the guest's map the avatar is the first button of the search plate: drawn over the plate's first slot, without a plate of its own.
-  const topOn = role === 'owner' && !desk && !!topBar && !(spot && cover > 0);
+  const topOn = (role === 'owner' || role === 'cleaner') && !desk && !!topBar && !(spot && cover > 0);
   const inPlate = !desk && !!menu && (topOn || (floating && !plate));
   const corner = !!plate && !floating && !topOn ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
   // The guest's bell and chats stand in the column of the map controls, at the right edge: the top row is the plate's.
@@ -1206,7 +1263,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             ) : role === 'owner' ? (
               <OwnerPanel {...common} setTop={desk ? undefined : setTopBar} plate={desk ? undefined : ownerPlate} />
             ) : (
-              <CleanerPanel {...common} />
+              <CleanerPanel {...common} setTop={desk ? undefined : setTopBar} plate={desk || !account ? undefined : { on: workOn, busy: switching || account.busy, can: !!data.profile, onSwitch: v => void setWork(v) }} />
             )}</RevealProvider></ScrollView></View>{!!footBar && !floating && <View style={w.foot}>{footBar}</View>}</Animated.View></View>
   );
 }

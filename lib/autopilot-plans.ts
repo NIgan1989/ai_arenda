@@ -6,6 +6,7 @@ import {dueOf,sweepDues,servicePaused} from './service-dues';
 import {declineAssignment} from './dispatch';
 import {autopilotWeek} from './autopilot-week-db';
 import {sweepHallMonths} from './platform-billing';
+import {TERM_KINDS,SIZE_ANY,placeFits} from './cleaner-terms';
 
 // «Автопилот» and the tariff. Since 2026-11-22 there is one tariff in percent: the owner pays rate_bp (4%) of every
 // booking confirmed through the service (lib/platform-billing.ts), the performer cleaner_rate_bp (5%) of every
@@ -154,7 +155,19 @@ export async function saveCleanerRules(service:RentalService,body:Row){
  if(to-from<60)throw new DomainError('Окно работы должно быть не меньше часа.');
  if(!days)throw new DomainError('Выберите хотя бы один рабочий день.');
  const minFee=number(body.minFee??0,'Минимальная оплата',0,1000000),max=number(body.maxPerDay??4,'Уборок в день',1,20),at=epoch();
- await q(service.db,'INSERT INTO cleaner_autopilot(user_id,districts,days,from_minute,to_minute,min_fee,max_per_day,ask_new_owner,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET districts=excluded.districts,days=excluded.days,from_minute=excluded.from_minute,to_minute=excluded.to_minute,min_fee=excluded.min_fee,max_per_day=excluded.max_per_day,ask_new_owner=excluded.ask_new_owner,version=cleaner_autopilot.version+1,updated_at=excluded.updated_at',service.userId,JSON.stringify(districts),days,from,to,minFee,max,body.askNewOwner===false?0:1,at).run();
+ // «Условия» (lib/cleaner-terms.ts): the distance, the kinds and the size. A form that does not send them (the rules
+ // wizard of the autopilot's screen) keeps what was chosen before.
+ const was=await one(service.db,'SELECT radius_km,home_longitude,home_latitude,kinds,sizes FROM cleaner_autopilot WHERE user_id=?',service.userId);
+ const radius=body.radiusKm===undefined?Number(was?.radius_km||0):number(body.radiusKm,'Расстояние',0,100);
+ // The point the distance is counted from: sent with the distance, rounded to about a hundred metres; gone with it.
+ const sent=body.home&&Number.isFinite(Number(body.home.longitude))&&Number.isFinite(Number(body.home.latitude))?{longitude:Math.round(Number(body.home.longitude)*1000)/1000,latitude:Math.round(Number(body.home.latitude)*1000)/1000}:null;
+ if(sent&&(Math.abs(sent.longitude)>180||Math.abs(sent.latitude)>85))throw new DomainError('Точка на карте указана неверно.');
+ const home=!radius?null:sent||(was?.home_longitude!=null&&was?.home_latitude!=null?{longitude:Number(was.home_longitude),latitude:Number(was.home_latitude)}:null);
+ if(radius&&!home)throw new DomainError('Чтобы считать расстояние, разрешите приложению геолокацию.');
+ let kept:string[]=[];try{kept=JSON.parse(was?.kinds||'[]');}catch{}
+ const kinds=body.kinds===undefined?kept:Array.isArray(body.kinds)?TERM_KINDS.filter(k=>body.kinds.includes(k)):[];
+ const sizes=body.sizes===undefined?Number(was?.sizes||SIZE_ANY):number(body.sizes,'Размер',1,3);
+ await q(service.db,'INSERT INTO cleaner_autopilot(user_id,districts,days,from_minute,to_minute,min_fee,max_per_day,ask_new_owner,radius_km,home_longitude,home_latitude,kinds,sizes,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET districts=excluded.districts,days=excluded.days,from_minute=excluded.from_minute,to_minute=excluded.to_minute,min_fee=excluded.min_fee,max_per_day=excluded.max_per_day,ask_new_owner=excluded.ask_new_owner,radius_km=excluded.radius_km,home_longitude=excluded.home_longitude,home_latitude=excluded.home_latitude,kinds=excluded.kinds,sizes=excluded.sizes,version=cleaner_autopilot.version+1,updated_at=excluded.updated_at',service.userId,JSON.stringify(districts),days,from,to,minFee,max,body.askNewOwner===false?0:1,radius,home?.longitude??null,home?.latitude??null,JSON.stringify(kinds.length===TERM_KINDS.length?[]:kinds),sizes,at).run();
  return {message:'Правила сохранены.'};
 }
 
@@ -176,6 +189,7 @@ export async function awayToday(service:RentalService){
  return {message:released?`Сегодняшние уборки (${released}) возвращены владельцам, ИИ-администратор ищет замену. До завтра новые уборки не берём.`:'До завтра ИИ не берёт для вас новые уборки.',released};
 }
 
+const kindsOf=(text:unknown):string[]=>{try{const v=JSON.parse(String(text||'[]'));return Array.isArray(v)?v:[];}catch{return [];}};
 // Does this cleaning fit the cleaner's autopilot? Rules, the plan and today's load; a new owner is asked
 // about when the cleaner wants that.
 export async function autopilotFits(db:D1Database,worker:string,job:Row,at=epoch()):Promise<boolean>{
@@ -189,6 +203,13 @@ export async function autopilotFits(db:D1Database,worker:string,job:Row,at=epoch
  const allDay=r.from_minute<=0&&r.to_minute>=1440;
  if(!allDay&&(from<r.from_minute||to>r.to_minute))return false;
  if(Number(job.fee)<r.min_fee)return false;
+ // The place itself (lib/cleaner-terms.ts): its kind, its size, how far it is from the cleaner's point.
+ let kinds:string[]=[];try{kinds=JSON.parse(r.kinds||'[]');}catch{}
+ if(kinds.length||Number(r.sizes)!==SIZE_ANY||Number(r.radius_km)>0){
+  const p=await one(db,"SELECT p.rooms,json_extract(d.details,'$.type') type,l.longitude,l.latitude FROM properties p LEFT JOIN property_details d ON d.property_id=p.id LEFT JOIN property_locations l ON l.property_id=p.id WHERE p.id=?",job.property_id);
+  const home=r.home_longitude!=null&&r.home_latitude!=null?{longitude:Number(r.home_longitude),latitude:Number(r.home_latitude)}:null;
+  if(!placeFits({radiusKm:Number(r.radius_km),home,kinds,sizes:Number(r.sizes)},{type:p?.type,rooms:p?.rooms,point:p?.longitude!=null&&p?.latitude!=null?{longitude:Number(p.longitude),latitude:Number(p.latitude)}:null}))return false;
+ }
  const dayFrom=dayStart(job.start),load=await one(db,"SELECT (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted','completed') AND start>=? AND start<?)+(SELECT COUNT(*) FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='accepted' AND j.status='open' AND o.start>=? AND o.start<?) n",worker,dayFrom,dayFrom+DAY,worker,dayFrom,dayFrom+DAY);
  if(Number(load?.n||0)>=r.max_per_day)return false;
  if(r.ask_new_owner&&!await one(db,"SELECT 1 FROM cleaning_jobs WHERE owner_id=? AND assigned_to=? AND status='completed' LIMIT 1",job.owner_id,worker))return false;
@@ -271,7 +292,7 @@ export async function planState(service:RentalService,role:PlanRole){
  const cityDistricts=(await rows(db,"SELECT DISTINCT district FROM properties WHERE city=? AND district<>'' AND archived_at IS NULL ORDER BY district LIMIT 30",profile?.city||'')).map(r=>r.district);
  const today=await rows(db,"SELECT j.id,j.start,j.end,j.fee,p.title,p.address,p.district FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.assigned_to=? AND j.status IN ('assigned','in_progress') AND j.start<? AND j.end>? ORDER BY j.start",service.userId,dayStart(at)+DAY,dayStart(at));
  const stats=await one(db,"SELECT (SELECT COUNT(*) FROM audit_events WHERE actor_id='system:cleaner-autopilot' AND entity_id IN (SELECT id FROM cleaning_offers WHERE worker_id=?) AND created_at>?) taken,(SELECT COALESCE(SUM(fee),0) FROM cleaning_jobs WHERE assigned_to=? AND status='completed' AND completed_at>?) earned",service.userId,week,service.userId,week);
- return {...base,rules:rules?{districts,days:rules.days,fromMinute:rules.from_minute,toMinute:rules.to_minute,minFee:rules.min_fee,maxPerDay:rules.max_per_day,askNewOwner:!!rules.ask_new_owner,pausedUntil:rules.paused_until}:null,cityDistricts,today:today.map(j=>({...j,from:timeText(j.start),to:timeText(j.end)})),week:{taken:Number(stats?.taken||0),earned:Number(stats?.earned||0)}};
+ return {...base,rules:rules?{districts,days:rules.days,fromMinute:rules.from_minute,toMinute:rules.to_minute,minFee:rules.min_fee,maxPerDay:rules.max_per_day,askNewOwner:!!rules.ask_new_owner,pausedUntil:rules.paused_until,radiusKm:Number(rules.radius_km)||0,home:rules.home_longitude!=null&&rules.home_latitude!=null?{longitude:Number(rules.home_longitude),latitude:Number(rules.home_latitude)}:null,kinds:kindsOf(rules.kinds),sizes:Number(rules.sizes)||SIZE_ANY}:null,cityDistricts,today:today.map(j=>({...j,from:timeText(j.start),to:timeText(j.end)})),week:{taken:Number(stats?.taken||0),earned:Number(stats?.earned||0)}};
 }
 
 // The daily round: renewals of «Всё включено» (or its return to paying for the result), grace, pauses, reminders,
