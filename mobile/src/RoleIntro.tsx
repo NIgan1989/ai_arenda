@@ -46,7 +46,7 @@ const browserStore=()=>{try{return globalThis.localStorage??null;}catch{return n
 async function seen(role:Role){const key=introKey(role);try{return (Platform.OS==='web'?browserStore()?.getItem(key):await SecureStore.getItemAsync(key))==='1';}catch{return true;}}
 async function remember(role:Role){const key=introKey(role);try{if(Platform.OS==='web')browserStore()?.setItem(key,'1');else await SecureStore.setItemAsync(key,'1');}catch{/* Not kept: it may show once more. */}}
 
-let open:((role:Role,all:boolean)=>void)|null=null,offer:((role:Role)=>void)|null=null,current:Role|null=null;
+let open:((role:Role,all:boolean)=>void)|null=null,offer:((role:Role)=>void)|null=null,withdraw:((role:Role)=>void)|null=null,current:Role|null=null;
 const opening=new Set<()=>void>();
 // The menu page «Как это работает» (HowItWorks.tsx): every clip of the role.
 export function showRoleIntro(role:Role){open?.(role,true);}
@@ -70,7 +70,8 @@ export function useFirstIntro(role:Role|null,hold:boolean){
    offer?.(role);
   };
   void seen(role).then(done=>{if(on&&!done)timer=setTimeout(()=>void tryOpen(),1200);});
-  return()=>{on=false;if(timer)clearTimeout(timer);};
+  // A role left before the card is answered takes its card away, unanswered: it is offered again next time.
+  return()=>{on=false;if(timer)clearTimeout(timer);withdraw?.(role);};
  },[role,hold]);
 }
 
@@ -79,7 +80,8 @@ export function RoleIntroHost(){
  useEffect(()=>{
   open=(role,all)=>{opening.forEach(stop=>stop());setOffered(null);setShown({role,all});};
   offer=role=>setOffered(role);
-  return()=>{open=null;offer=null;};
+  withdraw=role=>setOffered(was=>was===role?null:was);
+  return()=>{open=null;offer=null;withdraw=null;};
  },[]);
  useEffect(()=>{current=shown?.role||offered||null;},[shown,offered]);
  return <>
