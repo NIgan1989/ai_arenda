@@ -618,6 +618,9 @@ export const COMMON:Words={
   'Шаг {n} из {total}':['{total} қадамның {n}-қадамы','Step {n} of {total}'],
   'Смотреть':['Көру','Watch'],
   'Короткие ролики':['Қысқа роликтер','Short clips'],
+  // The card that offers the clips instead of playing them (2026-11-30).
+  'около минуты, без звука.':['шамамен бір минут, дыбыссыз.','about a minute, no sound.'],
+  'Ролики в меню, раздел «Как это работает».':['Роликтер мәзірде, «Бұл қалай жұмыс істейді» бөлімінде.','The clips are in the menu, under «How it works».'],
   'Как работает AiQonaq':['AiQonaq қалай жұмыс істейді','How AiQonaq works'],
   'Смотреть ролик «Как работает AiQonaq»':['«AiQonaq қалай жұмыс істейді» роликін көру','Watch «How AiQonaq works»'],
   'Ролик не загрузился. Проверьте интернет и нажмите ещё раз.':['Ролик жүктелмеді. Интернетті тексеріп, қайта басыңыз.','The video did not load. Check the internet and tap again.'],

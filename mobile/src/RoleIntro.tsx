@@ -1,6 +1,6 @@
-import {t} from '../../lib/i18n';
+import {plural,t} from '../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,BackHandler,Platform,Pressable,StyleSheet,Text,View,type LayoutChangeEvent} from 'react-native';
+import {AccessibilityInfo,Animated,BackHandler,Easing,Image,Platform,Pressable,StyleSheet,Text,View,type LayoutChangeEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {useEventListener} from 'expo';
@@ -14,8 +14,9 @@ import {T} from './tokens';
 import type {Role} from './model';
 
 // «Как это работает» of each role (intro-scenes.ts): short silent clips of the real app, one per step, played one
-// after another like stories. It opens by itself the first time a role's map is shown on this phone, and again from
-// the menu row «Как это работает». A tap on the clip pauses it; «Далее» and «Назад» move between the steps. With
+// after another like stories. They never open by themselves (the owner's ask of 2026-11-30: «не навязчиво, в виде
+// уведомления»): the first time a role's map is shown on this phone a small card over the map offers them, with
+// «Смотреть» and «Позже»; either answer is kept, and the clips stay on the menu page «Как это работает». A tap on the clip pauses it; «Далее» and «Назад» move between the steps. With
 // «reduce motion» a clip does not start by itself and the next one does not follow: the person presses play.
 const CLIPS:Record<string,number>={
  'guest-map':require('../assets/intro/guest-map.mp4'),'guest-request':require('../assets/intro/guest-request.mp4'),
@@ -45,7 +46,7 @@ const browserStore=()=>{try{return globalThis.localStorage??null;}catch{return n
 async function seen(role:Role){const key=introKey(role);try{return (Platform.OS==='web'?browserStore()?.getItem(key):await SecureStore.getItemAsync(key))==='1';}catch{return true;}}
 async function remember(role:Role){const key=introKey(role);try{if(Platform.OS==='web')browserStore()?.setItem(key,'1');else await SecureStore.setItemAsync(key,'1');}catch{/* Not kept: it may show once more. */}}
 
-let open:((role:Role,all:boolean)=>void)|null=null,current:Role|null=null;
+let open:((role:Role,all:boolean)=>void)|null=null,offer:((role:Role)=>void)|null=null,withdraw:((role:Role)=>void)|null=null,current:Role|null=null;
 const opening=new Set<()=>void>();
 // The menu page «Как это работает» (HowItWorks.tsx): every clip of the role.
 export function showRoleIntro(role:Role){open?.(role,true);}
@@ -58,7 +59,8 @@ export function useOnIntroOpen(listener:()=>void){
 }
 
 // The first time a role's map is shown on this phone: after the splash, the terms of the service and the offer of a
-// passkey, so that the first clip is not played under another sheet.
+// passkey, so that the card does not come under another sheet. It is kept as answered only on «Смотреть», «Позже» or
+// ✕: an app closed before that offers it once more.
 export function useFirstIntro(role:Role|null,hold:boolean){
  useEffect(()=>{
   if(!role||hold)return;
@@ -67,20 +69,58 @@ export function useFirstIntro(role:Role|null,hold:boolean){
    if(!on)return;
    if(isEntryCovered()||isPasskeyOfferOpen()||current){timer=setTimeout(()=>void tryOpen(),1500);return;}
    if(await seen(role)||!on)return;
-   await remember(role);
-   if(on)open?.(role,false);
+   offer?.(role);
   };
   void seen(role).then(done=>{if(on&&!done)timer=setTimeout(()=>void tryOpen(),1200);});
-  return()=>{on=false;if(timer)clearTimeout(timer);};
+  // A role left before the card is answered takes its card away, unanswered: it is offered again next time.
+  return()=>{on=false;if(timer)clearTimeout(timer);withdraw?.(role);};
  },[role,hold]);
 }
 
 export function RoleIntroHost(){
- const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null);
- useEffect(()=>{open=(role,all)=>{opening.forEach(stop=>stop());setShown({role,all});};return()=>{open=null;};},[]);
- useEffect(()=>{current=shown?.role||null;},[shown]);
- if(!shown)return null;
- return <IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>;
+ const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null);
+ useEffect(()=>{
+  open=(role,all)=>{opening.forEach(stop=>stop());setOffered(null);setShown({role,all});};
+  offer=role=>setOffered(role);
+  withdraw=role=>setOffered(was=>was===role?null:was);
+  return()=>{open=null;offer=null;withdraw=null;};
+ },[]);
+ useEffect(()=>{current=shown?.role||offered||null;},[shown,offered]);
+ return <>
+  {!!offered&&!shown&&<IntroOffer key={offered} role={offered} onWatch={()=>{void remember(offered);open?.(offered,false);}} onLater={()=>{void remember(offered);}} onDone={()=>setOffered(null)}/>}
+  {!!shown&&<IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>}
+ </>;
+}
+
+// The card over the map, as the tips of Tolan and Citi Bike: a still of the clips, one title, one grey line, the dark
+// «Смотреть» and the quiet «Позже». After «Позже» it says for a moment where the clips are, then goes.
+const thumb=require('../assets/intro/film-poster.jpg');
+function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;onLater:()=>void;onDone:()=>void}){
+ const insets=useSafeAreaInsets(),desk=useDesk(),n=firstScenes(role).length;
+ const shown=useRef(new Animated.Value(0)).current,[later,setLater]=useState(false),calm=useRef(false);
+ const move=(to:number,then?:()=>void)=>{if(calm.current){shown.setValue(to);then?.();return;}Animated.timing(shown,{toValue:to,duration:to?320:220,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start(()=>then?.());};
+ useEffect(()=>{let on=true;AccessibilityInfo.isReduceMotionEnabled().catch(()=>false).then(v=>{if(!on)return;calm.current=v;move(1);});return()=>{on=false;};},[]);
+ useEffect(()=>{if(!later)return;AccessibilityInfo.announceForAccessibility?.(t('Ролики в меню, раздел «Как это работает».'));const timer=setTimeout(()=>move(0,onDone),3500);return()=>clearTimeout(timer);},[later]);
+ const watch=()=>{onWatch();onDone();};
+ const skip=()=>{onLater();setLater(true);};
+ return <Animated.View style={[q.card,desk&&q.cardDesk,{top:insets.top+68,opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
+  {later?<Pressable accessibilityRole="button" accessibilityLabel={t('Скрыть')} onPress={()=>move(0,onDone)} style={q.laterRow}>
+   <Text style={q.laterText}>{t('Ролики в меню, раздел «Как это работает».')}</Text>
+  </Pressable>:<>
+   <View style={q.top}>
+    <Image source={thumb} style={q.thumb} accessibilityIgnoresInvertColors/>
+    <View style={q.words}>
+     <Text accessibilityRole="header" style={q.title}>{t('Как это работает · {role}',{role:t(introRoleName[role])})}</Text>
+     <Text style={q.text}>{n+' '+plural(n,['короткий ролик','коротких ролика','коротких роликов'],['short clip','short clips'],'қысқа ролик')+', '+t('около минуты, без звука.')}</Text>
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} hitSlop={8} onPress={skip} style={q.close}><Text style={q.closeText}>✕</Text></Pressable>
+   </View>
+   <View style={q.actions}>
+    <Pressable accessibilityRole="button" onPress={skip} style={({pressed})=>[q.later,pressed&&{opacity:.6}]}><Text style={q.laterBtn}>{t('Позже')}</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={watch} style={({pressed})=>[q.watch,pressed&&{opacity:.85}]}><View style={q.watchMark}/><Text style={q.watchText}>{t('Смотреть')}</Text></Pressable>
+   </View>
+  </>}
+ </Animated.View>;
 }
 
 function IntroPlayer({role,all,onClose}:{role:Role;all:boolean;onClose:()=>void}){
@@ -132,6 +172,22 @@ function Clip({source,play,width,height,onProgress,onEnd}:{source:number;play:bo
   {!playing&&<View style={o.playWrap} pointerEvents="none"><View style={o.play}><View style={o.playMark}/></View></View>}
  </Pressable>;
 }
+
+const q=StyleSheet.create({
+ card:{position:'absolute',left:12,right:12,zIndex:110,elevation:10,padding:12,gap:12,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.accentLine,backgroundColor:C.surface,shadowColor:C.ink,shadowOffset:{width:0,height:8},shadowOpacity:.16,shadowRadius:24},
+ cardDesk:{left:'50%',right:undefined,width:416,marginLeft:-208},
+ top:{flexDirection:'row',alignItems:'center',gap:12},
+ thumb:{width:44,height:56,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
+ words:{flex:1,minWidth:0,gap:2},
+ title:{...type.label,color:C.ink,fontWeight:'600'},
+ text:{...type.caption,color:C.muted},
+ close:{width:T.control.compact,height:T.control.compact,alignItems:'center',justifyContent:'center',alignSelf:'flex-start',marginTop:-8,marginRight:-8},closeText:{...type.label,color:C.muted},
+ actions:{flexDirection:'row',justifyContent:'flex-end',alignItems:'center',gap:8},
+ later:{minHeight:T.control.compact,paddingHorizontal:16,justifyContent:'center'},laterBtn:{...type.label,color:C.ink,fontWeight:'600'},
+ watch:{minHeight:T.control.compact,paddingHorizontal:16,borderRadius:T.radius.full,backgroundColor:C.accent,flexDirection:'row',alignItems:'center',gap:8},watchText:{...type.label,color:C.onAccent,fontWeight:'600'},
+ watchMark:{width:0,height:0,borderLeftWidth:9,borderTopWidth:6,borderBottomWidth:6,borderLeftColor:C.onAccent,borderTopColor:'transparent',borderBottomColor:'transparent'},
+ laterRow:{minHeight:T.control.compact,justifyContent:'center',paddingHorizontal:4},laterText:{...type.label,color:C.ink},
+});
 
 const o=StyleSheet.create({
  layer:{position:'absolute',top:0,right:0,bottom:0,left:0,zIndex:60,elevation:24,backgroundColor:C.bg},
