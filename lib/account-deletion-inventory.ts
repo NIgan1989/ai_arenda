@@ -28,7 +28,7 @@ export const accountDeletionColumns:Record<string,string>={
  "booking_addresses":"booking_id,city,district,address,longitude,latitude,state,created_at,updated_at",
  "show_waiting":"property_id,review_id,created_at",
  "account_restrictions":"user_id,kind,reason,booking_id,created_by,created_at",
- "cleaner_autopilot":"user_id,districts,days,from_minute,to_minute,min_fee,max_per_day,ask_new_owner,paused_until,version,updated_at",
+ "cleaner_autopilot":"user_id,districts,days,from_minute,to_minute,min_fee,max_per_day,ask_new_owner,paused_until,version,updated_at,radius_km,home_longitude,home_latitude,kinds,sizes",
  "regular_cleaners":"property_id,owner_id,cleaner_id,created_at",
  "cleaning_holds":"job_id,owner_id,cleaner_id,property_id,amount,status,created_at,due_at,paid_at,paid_by,payout_note",
  "cleaning_commissions":"job_id,owner_id,cleaner_id,property_id,fee,rate_bp,amount,pair,mode,created_at",

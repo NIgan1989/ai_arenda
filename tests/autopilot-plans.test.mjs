@@ -68,6 +68,34 @@ test('cleaner rules decide what the AI takes: district, day, hours, pay, load, n
  }finally{f.db.close();}
 });
 
+test('the cleaner chooses the place too: how far it is, its kind and its size',async()=>{
+ const f=await fixture();try{
+  daytime(f);
+  const job=f.db.raw.prepare('SELECT j.*,p.district FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?').get(f.job.id);
+  await startCleanerPlan(f.cleaner,openRules);
+  const fits=async rules=>{await writeOperations(f.cleaner,'cleaner',['autopilot','rules'],{...openRules,...rules});return autopilotFits(f.db,'cleaner',job);};
+  // The fixture's flat: one room, a home to live in.
+  assert.equal(await fits({sizes:2}),false);assert.equal(await fits({sizes:1}),true);
+  assert.equal(await fits({sizes:3,kinds:['bath','venue']}),false);assert.equal(await fits({kinds:['stay']}),true);
+  // A distance needs the cleaner's point, and is promised only for a place that has a point of its own.
+  await assert.rejects(writeOperations(f.cleaner,'cleaner',['autopilot','rules'],{...openRules,kinds:[],radiusKm:5}),/геолокацию/);
+  const home={longitude:76.9512345,latitude:52.2854321};
+  f.db.raw.prepare('DELETE FROM property_locations WHERE property_id=?').run(f.property);
+  assert.equal(await fits({kinds:[],radiusKm:5,home}),false);
+  f.db.raw.prepare("INSERT INTO property_locations(property_id,longitude,latitude,source,address_fingerprint,version,updated_at) VALUES (?,?,?,'fixture','old address',1,?)").run(f.property,76.97,52.29,now());
+  // A point of an address the place no longer has is no point.
+  assert.equal(await fits({radiusKm:5,home}),false);
+  f.db.raw.prepare("UPDATE property_locations SET address_fingerprint=(SELECT city||'|'||district||'|'||address FROM properties WHERE id=property_id) WHERE property_id=?").run(f.property);
+  assert.equal(await fits({radiusKm:5,home}),true);assert.equal(await fits({radiusKm:1,home}),false);
+  // The point is kept to about a hundred metres; the rules wizard, which sends no terms, leaves them as they were.
+  let rules=(await planState(f.cleaner,'cleaner')).rules;assert.deepEqual(rules.home,{longitude:76.951,latitude:52.285});assert.equal(rules.radiusKm,1);
+  await writeOperations(f.cleaner,'cleaner',['autopilot','rules'],openRules);
+  rules=(await planState(f.cleaner,'cleaner')).rules;assert.equal(rules.radiusKm,1);assert.deepEqual(rules.home,{longitude:76.951,latitude:52.285});
+  // «Весь город» forgets the point.
+  assert.equal(await fits({radiusKm:0}),true);assert.equal((await planState(f.cleaner,'cleaner')).rules.home,null);
+ }finally{f.db.close();}
+});
+
 test('the cleaner autopilot accepts a fitting offer at once, and «Не могу сегодня» stops it until tomorrow',async()=>{
  const f=await fixture();try{
   daytime(f);await auto(f);await startCleanerPlan(f.cleaner,openRules);

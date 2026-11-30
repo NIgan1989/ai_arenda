@@ -14,9 +14,9 @@ import {T} from './tokens';
 export type OwnerDrop=''|'requests'|'places'|'calendar'|'actions';
 const backIcon=require('../assets/ui/chevron.png');
 
-function Round({icon,on,count=0,label,onPress}:{icon:MenuIcon;on:boolean;count?:number;label:string;onPress:()=>void}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{expanded:on}} onPress={onPress} style={({pressed})=>[h.capKind,pressed&&h.dim]}>
-  <View style={[h.capDot,on&&h.capDotOn]}><Image source={menuIcons[icon]} style={[h.capIcon,on&&{tintColor:C.surface}]} accessibilityIgnoresInvertColors/>{count>0&&<View pointerEvents="none" style={o.badge}><Text style={o.badgeText}>{count>9?'9+':count}</Text></View>}</View>
+function Round({icon,on,count=0,label,onPress,tone,switched,busy=false}:{icon:MenuIcon;on:boolean;count?:number;label:string;onPress:()=>void;tone?:string;switched?:boolean;busy?:boolean}){
+ return <Pressable accessibilityRole={switched===undefined?'button':'switch'} accessibilityLabel={label} accessibilityState={switched===undefined?{expanded:on}:{checked:switched,busy}} disabled={busy} onPress={onPress} style={({pressed})=>[h.capKind,(pressed||busy)&&h.dim]}>
+  <View style={[h.capDot,on&&h.capDotOn,on&&!!tone&&{backgroundColor:tone}]}><Image source={menuIcons[icon]} style={[h.capIcon,on&&{tintColor:C.surface}]} accessibilityIgnoresInvertColors/>{count>0&&<View pointerEvents="none" style={o.badge}><Text style={o.badgeText}>{count>9?'9+':count}</Text></View>}</View>
  </Pressable>;
 }
 
@@ -33,6 +33,32 @@ export function OwnerPlate({inset,title,line,alert=false,caret=true,waiting=0,dr
    <Round icon="zap" on={drop==='actions'} label={tr('Быстрые действия')} onPress={()=>toggle('actions')}/>
   </View></View>
   {!!drop&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
+}
+
+// The cleaner's top plate (concept «Владелец и исполнитель», 2026-11-30), of the same build: the first button puts the
+// cleaner on the line or takes them off it (green while on), the words say the day, then «Мой день» and the terms on
+// which cleanings come. What opens drops under the plate.
+export type CleanerDrop=''|'day'|'terms';
+export function CleanerPlate({inset,on,busy=false,can=true,title,line,alert=false,drop,onDrop,onSwitch,children}:{inset:number;on:boolean;busy?:boolean;can?:boolean;title:string;line:string;alert?:boolean;drop:CleanerDrop;onDrop:(drop:CleanerDrop)=>void;onSwitch:(on:boolean)=>void;children?:ReactNode}){
+ const {height}=useWindowDimensions(),toggle=(d:CleanerDrop)=>onDrop(drop===d?'':d);
+ return <>{!!drop&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>onDrop('')} style={StyleSheet.absoluteFill}/>}<View style={h.capRow}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
+   <View style={{width:inset}}/>
+   {can&&<Round icon="zap" on={on} tone={C.success} switched={on} busy={busy} label={tr('Принимаю предложения')} onPress={()=>onSwitch(!on)}/>}
+   <Pressable accessibilityRole="button" accessibilityLabel={title+'. '+line} accessibilityState={{expanded:drop==='day'}} onPress={()=>toggle('day')} style={({pressed})=>[h.grow,h.capWords,o.mid,pressed&&h.dim]}>
+    <View style={[h.capCity,o.fit]}><Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capTitle,{flexShrink:1},!on&&{color:C.muted}]}>{title}</Text></View>
+    {!!line&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line}</Text>}
+   </Pressable>
+   <Round icon="calendar" on={drop==='day'} label={tr('Мой день')} onPress={()=>toggle('day')}/>
+   <Round icon="sliders" on={drop==='terms'} label={tr('Условия')} onPress={()=>toggle('terms')}/>
+  </View></View>
+  {!!drop&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
+}
+
+/** The week as seven days to pick from: the day, its date and how many cleanings it holds; the picked one is dark. */
+export function WeekPick({days,value,onPick}:{days:{label:string;date:number;count:number}[];value:number;onPick:(index:number)=>void}){
+ return <View accessibilityRole="tablist" style={o.week}>{days.map((d,i)=><Pressable key={i} accessibilityRole="tab" accessibilityLabel={d.label+' '+d.date+(d.count?', '+tr('уборок: {n}',{n:d.count}):'')} accessibilityState={{selected:i===value}} onPress={()=>onPick(i)} style={({pressed})=>[o.pick,i===value&&o.pickOn,pressed&&h.dim]}>
+   <Text style={[o.dayText,i===value&&o.pickText]}>{d.label}</Text><Text style={[o.pickDate,i===value&&o.pickText]}>{d.date}</Text><View style={[o.pickDot,d.count>0&&{backgroundColor:i===value?C.surface:C.accent}]}/>
+  </Pressable>)}</View>;
 }
 
 /** A row of a dropped card: a place or a request, with what it is on the left and one more way on the right. */
@@ -68,4 +94,6 @@ const o=StyleSheet.create({
  week:{flexDirection:'row',gap:4,paddingVertical:8},day:{flex:1,alignItems:'center',gap:4},
  bar:{alignSelf:'stretch',height:32,borderRadius:R.sm,backgroundColor:C.surfaceAlt,justifyContent:'flex-end',overflow:'hidden'},fill:{backgroundColor:C.accent},
  dayText:{...type.caption,color:C.muted},
+ pick:{flex:1,minHeight:64,alignItems:'center',justifyContent:'center',gap:2,borderRadius:R.md,backgroundColor:C.surfaceAlt},pickOn:{backgroundColor:C.ink},pickText:{color:C.surface},
+ pickDate:{...type.body,color:C.ink,fontWeight:'600'},pickDot:{width:4,height:4,borderRadius:R.full},
 });
