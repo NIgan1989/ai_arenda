@@ -18,7 +18,8 @@ const chevron = require('../assets/ui/chevron.png');
 type Props = {
   draft: GuestDraft;
   // One part of the form (a token was tapped), or every condition as a list of sections.
-  only?: Section | 'all';
+  // 'rest': every condition but the type, the city and the time, which have their own buttons on the map plate.
+  only?: Section | 'all' | 'rest';
   onChange: (next: GuestDraft) => void;
   // Opens the point picker on the map; the point comes back through onChange.
   onPickPoint: () => void;
@@ -70,7 +71,7 @@ function Pick({ title, on, icon, onPress, disabled }: { title: string; on: boole
 export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe, onSubmit, busy, count, onFoot }: Props) {
   // Every condition at once (the three lines of the map plate): without the city and the type, which have their own
   // ways in on that plate (2026-11-30). What is left of «Где» is the district and the point.
-  const whole = only === 'all';
+  const whole = only === 'all' || only === 'rest';
   const hourly = draft.mode === 'hourly';
   const startMinutes = Number(draft.start.slice(11, 13)) * 60 + Number(draft.start.slice(14, 16));
   const units = draftUnits(draft);
@@ -98,7 +99,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const priceKey = draft.city + '|' + category + '|' + draft.mode, usual = useRef<{ key: string; low: number; high: number } | null>(null);
   if (count?.low && count.high) usual.current = { key: priceKey, low: count.low, high: count.high };
   const usualPrice = usual.current?.key === priceKey ? usual.current : null;
-  const [open, setOpen] = useState<Part[]>(['when', 'class', 'price']);
+  const [open, setOpen] = useState<Part[]>(only === 'rest' ? ['guests', 'price', 'class'] : ['when', 'class', 'price']);
   const [allKindsShown, setAllKindsShown] = useState(false), [allWishesShown, setAllWishesShown] = useState(false);
   const toggleWish = (id: string) =>
     onChange({ ...draft, features: draft.features.includes(id) ? draft.features.filter(v => v !== id) : [...draft.features, id] });
@@ -232,8 +233,8 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const foot = <><Text style={h.note}>{hall ? t('Цена зала считается на гостя. При отмене вся оплата возвращается.') : (hourly ? t('Депозит оплачивается отдельно.') : t('Выезд до 12:00. Депозит оплачивается отдельно.'))}</Text>
     {!onFoot && bar}</>;
   // One token was tapped: only its part of the form, with the way to the rest.
-  if (only !== 'all') return <>{sections(partsOf(only), false)}{foot}</>;
-  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind'), true)}{foot}</>;
+  if (!whole) return <>{sections(partsOf(only), false)}{foot}</>;
+  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind' && !(only === 'rest' && id === 'when')), true)}{foot}</>;
 }
 
 const f = StyleSheet.create({

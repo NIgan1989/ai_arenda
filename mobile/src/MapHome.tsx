@@ -48,6 +48,7 @@ import type {HeadAction} from './head-line';
 import {Action,Grip,SheetHeading,SheetRow,Stage,h,handleHeight,topInset} from './SheetParts';
 import {GuestForm} from './GuestForm';
 import {useFormCount} from './useFormCount';
+import type {FormCount} from './form-count';
 import {GuestTokens} from './GuestTokens';
 import {blamedTokens,guestTokens,type Section} from './guest-tokens';
 import {GuestResults,emptyAnswer} from './GuestResults';
@@ -116,24 +117,36 @@ function useNow(active:boolean){const [now,setNow]=useState(Date.now()/1000);use
 
 // The guest's answer on top of the map: back, the conditions in a capsule (a tap changes them), the filters, and the quick
 // steps under them (concept of 2026-11-25, as Airbnb and Vrbo).
-// The guest's top bar (2026-11-30): one plate in the row of the avatar, with three ways in and nothing doubled. The
-// house opens the types, the words with the city open the list of cities, the three lines open every other condition.
+// The guest's top bar (2026-11-30, the approved concept «всё в одной плашке»): one plate with four round buttons of one
+// size and the city between them. The avatar (drawn by the screen over the plate's first slot) opens the menu, the house
+// the types, the city its list, the clock the day and the hours, the three lines every other condition. What opens drops
+// under the plate; the button of what is open is dark.
 type CityRow={city:string;count:number};
-// How far the plate starts from the left edge: the avatar (or «Войти») stands before it in the same row.
-const PlateInset=createContext(52);
-function GuestFloatBar({title,line,busy,chips,choice,city,cities,onKind,onCity,onEdit}:{title:string;line:string;busy:boolean;chips:ReactNode;choice:{id:string;title:string};city:string;cities:CityRow[];onKind:()=>void;onCity:(city:string)=>void;onEdit:()=>void}){
- const [open,setOpen]=useState(false),[all,setAll]=useState(false),inset=useContext(PlateInset);
+type Drop=''|'city'|'time'|'filter';
+// The width of the plate's first slot: the avatar (or «Войти») stands there.
+const PlateInset=createContext(44);
+const clockIcon=require('../assets/menu/clock.png');
+// A part of the form in the dropped card: it scrolls, its button stays at the bottom.
+function DropForm({only,draft,onChange,onSubmit,busy,count,onNearMe,onPickPoint}:{only:'when'|'rest';draft:GuestDraft;onChange:(next:GuestDraft)=>void;onSubmit:()=>void;busy:boolean;count:FormCount|null;onNearMe?:()=>void;onPickPoint:()=>void}){
+ const [foot,setFoot]=useState<ReactNode>(null),{height}=useWindowDimensions();
+ return <View style={[h.cityList,h.dropForm,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={h.dropBody}><GuestForm only={only} draft={draft} onChange={onChange} onNearMe={onNearMe} onPickPoint={onPickPoint} onSubmit={onSubmit} busy={busy} count={count} onFoot={setFoot}/></ScrollView>{!!foot&&<View style={h.dropFoot}>{foot}</View>}</View>;
+}
+function GuestFloatBar({title,when,busy,chips,choice,city,cities,drop,form,onDrop,onKind,onCity}:{title:string;when:string;busy:boolean;chips:ReactNode;choice:{id:string;title:string};city:string;cities:CityRow[];drop:Drop;form:ReactNode;onDrop:(drop:Drop)=>void;onKind:()=>void;onCity:(city:string)=>void}){
+ const [all,setAll]=useState(false),inset=useContext(PlateInset);
  // Cities with places come first; the rest of Kazakhstan opens by its own row (and at once when no city has a place yet).
  const live=cities.filter(c=>c.count>0||c.city===city),rest=cities.filter(c=>!live.includes(c)),whole=all||!live.length;
- const row=(c:CityRow)=>{const on=c.city===city;return <Pressable key={c.city} accessibilityRole="radio" accessibilityLabel={c.city+(c.count?', '+c.count+' '+plural(c.count,'объект','объекта','объектов'):'')} accessibilityState={{checked:on}} onPress={()=>{setOpen(false);if(!on)onCity(c.city);}} style={({pressed})=>[h.cityRow,pressed&&h.dim]}><Text numberOfLines={1} style={[h.cityName,on&&h.cityOn]}>{c.city}</Text>{c.count>0&&<Text style={h.capLine}>{c.count}</Text>}{on&&<Text style={h.cityMark}>✓</Text>}</Pressable>;};
- return <>{open&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>setOpen(false)} style={StyleSheet.absoluteFill}/>}<View style={[h.capRow,{marginLeft:inset}]}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
-   <Pressable accessibilityRole="button" accessibilityLabel={tr('Категория: {title}. Выбрать',{title:choice.title})} disabled={busy} onPress={()=>{setOpen(false);onKind();}} style={({pressed})=>[h.capKind,pressed&&h.dim]}><KindIcon id={choice.id} size={22} color={C.ink}/><Image source={backIcon} style={h.capChevron} accessibilityIgnoresInvertColors/></Pressable>
-   <View style={h.capSep}/>
-   <Pressable accessibilityRole="button" accessibilityLabel={tr('Город: {v}. Выбрать',{v:title})} accessibilityState={{expanded:open,disabled:busy}} disabled={busy} onPress={()=>setOpen(v=>!v)} style={({pressed})=>[h.grow,h.capWords,pressed&&h.dim]}><View style={h.capCity}><Text numberOfLines={1} style={[h.capTitle,{flexShrink:1}]}>{title}</Text><Image source={backIcon} style={[h.capChevron,open&&{transform:[{rotate:'-90deg'}]}]} accessibilityIgnoresInvertColors/></View>{!!line&&<Text numberOfLines={1} style={h.capLine}>{line}</Text>}</Pressable>
-   <Pressable accessibilityRole="button" accessibilityLabel={tr('Условия поиска')+(line?': '+line:'')} disabled={busy} onPress={()=>{setOpen(false);onEdit();}} style={({pressed})=>[h.capKind,pressed&&h.dim]}><View style={h.sliders}><View style={[h.slider,{width:16}]}/><View style={[h.slider,{width:10}]}/><View style={[h.slider,{width:16}]}/></View></Pressable>
+ const row=(c:CityRow)=>{const on=c.city===city;return <Pressable key={c.city} accessibilityRole="radio" accessibilityLabel={c.city+(c.count?', '+c.count+' '+plural(c.count,'объект','объекта','объектов'):'')} accessibilityState={{checked:on}} onPress={()=>{onDrop('');if(!on)onCity(c.city);}} style={({pressed})=>[h.cityRow,pressed&&h.dim]}><Text numberOfLines={1} style={[h.cityName,on&&h.cityOn]}>{c.city}</Text>{c.count>0&&<Text style={h.capLine}>{c.count}</Text>}{on&&<Text style={h.cityMark}>✓</Text>}</Pressable>;};
+ const toggle=(d:Drop)=>onDrop(drop===d?'':d);
+ return <>{!!drop&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>onDrop('')} style={StyleSheet.absoluteFill}/>}<View style={h.capRow}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
+   <View style={{width:inset}}/>
+   <Pressable accessibilityRole="button" accessibilityLabel={tr('Категория: {title}. Выбрать',{title:choice.title})} disabled={busy} onPress={()=>{onDrop('');onKind();}} style={({pressed})=>[h.capKind,pressed&&h.dim]}><View style={h.capDot}><KindIcon id={choice.id} size={22} color={C.ink}/></View></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={tr('Город: {v}. Выбрать',{v:title})} accessibilityState={{expanded:drop==='city',disabled:busy}} disabled={busy} onPress={()=>toggle('city')} style={({pressed})=>[h.grow,h.capWords,pressed&&h.dim]}><View style={h.capCity}><Text numberOfLines={1} style={[h.capTitle,{flexShrink:1}]}>{title}</Text><Image source={backIcon} style={[h.capChevron,drop==='city'&&{transform:[{rotate:'-90deg'}]}]} accessibilityIgnoresInvertColors/></View></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={tr('Дата и время')+(when?': '+when:'')} accessibilityState={{expanded:drop==='time',disabled:busy}} disabled={busy} onPress={()=>toggle('time')} style={({pressed})=>[h.capKind,pressed&&h.dim]}><View style={[h.capDot,drop==='time'&&h.capDotOn]}><Image source={clockIcon} style={[h.capIcon,drop==='time'&&{tintColor:C.surface}]} accessibilityIgnoresInvertColors/></View></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={tr('Условия поиска')} accessibilityState={{expanded:drop==='filter',disabled:busy}} disabled={busy} onPress={()=>toggle('filter')} style={({pressed})=>[h.capKind,pressed&&h.dim]}><View style={[h.capDot,drop==='filter'&&h.capDotOn]}><View style={h.sliders}>{[16,10,16].map((width,i)=><View key={i} style={[h.slider,{width},drop==='filter'&&{backgroundColor:C.surface}]}/>)}</View></View></Pressable>
   </View></View>
-  {open&&<View style={h.cityList}><ScrollView accessibilityRole="radiogroup" accessibilityLabel={tr('Город')} keyboardShouldPersistTaps="handled">{live.map(row)}{!whole&&rest.length>0&&<Pressable accessibilityRole="button" accessibilityState={{expanded:false}} onPress={()=>setAll(true)} style={({pressed})=>[h.cityRow,pressed&&h.dim]}><Text style={[h.cityName,h.cityOn]}>{tr('Все города Казахстана')}</Text><Text style={h.capLine}>{rest.length}</Text></Pressable>}{whole&&rest.map(row)}</ScrollView></View>}
-  {!open&&chips}</>;
+  {drop==='city'&&<View style={h.cityList}><ScrollView accessibilityRole="radiogroup" accessibilityLabel={tr('Город')} keyboardShouldPersistTaps="handled">{live.map(row)}{!whole&&rest.length>0&&<Pressable accessibilityRole="button" accessibilityState={{expanded:false}} onPress={()=>setAll(true)} style={({pressed})=>[h.cityRow,pressed&&h.dim]}><Text style={[h.cityName,h.cityOn]}>{tr('Все города Казахстана')}</Text><Text style={h.capLine}>{rest.length}</Text></Pressable>}{whole&&rest.map(row)}</ScrollView></View>}
+  {(drop==='time'||drop==='filter')&&form}
+  {!drop&&chips}</>;
 }
 function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held,route,onRouteDone}:Common&{route?:{id:string;n:number}|null;onRouteDone?:()=>void;held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
@@ -487,13 +500,21 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  useEffect(()=>{if(snap<2&&(refine||listOpen)){setRefine('');setListOpen(false);}},[snap]);
  // The cities of the plate: how many places each has in the catalogue (the list starts with those that have any).
  const cityRows=useMemo(()=>{const n=new Map<string,number>();for(const p of (data.properties||[]) as Row[])if(mapCities[p.city])n.set(p.city,(n.get(p.city)||0)+1);return Object.keys(mapCities).map(c=>({city:c,count:n.get(c)||0})).sort((a,b)=>b.count-a.count);},[data.properties]),cityKey=cityRows.map(c=>c.count).join();
+ // What dropped under the plate. The day, the hours and the other conditions are changed on a copy: the search runs
+ // once, when the card closes (its button or a tap outside), not at every tap inside it.
+ const [drop,setDrop]=useState<Drop>(''),[pending,setPending]=useState<GuestDraft|null>(null);
+ const dropTo=(next:Drop)=>{if(pending&&JSON.stringify(pending)!==JSON.stringify(draft))change(pending);setPending(next==='time'||next==='filter'?draft:null);setDrop(next);};
+ const dropCount=useFormCount(pending||draft,!!pending&&!working);
  const capsule=tokens.filter(t=>t.id==='city'||t.id==='district').map(t=>t.title).join(', '),capsuleLine=tokens.filter(t=>t.id!=='city'&&t.id!=='district').map(t=>t.title).join(' · ');
  // The map with its card has no half-open sheet: a search that ends (find opens the sheet) or a held point puts it down.
  useEffect(()=>{if(floatOn&&snap!==0)expand(0);},[floatOn,snap]);
  useEffect(()=>{
   if(!floatOn){setFloat?.(null);return;}
-  setFloat?.(<GuestFloatBar title={capsule} line={capsuleLine} busy={working} chips={found?floatChips:null} choice={kindChoice(draft)} city={draft.city} cities={cityRows} onCity={next=>change({...draft,city:next,district:'',near:null})} onKind={()=>{setSelected('');setCatOpen(true);}} onEdit={()=>openPart('all')}/>);
- },[floatOn,capsule,capsuleLine,working,floatChips,found,kindChoice(draft).id,draft,cityKey]);
+  setFloat?.(<GuestFloatBar title={capsule} when={tokens.find(t=>t.id==='when')?.title||''} busy={working} chips={found?floatChips:null} choice={kindChoice(draft)} city={draft.city} cities={cityRows} drop={drop} onDrop={dropTo} onCity={next=>change({...draft,city:next,district:'',near:null})} onKind={()=>{setSelected('');setCatOpen(true);}}
+   form={pending?<DropForm key={drop} only={drop==='time'?'when':'rest'} draft={pending} onChange={setPending} onSubmit={()=>dropTo('')} busy={working} count={dropCount} onNearMe={meInCity?()=>setPending({...pending,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{dropTo('');setPicking(true);expand(0);}}/>:null}/>);
+ },[floatOn,capsule,working,floatChips,found,kindChoice(draft).id,draft,cityKey,drop,pending,dropCount]);
+ // The plate left the screen (a sheet, a trip, picking a point): nothing stays dropped.
+ useEffect(()=>{if(!floatOn&&drop){setDrop('');setPending(null);}},[floatOn]);
  useEffect(()=>()=>setFloat?.(null),[]);
  // Under the map: the guest's own stay or bookings in one line, then the homes; while searching or with nothing found, one card says so.
  const empty=preview&&!found?emptyAnswer(preview.empty,draft,narrowed):null;
@@ -1096,7 +1117,9 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
       toggle={data.profile ? { on: workOn, label: tr('Принимаю предложения'), busy: switching || account.busy, onChange: v => void setWork(v) } : undefined} />
   ) : null;
   // The avatar (or the owner's and the cleaner's plate) in the top left corner; on a computer it heads the panel.
-  const corner = !!plate && !floating ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={[h.menu, { width: 'auto' }]}>{menu}</View>;
+  // On the guest's map the avatar is the first button of the search plate: drawn over the plate's first slot, without a plate of its own.
+  const inPlate = floating && !desk && !plate && !!menu;
+  const corner = !!plate && !floating ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
   // The guest's bell and chats stand in the column of the map controls, at the right edge: the top row is the plate's.
   const sideChats = role === 'guest' && !desk && !!chats;
   const HERE_LABEL: Record<HereAction, string> = { settings: tr('Открыть настройки'), retry: tr('Ещё раз'), pick: tr('Указать на карте') };
@@ -1145,7 +1168,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             ))}</View></View>
       )}{!!notice && (
         <Text accessibilityLiveRegion="polite" style={h.mapNotice}>{notice}</Text>
-      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{floating && !desk && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth + 8}>{floatBar}</PlateInset.Provider></View>}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && floating && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
+      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && !inPlate && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{floating && !desk && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth}>{floatBar}</PlateInset.Provider></View>}{inPlate && corner}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && floating && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
             accessibilityRole="button"
             accessibilityLabel={snap === 0 ? tr('Развернуть панель') : tr('Свернуть панель')}
             onPress={() => setSnap(snap === 0 ? 1 : 0)}
