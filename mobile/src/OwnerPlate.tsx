@@ -9,8 +9,8 @@ import {T} from './tokens';
 
 // The owner's top plate (concept «Владелец: все экраны плашки», 2026-11-30), built as the guest's: round buttons of one
 // size and the main words between them. The avatar (drawn by the screen over the first slot) opens the menu, the next
-// button the guests' requests with how many wait, the words the owner's places, then the calendar and the quick
-// actions. What opens drops under the plate. Requests live only under their button: the sheet below is the autopilot's.
+// button the guests' requests with how many wait, the words the owner's places, then the calendar and the
+// cleanings. What opens drops under the plate. Requests live only under their button: the sheet below is the autopilot's.
 export type OwnerDrop=''|'requests'|'places'|'calendar'|'actions';
 const backIcon=require('../assets/ui/chevron.png');
 
@@ -30,7 +30,7 @@ export function OwnerPlate({inset,title,line,alert=false,caret=true,waiting=0,dr
     {!!line&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line.charAt(0).toLocaleUpperCase('ru')+line.slice(1)}</Text>}
    </Pressable>
    <Round icon="calendar" on={drop==='calendar'} label={tr('Календарь')} onPress={()=>toggle('calendar')}/>
-   <Round icon="zap" on={drop==='actions'} label={tr('Быстрые действия')} onPress={()=>toggle('actions')}/>
+   <Round icon="brush" on={drop==='actions'} label={tr('Уборки')} onPress={()=>toggle('actions')}/>
   </View></View>
   {!!drop&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
 }
