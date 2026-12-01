@@ -1,7 +1,5 @@
 import {DomainError} from './domain';
 import type {RentalService} from './service';
-import {dataUrlBytes} from './media-store';
-import {photoPrint} from './photo-decode';
 import {samePhoto} from './photo-print';
 import {askModelJSON,modelReady} from './ai-json';
 import {aiDataPermission} from './ai-data-permission';
@@ -19,14 +17,15 @@ import {epoch,uuid,q,one,rows,type Row} from './operation-core';
 export type DocFlag={state:'ok'|'risk';note:string};
 export const SOURCES=['camera','gallery'] as const;
 export const sourceOf=(v:unknown)=>SOURCES.includes(v as typeof SOURCES[number])?String(v):'';
-/** The print of an uploaded JPEG data URL; '' when it cannot be read. */
-export async function printOf(dataUrl:string){try{return await photoPrint(dataUrlBytes(dataUrl));}catch{return '';}}
+// The print is made in the background a minute after the upload (lib/photo-decode.ts sweepDocPrints), as for listing
+// photos: the decoder stays out of the request. '' means not yet, '-' means the photo cannot be read.
+const printed=(v:unknown)=>typeof v==='string'&&v.length===16;
 
 const sourceFlag=(source:string):DocFlag=>source==='camera'?{state:'ok',note:'Снято камерой приложения'}:{state:'risk',note:source==='gallery'?'Выбрано из галереи, а не снято камерой: может быть чужой снимок или скриншот':'Загружено старой версией приложения: неизвестно, снято ли камерой'};
 
 /** Where else the same picture was seen: an ID of another participant, a document of another owner, a listing photo. */
 export async function twinFlags(db:D1Database,print:string,ownerId:string,selfId:string):Promise<DocFlag[]>{
- if(!print)return [];
+ if(!printed(print))return [];
  const flags:DocFlag[]=[];
  const ids=await rows(db,"SELECT d.id,d.user_id,d.print,u.name FROM identity_docs d LEFT JOIN profiles u ON u.id=d.user_id WHERE d.print<>'' AND d.id<>?",selfId);
  const ownTwin=ids.find(d=>d.user_id===ownerId&&samePhoto(print,String(d.print)));
@@ -45,7 +44,7 @@ export async function twinFlags(db:D1Database,print:string,ownerId:string,selfId
 /** What the rules found about one photo, for the administrator's view. */
 export async function docFlags(db:D1Database,doc:Row,ownerId:string):Promise<DocFlag[]>{
  const twins=await twinFlags(db,String(doc.print||''),ownerId,String(doc.id));
- return [sourceFlag(String(doc.source||'')),...(twins.length?twins:doc.print?[{state:'ok' as const,note:'Снимок нигде больше не встречается'}]:[])];
+ return [sourceFlag(String(doc.source||'')),...(twins.length?twins:printed(doc.print)?[{state:'ok' as const,note:'Снимок нигде больше не встречается'}]:[])];
 }
 
 // The AI helper of the administrator looks at the photos only when the administrator asks (a direct action):

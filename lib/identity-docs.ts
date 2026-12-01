@@ -3,7 +3,7 @@ import type {RentalService} from './service';
 import {jpegInput} from './listings';
 import {dropPrivatePhotos,sweepPrivatePhotos} from './private-photos';
 import {epoch,uuid,q,one,rows,type Row,type OperationConfig} from './operation-core';
-import {sourceOf,printOf,docFlags,aiLook,lookFlags,setLook,tellAdmins,participantRole,type DocFlag} from './doc-checks';
+import {sourceOf,docFlags,aiLook,lookFlags,setLook,tellAdmins,participantRole,type DocFlag} from './doc-checks';
 import type {AIConfig} from './ai';
 
 // «Удостоверение личности»: every participant (guest, owner, performer) attaches a photo of the ID card once, in the
@@ -31,11 +31,11 @@ export async function saveIdentityDoc(s:RentalService,body:Row,config:AdminConfi
  const side=(body.side&&String(body.side) in SIDES?String(body.side):'') as Side|'',source=sourceOf(body.source);
  if(body.side&&!side)throw new DomainError('Выберите, какое это фото: лицевая, обратная сторона или селфи.');
  if(side&&await one(s.db,'SELECT 1 x FROM identity_docs WHERE user_id=? AND side=? AND checked_at IS NULL',s.userId,side))throw new DomainError('Это фото уже приложено. Уберите его, чтобы снять заново.',409);
- const image=jpegInput(body.data,'property'),docId=uuid(),key=config.BUCKET?'identity/'+docId+'.jpg':'',print=await printOf(image.data);
+ const image=jpegInput(body.data,'property'),docId=uuid(),key=config.BUCKET?'identity/'+docId+'.jpg':'';
  if(key){const binary=atob(image.data.split(',')[1]);await config.BUCKET!.put(key,Uint8Array.from(binary,ch=>ch.charCodeAt(0)),{httpMetadata:{contentType:'image/jpeg'}});}
  const first=!(await one(s.db,'SELECT 1 x FROM identity_docs WHERE user_id=? AND checked_at IS NULL',s.userId));
- const r=await q(s.db,'INSERT INTO identity_docs(id,user_id,data,object_key,width,height,bytes,created_at,side,source,print) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM identity_docs WHERE user_id=?)<?',
-  docId,s.userId,key?'':image.data,key,image.width,image.height,image.bytes,epoch(),side,source,print,s.userId,IDENTITY_LIMIT).run();
+ const r=await q(s.db,'INSERT INTO identity_docs(id,user_id,data,object_key,width,height,bytes,created_at,side,source) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM identity_docs WHERE user_id=?)<?',
+  docId,s.userId,key?'':image.data,key,image.width,image.height,image.bytes,epoch(),side,source,s.userId,IDENTITY_LIMIT).run();
  if(!r.meta.changes){if(key)await dropObjects(s.db,config.BUCKET,[key]);throw new DomainError('Приложено максимум фото: '+IDENTITY_LIMIT+' (две стороны и селфи).',409);}
  // The administrators hear about it once per set of photos: a push and a number in «Управление сервисом».
  if(first)await tellAdmins(s.db,config,'Удостоверение на проверку: '+(profile.name||'участник')+'. Админка → Проверки → Удостоверения.','identity:'+s.userId+':'+docId);

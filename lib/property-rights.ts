@@ -6,7 +6,7 @@ import {epoch,uuid,q,one,rows,type Row,type OperationConfig} from './operation-c
 import {autoReview} from './admin-autocheck';
 import {RIGHTS_REVIEW} from './participant-security';
 import {dropPrivatePhotos,sweepPrivatePhotos} from './private-photos';
-import {sourceOf,printOf,docFlags,aiLook,lookFlags,setLook,type DocFlag} from './doc-checks';
+import {sourceOf,docFlags,aiLook,lookFlags,setLook,type DocFlag} from './doc-checks';
 import type {AIConfig} from './ai';
 const drop=(db:D1Database,bucket:R2Bucket|undefined,keys:string[])=>dropPrivatePhotos(db,bucket,'property_right_docs',keys);
 export const RIGHTS_PREFIX='property-rights/';
@@ -51,14 +51,14 @@ export async function saveRightDoc(s:RentalService,role:Role,body:Row,config:Ope
  const p=await ownPlace(s,body.propertyId),kind=String(body.kind) as RightKind;
  if(!(kind in RIGHT_KINDS))throw new DomainError('Выберите: вы собственник или сдаёте в субаренду.');
  if(await approved(s.db,p.id))throw new DomainError('Жильё уже проверено. Чтобы заменить документ, напишите администратору.',409);
- const image=jpegInput(body.data,'property'),docId=uuid(),key=config.BUCKET?'property-rights/'+docId+'.jpg':'',source=sourceOf(body.source),print=await printOf(image.data);
+ const image=jpegInput(body.data,'property'),docId=uuid(),key=config.BUCKET?'property-rights/'+docId+'.jpg':'',source=sourceOf(body.source);
  if(key){const binary=atob(image.data.split(',')[1]);await config.BUCKET!.put(key,Uint8Array.from(binary,ch=>ch.charCodeAt(0)),{httpMetadata:{contentType:'image/jpeg'}});}
  // One kind per place: choosing the other kind starts the proof over, and the replaced photos leave the storage too.
  const replaced=(await rows(s.db,"SELECT object_key FROM property_right_docs WHERE property_id=? AND kind<>? AND object_key<>'' AND "+CURRENT_PROOF,p.id,kind)).map(d=>String(d.object_key));
  const r=await s.db.batch([
   q(s.db,'DELETE FROM property_right_docs WHERE property_id=? AND kind<>? AND '+CURRENT_PROOF,p.id,kind),
-  q(s.db,'INSERT INTO property_right_docs(id,property_id,owner_id,kind,data,object_key,width,height,bytes,created_at,address_revision,source,print) SELECT ?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT revision FROM review_property_bindings WHERE property_id=?),0),?,? WHERE (SELECT COUNT(*) FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+')<?',
-   docId,p.id,s.userId,kind,key?'':image.data,key,image.width,image.height,image.bytes,epoch(),p.id,source,print,p.id,RIGHT_LIMIT),
+  q(s.db,'INSERT INTO property_right_docs(id,property_id,owner_id,kind,data,object_key,width,height,bytes,created_at,address_revision,source) SELECT ?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT revision FROM review_property_bindings WHERE property_id=?),0),? WHERE (SELECT COUNT(*) FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+')<?',
+   docId,p.id,s.userId,kind,key?'':image.data,key,image.width,image.height,image.bytes,epoch(),p.id,source,p.id,RIGHT_LIMIT),
  ]);
  await drop(s.db,config.BUCKET,replaced);
  if(!r[1].meta.changes){if(key)await drop(s.db,config.BUCKET,[key]);throw new DomainError('Приложено максимум фото документа: '+RIGHT_LIMIT+'.',409);}

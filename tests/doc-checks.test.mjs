@@ -7,6 +7,7 @@ const {writePlatformAdmin}=await load('platform-admin');
 const {RIGHTS_REVIEW}=await load('participant-security');
 const {saveAIDataPermission,AI_DATA_POLICY_VERSION}=await load('ai-data-permission');
 const {RentalService}=await load('service');
+const {sweepDocPrints}=await load('photo-decode');
 // «Наладить проверки администратора» (2026-12-01): the administrator hears of an ID, sees whether a photo is real,
 // accepts or turns it down with a remark the participant gets as a push.
 const config={PLATFORM_ADMIN_IDS:'owner'};
@@ -32,11 +33,12 @@ test('the administrator sees where a photo came from and the same picture sent b
   const admin=new RentalService(f.db,'owner');
   await saveIdentityDoc(f.cleaner,{data:photo,side:'front',source:'gallery'},config);
   await saveIdentityDoc(f.guest,{data:photo,side:'front',source:'camera'},config);
+  assert.ok(await sweepDocPrints(f.db,undefined)>=2,'the prints are made in the background');
   const cleaner=await listIdentityDocs(admin,'cleaner',true),guest=await listIdentityDocs(admin,'guest',true);
   assert.equal(cleaner.docs[0].label,'Лицевая сторона');
   assert.ok(cleaner.docs[0].flags.some(x=>x.state==='risk'&&/галереи/.test(x.note)));
   assert.ok(guest.docs[0].flags.some(x=>x.state==='ok'&&/камерой/.test(x.note)));
-  if(R.prepare("SELECT print FROM identity_docs WHERE user_id='guest'").get().print)assert.ok(guest.docs[0].flags.some(x=>x.state==='risk'&&/другой участник: Cleaner/.test(x.note)),'the same picture from another person');
+  assert.equal(R.prepare("SELECT print FROM identity_docs WHERE user_id='guest'").get().print.length,16);assert.ok(guest.docs[0].flags.some(x=>x.state==='risk'&&/другой участник: Cleaner/.test(x.note)),'the same picture from another person');
   assert.ok(guest.checks.some(x=>/Нет селфи/.test(x.note)));
   assert.equal(guest.docs[0].print,undefined,'the print stays on the server');
   // The participant sees only their own photos, without the findings.

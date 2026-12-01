@@ -39,5 +39,20 @@ export async function sweepPrints(db:D1Database,bucket:R2Bucket|undefined,admins
   if(m.object_key&&!bytes?.length)continue;
   await savePrint(db,m.id,bytes??new Uint8Array(0));printed++;
  }
- return {printed,...await sweepTwins(db,admins)};
+ return {printed,docs:await sweepDocPrints(db,bucket),...await sweepTwins(db,admins)};
+}
+// The prints of ID photos and of documents of the right to let (lib/doc-checks.ts): only photos still waiting for a
+// look. '-' marks a photo that cannot be read, so it is not tried again.
+export async function sweepDocPrints(db:D1Database,bucket:R2Bucket|undefined,limit=12){
+ let printed=0;
+ for(const table of ['identity_docs','property_right_docs'] as const){
+  const waiting=await rows(db,`SELECT id,data,object_key FROM ${table} WHERE print='' AND checked_at IS NULL ORDER BY created_at DESC LIMIT ?`,limit);
+  for(const d of waiting){
+   let bytes:Uint8Array|null=null;
+   try{bytes=d.object_key?new Uint8Array(await (await bucket?.get(d.object_key))?.arrayBuffer()??new ArrayBuffer(0)):d.data?dataUrlBytes(d.data):null;}catch{bytes=null;}
+   if(d.object_key&&!bytes?.length)continue;
+   await q(db,`UPDATE ${table} SET print=? WHERE id=? AND print=''`,(bytes?.length?await photoPrint(bytes):'')||'-',d.id).run();printed++;
+  }
+ }
+ return printed;
 }
