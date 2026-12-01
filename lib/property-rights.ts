@@ -6,7 +6,7 @@ import {epoch,uuid,q,one,rows,type Row,type OperationConfig} from './operation-c
 import {autoReview} from './admin-autocheck';
 import {RIGHTS_REVIEW} from './participant-security';
 import {dropPrivatePhotos,sweepPrivatePhotos} from './private-photos';
-import {sourceOf,printOf,docFlags,aiLook,lookFlags,parseLook,type DocFlag} from './doc-checks';
+import {sourceOf,printOf,docFlags,aiLook,lookFlags,setLook,type DocFlag} from './doc-checks';
 import type {AIConfig} from './ai';
 const drop=(db:D1Database,bucket:R2Bucket|undefined,keys:string[])=>dropPrivatePhotos(db,bucket,'property_right_docs',keys);
 export const RIGHTS_PREFIX='property-rights/';
@@ -85,11 +85,11 @@ export async function listRightDocs(s:RentalService,propertyId:string,platformAd
  const docs=await rows(s.db,'SELECT id,kind,width,height,created_at,checked_at,source,print,ai FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+' ORDER BY created_at,id',p.id);
  // The administrator compares the name on the document with the profile and with the Kaspi recipient guests pay.
  const names=platformAdmin?await one(s.db,'SELECT u.name,d.recipient,d.pending_recipient FROM profiles u LEFT JOIN payout_details d ON d.user_id=u.id WHERE u.id=?',p.owner_id):null;
- const pending=docs.filter(d=>!d.checked_at),checks:DocFlag[]=platformAdmin?lookFlags(parseLook(pending.find(d=>d.ai)?.ai)):[];
+ const pending=docs.filter(d=>!d.checked_at),checks:DocFlag[]=platformAdmin?lookFlags(setLook(pending)):[];
  // The review waiting on this document, so the administrator can accept or turn it down from the place's page.
  const review=platformAdmin&&pending.length?await one(s.db,"SELECT id,version,reference FROM participant_reviews WHERE property_id=? AND role='owner' AND status='pending' ORDER BY created_at DESC LIMIT 1",p.id):null;
  const list=await Promise.all(docs.map(async({print:_p,ai:_a,...d})=>({...d,label:RIGHT_KINDS[d.kind as RightKind]||'',...(platformAdmin&&!d.checked_at?{flags:await docFlags(s.db,{id:d.id,print:_p,source:d.source},String(p.owner_id))}:{})})));
- return {docs:list,kinds:RIGHT_KINDS,need:RIGHT_DOCS,...(platformAdmin?{checks,aiChecked:!!pending.find(d=>d.ai),review}:{}),...(names?{names:{profile:names.name||'',recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
+ return {docs:list,kinds:RIGHT_KINDS,need:RIGHT_DOCS,...(platformAdmin?{checks,aiChecked:!!setLook(pending),review}:{}),...(names?{names:{profile:names.name||'',recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
 }
 export async function readRightDoc(s:RentalService,docId:string,config:OperationConfig={},platformAdmin=false){
  const d=await one(s.db,'SELECT d.*,p.owner_id place_owner FROM property_right_docs d JOIN properties p ON p.id=d.property_id WHERE d.id=?',docId);
@@ -110,8 +110,8 @@ export async function lookRightDocs(s:RentalService,body:Row,config:OperationCon
  const who=await one(s.db,'SELECT u.name,d.recipient FROM profiles u LEFT JOIN payout_details d ON d.user_id=u.id WHERE u.id=?',p.owner_id);
  const kind=String(docs[0].kind) as RightKind;
  const images=await Promise.all(docs.map(async(d,i)=>({label:'Страница '+(i+1),data:(await readRightDoc(s,String(d.id),config,true)).data})));
- const look=await aiLook(s,config,{what:RIGHT_DOCS[kind]+' на жильё по адресу: '+[p.city,p.address].filter(Boolean).join(', ')+'. Сверь адрес в документе с этим адресом и укажи в note, если он другой',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
- await s.db.batch([q(s.db,'UPDATE property_right_docs SET ai=? WHERE property_id=? AND checked_at IS NULL AND '+CURRENT_PROOF,JSON.stringify(look),p.id),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.owner_id,'rights.ai_look',epoch())]);
+ const look=await aiLook(s,config,{ownerId:String(p.owner_id),what:RIGHT_DOCS[kind]+' на жильё по адресу: '+[p.city,p.address].filter(Boolean).join(', ')+'. Сверь адрес в документе с этим адресом и укажи в note, если он другой',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
+ await s.db.batch([q(s.db,'UPDATE property_right_docs SET ai=? WHERE property_id=? AND checked_at IS NULL AND id IN ('+docs.map(()=>'?').join(',')+')',JSON.stringify(look),p.id,...docs.map(d=>d.id)),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.owner_id,'rights.ai_look',epoch())]);
  return {look,checks:lookFlags(look),message:look.verdict==='ok'?'ИИ не нашёл признаков подделки. Решение за вами.':'ИИ нашёл, на что посмотреть.'};
 }
 // A document turned down: its photos go, so the owner attaches another one (the limit counts only what is left).

@@ -68,10 +68,16 @@ test('the AI helper looks at the photos only on the administrator\'s tap, and on
   globalThis.fetch=async(url,request)=>{if(!String(url).includes('api.openai.com'))return real(url,request);calls.push(JSON.parse(request.body));
    return Response.json({id:'r1',usage:{input_tokens:10,output_tokens:5},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({verdict:'fake',document:'не документ',name_on_document:'',name_matches:null,selfie_holds_document:null,signs:['на фото обувь, а не документ'],note:'Попросите снять удостоверение.'})}]}]});};
   try{
+   // The participant never allowed sending their data to the AI: nothing leaves.
+   await assert.rejects(lookIdentity(admin,{userId:'guest'},ai),/не разрешил/);assert.equal(calls.length,0);
+   await saveAIDataPermission(f.guest,{allowed:true,expectedVersion:0,policyVersion:AI_DATA_POLICY_VERSION});
    const r=await lookIdentity(admin,{userId:'guest'},ai);
    assert.equal(calls.length,1);assert.ok(calls[0].input[0].content.some(p=>p.type==='input_image'));assert.equal(calls[0].store,false);
    assert.equal(r.look.verdict,'fake');assert.ok(r.checks.some(c=>c.state==='risk'&&/обувь/.test(c.note)));
    const view=await listIdentityDocs(admin,'guest',true);assert.equal(view.aiChecked,true);assert.ok(view.checks.some(c=>/подделку/.test(c.note)));
+   // A photo added after the look was not seen by the AI: the conclusion no longer stands for the set.
+   await saveIdentityDoc(f.guest,{data:photo,side:'selfie',source:'camera'},config);
+   const after=await listIdentityDocs(admin,'guest',true);assert.equal(after.aiChecked,false);assert.ok(!after.checks.some(c=>/подделку/.test(c.note)));
   }finally{globalThis.fetch=real;}
   await decideIdentity(new RentalService(f.db,'owner'),{userId:'guest',action:'confirm',namesMatch:true});
   assert.equal(R.prepare("SELECT ai FROM identity_docs WHERE user_id='guest'").get().ai,'','the AI answer goes with the photo');

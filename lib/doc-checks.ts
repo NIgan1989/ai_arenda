@@ -4,6 +4,7 @@ import {dataUrlBytes} from './media-store';
 import {photoPrint} from './photo-decode';
 import {samePhoto} from './photo-print';
 import {askModelJSON,modelReady} from './ai-json';
+import {aiDataPermission} from './ai-data-permission';
 import type {AIConfig} from './ai';
 import {epoch,uuid,q,one,rows,type Row} from './operation-core';
 
@@ -64,8 +65,11 @@ const lookInstructions='Ты помощник администратора се�
  'Если на фото не документ (предмет, обувь, пейзаж, чужая карточка, визитка, банковская карта), verdict=fake. Если сомневаешься, verdict=doubt. '+
  'Ничего не выдумывай: что не видно, то не утверждай. Решение принимает человек.';
 
-export async function aiLook(s:RentalService,config:AIConfig,args:{what:string;profile:string;recipient?:string;images:{label:string;data:string}[]}):Promise<AiLook>{
+export async function aiLook(s:RentalService,config:AIConfig,args:{ownerId:string;what:string;profile:string;recipient?:string;images:{label:string;data:string}[]}):Promise<AiLook>{
  if(!modelReady(config))throw new DomainError('ИИ не подключён на сервере.',503);
+ // The photos are the participant's data: they go to the model only if the participant allowed sending their data to
+ // the AI (lib/ai-data-permission.ts). The administrator's own permission and budget apply on top (askModelJSON).
+ if(!(await aiDataPermission({db:s.db,userId:args.ownerId} as unknown as RentalService)).allowed)throw new DomainError('Участник не разрешил передавать свои данные ИИ. Сверьте фото сами.',409);
  if(!args.images.length)throw new DomainError('Нет фото для проверки.',409);
  const content:Row[]=[{type:'input_text',text:'Ожидается: '+args.what+'. ФИО в профиле: '+(args.profile||'не указано')+(args.recipient?'. Получатель Kaspi: '+args.recipient:'')+'.'}];
  for(const image of args.images)content.push({type:'input_text',text:image.label},{type:'input_image',image_url:image.data,detail:'high'});
@@ -86,6 +90,8 @@ export function lookFlags(look:AiLook|null):DocFlag[]{
  return out;
 }
 export const parseLook=(v:unknown):AiLook|null=>{try{const x=JSON.parse(String(v||''));return x&&typeof x==='object'&&x.verdict?x as AiLook:null;}catch{return null;}};
+/** The AI's look holds for the set only if it saw exactly the photos waiting now: each of them carries the same answer. */
+export const setLook=(pending:Row[]):AiLook|null=>{const first=pending[0]?.ai;return first&&pending.every(d=>d.ai===first)?parseLook(first):null;};
 
 // Notices to the platform administrators: the same push and «Ждут вас» as a review (0113_admin_waiting.sql).
 export const adminIds=(config:{PLATFORM_ADMIN_IDS?:string})=>typeof config.PLATFORM_ADMIN_IDS==='string'?config.PLATFORM_ADMIN_IDS.split(',').map(v=>v.trim()).filter(Boolean):[];

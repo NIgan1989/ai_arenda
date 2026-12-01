@@ -3,7 +3,7 @@ import type {RentalService} from './service';
 import {jpegInput} from './listings';
 import {dropPrivatePhotos,sweepPrivatePhotos} from './private-photos';
 import {epoch,uuid,q,one,rows,type Row,type OperationConfig} from './operation-core';
-import {sourceOf,printOf,docFlags,aiLook,lookFlags,parseLook,tellAdmins,participantRole,type DocFlag} from './doc-checks';
+import {sourceOf,printOf,docFlags,aiLook,lookFlags,setLook,tellAdmins,participantRole,type DocFlag} from './doc-checks';
 import type {AIConfig} from './ai';
 
 // «Удостоверение личности»: every participant (guest, owner, performer) attaches a photo of the ID card once, in the
@@ -62,10 +62,10 @@ export async function listIdentityDocs(s:RentalService,userId:string,platformAdm
   const sides=new Set(pending.map(d=>String(d.side||'')));
   if(pending.some(d=>d.side)&&!sides.has('selfie'))checks.push({state:'risk',note:'Нет селфи с удостоверением: не видно, что документ в руках у самого участника'});
   if(pending.some(d=>d.side)&&!sides.has('front'))checks.push({state:'risk',note:'Нет лицевой стороны удостоверения'});
-  checks.push(...lookFlags(parseLook(pending.find(d=>d.ai)?.ai)));
+  checks.push(...lookFlags(setLook(pending)));
  }
  const list=await Promise.all(docs.map(async({print:_p,ai:_a,...d})=>({...d,label:SIDES[d.side as Side]||'',...(platformAdmin&&!d.checked_at?{flags:await docFlags(s.db,{id:d.id,print:_p,source:d.source},user)}:{})})));
- return {docs:list,checked:docs.some(d=>d.checked_at),...(platformAdmin?{checks,aiChecked:!!pending.find(d=>d.ai)}:{}),...(names?{names:{profile:names.name||'',roles:JSON.parse(names.roles||'[]'),recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
+ return {docs:list,checked:docs.some(d=>d.checked_at),...(platformAdmin?{checks,aiChecked:!!setLook(pending)}:{}),...(names?{names:{profile:names.name||'',roles:JSON.parse(names.roles||'[]'),recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
 }
 export async function readIdentityDoc(s:RentalService,docId:string,config:OperationConfig={},platformAdmin=false){
  const d=await one(s.db,'SELECT * FROM identity_docs WHERE id=?',required(docId,'Фото',100));
@@ -123,7 +123,7 @@ export async function lookIdentity(s:RentalService,body:Row,config:AdminConfig={
  if(!docs.length)throw new DomainError('Фото удостоверения нет или оно уже проверено.',409);
  const who=await one(s.db,'SELECT u.name,d.recipient FROM profiles u LEFT JOIN payout_details d ON d.user_id=u.id WHERE u.id=?',userId);
  const images=await Promise.all(docs.map(async d=>({label:SIDES[d.side as Side]||'Фото удостоверения',data:(await readIdentityDoc(s,String(d.id),config,true)).data})));
- const look=await aiLook(s,config,{what:'удостоверение личности гражданина Казахстана (или паспорт) и, если есть, селфи человека с этим удостоверением в руке',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
- await s.db.batch([q(s.db,'UPDATE identity_docs SET ai=? WHERE user_id=? AND checked_at IS NULL',JSON.stringify(look),userId),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,'identity.ai_look',epoch())]);
+ const look=await aiLook(s,config,{ownerId:userId,what:'удостоверение личности гражданина Казахстана (или паспорт) и, если есть, селфи человека с этим удостоверением в руке',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
+ await s.db.batch([q(s.db,'UPDATE identity_docs SET ai=? WHERE user_id=? AND checked_at IS NULL AND id IN ('+docs.map(()=>'?').join(',')+')',JSON.stringify(look),userId,...docs.map(d=>d.id)),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,'identity.ai_look',epoch())]);
  return {look,checks:lookFlags(look),message:look.verdict==='ok'?'ИИ не нашёл признаков подделки. Решение за вами.':'ИИ нашёл, на что посмотреть.'};
 }
