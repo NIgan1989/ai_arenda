@@ -1,6 +1,6 @@
 import {DomainError} from './domain';
 import {epoch,uuid,q,one,rows,hash,type Row,type OperationConfig} from './operation-core';
-import {decideParticipantReview} from './participant-security';
+import {decideParticipantReview,RIGHTS_REVIEW} from './participant-security';
 import type {RentalService} from './service';
 import {hasContacts,MIN_PHOTOS,CURRENT_PROOF} from './listing-rules';
 import {photoTwins,twinsNote} from './photo-print';
@@ -103,7 +103,10 @@ async function cleanerFacts(db:D1Database,review:Row):Promise<CleanerFacts|null>
  return p?{name:p.name||'',avatar:!!p.avatar_id,rejectedBefore:p.rejected||0,openComplaints:p.complaints||0,identity:Number(id?.n)||0}:null;
 }
 export async function reviewChecks(db:D1Database,review:Row):Promise<ReviewCheck[]|null>{
- if(review.role==='owner'&&review.property_id){const f=await flatFacts(db,review);return f&&flatChecks(f);}
+ if(review.role==='owner'&&review.property_id){const f=await flatFacts(db,review);if(!f)return null;
+  // A review of the document alone (the place is approved and shown already): what the place lacks is not asked again,
+  // otherwise the review waits on the owner and the administrator never hears of the document.
+  const checks=flatChecks(f);return String(review.reference||'').startsWith(RIGHTS_REVIEW)?checks.filter(c=>c.state!=='fix'):checks;}
  if(review.role==='cleaner'){const f=await cleanerFacts(db,review);return f&&cleanerChecks(f);}
  return null;
 }

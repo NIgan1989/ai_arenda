@@ -45,16 +45,18 @@ function useRightsEdit(propertyId:string){
  const [kind,setKind]=useState<Kind>('owner'),[busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean}|null>(null),[open,setOpen]=useState('');
  // The kind follows what is attached, as it did after every load.
  useEffect(()=>{if(docs[0])setKind(docs[0].kind);},[docs]);
- async function add(){setBusy(true);setSaid(null);try{
-  const images=await pickImages(false,1);
-  for(const image of images){const v=await request('/api/operations/rights/save',{propertyId,kind,data:await jpegData(image)},undefined,undefined,'owner');setSaid({text:v.message,error:false});}
+ // The camera first (2026-12-01): a photo of the paper itself is harder to fake; the gallery stays for an eGov
+ // statement saved on the phone, and the administrator sees where each photo came from.
+ async function add(camera=true){setBusy(true);setSaid(null);try{
+  const images=await pickImages(camera,1);
+  for(const image of images){const v=await request('/api/operations/rights/save',{propertyId,kind,data:await jpegData(image),source:camera?'camera':'gallery'},undefined,undefined,'owner');setSaid({text:v.message,error:false});}
   if(images.length)await reload();
  }catch(e){setSaid({text:e instanceof Error&&e.message?e.message:t('Не удалось приложить фото.'),error:true});}finally{setBusy(false);}}
  async function remove(id:string){setBusy(true);setSaid(null);try{
   const v=await request('/api/operations/rights/remove',{id},undefined,undefined,'owner');setSaid({text:v.message,error:false});await reload();
  }catch(e){setSaid({text:e instanceof Error&&e.message?e.message:t('Не удалось убрать фото.'),error:true});}finally{setBusy(false);}}
  const switching=docs.length>0&&docs[0].kind!==kind;
- const addTitle=docs.length&&!switching?t('Приложить ещё страницу'):t('Приложить фото документа');
+ const addTitle=docs.length&&!switching?t('Сфотографировать ещё страницу'):t('Сфотографировать документ');
  return {docs,need,loading,kind,setKind,busy,said,open,setOpen,add,remove,switching,addTitle};
 }
 
@@ -98,6 +100,7 @@ export function RightsSheet({propertyId,approved,kind,onBack,onClose}:{propertyI
   {!approved&&<EditChips label={t('Кто вы')} value={x.kind} options={[['owner',t('Я собственник')],['sublease',isVenue(kind)?t('Арендую помещение'):t('Сдаю в субаренду')]]} onChange={x.setKind} disabled={x.busy}/>}
   {!approved&&!!x.need[x.kind]&&<Text style={r.note}>{t('Нужно фото: {v}.',{v:t(x.need[x.kind])})}</Text>}
   <RightsPages docs={x.docs} open={x.open} setOpen={x.setOpen} busy={x.busy}/>
+  {!approved&&x.docs.length<4&&<Pressable accessibilityRole="button" disabled={x.busy} hitSlop={8} onPress={()=>void x.add(false)}><Text style={r.gallery}>{t('Выбрать из галереи (выписка eGov)')}</Text></Pressable>}
   {x.switching&&<Text style={r.note}><Text style={{color:editDot.missing}}>● </Text>{t('Новое фото заменит уже приложенные документы.')}</Text>}
   {!!x.said&&<EditNote text={x.said.text} tone={x.said.error?'error':undefined}/>}
   <Text style={r.note}>{t('Фото видит только администратор сервиса')}</Text>
@@ -114,7 +117,7 @@ export function RightDocs({propertyId,approved,kind}:{propertyId:string;approved
   {!approved&&!!x.need[x.kind]&&<Text style={r.note}>{t('Нужно фото: {v}.',{v:t(x.need[x.kind])})}</Text>}
   {x.switching&&<Text style={r.note}><Text style={{color:editDot.missing}}>● </Text>{t('Новое фото заменит уже приложенные документы.')}</Text>}
   <RightsPages docs={x.docs} open={x.open} setOpen={x.setOpen} busy={x.busy} onRemove={approved?undefined:id=>void x.remove(id)}/>
-  {!approved&&x.docs.length<4&&<EditButton line title={x.addTitle} busy={x.busy&&t('Прикладываем…')} onPress={()=>void x.add()}/>}
+  {!approved&&x.docs.length<4&&<><EditButton line title={x.addTitle} busy={x.busy&&t('Прикладываем…')} onPress={()=>void x.add()}/><Pressable accessibilityRole="button" disabled={x.busy} hitSlop={8} onPress={()=>void x.add(false)}><Text style={r.gallery}>{t('Выбрать из галереи (выписка eGov)')}</Text></Pressable></>}
   {!!x.said&&<EditNote text={x.said.text} tone={x.said.error?'error':undefined}/>}
  </View>;
 }
@@ -123,6 +126,7 @@ const R=T.radius;
 const r=StyleSheet.create({
  card:{gap:12,padding:16,borderRadius:R.lg,borderWidth:StyleSheet.hairlineWidth,borderColor:C.lineStrong,backgroundColor:C.surface},
  title:{...type.label,color:C.ink,fontWeight:'600'},
+ gallery:{...type.caption,color:C.muted,textDecorationLine:'underline',textAlign:'center'},
  note:{...type.label,color:C.muted},
  row:{flexDirection:'row',flexWrap:'wrap',gap:8},
  page:{gap:4,alignItems:'center'},

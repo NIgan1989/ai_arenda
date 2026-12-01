@@ -31,9 +31,10 @@ export function Photo({id,avatar=false,alt,size=48,fill=false,name,solid}:{id?:s
  return uri?<Image source={{uri}} accessibilityLabel={alt} style={avatar?[m.avatar,avatarSize]:fill?m.fill:m.photo} resizeMode="cover" onError={()=>setLoaded(null)}/>:<View accessibilityRole="image" accessibilityLabel={alt} style={avatar?[m.avatarPlaceholder,avatarSize,!!(name?.trim()&&solid)&&{backgroundColor:solid}]:fill?[m.placeholder,m.fill]:m.placeholder}>{avatar?(name?.trim()?<Text style={{fontSize:Math.round(size*.36),lineHeight:Math.round(size*.44),fontWeight:'600',color:solid?C.onAccent:C.inkSoft}}>{avatarInitials(name)}</Text>:<Image source={require('../assets/navigation/account.png')} style={{width:26,height:26,tintColor:C.accent}}/>):<Image source={require('../assets/navigation/properties.png')} style={{width:28,height:28,tintColor:C.accent}}/>}</View>;
 }
 // Picks photos from the library (several at once when limit>1) or takes one with the camera; empty when cancelled.
-export async function pickImages(camera=false,limit=1):Promise<ImagePicker.ImagePickerAsset[]>{
- if(camera){const permission=await ImagePicker.requestCameraPermissionsAsync();if(!permission.granted)throw Error(t('Доступ к камере не разрешён. Можно выбрать готовое фото.'));}
- const result=camera?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:1,exif:false}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:1,exif:false,allowsMultipleSelection:limit>1,selectionLimit:Math.max(1,limit),orderedSelection:true});
+// selfie: the front camera (a selfie with the ID in the hand); noGallery: the camera is the only way (documents).
+export async function pickImages(camera=false,limit=1,{selfie=false,noGallery=false}:{selfie?:boolean;noGallery?:boolean}={}):Promise<ImagePicker.ImagePickerAsset[]>{
+ if(camera){const permission=await ImagePicker.requestCameraPermissionsAsync();if(!permission.granted)throw Error(noGallery?t('Разрешите доступ к камере в настройках телефона: документ снимается только камерой приложения.'):t('Доступ к камере не разрешён. Можно выбрать готовое фото.'));}
+ const result=camera?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:1,exif:false,...(selfie?{cameraType:ImagePicker.CameraType.front}:{})}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:1,exif:false,allowsMultipleSelection:limit>1,selectionLimit:Math.max(1,limit),orderedSelection:true});
  return result.canceled?[]:result.assets.slice(0,Math.max(1,limit));
 }
 // Shrinks one picked photo and saves it; returns the stored photo id.

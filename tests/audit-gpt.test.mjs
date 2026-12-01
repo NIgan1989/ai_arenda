@@ -29,7 +29,7 @@ test('an ID photo whose delete failed keeps its pointer and is deleted by the sw
   assert.equal(BUCKET.stored.size,2);
   const left=R.prepare("SELECT object_key,checked_at FROM identity_docs WHERE user_id='guest'").get();
   assert.ok(left.object_key&&left.checked_at,'checked, but the pointer stays until the photo is really gone');
-  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'identity:checked:%'").get().body,/будет удалено/);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'guest:identity-checked:%'").get().body,/будет удалено/);
   // A refused photo whose delete failed has no row any more; the sweep finds it in the storage.
   await decideIdentity(admin,{userId:'cleaner',action:'reject',reason:'Размыто.'},{BUCKET});
   assert.equal(BUCKET.stored.size,2);
