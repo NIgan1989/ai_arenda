@@ -1,15 +1,16 @@
 import {DomainError} from './domain';
 import {one,rows,q,epoch,type Row} from './operation-core';
+import {IDENTITY_WAITING} from './identity-docs';
 
 // «Ждут вас» of the platform administrator (thread «Показать в админке, что ждёт действия», 2026-11-28).
-// The same numbers as the lists of «Управление сервисом»: a review the AI left to the administrator, an urgent or
+// The same numbers as the lists of «Управление сервисом»: a review the AI left to the administrator, an ID to look at, an urgent or
 // overdue appeal, an open complaint, a card charge the bank never answered, and the autopilot's signals («гость ждёт
 // заселения», «уборка просрочена»…) that so far went only to Telegram. The count is shown before the Telegram code
 // (only the numbers, no names); the signals themselves are read after it, and «Понятно» takes one off the list.
 export const SIGNAL_DAYS=3;
 // Notices of the administrator that are not signals: reviews, appeals and complaints have their own lists,
 // the morning digest and the sign-in notices of the administrator's own account ask nothing.
-const NOT_SIGNALS=['review','issue','issue-urgent','issue-overdue','objection','digest','factor-ok','factor-failed'];
+const NOT_SIGNALS=['review','identity','issue','issue-urgent','issue-overdue','objection','digest','factor-ok','factor-failed'];
 const notSignal=NOT_SIGNALS.map(()=>"n.dedupe NOT LIKE ?").join(' AND ');
 const notArgs=NOT_SIGNALS.map(k=>'admin:'+k+':%');
 const signalWhere=`n.user_id=? AND n.dedupe LIKE 'admin:%' AND n.created_at>? AND ${notSignal} AND NOT EXISTS(SELECT 1 FROM admin_signal_done d WHERE d.user_id=n.user_id AND d.notification_id=n.id)`;
@@ -18,15 +19,17 @@ const signalArgs=(userId:string,now:number)=>[userId,now-SIGNAL_DAYS*86400,...no
 export const STUCK_CHARGE=900;
 
 export async function adminWaiting(db:D1Database,userId:string,now=epoch()){
- const [reviews,issues,reports,charges,signals]=await Promise.all([
+ const [reviews,issues,reports,charges,signals,ids]=await Promise.all([
   one(db,"SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),
   one(db,"SELECT COUNT(*) count FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?)",now,userId),
   one(db,"SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count"),
   one(db,"SELECT COUNT(*) count FROM card_charges WHERE status='unknown' OR (status='started' AND created_at<?)",now-STUCK_CHARGE),
   one(db,`SELECT COUNT(*) count FROM notifications n WHERE ${signalWhere}`,...signalArgs(userId,now)),
+  // An ID waiting for a look (lib/identity-docs.ts): before 2026-12-01 nothing lit up when one came.
+  one(db,IDENTITY_WAITING),
  ]);
- const n={reviews:Number(reviews?.count)||0,issues:Number(issues?.count)||0,reports:Number(reports?.count)||0,charges:Number(charges?.count)||0,signals:Number(signals?.count)||0};
- return {...n,work:n.reviews+n.issues+n.reports,total:n.reviews+n.issues+n.reports+n.charges+n.signals};
+ const n={reviews:Number(reviews?.count)||0,ids:Number(ids?.count)||0,issues:Number(issues?.count)||0,reports:Number(reports?.count)||0,charges:Number(charges?.count)||0,signals:Number(signals?.count)||0};
+ return {...n,work:n.reviews+n.ids+n.issues+n.reports,total:n.reviews+n.ids+n.issues+n.reports+n.charges+n.signals};
 }
 
 // The signals themselves, newest first: the notice's own words and its kind (silence-checkin, overdue-job…).

@@ -12,7 +12,7 @@ import {cardChargesAdmin,cardChargesAction} from './service-dues';
 import {buildRuntimeHealth} from './runtime-health';
 import {integrationStatus} from './delivery';
 import {adminWaiting,adminSignals,adminSignalDone} from './admin-waiting';
-import {securityState,decideParticipantReview,adminApproveProperty} from './participant-security';
+import {securityState,decideParticipantReview,adminApproveProperty,RIGHTS_REVIEW} from './participant-security';
 import {governanceState,savePilotPolicy,updateOperatorTicket} from './pilot-governance';
 import {operationalHealth,retryBackgroundJob} from './background';
 import {aiBudgetState} from './ai-budget';
@@ -20,8 +20,8 @@ import {publicPoint,mapCities} from './map-workspace';
 import {adminLiveMap} from './admin-map';
 import {AI_REVIEWER,sweepReviews} from './admin-autocheck';
 import {safetyAction} from './account-safety';
-import {listRightDocs,readRightDoc,settleRightDocs} from './property-rights';
-import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity} from './identity-docs';
+import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} from './property-rights';
+import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity} from './identity-docs';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
 import {bypassWatch,warnBypass} from './bypass-watch';
 import {adminClassList,adminSetClass} from './stay-class-db';
@@ -124,16 +124,21 @@ export async function writePlatformAdmin(service:RentalService,route:string,body
  }
  if(route==='properties/approve'){if(body.confirmed!==true)throw new DomainError('Подтвердите, что проверили жильё и владельца.');namesChecked(body);const r=await adminApproveProperty(service,body);await settleRightDocs(service.db,String(body.propertyId),service.userId,config);const owner=await one(service.db,'SELECT owner_id FROM properties WHERE id=?',String(body.propertyId));if(owner)await settleIdentity(service.db,owner.owner_id,service.userId,config);return r;}
  if(route==='identity/decide')return decideIdentity(service,body,config);
+ if(route==='identity/ai')return lookIdentity(service,body,config);
+ if(route==='rights/ai')return lookRightDocs(service,body,config);
  if(route==='restrictions/decide')return restrictAccount(service,body,true);
  if(route==='classes/set')return adminSetClass(service,body);
  if(route==='bypass/warn')return warnBypass(service,body,true);
  if(route==='properties/unlist')return unlistPlace(service,body,true);
  if(route==='reviews/decide'){
   if(body.confirmed!==true)throw new DomainError('Подтвердите фактическую проверку сведений.');
-  const review=await one(service.db,'SELECT role,property_id FROM participant_reviews WHERE id=?',String(body.id||''));
+  const review=await one(service.db,'SELECT role,property_id,reference FROM participant_reviews WHERE id=?',String(body.id||''));
   const approving=body.status==='approved'&&review&&['owner','cleaner'].includes(review.role),place=approving&&review.role==='owner'&&review.property_id;if(approving)namesChecked(body);
   const r=await decideParticipantReview(service,body,true);
   if(place)await settleRightDocs(service.db,review.property_id,service.userId,config);
+  // A document of the right turned down (a review of the document alone, or the administrator said the document is the
+  // reason): its photos go and the owner attaches another one; the reason reached the owner with the decision.
+  if(body.status==='rejected'&&review?.property_id&&(String(review.reference||'').startsWith(RIGHTS_REVIEW)||body.rejectRights===true))await dropRightDocs(service.db,review.property_id,config);
   if(approving){const who=await one(service.db,'SELECT user_id FROM participant_reviews WHERE id=?',String(body.id));if(who)await settleIdentity(service.db,who.user_id,service.userId,config);}
   return r;
  }

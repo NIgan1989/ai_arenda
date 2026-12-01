@@ -11,9 +11,9 @@ test('the ID is optional for a guest; only the administrator sees the photo',asy
   const start=now()+2*86400,request=key=>f.guest.createBooking({propertyId:f.property,start:iso(start),end:iso(start+3*3600),guests:1,billingMode:'hourly',requestKey:key,acceptTerms:true});
   assert.ok((await request('no-id')).id,'a guest without an ID still sends a request');
   const first=await saveIdentityDoc(f.guest,{data:photo});assert.match(first.message,/только администратор/);
-  await saveIdentityDoc(f.guest,{data:photo});
-  await assert.rejects(saveIdentityDoc(f.guest,{data:photo}),e=>e.status===409,'front and back only');
-  const docs=(await listIdentityDocs(f.guest,'')).docs;assert.equal(docs.length,2);
+  await saveIdentityDoc(f.guest,{data:photo});await saveIdentityDoc(f.guest,{data:photo});
+  await assert.rejects(saveIdentityDoc(f.guest,{data:photo}),e=>e.status===409,'two sides and a selfie only');
+  const docs=(await listIdentityDocs(f.guest,'')).docs;assert.equal(docs.length,3);
   await assert.rejects(readIdentityDoc(f.owner,docs[0].id),e=>e.status===404,'the owner never sees it');
   assert.match((await readIdentityDoc(new RentalService(f.db,'admin'),docs[0].id,{},true)).data,/^data:image\/jpeg/);
   await removeIdentityDoc(f.guest,{id:docs[1].id});
@@ -36,12 +36,12 @@ test('the administrator confirms the ID (photos deleted) or turns it down with a
   assert.equal(stored.size,1,'the confirmed photo left the storage');
   assert.equal(R.prepare("SELECT data||object_key v FROM identity_docs WHERE user_id='guest'").get().v,'');
   await assert.rejects(saveIdentityDoc(f.guest,{data:photo}),e=>e.status===409,'replaced only through support');
-  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'identity:checked:%'").get().body,/подтвердил/);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'guest:identity-checked:%'").get().body,/подтвердил/);
   // Turned down: the photos go, the person learns why and attaches again.
   await assert.rejects(decideIdentity(admin,{userId:'cleaner',action:'reject'},{BUCKET}),/Причина/);
   await decideIdentity(admin,{userId:'cleaner',action:'reject',reason:'Фото размыто.'},{BUCKET});
   assert.equal((await identityOf(f.db,'cleaner')).attached,0);assert.equal(stored.size,0);
-  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND dedupe LIKE 'identity:rejected:%'").get().body,/Фото размыто/);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND dedupe LIKE 'cleaner:identity-rejected:%'").get().body,/Фото размыто/);
   assert.equal((await identityQueue(f.db)).length,0);
  }finally{f.db.close();}
 });

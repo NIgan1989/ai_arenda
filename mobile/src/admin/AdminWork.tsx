@@ -1,10 +1,10 @@
 import {t} from '../../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
-import {View,Text,Image,Switch,StyleSheet} from 'react-native';
+import {View,Text,Image,Switch,Pressable,StyleSheet} from 'react-native';
 import {request} from '../api';
 import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
-import {C} from '../styles';
+import {C,type} from '../styles';
 import {T} from '../tokens';
 import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,money,when,span,roleName,upper,uid,type Row} from './kit';
 import type {Go} from './AdminHub';
@@ -18,14 +18,14 @@ type Nav={go:Go;back:()=>void};
 export const waitingReviews=(d:Row)=>{const auto=!!d.policy?.ai_review;return (d.pendingReviews||[] as Row[]).filter((r:Row)=>!auto||r.ai_verdict!=='fix');};
 export const waitingIssues=(d:Row)=>{const now=Date.now()/1000,me=d.currentUserId;return (d.tickets||[] as Row[]).filter((x:Row)=>x.status!=='resolved'&&(x.priority==='urgent'||x.deadline<=now||x.assigned_to===me));};
 
-export function Reviews({go}:Nav){
- const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'ids'|'done'>('yours'),ids=useAdmin(tab==='ids'?'identity':null);
+export function Reviews({go,start}:Nav&{start?:string}){
+ const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'ids'|'done'>(start==='ids'?'ids':'yours'),ids=useAdmin('identity');
  if(!d.data)return <Loading error={d.error}/>;
  const auto=!!d.data.policy?.ai_review,pending:Row[]=d.data.pendingReviews||[],decided:Row[]=d.data.aiDecided||[];
  const yours=waitingReviews(d.data),waiting=auto?pending.filter(r=>r.ai_verdict==='fix'):[];
  const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
  return <View>
-  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['waiting',t('Ждут участника'),waiting.length],['ids',t('Удостоверения')],['done',t('Решено ИИ'),decided.length]]}/>
+  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['waiting',t('Ждут участника'),waiting.length],['ids',t('Удостоверения'),(ids.data?.queue||[]).length],['done',t('Решено ИИ'),decided.length]]}/>
   {tab==='yours'&&<Group>{yours.length?yours.map(line):<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group>}
   {tab==='waiting'&&<><Group>{waiting.length?waiting.map(line):<Line title={t('Никто не дорабатывает заявку')}/>}</Group><Note text={t('ИИ уже написал, что добавить, и одобрит сам, когда всё будет на месте.')}/></>}
   {tab==='ids'&&(!ids.data?<Loading error={ids.error}/>:<Group>{(ids.data.queue||[]).length?(ids.data.queue as Row[]).map(q=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>):<Line title={t('Новых удостоверений нет')}/>}</Group>)}
@@ -35,31 +35,60 @@ export function Reviews({go}:Nav){
  </View>;
 }
 
+async function docsOf(path:string,photo:string):Promise<Row>{
+ const r=await request('/api/admin/'+path);
+ const docs=await Promise.all((r.docs||[]).filter((d:Row)=>!d.checked_at).map(async(d:Row)=>({...d,uri:(await request('/api/admin/'+photo+encodeURIComponent(d.id)).catch(()=>null))?.data||''})));
+ return {...r,docs};
+}
 // The documents of a request, seen only by the administrator: loaded on a tap, the photos are deleted after the decision.
-export function Docs({path,photo,title}:{path:string;photo:string;title:string}){
- const [open,setOpen]=useState(false),[v,setV]=useState<Row|null>(null),[error,setError]=useState('');
- async function load(){setOpen(o=>!o);if(v)return;try{const r=await request('/api/admin/'+path);const docs=await Promise.all((r.docs||[]).filter((d:Row)=>!d.checked_at).map(async(d:Row)=>({...d,uri:(await request('/api/admin/'+photo+encodeURIComponent(d.id)).catch(()=>null))?.data||''})));setV({...r,docs});}catch(e){setError(e instanceof Error?e.message:t('Не получилось.'));}}
- const n=v?.docs?.length;
- return <><Line icon="file" title={title} value={v?(v.checked?t('проверено'):n?t('фото: {n}',{n}):t('не приложено')):undefined} onPress={()=>void load()}/>
-  {open&&<View style={w.docs}>{error?<Text style={a.note}>{error}</Text>:!v?<Text style={a.note}>{t('Загружаем…')}</Text>:<>
+// Under each photo: which one it is and what the rules found (camera or gallery, the same picture elsewhere); above them
+// what is missing in the set and what the AI helper said. «Проверить фото ИИ» asks the AI only on the administrator's tap.
+// open: shown at once (the page of one ID). onState: the parent hears whether anything waits for a decision.
+export function Docs({path,photo,title,ai,open:start=false,onState}:{path:string;photo:string;title:string;ai?:{route:string;body:Row};open?:boolean;onState?:(v:Row)=>void}){
+ const [open,setOpen]=useState(start),[v,setV]=useState<Row|null>(null),[error,setError]=useState(''),[big,setBig]=useState(''),[asking,setAsking]=useState(false);
+ const failed=(e:unknown)=>setError(e instanceof Error?e.message:t('Не получилось.'));
+ const got=(next:Row)=>{setV(next);onState?.(next);};
+ async function load(){setOpen(o=>!o);if(v)return;try{got(await docsOf(path,photo));}catch(e){failed(e);}}
+ useEffect(()=>{if(!start)return;let live=true;docsOf(path,photo).then(next=>{if(live)got(next);},e=>{if(live)failed(e);});return()=>{live=false;};},[]); // eslint-disable-line react-hooks/exhaustive-deps
+ async function askAi(){if(!ai)return;setAsking(true);setError('');try{const r=await request('/api/admin/'+ai.route,ai.body);setV(x=>x?{...x,checks:r.checks||[],aiChecked:true}:x);}catch(e){setError(e instanceof Error?e.message:t('Не получилось.'));}finally{setAsking(false);}}
+ const n=v?.docs?.length,risky=(v?.docs||[]).some((d:Row)=>(d.flags||[]).some((f:Row)=>f.state==='risk'))||(v?.checks||[]).some((f:Row)=>f.state==='risk');
+ const shown=(v?.docs as Row[]|undefined)?.find(d=>d.id===big);
+ return <><Line icon="file" title={title} dot={v&&n&&risky?'red':undefined} value={v?(v.checked?t('проверено'):n?t('фото: {n}',{n}):t('не приложено')):undefined} onPress={()=>void load()}/>
+  {open&&<View style={w.docs}>{error&&!v?<Text style={a.note}>{error}</Text>:!v?<Text style={a.note}>{t('Загружаем…')}</Text>:<>
    {!!v.names&&<Text style={a.note}>{t('Профиль: {a} · Получатель Kaspi: {b}',{a:v.names.profile||'—',b:v.names.recipient||t('не указан')})}</Text>}
-   <View style={w.photos}>{(v.docs as Row[]).map(d=>d.uri?<Image key={d.id} source={{uri:d.uri}} style={w.photo} accessibilityLabel={title}/>:null)}</View>
+   {(v.checks as Row[]|undefined)?.map((c,i)=><Check key={'c'+i} ok={c.state!=='risk'} text={c.note}/>)}
+   <View style={w.photos}>{(v.docs as Row[]).map(d=><View key={d.id} style={w.one}>
+    {d.uri?<Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Открыть фото крупно')} onPress={()=>setBig(big===d.id?'':d.id)}><Image source={{uri:d.uri}} style={w.photo} alt={d.label||title}/></Pressable>:<View style={w.photo}/>}
+    {!!d.label&&<Text style={w.label}>{t(d.label)}</Text>}
+    {(d.flags as Row[]|undefined)?.map((f,i)=><Check key={i} ok={f.state!=='risk'} text={f.note}/>)}
+   </View>)}</View>
+   {!!shown?.uri&&<Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Свернуть фото')} onPress={()=>setBig('')}><Image source={{uri:shown.uri}} style={w.big} resizeMode="contain" alt={shown.label||title}/></Pressable>}
    {!n&&<Text style={a.note}>{v.checked?t('Уже проверено, фото удалено.'):t('Не приложено. Гости увидят «не проверено».')}</Text>}
+   {!!n&&!!ai&&<Link title={asking?t('ИИ смотрит фото…'):v.aiChecked?t('Проверить фото ИИ ещё раз'):t('Проверить фото ИИ')} disabled={asking} onPress={()=>void askAi()}/>}
+   {!!error&&<Text style={a.note}>{error}</Text>}
   </>}</View>}
  </>;
 }
 
+/** «Принять» / «Отклонить с замечанием» for an ID: the participant gets the reason as a push and in the notices. */
+export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[match,setMatch]=useState(false);
+ const decide=async(action:'confirm'|'reject',reason?:string)=>{if(await d.save('identity/decide',{userId,action,namesMatch:action==='confirm'||undefined,reason},false))onDone();};
+ return <><Bottom>
+  <Pressable accessibilityRole="checkbox" accessibilityState={{checked:match}} onPress={()=>setMatch(v=>!v)} style={[a.row,{paddingHorizontal:4}]}><View style={a.wide}><Text style={a.title}>{t('ФИО и лицо совпадают')}</Text><Text style={a.note}>{t('С профилем, а на селфи — с фото в удостоверении')}</Text></View><Switch accessibilityLabel={t('ФИО и лицо совпадают')} value={match} onValueChange={setMatch} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface}/></Pressable>
+  <SwipeConfirm label={t('Проведите, чтобы принять')} disabled={d.busy||!match} onConfirm={()=>void decide('confirm')}/>
+  <Link title={t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/>
+ </Bottom>
+ <TextSheet visible={rejecting} title={t('Замечание участнику')} note={t('Участник получит его пушем и снимет удостоверение заново.')} placeholder={t('Например: на фото не удостоверение. Снимите лицевую сторону целиком.')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('reject',v);}}/>
+ <Said error={d.error} note={d.note}/></>;
+}
+
 export function Review({review:r,back}:{review:Row}&Nav){
  const d=useAdmin(null),[rejecting,setRejecting]=useState(false);
- const owner=r.role==='owner',checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
- if(r.identity){
-  const decide=async(action:'confirm'|'reject',reason?:string)=>{if(await d.save('identity/decide',{userId:r.user_id,action,namesMatch:action==='confirm'||undefined,reason},false))back();};
-  return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
-   <Group><Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')}/></Group>
-   <Bottom><SwipeConfirm label={t('Проведите: ФИО и фото совпадают')} disabled={d.busy} onConfirm={()=>void decide('confirm')}/><Link title={t('Не принять с причиной')} danger onPress={()=>setRejecting(true)}/></Bottom>
-   <TextSheet visible={rejecting} title={t('Почему не принято')} note={t('Участник увидит причину.')} button={t('Не принять')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('reject',v);}}/>
-   <Said error={d.error}/></View>;
- }
+ const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
+ if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
+  <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
+  <IdentityDecide userId={r.user_id} onDone={back}/></View>;
  const decide=async(status:'approved'|'rejected',reason='')=>{
   const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
   if(ok)back();
@@ -71,12 +100,12 @@ export function Review({review:r,back}:{review:Row}&Nav){
    {owner&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
    {owner&&<Line title={t('Фото')} value={String(r.photos||0)}/>}
    <Line title={t('Подана')} value={when(r.created_at)}/>
-   {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')}/>}
-   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')}/>
+   {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')} ai={{route:'rights/ai',body:{propertyId:r.property_id}}}/>}
+   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/>
   </Group>
   <Note text={t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в документах совпадает с профилем и получателем Kaspi.')}/>
-  <Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={t('Отклонить с причиной')} danger onPress={()=>setRejecting(true)}/></Bottom>
-  <TextSheet visible={rejecting} title={t('Причина для участника')} initial={[...risks,...fixes].map(c=>c.note).join('. ')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('rejected',v);}}/>
+  <Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={rightsOnly?t('Отклонить документ с замечанием'):t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/></Bottom>
+  <TextSheet visible={rejecting} title={t('Замечание участнику')} note={rightsOnly?t('Владелец получит его пушем, фото документа удалятся, жильё останется на карте без отметки «проверено».'):t('Участник получит его пушем и в уведомлениях.')} initial={[...risks,...fixes].map(c=>c.note).join('. ')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('rejected',v);}}/>
   <Said error={d.error}/>
  </View>;
 }
@@ -181,5 +210,6 @@ function Objection({o,back}:{o:Row;back:()=>void}){
 }
 
 const w=StyleSheet.create({
- docs:{paddingHorizontal:16,paddingBottom:12,gap:8},photos:{flexDirection:'row',flexWrap:'wrap',gap:8},photo:{width:140,height:100,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
+ docs:{paddingHorizontal:16,paddingBottom:12,gap:8},photos:{flexDirection:'row',flexWrap:'wrap',gap:12},photo:{width:140,height:100,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
+ one:{width:'100%',gap:4},label:{...type.label,color:C.ink,fontWeight:'600'},big:{width:'100%',height:420,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
 });

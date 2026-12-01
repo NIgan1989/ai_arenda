@@ -34,7 +34,7 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'people':return <PeopleGroup {...props}/>;
   case 'money':return <MoneyGroup {...props}/>;
   case 'settings':return <SettingsGroup {...props}/>;
-  case 'reviews':return <Reviews {...props}/>;
+  case 'reviews':return <Reviews {...props} start={p.tab}/>;
   case 'review':return <Review review={p} {...props}/>;
   case 'issues':return <Issues {...props}/>;
   case 'issue':return <Issue ticket={p} {...props}/>;
@@ -77,18 +77,20 @@ function AdminCode({onVerified}:{onVerified:()=>void}){
 }
 
 function Home({go}:{go:Go}){
- const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting');
+ const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting'),idq=useAdmin('identity');
  const [all,setAll]=useState(false);
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
- const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{};
+ const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=idq.data?.queue||[];
  const now=Date.now()/1000;
  const items:{key:string;at:number;line:React.ReactNode}[]=[
   ...signals.map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
   ...(wc.charges?[{key:'charges',at:0,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
   ...(money_?.overdue?[{key:'taxes',at:0,line:<Line key="taxes" icon="file" dot="red" title={t('Просрочен налог')} note={t('Бухгалтерия · {v}',{v:money(money_.overdue)})} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>}]:[]),
   ...issues.map(x=>({key:'i'+x.issue_id,at:0,line:<Line key={'i'+x.issue_id} icon="messages" dot={x.priority==='urgent'||x.deadline<=now?'red':undefined} title={x.description?String(x.description).slice(0,60):x.property_title} note={(t({guest:'Гость',owner:'Владелец',cleaner:'Исполнитель'}[x.opened_role as string]||'Участник'))+' · '+(x.deadline<=now?t('срок прошёл'):t('ответить до {v}',{v:when(x.deadline)}))} value={x.priority==='urgent'?t('Срочно'):t('Обращение')} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:g.data?.currentUserId}})}/>})),
+  // An ID sent for a look (lib/identity-docs.ts): it opens on its own page with «Принять» and «Отклонить с замечанием».
+  ...ids.map(x=>({key:'d'+x.user_id,at:1,line:<Line key={'d'+x.user_id} icon="user" title={x.name||t('Участник')} note={t('Удостоверение · фото: {n}',{n:x.photos})} value={t('Проверка')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:x.user_id,name:x.name,roles:x.roles}})}/>})),
   ...reviews.map(x=>({key:'r'+x.id,at:1,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={reviewSummary(x)} value={t('Проверка')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
   ...reports.map(x=>({key:'p'+x.id,at:2,line:<Line key={'p'+x.id} icon="flag" title={x.target_kind==='ai'?t('Ответ ИИ-администратора'):t('Сообщение в чате')} note={t('Причина: {v}',{v:x.reason})} value={t('Жалоба')} onPress={()=>go({id:'report',title:'Жалоба',param:x})}/>})),
  ];
@@ -96,13 +98,13 @@ function Home({go}:{go:Go}){
  return <View>
   <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужно проверить состояние')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})}/>
   <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
-   {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, срочных обращений, жалоб и сигналов нет.')}/>}
+   {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
   </Group>
   {items.length>5&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:items.length})} onPress={()=>setAll(v=>!v)}/>}
   {signals.length>1&&<Link title={t('Убрать все сигналы · {n}',{n:signals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
   <Said error={w.error}/>
   <Group title={t('Разделы')}>
-   <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
+   <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+ids.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
    <Line icon="users" title={t('Участники')} note={t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
    <Line icon="wallet" title={t('Деньги')} note={wc.charges?t('Списание без ответа банка'):money_?.overdue?t('Просрочен налог'):t('Доход, бухгалтерия, финансист')} value={money_?money(money_.net):undefined} count={(Number(wc.charges)||0)+(money_?.overdue?1:0)} onPress={()=>go({id:'money',title:'Деньги'})}/>
    <Line icon="sliders" title={t('Настройки')} note={t('Правила допуска, состояние, администраторы')} onPress={()=>go({id:'settings',title:'Настройки'})}/>
@@ -123,7 +125,7 @@ export const reviewSummary=(x:Row)=>{const checks:Row[]=x.ai_checks||[],bad=chec
 function WorkGroup({go}:{go:Go}){
  const w=useAdmin('waiting');const c=w.data?.waiting||{};
  return <View><Group>
-  <Line icon="shield" title={t('Проверки')} note={t('Жильё и исполнители. ИИ одобряет сам, вам спорное')} count={c.reviews} onPress={()=>go({id:'reviews',title:'Проверки'})}/>
+  <Line icon="shield" title={t('Проверки')} note={c.ids?t('Удостоверений ждут: {n}',{n:c.ids}):t('Жильё, документы, удостоверения, исполнители')} count={(Number(c.reviews)||0)+(Number(c.ids)||0)} onPress={()=>go({id:'reviews',title:'Проверки',param:c.ids&&!c.reviews?{tab:'ids'}:undefined})}/>
   <Line icon="messages" title={t('Обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} count={c.issues} onPress={()=>go({id:'issues',title:'Обращения'})}/>
   <Line icon="flag" title={t('Жалобы')} note={t('Явное ИИ скрывает сам, остальное решаете вы')} count={c.reports} onPress={()=>go({id:'reports',title:'Жалобы'})}/>
  </Group><Said error={w.error}/></View>;

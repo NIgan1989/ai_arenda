@@ -6,7 +6,7 @@ import {SwipeConfirm} from '../SwipeConfirm';
 import {s,C} from '../styles';
 import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,money,day,roleName,type Row} from './kit';
 import type {Go} from './AdminHub';
-import {Docs} from './AdminWork';
+import {Docs,IdentityDecide} from './AdminWork';
 
 // Участники: «Люди» and «Объекты» (board mobbin/admin). A search on top, a role or a state as tabs, one line per person or
 // place; it opens on its own page where the rare steps (block, take off the map) are a line of text with a reason.
@@ -45,7 +45,9 @@ export function Users({go}:Nav){
 }
 
 export function User({user:u,back}:{user:Row}&Nav){
- const r=useAdmin('restrictions'),[asking,setAsking]=useState<'block'|'lift'|null>(null);
+ const r=useAdmin('restrictions'),[asking,setAsking]=useState<'block'|'lift'|null>(null),[ids,setIds]=useState<Row|null>(null),[round,setRound]=useState(0);
+ // An ID waiting for a look is decided right here (the administrator opens the participant from a push or a search).
+ const idWaiting=!!ids&&!ids.checked&&(ids.docs||[]).length>0;
  const held=(r.data?.restrictions as Row[]|undefined)?.find(x=>x.user_id===u.id);
  return <View>
   <Title title={u.name||t('Участник')} note={[roles(u.roles),u.city].filter(Boolean).join(' · ')}/>
@@ -57,7 +59,8 @@ export function User({user:u,back}:{user:Row}&Nav){
    {u.booking_count!==undefined&&<Line icon="star" title={t('Брони как гость')} value={String(u.booking_count)}/>}
    {u.assignment_count!==undefined&&<Line icon="brush" title={t('Уборки')} value={String(u.assignment_count)}/>}
   </Group>
-  <Group space><Docs path={'identity/docs?userId='+encodeURIComponent(u.id)} photo="identity/photo?id=" title={t('Удостоверение')}/></Group>
+  <Group space><Docs key={round} open path={'identity/docs?userId='+encodeURIComponent(u.id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:u.id}}} onState={setIds}/></Group>
+  {idWaiting&&<IdentityDecide userId={u.id} onDone={()=>{setIds(null);setRound(n=>n+1);}}/>}
   <Note text={t('Просмотр контакта и документов записывается в журнал.')}/>
   {held?<Link title={t('Снять ограничение')} onPress={()=>setAsking('lift')}/>:<Link title={t('Заблокировать аккаунт')} danger onPress={()=>setAsking('block')}/>}
   <TextSheet visible={!!asking} title={asking==='block'?t('Заблокировать аккаунт'):t('Снять ограничение')} note={asking==='block'?t('Все входы завершатся, жильё скроется. Участник увидит основание.'):t('Участник получит уведомление с этим текстом.')} placeholder={t('Основание')} button={asking==='block'?t('Заблокировать'):t('Снять')} busy={r.busy} onClose={()=>setAsking(null)} onSubmit={async v=>{const act=asking;setAsking(null);if(await r.save('restrictions/decide',{userId:u.id,action:act,reason:v})&&act==='block')back();}}/>
@@ -82,8 +85,10 @@ export function Properties({go}:Nav){
 }
 
 export function Property({place:p,go,back}:{place:Row}&Nav){
- const d=useAdmin(null),[match,setMatch]=useState(false),[unlisting,setUnlisting]=useState(false);
- const approved=p.review_status==='approved';
+ const d=useAdmin(null),[match,setMatch]=useState(false),[unlisting,setUnlisting]=useState(false),[rights,setRights]=useState<Row|null>(null),[rejectingDoc,setRejectingDoc]=useState(false),[round,setRound]=useState(0);
+ // A review of the document alone (the place is shown already, the owner attached the document later).
+ const docOnly=!!rights?.review&&String(rights.review.reference||'').startsWith('Проверка документа о праве');
+ const approved=p.review_status==='approved'||docOnly;
  return <View>
   <Title title={p.title} note={[p.city,p.district].filter(Boolean).join(', ')}/>
   <Group>
@@ -94,9 +99,14 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
    <Line icon="check" title={t('Проверка')} value={approved?t('одобрено'):p.review_status==='rejected'?t('отклонено'):p.review_status==='pending'?t('ждёт'):t('не было')}/>
   </Group>
   <Group space>
-   <Docs path={'rights?propertyId='+encodeURIComponent(p.id)} photo="rights/photo?id=" title={t('Документ на жильё')}/>
-   <Docs path={'identity/docs?userId='+encodeURIComponent(p.owner_id)} photo="identity/photo?id=" title={t('Удостоверение владельца')}/>
+   <Docs key={'r'+round} path={'rights?propertyId='+encodeURIComponent(p.id)} photo="rights/photo?id=" title={t('Документ на жильё')} ai={{route:'rights/ai',body:{propertyId:p.id}}} onState={v=>setRights(v)}/>
+   <Docs path={'identity/docs?userId='+encodeURIComponent(p.owner_id)} photo="identity/photo?id=" title={t('Удостоверение владельца')} ai={{route:'identity/ai',body:{userId:p.owner_id}}}/>
   </Group>
+  {docOnly&&<Bottom>
+   <SwipeConfirm label={t('Проведите: документ настоящий')} disabled={d.busy} onConfirm={async()=>{if(await d.save('reviews/decide',{id:rights.review.id,status:'approved',expectedVersion:rights.review.version,confirmed:true,namesMatch:true,method:'Администратор в разделе «Объекты»',notes:'Документ о праве проверен администратором'},false)){setRights(null);setRound(n=>n+1);}}}/>
+   <Link title={t('Отклонить документ с замечанием')} danger onPress={()=>setRejectingDoc(true)}/>
+  </Bottom>}
+  <TextSheet visible={rejectingDoc} title={t('Замечание владельцу')} note={t('Владелец получит его пушем, фото документа удалятся. Жильё останется на карте без отметки «проверено».')} placeholder={t('Например: на фото не документ о собственности.')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejectingDoc(false)} onSubmit={async v=>{setRejectingDoc(false);if(rights?.review&&await d.save('reviews/decide',{id:rights.review.id,status:'rejected',expectedVersion:rights.review.version,confirmed:true,method:'Администратор в разделе «Объекты»',notes:v,rejectRights:true},false)){setRights(null);setRound(n=>n+1);}}}/>
   {!approved&&<Bottom>
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:match}} onPress={()=>setMatch(v=>!v)} style={[a.row,{paddingHorizontal:4}]}><View style={a.wide}><Text style={a.title}>{t('ФИО совпадает')}</Text><Text style={a.note}>{t('В документах, профиле и у получателя Kaspi')}</Text></View><Switch accessibilityLabel={t('ФИО совпадает')} value={match} onValueChange={setMatch} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface}/></Pressable>
    <SwipeConfirm label={t('Проведите, чтобы одобрить жильё')} disabled={d.busy||!match} onConfirm={async()=>{if(await d.save('properties/approve',{propertyId:p.id,confirmed:true,namesMatch:true},false))back();}}/>
