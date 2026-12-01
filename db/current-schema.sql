@@ -119,6 +119,7 @@
 -- migration 0115_demo_rooms.sql sha256:be07f708e7c6e037453916d745a0850209ae9b35a44c5b86144f37b03fa691af
 -- migration 0116_booking_beds.sql sha256:2b081d1acf1f6f9cee83675a7808c13fbe4912957c7f443769185334890433ab
 -- migration 0117_cleaner_terms.sql sha256:96ef733783293cf6ab22f7cd12f077519bfda59a028d99a78ae324fcb200bebc
+-- migration 0118_doc_checks.sql sha256:4c6ba864df5bd9550a8d896cde2caa39a0036edeac2bd81f88b6a6c9909a0712
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -880,7 +881,7 @@ CREATE TABLE identity_docs (
  created_at INTEGER NOT NULL,
  checked_at INTEGER,
  checked_by TEXT
-);
+, side TEXT NOT NULL DEFAULT '' CHECK(side IN ('','front','back','selfie')), source TEXT NOT NULL DEFAULT '' CHECK(source IN ('','camera','gallery')), print TEXT NOT NULL DEFAULT '', ai TEXT NOT NULL DEFAULT '');
 
 -- table invite_bonuses
 CREATE TABLE invite_bonuses (
@@ -1374,7 +1375,7 @@ CREATE TABLE property_right_docs (
  created_at INTEGER NOT NULL,
  checked_at INTEGER,
  checked_by TEXT
-, address_revision INTEGER NOT NULL DEFAULT 0);
+, address_revision INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '' CHECK(source IN ('','camera','gallery')), print TEXT NOT NULL DEFAULT '', ai TEXT NOT NULL DEFAULT '');
 
 -- table property_staff
 CREATE TABLE "property_staff" (
