@@ -31,7 +31,9 @@ export function HowItWorks({role}:{role:Role}){
  const order=[role,...ROLES.filter(r=>r!==role)],clips=order.filter(r=>!ROLE_FILMS[r]);
  return <View style={f.page}>
   <Film url={FILM_URL} poster={poster} title={t('Как работает AiQonaq')} note={t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}/>
-  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r} url={film.url} poster={film.poster} title={t('Как это работает · {role}',{role:t(introRoleName[r])})} note={film.length+' · '+t(film.note)}/>:null;})}
+  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r+':short'} url={film.short.url} poster={film.poster} title={t('Как это работает · {role}',{role:t(introRoleName[r])})} note={film.short.length+' · '+t(film.short.note)}/>:null;})}
+  {/* The long films, each step at its own pace: for those who want every detail (2026-12-02). */}
+  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r} url={film.url} poster={film.poster} title={t('Подробно · {role}',{role:t(introRoleName[r])})} note={film.length+' · '+t(film.note)}/>:null;})}
   {clips.length>0&&<Group title={t('Короткие ролики')}>{clips.map(r=>{const n=INTRO[r].length;return <Row key={r} icon="play" title={t(introRoleName[r])} value={n+' '+plural(n,['ролик','ролика','роликов'],['clip','clips'],'ролик')} onPress={()=>showRoleIntro(r)}/>;})}</Group>}
  </View>;
 }

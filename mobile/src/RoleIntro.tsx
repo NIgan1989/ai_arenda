@@ -116,7 +116,7 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
     <Image source={film?.poster??thumb} style={q.thumb} accessibilityIgnoresInvertColors/>
     <View style={q.words}>
      <Text accessibilityRole="header" style={q.title}>{t('Как это работает · {role}',{role:t(introRoleName[role])})}</Text>
-     <Text style={q.text}>{film?film.length+' · '+t(film.note):n+' '+plural(n,['короткий ролик','коротких ролика','коротких роликов'],['short clip','short clips'],'қысқа ролик')+', '+t('около минуты, без звука.')}</Text>
+     <Text style={q.text}>{film?film.short.length+' · '+t(film.short.note):n+' '+plural(n,['короткий ролик','коротких ролика','коротких роликов'],['short clip','short clips'],'қысқа ролик')+', '+t('около минуты, без звука.')}</Text>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} hitSlop={8} onPress={skip} style={q.close}><Text style={q.closeText}>✕</Text></Pressable>
    </View>
@@ -135,7 +135,7 @@ function FilmLayer({role,onClose}:{role:Role;onClose:()=>void}){
  const [failed,setFailed]=useState(false),[box,setBox]=useState({w:0,h:0});
  useEffect(()=>{if(Platform.OS!=='android')return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{onClose();return true;});return()=>back.remove();},[onClose]);
  useEventListener(player,'statusChange',({status})=>{if(status==='error')setFailed(true);});
- const load=async()=>{setFailed(false);try{await player.replaceAsync({uri:film.url,contentType:'hls'});player.play();}catch{setFailed(true);}};
+ const load=async()=>{setFailed(false);try{await player.replaceAsync({uri:film.short.url,contentType:'hls'});player.play();}catch{setFailed(true);}};
  const frameH=Math.max(0,Math.min(box.h,box.w/FILM_ASPECT)),frameW=frameH*FILM_ASPECT,ready=frameH>0;
  // Once the view is mounted (it waits for the size of the stage): the web player plays only the videos on screen.
  useEffect(()=>{if(ready)void load();},[ready]);

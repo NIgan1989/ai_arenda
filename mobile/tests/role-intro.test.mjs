@@ -49,3 +49,16 @@ test('the film of each role lies on the site in parts the hosting accepts, with 
     assert.ok(statSync(new URL(`../assets/intro/${poster}`, import.meta.url)).size > 0, poster);
   }
 });
+
+test('each role film has a short one under a minute on the site (tester, 2026-12-02)', () => {
+  const films = readFileSync(new URL('../src/role-films.ts', import.meta.url), 'utf8');
+  const shorts = [...films.matchAll(/short:\{url:API_URL\+'\/video\/([a-z-]+)\/index\.m3u8',length:'0:(\d\d)'/g)];
+  assert.equal(shorts.length, 3);
+  for (const [, dir, secs] of shorts) {
+    assert.ok(Number(secs) <= 60, dir);
+    const folder = new URL(`../../public/video/${dir}/`, import.meta.url);
+    const parts = readFileSync(new URL('index.m3u8', folder), 'utf8').split('\n').filter(line => line.endsWith('.m4s'));
+    assert.ok(parts.length >= 5, dir);
+    for (const part of ['init.mp4', ...parts]) assert.ok(statSync(new URL(part, folder)).size < 25 * 1024 * 1024, part);
+  }
+});
