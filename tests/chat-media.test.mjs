@@ -70,5 +70,14 @@ test('the owner sends one of their own published places to the guest as a card, 
   R.prepare('UPDATE properties SET published=0 WHERE id=?').run(second);
   m=(await readDiscussion(f.guest,'guest',room)).messages.find(x=>x.seq===sent.seq);assert.deepEqual(m.listing,{id:second,gone:true});
   await assert.rejects(sendDiscussionMessage(f.owner,'owner',{...room,listing:second,requestKey:'l5'}),/своё опубликованное/);
+  // Hidden after a report (Codex, PR #347): the card goes with the message and comes back on «restore».
+  R.prepare('UPDATE properties SET published=1 WHERE id=?').run(second);
+  const {safetyAction,safetyState}=await load('account-safety');
+  await safetyAction(f.guest,'guest','report',{...room,kind:'message',targetId:String(sent.seq),reason:'Review'});
+  const report=(await safetyState(f.owner,'owner',true)).queue[0],body={reportId:report.id,reason:'Review',decision:'hide',expectedVersion:0};
+  await safetyAction(f.owner,'owner','moderate',body,true);
+  m=(await readDiscussion(f.guest,'guest',room)).messages.find(x=>x.seq===sent.seq);assert.equal(m.listing,undefined);assert.match(m.body,/скрыто/);
+  await safetyAction(f.owner,'owner','moderate',{...body,decision:'restore',expectedVersion:1},true);
+  assert.equal((await readDiscussion(f.guest,'guest',room)).messages.find(x=>x.seq===sent.seq).listing.id,second);
  }finally{f.db.close();}
 });
