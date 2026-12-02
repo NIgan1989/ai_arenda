@@ -29,7 +29,8 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged}:{
  // Concept of 2026-11-25 (Airbnb's host calendar): every day is a tile with what it holds, the guest's name on a booked day,
  // the price on a free one, and the share of busy days of the month on top.
  const owner=role==='owner',flats:Row[]=data.ownProperties||[],flat=propertyId?flats.find(p=>p.id===propertyId):flats.length===1?flats[0]:undefined;
- const short=(v:number)=>v>=1000?String(Math.round(v/100)/10).replace('.',','):String(v);
+ // Every price in thousands, as the month head says (a 500 ₸ day reads 0,5).
+ const short=(v:number)=>String(v>=1000?Math.round(v/100)/10:Math.round(v/10)/100).replace('.',',');
  const who=(e:CalendarEntry)=>{if(e.kind!=='booking')return tr('Уборка');const b=(data.bookings||[]).find((x:Row)=>x.id===e.id);const name=String(b?.guest_name||'').trim().split(/\s+/)[0];return e.tone==='request'?tr('Заявка'):name||tr('Бронь');};
  // Days the owner closed for guests (lib/closed-days.ts), of this one home.
  const [closedNow,setClosedNow]=useState<Row[]|null>(null),closedList:Row[]=closedNow||data.closedDays||[];
