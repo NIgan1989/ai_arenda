@@ -18,7 +18,9 @@ import {T} from './tokens';
 import {LiveMap,type HeatPoint,type MapLine,type MapPin} from './LiveMap';
 import {ownerPin,travellers,withAiResult} from './owner-map';
 import {ownerPrice} from '../../lib/place-words';
-import {cleanerPin,dayRoute,routeLines,routeSummary} from './cleaner-map';
+import {bestJob,clashOf,clock as jobClock,dayTitle,cleanerPin,dayRoute,distance,kmLabel,routeLines,routeSummary} from './cleaner-map';
+import {JobList} from './JobList';
+import {JobObject} from './JobObject';
 import {dealChain,marginLabel,ownerDeal,ownerMargin,ownerPinAct,pinAct,threadChain} from './pin-deal';
 import {cleanerThreads,guestThreads,ownerThreads} from '../../lib/process-threads';
 import {journalToday,latestMove} from '../../lib/ai-move-marks';
@@ -651,7 +653,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
 
 // What the screen knows for the cleaner's top plate: whether the cleaner is on the line and the switch of it.
 type CleanerPlateData={on:boolean;busy:boolean;can:boolean;onSwitch:(on:boolean)=>void};
-function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,setFocus,plate,setTop}:Common&{plate?:CleanerPlateData;setTop?:(bar:ReactNode|null)=>void}){
+function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:CleanerPlateData;setTop?:(bar:ReactNode|null)=>void}){
  const [asked,setAsked]=useState(''),clock=serverNow(data),[sheetTab,setSheetTab]=useState<'day'|'near'|'week'>('day');
  const [drop,setDrop]=useState<CleanerDrop>(''),inset=useContext(PlateInset),[pickDay,setPickDay]=useState(0),[pilotTab,setPilotTab]=useState<'pilot'|'near'>('pilot');
  // «Условия» (CleanerTerms.tsx, lib/cleaner-terms.ts): read once, each chip saves them; they dim what does not fit.
@@ -693,7 +695,17 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const fitting=nearby.filter(fits),fittingIds=fitting.map(j=>j.id).join();
  // «Новое задание» (CleanerOffer.tsx): the best paid open job nearby the cleaner has not answered or skipped, while no cleaning is under way.
  const [skipped,setSkipped]=useState<string[]>([]);
- const offers=fitting.filter(j=>!applied(j.id)&&!skipped.includes(j.id)).sort((a,b)=>Number(b.fee)-Number(a.fee)||a.start-b.start);
+ // Choosing among many (2026-12-02): a job that overlaps the person's own cleaning is never offered (the server would not
+ // assign it); of the rest the card shows the nearest and soonest (cleaner-map.ts bestJob), the money breaks a tie.
+ const hereNow=useHere(),from:MapPoint|null=hereNow.fix?.point||(terms?.home?[terms.home.longitude,terms.home.latitude]:null);
+ const metres=(j:Row)=>{const at=located.get(j.id);return from&&at?distance(from,at):null;},clash=(j:Row)=>clashOf(j,jobs,userId||'');
+ const kmOf=(j:Row)=>{const m=metres(j);return m==null?'':kmLabel(m);};
+ const pool=fitting.filter(j=>!applied(j.id)&&!skipped.includes(j.id)&&!clash(j)),first=bestJob(pool,metres);
+ const offers=first?[first,...pool.filter(j=>j.id!==first.id).sort((a,b)=>a.start-b.start)]:[];
+ // The object of a job (JobObject.tsx): opened from the card, a row of «Рядом» or the job's pin on the map.
+ const [objectId,setObjectId]=useState(''),objectJob=objectId?jobs.find(j=>j.id===objectId)||null:null;
+ const openObject=(j:Row)=>{if(j.status==='open'&&j.owner_id!==userId){setError('');setObjectId(j.id);}else onOpenProcess('job',j.id);};
+ useEffect(()=>{if(!selected?.startsWith('job:'))return;const j=jobs.find(x=>'job:'+x.id===selected);if(j&&j.status==='open'&&j.owner_id!==userId){setSelected('');setObjectId(j.id);}},[selected]);
  // A cleaning offered to this person with a time to answer (lib/dispatch.ts) comes first, wherever it is: it waits for
  // this answer only. Its card counts the time down and leaves when the time is up or the answer is given.
  const [passed,setPassed]=useState<string[]>([]);
@@ -709,7 +721,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   // Each job says what to do now; the day's stops carry their number and are joined by the route line in order.
   const shown=(mapData?.processes||[]).filter((p:Row)=>p.kind==='job'&&(p.status!=='open'||nearby.some(j=>j.id===p.id)));
   const at=serverNow(mapData||data),byId=new Map(jobs.map(j=>[j.id,j])),threads=cleanerThreads(data,at);
-  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&!fitting.some(j=>j.id===p.id),chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
+  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&(!fitting.some(j=>j.id===p.id)||!!byId.get(p.id)&&!!clashOf(byId.get(p.id)!,jobs,userId||'')),when:p.status==='open'&&byId.get(p.id)?dayTitle(byId.get(p.id)!.start,at).toLocaleLowerCase('ru')+' '+jobClock(byId.get(p.id)!.start):undefined,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
   const placed=new Map<string,MapPoint|null>(shown.map((p:Row)=>[p.id,pointOf(p)]));
   // On a trip the map shows only the way: the object, the cleaner's point and the road between them; it frames them at the start and after a new route.
   if(nav.trip){
@@ -733,7 +745,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // As a taxi order in the concept: while there is a new job, the collapsed sheet is its card alone; the AI line and the
  // rest are one pull of the sheet away, with the card on top of them.
  const offerCard=offer?(proposal?<CleanerOffer job={offer} offer={proposal} left={0} busy={!!working} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>setPassed(v=>[...v,proposal.id])} onOpen={()=>onOpenProcess('job',offer.id)}/>
-  :<CleanerOffer job={offer} left={offers.length-1} busy={!!working} onApply={()=>apply(offer.id)} onSkip={()=>setSkipped(v=>[...v,offer.id])} onOpen={()=>onOpenProcess('job',offer.id)}/>):null;
+  :<CleanerOffer job={offer} left={offers.length-1} busy={!!working} distance={kmOf(offer)} onApply={()=>apply(offer.id)} onSkip={()=>setSkipped(v=>[...v,offer.id])} onOpen={()=>openObject(offer)} onMore={()=>{setPilotTab('near');setSheetTab('near');expand(2);}}/>):null;
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
   const step=cleanerStep(j,undefined,userId),isNext=j.id===next,late=j.status==='assigned'&&Number(j.start)<clock;
@@ -768,15 +780,17 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  useEffect(()=>()=>setTop?.(null),[]);
  if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{await act(id,'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
  const navError=!!nav.error&&<Text accessibilityRole="alert" style={h.error}>{nav.error}</Text>;
+ const objectClash=objectJob?clash(objectJob):undefined;
+ const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)}):undefined} onApply={()=>{if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
- const free=fitting.filter(j=>!applied(j.id));
+ const free=fitting.filter(j=>!applied(j.id)&&!clash(j));
  const tabs=<SheetTabs value={sheetTab} onChange={setSheetTab} tabs={[{id:'day',title:tr('Мой день'),count:mine.length||undefined},{id:'near',title:tr('Рядом'),count:free.length||undefined},{id:'week',title:tr('Неделя')}]}/>;
  const ask=<AskLine role="cleaner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
- const body=sheetTab==='near'?<View>{nearby.slice(0,12).map((j,i,list)=><TimeRow key={j.id} last={i===list.length-1} time={timeLabel(j.start,clock)} title={money(j.fee)+' · '+j.title} line={[applied(j.id)?tr('Отклик отправлен'):'',date(j.start)+' → '+date(j.end),j.district].filter(Boolean).join(' · ')} onPress={()=>onOpenProcess('job',j.id)}/>)}{!nearby.length&&<Text style={h.note}>{tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}</Text>}<IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
+ const body=sheetTab==='near'?<View><JobList jobs={nearby} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
   :sheetTab==='week'?<View><WeekDays jobs={jobs} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
   :<>{nowCard}{lead!=='offer'&&offerCard}{mine.length>0&&<View><BlockHead title={route.length?tr('Мой день'):tr('Ваше задание')}/>{!!summary&&<Text style={[h.note,{marginBottom:8}]}>{summary}</Text>}{mine.map((j,i)=>{
     const step=cleanerStep(j,undefined,userId),isNext=j.id===next;
@@ -786,10 +800,10 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the
  // autopilot did by itself and the open jobs nearby. The deal of the folded sheet stays on top.
  if(plate){
-  const nearList=<View>{fitting.slice(0,12).map((j,i,list)=><TimeRow key={j.id} last={i===list.length-1} time={timeLabel(j.start,clock)} title={money(j.fee)+' · '+j.title} line={[applied(j.id)?tr('Отклик отправлен'):'',date(j.start)+' → '+date(j.end),j.district].filter(Boolean).join(' · ')} onPress={()=>onOpenProcess('job',j.id)}/>)}{!fitting.length&&<Text style={h.note}>{nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}</Text>}<IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
-  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Автопилот')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{nowCard}{lead!=='offer'&&offerCard}<PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}{ask}</View>;
+  const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
+  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Автопилот')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{nowCard}{lead!=='offer'&&offerCard}<PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}{ask}{objectSheet}</View>;
  }
- return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}</View>;
+ return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}{objectSheet}</View>;
 }
 
 // «Неделя» of the cleaner: seven days from today, each with its cleanings and their money, as the days of ClickUp.

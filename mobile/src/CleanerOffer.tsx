@@ -8,6 +8,8 @@ import {T} from './tokens';
 import {SwipeConfirm} from './SwipeConfirm';
 import {feeLabel} from './cleaner-map';
 import {useActivityClock} from './ActivityTimer';
+import {Photo} from './ListingMedia';
+import {jobPlace} from '../../lib/job-place';
 
 type Row=Record<string,any>;
 
@@ -16,7 +18,10 @@ type Row=Record<string,any>;
 // The swipe sends a response (apply): the owner picks the cleaner, so the card says so and does not promise the job.
 // `offer`: the cleaning was offered to this person (by the autopilot or the owner) with a time to answer
 // (lib/dispatch.ts, cleanerOffers). Then the time left goes round, the swipe takes it and «Отказаться» passes it on.
-export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire}:{job:Row;left:number;busy:boolean;onApply:()=>void;onSkip:()=>void;onOpen:()=>void;offer?:Row;onExpire?:()=>void}){
+// The place is one row with the owner's first photo (2026-12-02): a tap opens the object with all its photos; «ещё N»
+// opens the list of the rest. distance: how far from the cleaner, when the phone knows where they are.
+export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire,distance,onMore}:{job:Row;left:number;busy:boolean;onApply:()=>void;onSkip:()=>void;onOpen:()=>void;offer?:Row;onExpire?:()=>void;distance?:string;onMore?:()=>void}){
+ const place=jobPlace(job);
  let details:Row={};try{details=typeof job.property_details==='string'?JSON.parse(job.property_details||'{}'):job.property_details||{};}catch{details={};}
  const rooms=Number(job.rooms)||0,kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
  const where=[job.district,job.open_address].filter(Boolean).join(' · ')||job.city||t('Адрес после назначения');
@@ -29,9 +34,13 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
   <Pressable accessibilityRole="button" accessibilityLabel={(offer?t('Вам предлагают уборку: {title}, {fee}. Подробнее',{title:job.title,fee}):t('Новое задание: {title}, {fee}. Подробнее',{title:job.title,fee}))} onPress={onOpen} style={({pressed})=>[o.head,pressed&&o.dim]}>
    <View style={o.grow}><Text style={o.caption}>{offer?t('Вам предлагают уборку'):t('Новое задание')}</Text><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{[kind,rooms?t('{n} комн.',{n:rooms}):''].filter(Boolean).join(' · ')}</Text></View>
    {offer?<View accessible accessibilityLabel={t('На ответ осталось {v}',{v:mm+':'+ss})} style={o.ring}><View style={[o.arc,o.track]}/><View style={[o.arc,{borderTopColor:share>0?C.ink:'transparent',borderRightColor:share>.25?C.ink:'transparent',borderBottomColor:share>.5?C.ink:'transparent',borderLeftColor:share>.75?C.ink:'transparent'}]}/><Text style={o.ringTime}>{mm}:{ss}</Text><Text style={o.ringNote}>{t('на ответ')}</Text></View>
-   :left>0&&<View style={o.more}><Text style={o.moreText}>{t('ещё {n}',{n:left})}</Text></View>}
+   :left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}
   </Pressable>
-  <View style={o.row}><Text style={o.key}>{t('Где')}</Text><Text numberOfLines={2} style={o.value}>{where}</Text></View>
+  <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.row,o.place,pressed&&o.dim]}>
+   <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/>{place.photos.length>1&&<Text style={o.thumbCount}>{place.photos.length}</Text>}</View>
+   <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text><Text numberOfLines={1} style={o.key}>{[where,distance].filter(Boolean).join(' · ')}</Text></View>
+   <Text style={o.chevron}>›</Text>
+  </Pressable>
   <View style={[o.row,o.rowLast]}><View style={o.grow}><Text style={o.key}>{t('Когда')}</Text><Text style={o.value}>{when}</Text></View>{!!keys&&<Text style={o.tag}>{keys}</Text>}</View>
   <SwipeConfirm label={offer?t('Проведите, чтобы взять'):t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>
   <Pressable accessibilityRole="button" accessibilityLabel={offer?t('Отказаться от уборки'):t('Пропустить задание')} disabled={busy} onPress={onSkip} style={({pressed})=>[o.skip,(pressed||busy)&&o.dim]}><Text style={o.skipText}>{offer?t('Отказаться'):t('Пропустить')}</Text></Pressable>
@@ -53,6 +62,10 @@ const o=StyleSheet.create({
  ringTime:{...type.body,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
  ringNote:{...type.caption,color:C.muted,marginTop:-2},
  row:{gap:2,paddingBottom:12,borderBottomWidth:1,borderBottomColor:C.line},
+ place:{flexDirection:'row',alignItems:'center',gap:12},
+ thumb:{width:56,height:56,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
+ thumbCount:{position:'absolute',right:4,bottom:4,paddingHorizontal:4,borderRadius:T.radius.xs,overflow:'hidden',backgroundColor:'rgba(0,0,0,0.55)',color:C.surface,fontSize:12,lineHeight:16,fontWeight:'600'},
+ chevron:{...type.subtitle,color:C.muted},
  rowLast:{flexDirection:'row',alignItems:'center',gap:12},
  key:{...type.caption,color:C.muted},
  value:{...type.body,color:C.ink,fontWeight:'600'},

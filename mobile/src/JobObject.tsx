@@ -1,0 +1,94 @@
+import {t} from '../../lib/i18n';
+import React,{useState} from 'react';
+import {Modal,Pressable,ScrollView,StyleSheet,Text,View,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {checkinMethods} from '../../lib/listings';
+import {cleaningTime,jobPlace} from '../../lib/job-place';
+import {recordSpan} from '../../lib/record-span';
+import {C,type} from './styles';
+import {T} from './tokens';
+import {Photo} from './ListingMedia';
+import {PhotoTap} from './PhotoGallery';
+import {SwipeConfirm} from './SwipeConfirm';
+import {feeLabel} from './cleaner-map';
+
+import type {Row} from './model';
+
+// The object of an open cleaning, as the cleaner sees it before answering (thread «Продумать выбор заданий
+// исполнителем», 2026-12-02): the owner's photos of the rooms across the top (a swipe leafs them, a tap opens them over
+// the whole screen and they leaf on), then the kind and size, where, what to clean and how the keys are handed over.
+// The money, the time and the one swipe stay pinned at the bottom. The exact address comes with the assignment.
+// clash: the person's own cleaning at the same time; then there is no swipe, the card says why.
+// error: why the last answer failed (offline, the job is taken): said over the swipe, the panel behind is hidden.
+export function JobObject({job,visible,busy,applied,clash,metres,error,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
+ const insets=useSafeAreaInsets(),[width,setWidth]=useState(0),[page,setPage]=useState(0);
+ if(!job)return null;
+ const v=jobPlace(job),shown=v.photos.slice(0,12),title=job.title||v.kind;
+ let details:Row={};try{details=typeof job.property_details==='string'?JSON.parse(job.property_details||'{}'):job.property_details||{};}catch{details={};}
+ const keys=checkinMethods[details.checkinMethod]?t(checkinMethods[details.checkinMethod]):'';
+ const kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
+ const where=[v.street||v.where,v.floor].filter(Boolean).join(' · ');
+ const onScroll=(e:NativeSyntheticEvent<NativeScrollEvent>)=>{if(width)setPage(Math.round(e.nativeEvent.contentOffset.x/width));};
+ const section=(label:string,text:string)=>text?<View style={o.section}><Text style={o.caption}>{label}</Text><Text style={o.text}>{text}</Text></View>:null;
+ return <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+  <View style={o.root} accessibilityViewIsModal>
+   <ScrollView contentContainerStyle={{paddingBottom:220+insets.bottom}}>
+    <View style={o.gallery} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
+     {shown.length>0&&width>0?<ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScroll} onScroll={onScroll} scrollEventThrottle={64}>
+      {shown.map((id,i)=><PhotoTap key={id} ids={shown} index={i} title={title} style={{width,height:'100%'}}><Photo id={id} fill alt={t('Фото жилья: {v}, {n} из {length}',{v:title,n:i+1,length:shown.length})}/></PhotoTap>)}
+     </ScrollView>:shown.length===0?<View style={o.empty}><Text style={o.emptyText}>{t('Владелец ещё не добавил фото')}</Text></View>:null}
+     <Pressable accessibilityRole="button" accessibilityLabel={t('Назад')} hitSlop={8} onPress={onClose} style={[o.back,{top:insets.top+12}]}><Text style={o.backText}>←</Text></Pressable>
+     {shown.length>1&&<View pointerEvents="none" style={o.count}><Text style={o.countText}>{t('{n} из {total}',{n:page+1,total:shown.length})}</Text></View>}
+     {shown.length>1&&<View pointerEvents="none" style={o.dots}>{shown.slice(0,8).map((id,i)=><View key={id} style={[o.dot,i===Math.min(page,7)&&o.dotOn]}/>)}</View>}
+    </View>
+    <View style={o.body}>
+     <Text accessibilityRole="header" style={o.title}>{v.summary||title}</Text>
+     <Text style={o.muted}>{[where,v.exact?'':t('адрес после назначения')].filter(Boolean).join(' · ')}</Text>
+     {(v.facts.length>0||v.kit.length>0)&&<View style={o.facts}>{v.facts.map(f=><Text key={f.id} style={o.fact}>{f.value+' '+f.label}</Text>)}{v.kit.map(k=><Text key={k} style={o.fact}>{t(k)}</Text>)}</View>}
+     {section(t('Что убрать'),v.tasks.join(' · ')||kind)}
+     {section(t('Сколько времени'),cleaningTime(v.minutes))}
+     {section(t('Ключи'),keys)}
+     <Pressable accessibilityRole="button" onPress={onMore} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('Все подробности задания')}</Text><Text style={o.muted}>›</Text></Pressable>
+    </View>
+   </ScrollView>
+   <View style={[o.bar,{paddingBottom:Math.max(16,insets.bottom+8)}]}>
+    <View style={o.barTop}><Text style={o.fee}>{feeLabel(job.fee)}</Text><Text style={o.muted}>{[recordSpan(job.start,job.end),metres].filter(Boolean).join(' · ')}</Text></View>
+    {!!error&&!applied&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
+    {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
+     :applied?<Text style={o.done}>{t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>
+     :<SwipeConfirm label={t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>}
+   </View>
+  </View>
+ </Modal>;
+}
+
+const o=StyleSheet.create({
+ root:{flex:1,backgroundColor:C.bg},
+ gallery:{height:320,backgroundColor:C.surfaceAlt},
+ empty:{flex:1,alignItems:'center',justifyContent:'center'},
+ emptyText:{...type.label,color:C.muted},
+ back:{position:'absolute',left:16,width:44,height:44,borderRadius:T.radius.full,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},
+ backText:{...type.subtitle,color:C.ink,fontWeight:'600'},
+ count:{position:'absolute',right:16,bottom:16,paddingHorizontal:8,paddingVertical:2,borderRadius:T.radius.sm,backgroundColor:'rgba(0,0,0,0.55)'},
+ countText:{...type.caption,color:C.surface,fontWeight:'600'},
+ dots:{position:'absolute',left:0,right:0,bottom:20,flexDirection:'row',justifyContent:'center',gap:4},
+ dot:{width:8,height:8,borderRadius:T.radius.full,backgroundColor:'rgba(255,255,255,0.55)'},
+ dotOn:{backgroundColor:C.surface},
+ body:{padding:16,gap:4},
+ title:{...type.title,color:C.ink,fontWeight:'600'},
+ muted:{...type.label,color:C.muted},
+ facts:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:12},
+ fact:{...type.caption,color:C.ink,paddingHorizontal:8,paddingVertical:4,borderRadius:T.radius.sm,backgroundColor:C.surfaceAlt,overflow:'hidden'},
+ section:{marginTop:12,paddingTop:12,borderTopWidth:1,borderTopColor:C.line,gap:2},
+ caption:{...type.caption,color:C.muted},
+ text:{...type.body,color:C.ink},
+ more:{marginTop:16,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderTopWidth:1,borderTopColor:C.line},
+ moreText:{...type.label,color:C.ink,fontWeight:'600'},
+ bar:{position:'absolute',left:0,right:0,bottom:0,paddingTop:12,paddingHorizontal:16,gap:8,backgroundColor:C.surface,borderTopWidth:1,borderTopColor:C.line},
+ barTop:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12},
+ fee:{...type.title,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
+ clash:{...type.label,color:C.warning,paddingVertical:12},
+ done:{...type.label,color:C.success,paddingVertical:12},
+ error:{...type.label,color:C.danger},
+ dim:{opacity:.6},
+});

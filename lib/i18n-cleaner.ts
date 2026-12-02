@@ -129,4 +129,17 @@ export const CLEANER:Words={
 
  'Уборки на день собраны в маршрут: время, расстояние и сумма. Рядом план на неделю.':['Күндік тазалаулар бір бағытқа жиналған: уақыт, қашықтық және сома. Қасында апталық жоспар.','The day’s cleanings are gathered into a route: time, distance and total. The week’s plan is next to it.'],
  'Заработок за неделю по дням. Видно, какие уборки оплачены и какие ждут оплаты.':['Аптадағы табыс күндер бойынша. Қай тазалау төленгені және қайсысы төлем күтіп тұрғаны көрінеді.','Earnings for the week by day. You can see which cleanings are paid and which are waiting for payment.'],
+ // Choosing among many jobs (2026-12-02).
+ 'Дороже':['Қымбатырақ','Higher pay'],
+ 'занято вашей уборкой {time}':['{time} тазалауыңызбен қабаттасады','clashes with your cleaning at {time}'],
+ 'Открыть объект':['Нысанды ашу','Open the place'],
+ 'комн.':['бөлме','rm'],
+ 'Это время занято вашей уборкой {time}. Откликнуться нельзя.':['Бұл уақыт {time} тазалауыңызбен қабаттасады. Өтінім беру мүмкін емес.','This time clashes with your cleaning at {time}. You cannot respond.'],
+ 'Отклик отправлен. Владелец выберет исполнителя.':['Өтінім жіберілді. Орындаушыны иесі таңдайды.','Response sent. The owner will choose the cleaner.'],
+ 'Все подробности задания':['Тапсырманың барлық мәліметі','All job details'],
+ 'Ключи':['Кілттер','Keys'],
+ 'адрес после назначения':['мекенжай тағайындалғаннан кейін','address after assignment'],
+ 'Объект: {v}. Открыть фото и подробности':['Нысан: {v}. Фото мен мәліметтерді ашу','Place: {v}. Open photos and details'],
+ 'Ещё {n} заданий. Показать списком':['Тағы {n} тапсырма. Тізіммен көрсету','{n} more jobs. Show as a list'],
+ 'В одном доме: {n}. Показать список':['Бір үйде: {n}. Тізімді көрсету','In one building: {n}. Show the list'],
 };
