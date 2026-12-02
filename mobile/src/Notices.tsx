@@ -8,6 +8,9 @@ import {C,type} from './styles';
 import {BrandEmpty} from './BrandMoments';
 import {T} from './tokens';
 import type {Row} from './model';
+import {SwipeRow} from './ChatSwipe';
+import {request} from './api';
+import {noticeShelved} from '../../lib/notice-feed';
 
 // Notices in the app are only what needs the person or concerns their money (lib/notice-feed.ts): a guest asked,
 // a payment came, a cleaning is late. What the AI administrator did alone is written in its journal and shown on
@@ -23,37 +26,64 @@ export function noticeParts(text:string):[string,string]{const i=text.indexOf('.
 // One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
 export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
+// What the autopilot already did by itself (offered a cleaning, accepted a booking by the rules) asks nothing of the
+// owner: it folds into one row «Сделал автопилот», opened in place (2026-12-02).
+// Only the owner's: a cleaner's «offer» is a job to answer, not something done (lib/dispatch.ts).
+export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return key.startsWith('owner:')&&(key.startsWith('owner:offer:')||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body));}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
- const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[];
- for(const v of list){const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
- return {list:out,more:(v:Row)=>more.get(dealOfNotice(v))||0};
+ const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
+ for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
+ return {list:out,auto,more:(v:Row)=>more.get(dealOfNotice(v))||0};
 }
 export function NoticeList({list:raw,now,onOpen,waiting=[],fresh}:{list:Row[];now:number;onOpen?:(notice:Row)=>(()=>void)|undefined;waiting?:NoticeWaiting[];fresh?:(notice:Row)=>boolean}){
- const folded=foldNotices(raw,waiting),list=folded.list;
- const [all,setAll]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
+ // The archive (2026-12-02): a swipe puts a notice there, an old read one goes there by itself; one row at the bottom opens it.
+ const [marks,setMarks]=useState<Record<string,number>>({}),[swiped,setSwiped]=useState(''),[shelfOpen,setShelfOpen]=useState(false);
+ const mark=(v:Row)=>({...v,read:marks[String(v.id)]??v.read}),all0=raw.map(mark),shelf=all0.filter(v=>noticeShelved(v,now));
+ const shelve=(v:Row,back:boolean)=>{const id=String(v.id),was=marks[id];setSwiped('');setMarks(m=>({...m,[id]:back?3:2}));request('/api/notifications',{shelve:id,back}).catch(()=>setMarks(m=>{const next={...m};if(was===undefined)delete next[id];else next[id]=was;return next;}));};
+ const folded=foldNotices(all0.filter(v=>!noticeShelved(v,now)),waiting),list=folded.list;
+ const [all,setAll]=useState(false),[autoOpen,setAutoOpen]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
  // Three decisions at most on top, so the day's events stay in view; the rest open in place.
  const asks=waiting.length>0&&<View style={n.block}><Text accessibilityRole="header" style={n.day}>{t('Нужно ваше решение')}</Text>{(allAsks?waiting:waiting.slice(0,3)).map(w=><View key={w.key} style={n.ask}>
    <RowIcon icon="clock" tint={C.goldInk}/>
    <View style={n.text}><Text numberOfLines={2} style={n.title}>{w.title}</Text>{!!w.line&&<Text numberOfLines={2} style={n.when}>{w.line}</Text>}</View>
    <Pressable accessibilityRole="button" accessibilityLabel={w.action+': '+w.title} onPress={w.onPress} style={({pressed})=>[n.answer,pressed&&n.pressedSoft]}><Text style={n.answerText}>{w.action}</Text></Pressable>
   </View>)}{waiting.length>3&&<Pressable accessibilityRole="button" accessibilityState={{expanded:allAsks}} onPress={()=>setAllAsks(v=>!v)} style={n.more}><Text style={n.moreText}>{allAsks?t('Свернуть'):t('Ещё {n}',{n:waiting.length-3})}</Text></Pressable>}</View>;
- if(!list.length)return <>{asks}<BrandEmpty title={t('Пока тихо')} text={t('Сюда приходит только то, что ждёт вас или касается денег: заявка, оплата, заезд, отчёт об уборке. Остальное ИИ записывает в «Автопилот».')}/></>;
- let day='';
- return <View>
-  {asks}
-  {shown.map(v=>{
-   const at=Number(v.created_at)||0,head=journalDay(at,now),first=head!==day,go=onOpen?.(v),isNew=!!fresh?.(v);day=head;
-   const open=full===v.id,[title,rest]=noticeParts(noticeText(v.body));
-   return <View key={v.id}>
-    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
-    <Pressable accessibilityRole="button" accessibilityLabel={(isNew?t('Новое')+'. ':'')+noticeText(v.body)+'. '+journalClock(at)} accessibilityHint={go?t('Открыть'):undefined} accessibilityState={go?undefined:{expanded:open}} onPress={go||(()=>setFull(open?'':v.id))} style={({pressed})=>[n.line,pressed&&n.pressed]}>
+ if(!list.length&&!shelf.length)return <>{asks}<BrandEmpty title={t('Пока тихо')} text={t('Сюда приходит только то, что ждёт вас или касается денег: заявка, оплата, заезд, отчёт об уборке. Остальное ИИ записывает в «Автопилот».')}/></>;
+ const row=(v:Row,inner:boolean,inShelf=false)=>{const at=Number(v.created_at)||0,go=onOpen?.(v),isNew=!!fresh?.(v),open=full===v.id,[title,rest]=noticeParts(noticeText(v.body));return <View key={v.id} style={[n.swipeGap,inner&&n.inner]}>
+    <SwipeRow id={'notice:'+v.id} open={swiped} onOpen={setSwiped} right={[inShelf?{key:'unarchive',label:t('Вернуть'),icon:'unarchive',tone:'grey',onPress:()=>shelve(v,true)}:{key:'archive',label:t('В архив'),icon:'archive',tone:'grey',onPress:()=>shelve(v,false)}]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={(isNew?t('Новое')+'. ':'')+noticeText(v.body)+'. '+journalClock(at)} accessibilityHint={go?t('Открыть'):undefined} accessibilityState={go?undefined:{expanded:open}} onPress={go||(()=>setFull(open?'':v.id))} style={({pressed})=>[n.line,n.flat,pressed&&n.pressed]}>
      <View style={[n.dot,isNew&&n.dotOn]}/>
      <View style={n.text}><Text numberOfLines={open?undefined:1} style={[n.title,!isNew&&n.titleRead]}>{title}</Text><Text numberOfLines={open?undefined:2} style={n.when}>{[rest,folded.more(v)?t('и ещё {more} по этой сделке',{more:folded.more(v)}):'',journalClock(at)].filter(Boolean).join(' · ')}</Text></View>
      {!!go&&<Text style={n.go}>›</Text>}
     </Pressable>
+    </SwipeRow>
+   </View>;};
+ let day='';
+ return <View>
+  {asks}
+  {shown.map(v=>{
+   const at=Number(v.created_at)||0,head=journalDay(at,now),first=head!==day;day=head;
+   if(v.autopilot)return <View key={v.id}>
+    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:autoOpen}} accessibilityLabel={t('Сделал автопилот: {n}',{n:folded.auto.length})} onPress={()=>setAutoOpen(o=>!o)} style={({pressed})=>[n.line,pressed&&n.pressed]}>
+     <View style={n.dot}/>
+     <View style={n.text}><Text numberOfLines={1} style={[n.title,n.titleRead]}>{t('Сделал автопилот: {n}',{n:folded.auto.length})}</Text><Text numberOfLines={1} style={n.when}>{t('Без вашего участия')+' · '+journalClock(at)}</Text></View>
+     <Text style={n.go}>{autoOpen?'⌃':'⌄'}</Text>
+    </Pressable>
+    {autoOpen&&folded.auto.map(a=>row(a,true))}
+   </View>;
+   return <View key={v.id}>
+    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
+    {row(v,false)}
    </View>;
   })}
   {list.length>8&&<Pressable accessibilityRole="button" accessibilityState={{expanded:all}} onPress={()=>setAll(v=>!v)} style={n.more}><Text style={n.moreText}>{all?t('Свернуть'):t('Показать все · {length}',{length:list.length})}</Text></Pressable>}
+  {shelf.length>0&&<Pressable accessibilityRole="button" accessibilityState={{expanded:shelfOpen}} accessibilityLabel={t('Архив: {n}',{n:shelf.length})} onPress={()=>setShelfOpen(o=>!o)} style={({pressed})=>[n.line,pressed&&n.pressed]}>
+   <View style={n.dot}/>
+   <View style={n.text}><Text numberOfLines={1} style={[n.title,n.titleRead]}>{t('Архив')}</Text><Text numberOfLines={1} style={n.when}>{t('{n} · прочитанное старше недели и скрытое',{n:shelf.length})}</Text></View>
+   <Text style={n.go}>{shelfOpen?'⌃':'⌄'}</Text>
+  </Pressable>}
+  {shelfOpen&&shelf.map(v=>row(v,true,true))}
  </View>;
 }
 
@@ -78,6 +108,9 @@ export function NoticeToast({notice,more=0,onPress,onDone}:{notice:Row;more?:num
 }
 
 const n=StyleSheet.create({
+ inner:{paddingLeft:16},
+ // Inside a swipe row the gap is outside it, so the action behind shows only when the row moves.
+ swipeGap:{marginBottom:8},flat:{marginBottom:0,borderRadius:0},
  block:{marginBottom:8},
  day:{paddingTop:16,paddingBottom:8,...type.caption,fontWeight:'600',color:C.muted},
  ask:{flexDirection:'row',alignItems:'center',gap:12,minHeight:T.control.primary,paddingHorizontal:12,paddingVertical:12,marginBottom:8,borderRadius:T.radius.lg,borderWidth:2,borderColor:C.gold,backgroundColor:C.surface},
