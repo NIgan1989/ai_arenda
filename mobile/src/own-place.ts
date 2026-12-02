@@ -44,34 +44,35 @@ export function takenNow(propertyId: string, bookings: Row[], now = Date.now() /
   });
 }
 
-export type PlaceMark = { label: string; tone: 'request' | 'unpaid' | 'booked' };
+export type PlaceMark = { label: string; tone: 'request' | 'unpaid' | 'booked'; tail: string };
 const clock = (v: number, now: number) => day(v) === day(now) ? time(v) : when(v, now);
 
 // The owner's status of an object with its bookings (owner's report 2026-12-02: after a guest booked, the list and the
 // card under the map still said «Готово к заселению» while the owner waited for the payment). The physical state of the
 // home (ready, cleaning, guests inside) comes from the server; this is what the bookings add to it: an open request
-// with the time to answer, or the nearest booking not yet moved into, with its payment. Guests inside are said by the
-// server («Проживают гости»), so a stay already checked into gives nothing here.
+// with the time to answer, or the nearest booking not yet moved into, with its payment first, as the plate is short.
+// Guests inside are said by the server («Проживают гости»), so a stay already checked into gives nothing here.
 export function placeMark(propertyId: string, bookings: Row[], now = Date.now() / 1000, venue = false): PlaceMark | null {
   const terms = (b: Row) => (b.terms || {}) as Row;
   const own = bookings.filter(b => b.property_id === propertyId);
   if (own.some(b => b.status === 'confirmed' && terms(b).actual_checkin && !terms(b).actual_checkout)) return null;
   const ask = own.filter(b => b.status === 'requested' && Number(b.expires_at) > now && Number(b.end) > now).sort((a, b) => Number(a.expires_at) - Number(b.expires_at))[0];
-  if (ask) return { label: t('Заявка · ответить до {time}', { time: clock(Number(ask.expires_at), now) }), tone: 'request' };
+  if (ask) return { label: t('Заявка · ответить до {time}', { time: clock(Number(ask.expires_at), now) }), tone: 'request', tail: t('заявка') };
   const next = own.filter(b => b.status === 'confirmed' && !terms(b).actual_checkout && Number(b.end) > now).sort((a, b) => Number(a.start) - Number(b.start))[0];
   if (!next) return null;
-  const at = when(Number(next.start), now);
-  if (next.payment_status === 'owner_verified') return { label: t('Бронь {when} · оплачено', { when: at }), tone: 'booked' };
-  // The guest said «Я оплатил»: the owner checks the transfer. Nothing due yet: the guest pays at the arrival (lib/prepay.ts).
-  if (terms(next).payment_reported_at) return { label: t('Бронь {when} · проверьте оплату', { when: at }), tone: 'unpaid' };
-  if (dueNow(next, now).left > 0) return { label: t('Бронь {when} · ждёт оплаты', { when: at }), tone: 'unpaid' };
-  return { label: t(venue ? 'Бронь {when} · оплата на месте' : 'Бронь {when} · оплата при заселении', { when: at }), tone: 'booked' };
+  const tail = t(venue ? 'бронь на {when}' : 'заезд {when}', { when: clock(Number(next.start), now) });
+  const mark = (head: string, tone: PlaceMark['tone']): PlaceMark => ({ label: t(head) + ' · ' + tail, tone, tail });
+  if (next.payment_status === 'owner_verified') return mark('Оплачено', 'booked');
+  // The guest said «Я оплатил»: the owner checks the transfer. Nothing due yet: the guest pays at the arrival (lib/prepay.ts),
+  // and from 15 minutes before it the stay is due and the line says «Ждёт оплаты».
+  if (terms(next).payment_reported_at) return mark('Проверьте оплату', 'unpaid');
+  if (dueNow(next, now).left > 0) return mark('Ждёт оплаты', 'unpaid');
+  return mark('Забронировано', 'booked');
 }
 
 // One line for the owner: the bookings first when the object is ready (a booked home is not just «Готово к заселению»),
 // the state of the home first when it is not (cleaning, repair), with the booking after it.
 export function ownerPlaceLine(state: string, code: string, mark: PlaceMark | null) {
   if (!mark || code === 'draft' || code === 'occupied') return state;
-  if (code === 'ready') return mark.label;
-  return state + ' · ' + mark.label.charAt(0).toLowerCase() + mark.label.slice(1).replace(/ · .*$/, '');
+  return code === 'ready' ? mark.label : state + ' · ' + mark.tail;
 }

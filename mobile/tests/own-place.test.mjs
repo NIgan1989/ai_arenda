@@ -58,18 +58,19 @@ test('the owner sees a request, a booking and its payment instead of «Гото�
   assert.equal(placeMark('p1', [b({status: 'requested', expires_at: now + 15 * 60})], now).label, 'Заявка · ответить до 12:15');
   assert.equal(placeMark('p1', [b({status: 'requested', expires_at: now - 60})], now), null);
   // Paid in advance (a booking without a share is paid in full), at the arrival, reported, verified.
-  assert.deepEqual(placeMark('p1', [b({})], now), {label: 'Бронь сегодня 14:00 · ждёт оплаты', tone: 'unpaid'});
-  assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}})], now).label, 'Бронь сегодня 14:00 · оплата при заселении');
-  assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}})], now, true).label, 'Бронь сегодня 14:00 · оплата на месте');
-  assert.equal(placeMark('p1', [b({terms: {payment_reported_at: now - 60}})], now).label, 'Бронь сегодня 14:00 · проверьте оплату');
-  assert.deepEqual(placeMark('p1', [b({payment_status: 'owner_verified', start: now + 26 * h, end: now + 50 * h})], now), {label: 'Бронь завтра 14:00 · оплачено', tone: 'booked'});
+  assert.deepEqual(placeMark('p1', [b({})], now), {label: 'Ждёт оплаты · заезд 14:00', tone: 'unpaid', tail: 'заезд 14:00'});
+  assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}})], now).label, 'Забронировано · заезд 14:00');
+  assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}, start: now + 10 * 60})], now).label, 'Ждёт оплаты · заезд 12:10');
+  assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}})], now, true).label, 'Забронировано · бронь на 14:00');
+  assert.equal(placeMark('p1', [b({terms: {payment_reported_at: now - 60}})], now).label, 'Проверьте оплату · заезд 14:00');
+  assert.deepEqual(placeMark('p1', [b({payment_status: 'owner_verified', start: now + 26 * h, end: now + 50 * h})], now).label, 'Оплачено · заезд завтра 14:00');
   // Guests inside, cancelled or someone else's booking: nothing added.
   assert.equal(placeMark('p1', [b({terms: {actual_checkin: now - 60}})], now), null);
   assert.equal(placeMark('p1', [b({status: 'cancelled'}), b({property_id: 'p2'})], now), null);
   // The line: the booking replaces «Готово к заселению», follows a home not ready, and stays out of a draft.
   const mark = placeMark('p1', [b({})], now);
-  assert.equal(ownerPlaceLine('Готово к заселению', 'ready', mark), 'Бронь сегодня 14:00 · ждёт оплаты');
-  assert.equal(ownerPlaceLine('Ожидает уборки', 'awaiting_cleaning', mark), 'Ожидает уборки · бронь сегодня 14:00');
+  assert.equal(ownerPlaceLine('Готово к заселению', 'ready', mark), 'Ждёт оплаты · заезд 14:00');
+  assert.equal(ownerPlaceLine('Ожидает уборки', 'awaiting_cleaning', mark), 'Ожидает уборки · заезд 14:00');
   assert.equal(ownerPlaceLine('Черновик', 'draft', mark), 'Черновик');
   assert.equal(ownerPlaceLine('Готово к заселению', 'ready', null), 'Готово к заселению');
 });
