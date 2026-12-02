@@ -521,4 +521,11 @@ export const SERVER_MORE:Words={
  'Понятно.':['Түсінікті.','Got it.'],
  'Сигналы убраны.':['Белгілер алынды.','The signals are cleared.'],
  'Сигнал не найден.':['Белгі табылмады.','The signal was not found.'],
+ 'Уборка вашего постоянного объекта «{title}». Ответьте до {time}: ваше «да» сразу назначает вас, иначе ИИ-администратор предложит её другому исполнителю.':['Тұрақты нысаныңыздың тазалауы: «{title}». {time} дейін жауап беріңіз: «иә» десеңіз, бірден тағайындаласыз, әйтпесе ИИ-әкімші оны басқа орындаушыға ұсынады.','A cleaning of your regular place «{title}». Answer by {time}: your «yes» assigns you at once, otherwise the AI administrator offers it to another cleaner.'],
+ 'Владелец отметил, что перевёл вам {sum} за уборку. Проверьте поступление; если денег нет, нажмите «Деньги не пришли» в задании.':['Иесі тазалау үшін сізге {sum} аударғанын белгіледі. Түсімді тексеріңіз; ақша болмаса, тапсырмада «Ақша түскен жоқ» түймесін басыңыз.','The owner marked a transfer of {sum} for the cleaning. Check that it came; if not, tap «Money has not arrived» in the job.'],
+ 'Заказчик отметил, что перевёл вам {sum} за уборку. Проверьте поступление; если денег нет, нажмите «Деньги не пришли» в задании.':['Тапсырыс беруші тазалау үшін сізге {sum} аударғанын белгіледі. Түсімді тексеріңіз; ақша болмаса, тапсырмада «Ақша түскен жоқ» түймесін басыңыз.','The customer marked a transfer of {sum} for the cleaning. Check that it came; if not, tap «Money has not arrived» in the job.'],
+ 'Отчёт отправлен владельцу на проверку.':['Есеп иесіне тексеруге жіберілді.','The report was sent to the owner for review.'],
+ 'Владелец принял уборку.':['Иесі тазалауды қабылдады.','The owner accepted the cleaning.'],
+ ' Владелец переведёт вам {v} напрямую и отметит оплату.':[' Иесі сізге {v} тікелей аударып, төлемді белгілейді.',' The owner will transfer {v} straight to you and mark the payment.'],
+ ' Укажите номер Kaspi: задание, кнопка «Указать Kaspi».':[' Kaspi нөмірін көрсетіңіз: тапсырма, «Kaspi көрсету» түймесі.',' Add your Kaspi number: the job, button «Add Kaspi».'],
 };

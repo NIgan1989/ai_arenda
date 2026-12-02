@@ -16,9 +16,9 @@ test('the cleaner sees the place: kind, area of the city, size and what to clean
     property_details: JSON.stringify({ type: 'apartment', area: 54, beds: 2, bathrooms: 1, floor: 2, floors: 9, amenities: ['wifi', 'washer', 'iron'] }),
     description: 'Сменить бельё, помыть ванную и кухню, вынести мусор',
   });
-  assert.equal(v.kind, 'Квартира');
+  assert.equal(v.kind, 'Жильё');
   assert.equal(v.where, 'Павлодар, Центр');
-  assert.equal(v.summary, 'Квартира · 2 комнаты · 54 м²');
+  assert.equal(v.summary, 'Жильё · 2 комнаты · 54 м²');
   assert.deepEqual(v.photos, ['a', 'b']);
   assert.deepEqual(v.facts.map(f => f.value + ' ' + f.label), ['2 комнаты', '54 м² площадь', '2 спальных места', '1 санузел']);
   assert.equal(v.floor, '2 этаж из 9');
@@ -27,6 +27,8 @@ test('the cleaner sees the place: kind, area of the city, size and what to clean
   assert.equal(v.exact, false);
   assert.equal(jobPlace({ street: 'ул. Абая 12', city: 'Павлодар' }).street, 'ул. Абая 12');
   assert.equal(jobPlace({ street: 'ул. Абая 12', address: 'ул. Абая 12, кв. 45' }).street, '');
+  // After the assignment the whole address is said (cleaner audit 2026-12-02).
+  assert.equal(jobPlace({ street: 'ул. Абая 12', address: 'ул. Абая 12, кв. 45' }).address, 'ул. Абая 12, кв. 45');
   assert.equal(streetAddress('ул. Абая 12, кв. 45'), 'ул. Абая 12');
   assert.equal(streetAddress('Павлодар, ул. Ленина 5 кв 3'), 'Павлодар, ул. Ленина 5');
   assert.equal(streetAddress('пр. Назарбаева 101, подъезд 2, этаж 5'), 'пр. Назарбаева 101');
@@ -41,6 +43,8 @@ test('a place with nothing filled in still reads as housing, and a free text sta
   assert.deepEqual(v.facts, []);
   assert.deepEqual(cleaningTasks('Генеральная уборка'), ['Генеральная уборка']);
   assert.deepEqual(cleaningTasks('Окна, а также балкон'), ['Окна', 'А также балкон']);
+  assert.deepEqual(cleaningTasks('Уборка после выезда: сменить бельё, проверить санузел и кухню, вынести мусор.'), ['Сменить бельё', 'Проверить санузел и кухню', 'Вынести мусор']);
+  assert.deepEqual(cleaningTasks('Важно: окна'), ['Важно: окна']);
 });
 
 test("a cleaner's response reaches the owner: «Заявки», the card «Сейчас» and the flat's «Ждут ответа»", () => {
@@ -71,4 +75,10 @@ test('with the autopilot on, the owner is told who will be assigned and when, if
   assert.equal(autopilotPick(data, { ...job, start: now + 600 }, apps, now), 'Если не выберете сами, автопилот в ближайшие минуты назначит: Ерлан');
   assert.equal(autopilotPick(data, { ...job, fee: 9000 }, apps, now), '');
   assert.equal(autopilotPick({ ...data, ownProperties: [{ id: 'p', policy: {} }] }, job, apps, now), '');
+});
+
+test('the owner checklist in the report always fits the 4 to 12 items the server takes', async () => {
+  const { ownerList } = await load('cleaning-report');
+  assert.equal(ownerList('Сменить бельё; Вынести мусор; Жильё проверено перед заездом'), null);
+  assert.deepEqual(ownerList('Уборка после выезда: сменить бельё, проверить санузел и кухню, вынести мусор.'), ['Сменить бельё', 'Проверить санузел и кухню', 'Вынести мусор', 'Жильё проверено перед заездом']);
 });

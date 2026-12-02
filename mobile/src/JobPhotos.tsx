@@ -48,14 +48,15 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
 // The report's «до» and «после» side by side (board «Экраны старой версии», 2026-11-26; Thumbtack): two big places,
 // a tap opens «Снять фото / Выбрать из галереи», a filled place shows its photos and how many. readOnly is the owner's
 // view of the same report: the places without a plus, a tap on a photo opens it over the whole screen.
-export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void}){
+// only: one of the two places, where the report asks for it (the photos before open the report, those after close it).
+export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after'}){
  const [counts,setCounts]=useState({before:-1,after:-1});
  const seen=(phase:'before'|'after',fn?:(n:number)=>void)=>(n:number)=>{setCounts(c=>({...c,[phase]:n}));fn?.(n);};
  const onB=useCallback(seen('before',onBefore),[onBefore]),onA=useCallback(seen('after',onAfter),[onAfter]); // eslint-disable-line react-hooks/exhaustive-deps
  if(readOnly&&counts.before===0&&counts.after===0)return null;
  return <View style={q.pair}>
-  <PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB}/>
-  <PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA}/>
+  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB}/>}
+  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA}/>}
  </View>;
 }
 function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void}){

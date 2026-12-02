@@ -5,7 +5,7 @@ import {jobPlace} from '../../lib/job-place';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {Photo} from './ListingMedia';
-import {byDays,clock,feeLabel,kmLabel,sortJobs,type JobSort} from './cleaner-map';
+import {byDays,clock,dayTitle,feeLabel,kmLabel,sortJobs,type JobSort} from './cleaner-map';
 
 import type {Row} from './model';
 
@@ -36,7 +36,8 @@ export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row
 }
 // In the orders without day headings a row says its day when it is not today.
 const ZONE=5*3600;
-function dayShort(at:number,now:number){const d=Math.floor((at+ZONE)/86400)-Math.floor((now+ZONE)/86400);if(d<=0)return '';if(d===1)return t('завтра');const date=new Date((at+ZONE)*1000);return String(date.getUTCDate()).padStart(2,'0')+'.'+String(date.getUTCMonth()+1).padStart(2,'0');}
+// The day as everywhere else in the cleaner's cards, «завтра» or «4 декабря» (cleaner audit 2026-12-02: «04.12» here).
+function dayShort(at:number,now:number){const d=Math.floor((at+ZONE)/86400)-Math.floor((now+ZONE)/86400);if(d<=0)return '';return dayTitle(at,now).toLocaleLowerCase('ru')+',';}
 
 const l=StyleSheet.create({
  chips:{flexDirection:'row',gap:8,marginBottom:8},

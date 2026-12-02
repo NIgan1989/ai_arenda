@@ -231,12 +231,12 @@ test('a finished cleaning says where the money is: marked by the owner, then con
  const j={id:'j1',property_id:'p1',owner_id:'o',assigned_to:'c',status:'completed',fee:5000,settled_at:t-60,settlement_paid:5000,booking_id:'b1',checkout_confirmed:1,start:t-7200,end:t-3600};
  const owner={user:{id:'o'},applications:[],jobs:[j]},cleaner={user:{id:'c'},applications:[],jobs:[j]};
  assert.match(cleaningThread(j,owner,t).line,/ждём подтверждения исполнителя/);
- assert.match(jobThread(j,cleaner,t).line,/Заказчик отметил перевод/);
+ assert.match(jobThread(j,cleaner,t).line,/Владелец отметил перевод/);
  const got={...j,payment_received_at:t};
  assert.match(cleaningThread(got,owner,t).line,/исполнитель подтвердил получение/);
  assert.match(jobThread(got,cleaner,t).line,/вы подтвердили получение/);
  assert.match(cleaningThread({...j,settled_at:null,settlement_paid:0},owner,t).line,/Ждём ваш перевод/);
- assert.match(jobThread({...j,status:'assigned',checkout_confirmed:0,settled_at:null},cleaner,t-9000).line,/Ждём сигнала владельца · выезд подтверждает он или его автопилот/);
+ assert.match(jobThread({...j,status:'assigned',checkout_confirmed:0,settled_at:null},cleaner,t-9000).line,/Ждём выезда гостя · начнёте после сигнала владельца/);
 });
 // Audit of 2026-11-22 (baths, halls): the kind decides the tariff at the booking and at every change of it.
 const kindOf=(f,type)=>f.db.raw.prepare("INSERT INTO property_details(property_id,details,revision,updated_at) VALUES (?,?,'t',0) ON CONFLICT(property_id) DO UPDATE SET details=excluded.details").run(f.property,JSON.stringify({type}));

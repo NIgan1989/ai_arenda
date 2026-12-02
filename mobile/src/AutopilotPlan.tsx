@@ -21,7 +21,7 @@ const hhmm=(m:number)=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60)
 const toMinutes=(v:string)=>{const [h,m]=v.split(':').map(Number);return Math.max(0,Math.min(1440,(h||0)*60+(m||0)));};
 const FEATURES=L({
  owner:['Принимает брони и отвечает гостям за вас, днём и ночью','Заказывает уборку, назначает исполнителя и находит замену','Принимает уборку по фотоотчёту и отмечает выезд гостя','Жильё выше в подборе для гостей','Входит в тариф: без доплат за ИИ','Итоги недели по понедельникам'],
- cleaner:['Берёт уборки сам по вашим правилам: районы, дни, часы, оплата','Подходящие уборки приходят вам раньше остальных','План дня в 8:00: адреса по порядку и время','«Не могу сегодня»: ИИ вернёт уборки и найдёт замену','Итоги недели в профиле']
+ cleaner:['Берёт уборки сам по вашим условиям: расстояние, дни, часы, оплата','Подходящие уборки приходят вам раньше остальных','План дня в 8:00: адреса по порядку и время','«Не могу сегодня»: ИИ вернёт уборки и найдёт замену','Итоги недели в профиле']
 });
 const STEPS=L({owner:['Объекты','Уборка','Итог'],cleaner:['Где и когда','Оплата','Итог']});
 
@@ -87,8 +87,8 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
  const st=state.settings||{},plan=state.plan,live=!!state.live,flats:Data[]=state.flats||[];
  const terms=termsIn(state.terms);
  const statusLine=!plan?'':(terms.pay||'')+(st.charge?'':' '+tr('Пока бесплатно.'));
- const priceLine=owner?tr('Входит в тариф'):tr('Бесплатно');
- const priceNote=owner?tr('{rate} с каждого заселения, без доплат за ИИ',{rate:pct(st.ownerRate)}):tr('Тариф: {rate} с каждой выполненной уборки',{rate:pct(st.cleanerRate)});
+ const priceLine=owner?tr('Входит в тариф'):tr('Без доплаты');
+ const priceNote=owner?tr('{rate} с каждого заселения, без доплат за ИИ',{rate:pct(st.ownerRate)}):tr('Комиссия сервиса {rate} с уборки та же, что без автопилота',{rate:pct(st.cleanerRate)});
  const offNote=owner?tr('Объекты перейдут в режим «Я сам». Принятые брони и уборки останутся в силе.'):tr('Предложения уборок снова будут приходить вам на решение. Принятые уборки останутся.');
  const steps=STEPS[role],last=steps.length-1,num=(v:string)=>v.replace(/\D/g,'').slice(0,7);
  const begin=()=>{setOpen(true);setStep(0);setMessage('');};

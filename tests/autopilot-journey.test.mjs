@@ -82,7 +82,7 @@ test('autopilot journey: booking, direct payment, check-in, chat, checkout, clea
   assert.ok(R.prepare('SELECT deposit_returned_at FROM booking_terms WHERE booking_id=?').get(id).deposit_returned_at);
   assert.ok(R.prepare('SELECT settled_at FROM cleaning_jobs WHERE id=?').get(job.id).settled_at);
   assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND body LIKE 'Владелец отметил, что вернул депозит%'").get().body,/10\s000 ₸/);
-  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND body LIKE 'Заказчик отметил, что перевёл вам%'").get().body,/3\s000 ₸/);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND body LIKE 'Владелец отметил, что перевёл вам%'").get().body,/3\s000 ₸/);
   // The guest is asked to rate the stay and the owner sees it; both plans keep running.
   R.prepare('UPDATE booking_terms SET actual_checkout=actual_checkout-3700 WHERE booking_id=?').run(id);await tick();
   assert.ok(notice('guest','guest:review-request:'+id));await saveStayReview(f.guest,{bookingId:id,rating:5,text:'Отлично'});assert.ok(notice('owner','owner:stay-review:'+id));
