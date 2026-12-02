@@ -9,5 +9,7 @@ export function playRemote(_track:any){}
 export function stopRemote(){}
 // The phone's call audio (react-native-incall-manager): while a call goes on the voice plays as in an ordinary call,
 // from the ear speaker, and the screen goes dark at the ear. «Динамик» moves it to the loud speaker and back.
-export function callAudio(on:boolean){try{if(on){InCallManager.start({media:'audio'});InCallManager.setForceSpeakerphoneOn(false);}else{InCallManager.setForceSpeakerphoneOn(null as any);InCallManager.stop();}}catch{}}
-export function loudspeaker(on:boolean){try{InCallManager.setForceSpeakerphoneOn(on);}catch{}}
+export function callAudio(on:boolean){try{if(on){InCallManager.start({media:'audio'});InCallManager.setForceSpeakerphoneOn(null as any);}else{InCallManager.setForceSpeakerphoneOn(null as any);InCallManager.stop();}}catch{}}
+// Off means the automatic route, not a forced ear speaker: connected headphones (Bluetooth too) keep the voice,
+// without them an audio call plays from the ear speaker.
+export function loudspeaker(on:boolean){try{InCallManager.setForceSpeakerphoneOn(on?true:null as any);}catch{}}
