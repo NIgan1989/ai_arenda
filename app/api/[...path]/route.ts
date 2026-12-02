@@ -173,7 +173,11 @@ async function handle(request:Request, context:{params:Promise<{path:string[]}>}
         case 'chat':{if(env.OPENAI_API_KEY&&env.OPENAI_MODEL)await reserveAIRequest(env.DB,user.userId);const turn=crypto.randomUUID();return json(await service.chat(body,env,(args,callId)=>prepareAdministratorCommand(service,parseRole(activeRole),args,turn+':'+callId.slice(0,60))));}
         case 'demo':return json(await service.demo());
         case 'maintenance':return json(await service.maintenance());
-        case 'notifications':await service.query('UPDATE notifications SET read=1 WHERE user_id=?',user.userId).run();return json({message:'Уведомления прочитаны.'});
+        case 'notifications':{
+          // The archive of notices (2026-12-02) lives in «read»: 2 is put in the archive by a swipe, 3 is taken back out of it
+          // (an old read notice goes to the archive by itself, lib/notice-feed.ts). Nothing is deleted: money and bookings keep their history.
+          if(typeof body.shelve==='string'){await service.query('UPDATE notifications SET read=? WHERE user_id=? AND id=?',body.back?3:2,user.userId,body.shelve.slice(0,80)).run();return json({ok:true});}
+          await service.query('UPDATE notifications SET read=1 WHERE user_id=? AND read=0',user.userId).run();return json({message:'Уведомления прочитаны.'});}
       }
     }
     if(route.length===2&&route[0]==='profile'&&route[1]==='edit')return json(await service.editProfile(await withCanonicalCity(env.BUCKET,body)));

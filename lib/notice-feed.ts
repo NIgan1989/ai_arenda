@@ -80,3 +80,7 @@ export function eventsToday(list:{created_at?:unknown}[],now:number){
  const start=Math.floor((now+5*3600)/86400)*86400-5*3600;
  return list.filter(n=>(Number(n?.created_at)||0)>=start).length;
 }
+
+// The archive of notices (2026-12-02): «read» 2 is put there by a swipe, 3 is taken back; a read notice older than a week
+// goes there by itself. Unread ones never do.
+export function noticeShelved(v:{read?:unknown;created_at?:unknown},now:number){const r=Number(v.read)||0;return r===2||r===1&&now-(Number(v.created_at)||0)>7*86400;}
