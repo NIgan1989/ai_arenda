@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {t,tServer} from '../../lib/i18n';
 import {jobPayNote} from '../../lib/regular-cleaner-text';
 import {wordsOf} from '../../lib/stay-words';
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
@@ -117,9 +117,11 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  // The owner's answer to a request: the swipe «принять» and «Отклонить», pinned as well (2026-11-26).
  const askCard=ownerAsk?request!.card:null,askLow=(v:string)=>v.charAt(0).toLowerCase()+v.slice(1);
  const askDecide=(what:string)=>{const q=latest.current.request;if(!q)return;const c=q.card;q.onDecide({id:c.id,revision:c.revision,action:what,reason:'',cleaningFee:Number(c.cleaningFee)||0});};
- const askRow=askCard?<View style={r.askButtons}><SwipeConfirm label={askCard.depositLabel?t('Проведите: {v}',{v:askLow(t('Подтвердить {v}',{v:askLow(askCard.depositLabel)}))}):t('Проведите, чтобы принять')} disabled={busy} onConfirm={()=>askDecide(latest.current.request?.card.depositLabel?'deposit':'accept')}/><Pressable accessibilityRole="button" accessibilityLabel={t('Отклонить заявку')} disabled={busy} onPress={()=>{const q=latest.current.request;if(q?.card.requiresReason)q.onReview();else askDecide('reject');}} style={({pressed})=>[r.askReject,(pressed||busy)&&r.dim]}><Text style={r.askRejectText}>{t('Отклонить')}</Text></Pressable></View>:null;
+ // No Kaspi yet: the guest would not see where to pay, so the swipe asks for it first (audit 2026-12-02).
+ const noPay=!!request&&!request.payout?.phone;
+ const askRow=askCard?<View style={r.askButtons}>{noPay?<Pressable accessibilityRole="button" disabled={busy||!request?.onMethod} onPress={()=>latest.current.request?.onMethod?.('payout')} style={({pressed})=>[r.askPay,(pressed||busy)&&r.dim]}><Text style={r.askPayText}>{t('Укажите Kaspi, чтобы принять')}</Text></Pressable>:<SwipeConfirm label={askCard.depositLabel?t('Проведите: {v}',{v:askLow(t('Подтвердить {v}',{v:askLow(askCard.depositLabel)}))}):t('Проведите, чтобы принять')} disabled={busy} onConfirm={()=>askDecide(latest.current.request?.card.depositLabel?'deposit':'accept')}/>}<Pressable accessibilityRole="button" accessibilityLabel={t('Отклонить заявку')} disabled={busy} onPress={()=>{const q=latest.current.request;if(q?.card.requiresReason)q.onReview();else askDecide('reject');}} style={({pressed})=>[r.askReject,(pressed||busy)&&r.dim]}><Text style={r.askRejectText}>{t('Отклонить')}</Text></Pressable></View>:null;
  const pinnedNode=!offer?null:ownerAsk?askRow:waiting?waitRow:<RecordActions busy={busy} actions={[{...main!,onPress:()=>latest.current.main?.onPress(),onSwipe:()=>{const m=latest.current.main;(m?.onSwipe||m?.onPress)?.();}}]}/>;
- useEffect(()=>{if(!foot)return;foot(item.id,pinnedNode);return()=>foot(item.id,null);},[foot,offer,waiting,ownerAsk,busy,askCard?.id,askCard?.revision,askCard?.depositLabel,main?.title,main?.swipe,main?.disabled,main?.note,!!chat,!!cancel,item.id]);
+ useEffect(()=>{if(!foot)return;foot(item.id,pinnedNode);return()=>foot(item.id,null);},[foot,offer,waiting,ownerAsk,busy,noPay,askCard?.id,askCard?.revision,askCard?.depositLabel,main?.title,main?.swipe,main?.disabled,main?.note,!!chat,!!cancel,item.id]);
  if(compact&&!unfolded){
   const sum=money(kind==='job'?item.fee:item.amount),said=!!main&&status.label.toLowerCase().includes(main.title.toLowerCase().slice(0,8)),next=main?main.title.replace(/^Оплатил /,'Оплатить ').replace(/^Вернул /,'Вернуть '):'',label=item.title+', '+sum+', '+recordSpan(item.start,item.end)+', '+status.label+(item.demo_owner?t(', учебная'):'')+(main&&!said?t(', дальше: {next}',{next}):'');
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
@@ -160,6 +162,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
     {method(request.payout?.phone?t('Kaspi {v}',{v:tail(request.payout.phone)}):t('Kaspi не указан'),request.payout?.phone?t('сюда переведёт гость'):t('гость не увидит, куда платить'),!request.payout?.phone)}
    </View>
    <View style={r.state}><View style={[r.dot,{backgroundColor:calm?C.success:C.warning}]}/><Text style={r.stateText}>{calm?t('Надёжный гость'):(risk.label||t('Проверьте гостя'))}</Text></View>
+   {!calm&&Array.isArray(risk.reasons)&&risk.reasons.length>0&&<Text style={r.riskWhy}>{risk.reasons.map((x:string)=>tServer(x)).join(' · ')}</Text>}
    {always}
    {!pinned&&askRow}
    {open&&details}
@@ -241,7 +244,7 @@ const r=StyleSheet.create({
  askRow:{gap:2,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},askLast:{flexDirection:'row',alignItems:'center',borderBottomWidth:0},askKey:{...type.caption,color:C.muted},askValue:{...type.body,color:C.ink,fontWeight:'600'},askSum:{...type.title,color:C.ink,fontWeight:'600'},
  askMoney:{gap:8,paddingVertical:12},askLine:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},askTotal:{paddingTop:8,borderTopWidth:1,borderTopColor:C.line},askTotalKey:{...type.body,color:C.ink,fontWeight:'600'},askTagAlone:{alignSelf:'flex-start'},payBox:{borderWidth:1,borderColor:C.line,borderRadius:T.radius.lg,paddingHorizontal:12},payRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8},payMark:{width:40,height:28,borderRadius:T.radius.sm,alignItems:'center',justifyContent:'center'},payKaspi:{backgroundColor:C.danger},payMarkText:{...type.label,color:C.onAccent,fontWeight:'600'},payTitle:{...type.body,color:C.ink,fontWeight:'600'},payNote:{...type.caption,color:C.muted},payWarn:{color:C.warning},payEdit:{...type.label,color:C.accent,fontWeight:'600'},
  askTag:{...type.caption,fontWeight:'600',color:C.success,backgroundColor:C.successSoft,paddingHorizontal:8,paddingVertical:4,borderRadius:R.sm,overflow:'hidden'},askTagRisk:{color:C.warning,backgroundColor:C.warningSoft},
- askButtons:{gap:8},askReject:{minHeight:H.touch,alignItems:'center',justifyContent:'center'},askRejectText:{...type.label,color:C.inkSoft,fontWeight:'600'},
+ askButtons:{gap:8},askPay:{minHeight:H.primary,borderRadius:R.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center',paddingHorizontal:16},askPayText:{...type.label,color:C.surface,fontWeight:'600'},riskWhy:{...type.caption,color:C.muted,marginTop:-4},askReject:{minHeight:H.touch,alignItems:'center',justifyContent:'center'},askRejectText:{...type.label,color:C.inkSoft,fontWeight:'600'},
  waitTag:{...type.caption,fontWeight:'600',color:C.warning,backgroundColor:C.warningSoft,paddingHorizontal:8,paddingVertical:4,borderRadius:R.sm,overflow:'hidden'},
  waitButtons:{flexDirection:'row',gap:8},waitButton:{flex:1,minHeight:H.primary,borderRadius:R.md,alignItems:'center',justifyContent:'center'},
  waitChat:{backgroundColor:C.accentSoft},waitChatText:{...type.body,color:C.accentPressed},waitCancel:{backgroundColor:C.surfaceAlt},waitCancelText:{...type.body,color:C.inkSoft},

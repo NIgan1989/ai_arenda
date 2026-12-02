@@ -92,7 +92,7 @@ function PropertyCard({property:p,first,bookings,busy,open,onToggle,onEdit,onSet
    <View style={o.thumb}><Photo id={p.photos?.[0]} alt={p.title} fill/></View>
    <View style={o.grow}>
     <Text numberOfLines={1} style={o.title}>{p.title}</Text>
-    <View style={o.stateRow}><View style={[o.dot,{backgroundColor:now.busy?C.ink:ink}]}/><Text numberOfLines={1} style={o.state}>{[status.label,now.requests?t('{line} · заявок: {n}',{line:now.line,n:now.requests}):now.line].filter(Boolean).join(' · ')}</Text></View>
+    <View style={o.stateRow}><View style={[o.dot,{backgroundColor:now.busy?C.ink:ink}]}/><Text numberOfLines={2} style={o.state}>{[status.label,now.requests?t('{line} · заявок: {n}',{line:now.line,n:now.requests}):now.line].filter(Boolean).join(' · ')}</Text></View>
     {!!warn&&<Text numberOfLines={1} style={[o.state,{color:refused?C.danger:C.warning}]}>{warn}</Text>}
    </View>
    {!!price&&<Text style={o.price}>{price}</Text>}

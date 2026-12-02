@@ -20,7 +20,16 @@ import type {Row} from './model';
 // words in full. Eight rows, the rest open in place.
 export type NoticeWaiting={key:string;title:string;line:string;action:string;onPress:()=>void};
 export function noticeParts(text:string):[string,string]{const i=text.indexOf('. ');return i>0&&i<72?[text.slice(0,i),text.slice(i+2)]:[text,''];}
-export function NoticeList({list,now,onOpen,waiting=[],fresh}:{list:Row[];now:number;onOpen?:(notice:Row)=>(()=>void)|undefined;waiting?:NoticeWaiting[];fresh?:(notice:Row)=>boolean}){
+// One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
+// deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
+export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
+export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
+ const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[];
+ for(const v of list){const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
+ return {list:out,more:(v:Row)=>more.get(dealOfNotice(v))||0};
+}
+export function NoticeList({list:raw,now,onOpen,waiting=[],fresh}:{list:Row[];now:number;onOpen?:(notice:Row)=>(()=>void)|undefined;waiting?:NoticeWaiting[];fresh?:(notice:Row)=>boolean}){
+ const folded=foldNotices(raw,waiting),list=folded.list;
  const [all,setAll]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
  // Three decisions at most on top, so the day's events stay in view; the rest open in place.
  const asks=waiting.length>0&&<View style={n.block}><Text accessibilityRole="header" style={n.day}>{t('Нужно ваше решение')}</Text>{(allAsks?waiting:waiting.slice(0,3)).map(w=><View key={w.key} style={n.ask}>
@@ -39,7 +48,7 @@ export function NoticeList({list,now,onOpen,waiting=[],fresh}:{list:Row[];now:nu
     {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
     <Pressable accessibilityRole="button" accessibilityLabel={(isNew?t('Новое')+'. ':'')+noticeText(v.body)+'. '+journalClock(at)} accessibilityHint={go?t('Открыть'):undefined} accessibilityState={go?undefined:{expanded:open}} onPress={go||(()=>setFull(open?'':v.id))} style={({pressed})=>[n.line,pressed&&n.pressed]}>
      <View style={[n.dot,isNew&&n.dotOn]}/>
-     <View style={n.text}><Text numberOfLines={open?undefined:1} style={[n.title,!isNew&&n.titleRead]}>{title}</Text><Text numberOfLines={open?undefined:2} style={n.when}>{[rest,journalClock(at)].filter(Boolean).join(' · ')}</Text></View>
+     <View style={n.text}><Text numberOfLines={open?undefined:1} style={[n.title,!isNew&&n.titleRead]}>{title}</Text><Text numberOfLines={open?undefined:2} style={n.when}>{[rest,folded.more(v)?t('и ещё {more} по этой сделке',{more:folded.more(v)}):'',journalClock(at)].filter(Boolean).join(' · ')}</Text></View>
      {!!go&&<Text style={n.go}>›</Text>}
     </Pressable>
    </View>;

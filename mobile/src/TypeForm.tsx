@@ -21,7 +21,12 @@ type Props={draft:ListingDraft;extras:FormExtras;patch:(v:Partial<ListingDraft>)
 export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props){
  const form=formKind(d.type),car=isAuto(d.type),heated=isBath(d.type),category=kindCategory(d.type),words=unitWords(d.type);
  const any=(...keys:string[])=>keys.some(guessed);
- const sec=(id:string,title:string,body:React.ReactNode,guess=false)=><View key={id} style={f.sec}><Text accessibilityRole="header" style={f.secTitle}>{title}{guess?<Text style={f.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>{body}</View>;
+ // The main sections stay open; the rest fold into one line each and open by a tap, one at a time (audit 2026-12-02:
+ // step 2 was one long form). A section the AI only guessed opens by itself, so «Проверьте» is never hidden.
+ const [opened,setOpened]=React.useState('');
+ const FOLD=['amenities','rules','cleaning','entry','menu','prep','services'];
+ const sec=(id:string,title:string,body:React.ReactNode,guess=false)=>{const fold=FOLD.includes(id)&&!guess,on=!fold||opened===id;
+  return <View key={id} style={f.sec}>{fold?<Pressable accessibilityRole="button" accessibilityState={{expanded:on}} onPress={()=>setOpened(v=>v===id?'':id)} style={({pressed})=>[f.secHead,pressed&&{opacity:.6}]}><Text accessibilityRole="header" style={[f.secTitle,f.grow1]}>{title}</Text><Text style={f.secChev}>{on?'⌃':'⌄'}</Text></Pressable>:<Text accessibilityRole="header" style={f.secTitle}>{title}{guess?<Text style={f.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>}{on&&body}</View>;};
  const money=(label:string,value:number,onChange:(v:number)=>void,max=10000000)=><View style={f.tile} key={label}><Text style={f.label}>{label}</Text><TextInput accessibilityLabel={label} style={f.value} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder="0" placeholderTextColor={C.muted} onChangeText={v=>onChange(Math.min(max,Number(v.replace(/[^\d]/g,''))||0))}/></View>;
  const num=(key:keyof ListingDraft,label:string,max=10000000)=>money(label,Number(d[key])||0,v=>patch({[key]:v} as Partial<ListingDraft>),max);
  const text=(label:string,value:string,onChange:(v:string)=>void,max=120,placeholder='')=><View style={f.field} key={label}><Text style={f.label}>{label}</Text><TextInput accessibilityLabel={label} style={f.input} value={value} maxLength={max} placeholder={placeholder} placeholderTextColor={C.muted} onChangeText={onChange}/></View>;
@@ -130,7 +135,7 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
 const f=StyleSheet.create({
  list:{gap:12},
  sec:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,padding:12,gap:12},
- secTitle:{color:C.ink,...type.body,fontWeight:'600'},guess:{color:C.warning,...type.caption,fontWeight:'600'},
+ secTitle:{color:C.ink,...type.body,fontWeight:'600'},secHead:{flexDirection:'row',alignItems:'center',minHeight:H.compact,gap:8},grow1:{flex:1},secChev:{...type.body,color:C.muted},guess:{color:C.warning,...type.caption,fontWeight:'600'},
  item:{gap:8,paddingTop:12,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.lineStrong},itemHead:{flexDirection:'row',alignItems:'flex-end',gap:12},grow:{flex:1,minWidth:0},
  grid:{flexDirection:'row',gap:8},half:{flex:1},
  tile:{flex:1,minHeight:76,padding:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,justifyContent:'space-between'},

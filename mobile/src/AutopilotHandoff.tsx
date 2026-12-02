@@ -52,7 +52,7 @@ export function AutopilotHandoff({ role, accountId, stamp = '', tick = 0, compac
   }
   if (compact && !open) return (
     <Pressable accessibilityRole="button" accessibilityLabel={t('Передать ИИ: {title}',{title:offer.title})} onPress={() => { setNotice(''); setOpen(true); onExpand?.(); }} style={({ pressed }) => [a.slim, pressed && a.pressed]}>
-      <AiMark size={16}/><Text numberOfLines={1} style={[a.linkText, a.text]}>{owner ? t('Передать жильё ИИ') : t('ИИ может брать уборки за вас')}</Text><Text style={a.linkText}>›</Text>
+      <AiMark size={16}/><Text numberOfLines={1} style={[a.linkText, a.text]}>{owner ? t('Включить автопилот') : t('ИИ может брать уборки за вас')}</Text><Text style={a.linkText}>›</Text>
     </Pressable>
   );
   return (

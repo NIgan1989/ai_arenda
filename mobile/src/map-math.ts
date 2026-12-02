@@ -14,6 +14,9 @@ export function unproject(x:number,y:number,zoom:number):MapPoint{
  return [Math.max(-180,Math.min(180,lng)),Math.max(-85,Math.min(85,lat))];
 }
 // Largest zoom at which every point fits the visible area.
+// The column of round buttons stands at the right edge (chats, bell, zoom): a framed set of pins keeps clear of it
+// on both sides, so a pin and its label never hide under a button (audit 2026-12-02).
+export const SIDE_GAP=176;
 export function fitView(points:MapPoint[],width:number,height:number,maxZoom=15):{center:MapPoint;zoom:number}|null{
  const valid=points.filter(p=>validPoint(p));if(!valid.length||width<=0||height<=0)return null;
  const lngs=valid.map(p=>p[0]),lats=valid.map(p=>p[1]),west=Math.min(...lngs),east=Math.max(...lngs),south=Math.min(...lats),north=Math.max(...lats);

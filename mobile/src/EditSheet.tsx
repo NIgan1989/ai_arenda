@@ -72,7 +72,7 @@ export function EditCount({title,line,value,text,min,max,step=1,onChange,disable
 
 // A number typed in a row: the name on the left, the field on the right with its unit.
 export function EditNumber({title,line,value,onChange,max=10000000,unit,placeholder='0',last=false}:{title:string;line?:string;value:number;onChange:(v:number)=>void;max?:number;unit?:string;placeholder?:string;last?:boolean}){
- return <EditRow title={title} line={line} last={last} right={<View style={e.numberBox}><TextInput accessibilityLabel={title} style={e.number} keyboardType="number-pad" value={value?String(value):''} placeholder={placeholder} placeholderTextColor={C.muted} onChangeText={v=>onChange(Math.min(max,Number(v.replace(/[^\d]/g,''))||0))}/>{!!unit&&<Text style={e.unit}>{unit}</Text>}</View>}/>;
+ return <EditRow title={title} line={line} last={last} right={<View style={e.numberBox}><TextInput accessibilityLabel={title} style={e.number} keyboardType="number-pad" value={value?new Intl.NumberFormat('ru-RU').format(value):''} placeholder={placeholder} placeholderTextColor={C.muted} onChangeText={v=>onChange(Math.min(max,Number(v.replace(/[^\d]/g,''))||0))}/>{!!unit&&<Text style={e.unit}>{unit}</Text>}</View>}/>;
 }
 
 // A field with its name above: one line or a text box.
