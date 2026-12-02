@@ -48,3 +48,27 @@ test('hiding a voice message or a point keeps a copy, and restoring brings it ba
   assert.equal((await discussionAudio(f.guest,'guest',{...room,seq:voice.seq})).data,AUDIO);
  }finally{f.db.close();}
 });
+// Another place of the owner in the chat (2026-12-02): the guest did not like this one, the owner shows a second one.
+test('the owner sends one of their own published places to the guest as a card, nothing else can be sent',async()=>{
+ const f=await fixture(),R=f.db.raw;try{
+  const room=await openDiscussion(f.guest,'guest',{kind:'booking',entityId:f.booking});
+  const second=(await f.owner.createProperty({title:'Second flat',city:'Павлодар',district:'Усолка',address:'PRIVATE SECOND',description:'Test',price:12000,rooms:2,capacity:3,cleaningMinutes:90})).id;
+  R.prepare("INSERT INTO property_details(property_id,details,photos,revision,updated_at) VALUES (?,?,?,'r1',1) ON CONFLICT(property_id) DO UPDATE SET photos=excluded.photos").run(second,'{"type":"apartment"}','["photo-1","photo-2"]');
+  R.prepare('UPDATE properties SET published=1 WHERE id IN (?,?)').run(second,f.property);
+  const offer=await readDiscussion(f.owner,'owner',room);
+  assert.deepEqual(offer.listings.map(l=>l.id).sort(),[f.property,second].sort());
+  assert.equal((await readDiscussion(f.guest,'guest',room)).listings.length,0,'the guest has nothing to send');
+  const sent=await sendDiscussionMessage(f.owner,'owner',{...room,listing:second,requestKey:'l1'});
+  assert.equal((await sendDiscussionMessage(f.owner,'owner',{...room,listing:second,requestKey:'l1'})).seq,sent.seq,'a repeat is the same message');
+  await assert.rejects(sendDiscussionMessage(f.guest,'guest',{...room,listing:second,requestKey:'l2'}),/только гостю/);
+  await assert.rejects(sendDiscussionMessage(f.owner,'owner',{...room,listing:second,place:{lat:52.28,lon:76.96},requestKey:'l3'}),/отдельными/);
+  const foreign=(await f.other.createProperty({title:'Not mine',city:'Павлодар',district:'Центр',address:'X',description:'Test',price:9000,rooms:1,capacity:2,cleaningMinutes:90})).id;R.prepare('UPDATE properties SET published=1 WHERE id=?').run(foreign);
+  await assert.rejects(sendDiscussionMessage(f.owner,'owner',{...room,listing:foreign,requestKey:'l4'}),/своё опубликованное/);
+  let m=(await readDiscussion(f.guest,'guest',room)).messages.find(x=>x.seq===sent.seq);
+  assert.deepEqual(m.listing,{id:second,title:'Second flat',city:'Павлодар',district:'Усолка',type:'apartment',price:12000,hourly:0,photo:'photo-1'});
+  assert.equal(m.body,'Second flat');assert.ok(!JSON.stringify(m).includes('PRIVATE'),'no address in the card');
+  R.prepare('UPDATE properties SET published=0 WHERE id=?').run(second);
+  m=(await readDiscussion(f.guest,'guest',room)).messages.find(x=>x.seq===sent.seq);assert.deepEqual(m.listing,{id:second,gone:true});
+  await assert.rejects(sendDiscussionMessage(f.owner,'owner',{...room,listing:second,requestKey:'l5'}),/своё опубликованное/);
+ }finally{f.db.close();}
+});
