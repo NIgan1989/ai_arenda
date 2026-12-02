@@ -12,18 +12,27 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const tenge = (n: number) => Number(n).toLocaleString('ru-RU').replace(/ | /g, ' ') + ' ₸';
 
 /** How the keys are handed for each check-in method of the listing (lib/listings.ts checkinMethods). */
+// The code itself is in the owner's instruction «Как заселиться» of the booking card (mobile/src/CheckinGuide.tsx), which opens
+// once the owner confirms the payment: one place for the keys (guest audit 2026-12-02, the chat was a third promise).
 export function keysWords(method: unknown): string {
-  if (method === 'lockbox') return t('Ключи лежат в сейфе для ключей. Код от сейфа владелец присылает в чате брони перед заездом.');
-  if (method === 'smartlock') return t('На двери кодовый замок. Код владелец присылает в чате брони перед заездом.');
+  if (method === 'lockbox') return t('Ключи в сейфе для ключей, код в инструкции «Как заселиться».');
+  if (method === 'smartlock') return t('На двери кодовый замок, код в инструкции «Как заселиться».');
   if (method === 'reception') return t('Ключи выдают на стойке регистрации: назовите имя, на которое оформлена бронь.');
   return t('Владелец встречает вас и передаёт ключи. Время встречи — время заезда из брони.');
 }
 
-export type PathStep = {id: 'request' | 'address' | 'pay' | 'checkin'; title: string; note: string; state: 'done' | 'now' | 'next'};
+/** When the owner's instruction with the keys opens: the same rule as /api/operations/access/open (payment confirmed). */
+export const keysWhen = () => t('Инструкция «Как заселиться» с ключами откроется в карточке брони, когда владелец подтвердит оплату.');
+
+/** The deposit in one sentence everywhere: it goes with the payment by Kaspi and comes back within 3 working days (terms 3.4). */
+export const depositWords = (sum: number) => t('Депозит {sum} переводите владельцу вместе с оплатой. Он вернёт его в течение 3 рабочих дней после выезда, если нет ущерба.', {sum: tenge(sum)});
+
+export type PathStep = {id: 'request' | 'pay' | 'checkin'; title: string; note: string; state: 'done' | 'now' | 'next'};
 
 /**
- * The four steps of a booking as the guest goes through them: the request, the address with the instruction,
- * the payment to the owner, the check-in. Only for a request or a confirmed booking before the guest is inside.
+ * The three steps of a booking as the guest goes through them: the owner's answer, the payment with the keys, the check-in.
+ * Only for a request or a confirmed booking before the guest is inside. The address is a line of the card itself, not a step
+ * (guest audit 2026-12-02: «Заселение и ключи» and «Заселение» were two steps of one moment, the payment between them).
  */
 export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
   if (!b || !['requested', 'confirmed'].includes(b.status) || b.terms?.actual_checkin || b.terms?.checkin_reported_at) return [];
@@ -38,36 +47,29 @@ export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
   // (lib/finance.ts): it is received, and nothing more is owed before the arrival (the same rule as lib/prepay.ts dueNow).
   const received = Number(terms.paid_amount) || 0;
   const prepaid = !paid && prepay > 0 && prepay < 100 && received > 0 && received >= prepaySum(Number(b.amount) || 0, prepay);
-  const owedBefore = !paid && prepay > 0 && !prepaid;
-  const left = Math.max(0, Math.round(((Number(b.expires_at) || now) - now) / 60));
+  // When to pay has one answer (guest audit 2026-12-02 found four): at the door the owner's Kaspi number opens here
+  // 15 minutes before the arrival; with a prepayment, right after the confirmation.
+  const atDoor = prepay === 0 || prepaid;
   const payNote = paid
     ? t('Оплата подтверждена.')
     : told
       ? t('Платёж на проверке у владельца.')
-      : prepaid
-        ? t('Предоплата получена, остаток при заселении.')
-        : prepay > 0 && prepay < 100
-          ? t('Предоплата {percent}%, остаток при заселении.', {percent: prepay})
-          : prepay >= 100
-            ? t('Полная предоплата после подтверждения.')
-            : t('Оплата при заселении. Предоплата не требуется.');
-  // How the money goes (the tester of 2026-12-01 asked whether to link a card and what «реквизиты» are): like a taxi
-  // paid in cash, the guest transfers to the owner's Kaspi, the service takes nothing from the guest.
-  const payHow = paid || told ? '' : requested
-    ? t('Пока владелец не подтвердил, платить не нужно. Карту привязывать не нужно: вы переводите владельцу в Kaspi.')
-    : (prepay === 0 || prepaid) && !arrivalOpen
-      ? t('Карту привязывать не нужно: на месте переведите владельцу в Kaspi по номеру, который откроется здесь за 15 минут до заезда, и нажмите «Я оплатил».')
-      : t('Карту привязывать не нужно: переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».');
+      : [
+          prepaid ? t('Предоплата получена, остаток на месте.') : prepay > 0 && prepay < 100 ? t('Предоплата {percent}% после подтверждения, остаток на месте.', {percent: prepay}) : prepay >= 100 ? t('Полная предоплата после подтверждения.') : '',
+          requested ? t('Пока владелец не подтвердил, платить не нужно.') : '',
+          atDoor && !arrivalOpen
+            ? t('Платите на месте: номер Kaspi владельца откроется здесь за 15 минут до заезда.')
+            : requested ? '' : t('Переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».'),
+          t('Карту привязывать не нужно.'),
+        ].filter(Boolean).join(' ');
   const steps: Omit<PathStep, 'state'>[] = [
-    {id: 'request', title: t('Подтверждение'), note: requested ? (left > 0 ? t('Ответ владельца в течение {n} мин. Без ответа заявка отменится автоматически.', {n: Math.min(15, left)}) : t('Ожидается ответ владельца.')) : t('Бронь подтверждена.')},
-    // «Адрес и доступ» was not understood (2026-12-01): the guest already sees the street, «доступ» meant nothing.
-    {id: 'address', title: t('Заселение и ключи'), note: requested ? t('После подтверждения здесь появятся точный адрес с номером квартиры и как получить ключи.') : t('Точный адрес — в этой карточке. Как получить ключи или код, придёт сюда за час до заезда.')},
-    {id: 'pay', title: t('Оплата'), note: [payNote, payHow, deposit && !paid ? t('Депозит {sum} отдаёте владельцу при заселении, он вернёт его после выезда.', {sum: tenge(deposit)}) : ''].filter(Boolean).join(' ')},
-    {id: 'checkin', title: t('Заселение'), note: t('После входа отметьте «Я заселился». Если нет доступа, нажмите «Не получается заселиться».')},
+    // The minutes left are on the timer right above: the step does not count them a second time.
+    {id: 'request', title: t('Подтверждение'), note: requested ? t('Владелец отвечает в течение 15 минут. Без ответа заявка отменится сама.') : t('Бронь подтверждена.')},
+    {id: 'pay', title: t('Оплата и ключи'), note: [payNote, deposit && !paid && !told ? depositWords(deposit) : '', paid ? t('Ключи в «Как заселиться» ниже.') : keysWhen()].filter(Boolean).join(' ')},
+    {id: 'checkin', title: t('Заселение'), note: t('На месте проведите «я заселился». Нет доступа — нажмите «Не получается заселиться».')},
   ];
-  // Where the guest is now: the request, then the payment owed before the arrival, then the arrival itself.
-  const at = requested ? 0 : owedBefore && !told ? 2 : !arrivalOpen ? 1 : !paid ? 2 : 3;
-  return steps.map((step, i) => ({...step, state: i < at || (i === 2 && paid) ? 'done' : i === at ? 'now' : 'next'}));
+  const at = requested ? 0 : !paid ? 1 : 2;
+  return steps.map((step, i) => ({...step, state: i < at ? 'done' : i === at ? 'now' : 'next'}));
 }
 
 /** «Как проходит заселение» on the page of a home: the questions a guest asks before booking, answered for this home. */
@@ -77,9 +79,9 @@ export function stayQuestions(p: Row): {q: string; a: string}[] {
   const prepay = Number(policy.prepay_percent);
   return [
     {q: t('Что после «Забронировать»?'), a: policy.auto_confirm ? t('Бронь подтверждается сразу. Адрес и что делать дальше появятся в карточке брони.') : t('Владелец отвечает в течение 15 минут. Пока он не подтвердил, платить ничего не нужно; если не ответит, заявка снимется сама.')},
-    {q: t('Когда и как платить?'), a: (prepay === 0 ? t('При заселении, когда вы на месте.') : t('Как написано в карточке брони: при заселении или предоплата после подтверждения.')) + ' ' + t('Карту привязывать не нужно. Вы переводите деньги владельцу в Kaspi по номеру из карточки брони, нажимаете «Я оплатил» и прикладываете чек. Сервис с гостя комиссию не берёт.')},
-    {q: t('Как получить ключи?'), a: keysWords(d.checkinMethod) + ' ' + t('Инструкция по заселению придёт в карточку брони за час до заезда.')},
-    {q: t('Что с депозитом?'), a: deposit ? t('Депозит {sum} отдаёте владельцу при заселении. Он вернёт его в течение 3 рабочих дней после выезда, если не было ущерба.', {sum: tenge(deposit)}) : t('Для этого жилья депозит не нужен.')},
+    {q: t('Когда и как платить?'), a: (prepay === 0 ? t('Платите на месте: номер Kaspi владельца откроется в карточке брони за 15 минут до заезда.') : t('Как написано в карточке брони: на месте или предоплата после подтверждения.')) + ' ' + t('Карту привязывать не нужно: переводите владельцу в Kaspi, нажимаете «Я оплатил» и прикладываете чек. Сервис с гостя комиссию не берёт.')},
+    {q: t('Как получить ключи?'), a: keysWords(d.checkinMethod) + ' ' + keysWhen()},
+    {q: t('Что с депозитом?'), a: deposit ? depositWords(deposit) : t('Для этого жилья депозит не нужен.')},
     {q: t('Если что-то пошло не так?'), a: t('Не впускают или жилья нет по адресу — нажмите «Не получается заселиться» в карточке брони, обращение сразу получит сотрудник сервиса. Остальные вопросы — в чате брони.')},
   ];
 }
@@ -93,6 +95,6 @@ export const keysQuestion = (text: string) => KEYS.test(String(text).toLocaleLow
 /** The answer to a keys question; `b` is the guest's nearest request or booking with `method` of its listing. */
 export function keysAnswer(b: Row | null | undefined, method: unknown, when: (at: number) => string): string {
   if (!b) return t('Ключи передаёт владелец жилья после того, как подтвердит бронь. Как именно — написано на странице жилья в «Как проходит заселение», а после брони — в её карточке.');
-  if (b.status === 'requested') return t('Сначала владелец подтверждает заявку «{title}», обычно в течение 15 минут. Потом в карточке брони появятся адрес и инструкция.', {title: String(b.title || '')}) + ' ' + keysWords(method);
-  return t('По брони «{title}», заезд {when}:', {title: String(b.title || ''), when: when(Number(b.start))}) + ' ' + keysWords(method) + ' ' + t('Инструкция по заселению придёт в карточку брони за час до заезда. Если чего-то не хватает, напишите владельцу в чате брони.');
+  if (b.status === 'requested') return t('Сначала владелец подтверждает заявку «{title}», обычно в течение 15 минут. Потом в карточке брони появятся адрес и инструкция «Как заселиться».', {title: String(b.title || '')}) + ' ' + keysWords(method);
+  return t('По брони «{title}», заезд {when}:', {title: String(b.title || ''), when: when(Number(b.start))}) + ' ' + keysWords(method) + ' ' + keysWhen() + ' ' + t('Если чего-то не хватает, напишите владельцу в чате брони.');
 }

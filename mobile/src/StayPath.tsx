@@ -8,12 +8,13 @@ import type {Row} from './model';
 
 // «Этапы брони» (the tester's notes of 2026-11-29; the owner asked for a business tone the same day): the guest sees the whole way of a booking at once, the step
 // they are on in bold with what to do, the others in one quiet line each. Words: lib/stay-path.ts.
-// 2026-12-01: the tester could not read the next steps (cut to one line with «…»). Every step now opens by a tap; the current one is open.
+// 2026-12-01: the tester could not read the next steps (cut to one line with «…»). Every next step opens by a tap; the current one is open,
+// a passed one is a quiet line (guest audit 2026-12-02: «Подтверждение» opened into «Бронь подтверждена.»).
 export function StayPath({booking,now}:{booking:Row;now:number}){
  const steps=stayPath(booking,now),[open,setOpen]=useState<string[]>([]);
  if(!steps.length)return null;
  return <View accessibilityLabel={t('Этапы брони')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Этапы брони')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done',shown=on||open.includes(step.id);
-  return <Pressable key={step.id} accessibilityRole="button" accessibilityState={{expanded:shown}} disabled={on} onPress={()=>setOpen(v=>v.includes(step.id)?v.filter(x=>x!==step.id):[...v,step.id])} style={({pressed})=>[p.row,pressed&&{opacity:.7}]}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><View style={p.titleRow}><Text style={[p.title,!on&&p.titleQuiet,p.grow]}>{step.title}</Text>{!on&&<Text style={[p.chevron,shown&&p.chevronUp]}>⌄</Text>}</View>{shown&&<Text style={on?p.note:p.noteOpen}>{step.note}</Text>}</View></Pressable>;})}</View>;
+  return <Pressable key={step.id} accessibilityRole="button" accessibilityState={{expanded:shown}} disabled={on||done} onPress={()=>setOpen(v=>v.includes(step.id)?v.filter(x=>x!==step.id):[...v,step.id])} style={({pressed})=>[p.row,pressed&&{opacity:.7}]}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><View style={p.titleRow}><Text style={[p.title,!on&&p.titleQuiet,p.grow]}>{step.title}</Text>{!on&&!done&&<Text style={[p.chevron,shown&&p.chevronUp]}>⌄</Text>}</View>{shown&&<Text style={on?p.note:p.noteOpen}>{step.note}</Text>}</View></Pressable>;})}</View>;
 }
 
 // «Как проходит заселение» on the page of a home: one row that opens the answers to the questions guests ask.

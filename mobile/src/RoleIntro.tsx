@@ -1,3 +1,4 @@
+import {isLegalOpen} from './LegalAccept';
 import {plural,t} from '../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,BackHandler,Easing,Image,Platform,Pressable,StyleSheet,Text,View,type LayoutChangeEvent} from 'react-native';
@@ -64,13 +65,16 @@ export function useOnIntroOpen(listener:()=>void){
 // The first time a role's map is shown on this phone: after the splash, the terms of the service and the offer of a
 // passkey, so that the card does not come under another sheet. It is kept as answered only on «Смотреть», «Позже» or
 // ✕: an app closed before that offers it once more.
+// The guest's card comes after the first answer is on the map, not over the empty map at the entry (guest audit 2026-12-02).
+let answered=false;
+export function noteFirstAnswer(){answered=true;}
 export function useFirstIntro(role:Role|null,hold:boolean){
  useEffect(()=>{
   if(!role||hold)return;
   let on=true,timer:ReturnType<typeof setTimeout>|undefined;
   const tryOpen=async()=>{
    if(!on)return;
-   if(isEntryCovered()||isPasskeyOfferOpen()||current){timer=setTimeout(()=>void tryOpen(),1500);return;}
+   if(isEntryCovered()||isPasskeyOfferOpen()||isLegalOpen()||current||(role==='guest'&&!answered)){timer=setTimeout(()=>void tryOpen(),1500);return;}
    if(await seen(role)||!on)return;
    offer?.(role);
   };
@@ -108,7 +112,7 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
  useEffect(()=>{if(!later)return;AccessibilityInfo.announceForAccessibility?.(t('Ролики в меню, раздел «Как это работает».'));const timer=setTimeout(()=>move(0,onDone),3500);return()=>clearTimeout(timer);},[later]);
  const watch=()=>{onWatch();onDone();};
  const skip=()=>{onLater();setLater(true);};
- return <Animated.View style={[q.card,desk&&q.cardDesk,{top:insets.top+68,opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
+ return <Animated.View style={[q.card,desk&&q.cardDesk,{top:insets.top+132,opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
   {later?<Pressable accessibilityRole="button" accessibilityLabel={t('Скрыть')} onPress={()=>move(0,onDone)} style={q.laterRow}>
    <Text style={q.laterText}>{t('Ролики в меню, раздел «Как это работает».')}</Text>
   </Pressable>:<>

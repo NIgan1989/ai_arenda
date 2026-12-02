@@ -1,5 +1,5 @@
 import {dateText,L,lang,t,tParts} from '../../lib/i18n';
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 import {Linking,Modal,Pressable,ScrollView,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {API_URL,isOffline,request} from './api';
@@ -24,7 +24,11 @@ const OFFER:Record<string,{title:string;note:string}>=L({
 // The documents a role still has to accept come from lib/legal-acceptance.ts; until then the workspace takes no new
 // actions, and «Не сейчас» hides the card so the person can still read, chat, change settings or leave.
 // Pressing «Принимаю» is the acceptance (silence is not); the server keeps who accepted which edition and when.
+// While the terms are on the screen the other first windows wait (guest audit 2026-12-02: one window at a time).
+let legalOpen=false;
+export const isLegalOpen=()=>legalOpen;
 export function LegalAccept({legal,role,onAccepted,onLeave}:{legal:LegalState;role:string;onAccepted:()=>void;onLeave:()=>void}){
+ useEffect(()=>{legalOpen=true;return()=>{legalOpen=false;};},[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const offer=legal.missing.find(doc=>doc==='owner'||doc==='cleaner'),about=offer?OFFER[offer]:null;
  const open=(path:string)=>void Linking.openURL(API_URL+path+'?from=app').catch(()=>setError(t('Не удалось открыть документ.')));
