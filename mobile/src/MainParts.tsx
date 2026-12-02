@@ -56,7 +56,7 @@ export function BlockHead({ title, more, onMore }: { title: string; more?: strin
 // One moment of the day on the rail, as the steps of Careem and the stops of Waymo: the time on the left, a dot on the
 // line (filled where the person is needed or the stop is next), the name and one line, one small dark button.
 export function TimeRow({ time, title, line, now = false, last = false, button, onButton, busy = false, onPress, label }: { time: string; title: string; line?: string; now?: boolean; last?: boolean; button?: string; onButton?: () => void; busy?: boolean; onPress?: () => void; label?: string }) {
-  const body = <><Text numberOfLines={1} style={m.rowTitle}>{title}</Text>{!!line && <Text numberOfLines={1} style={m.rowLine}>{line}</Text>}</>;
+  const body = <><Text numberOfLines={2} style={m.rowTitle}>{title}</Text>{!!line && <Text numberOfLines={2} style={m.rowLine}>{line}</Text>}</>;
   return (
     <View style={m.row}>
       <Text numberOfLines={1} style={[m.time, now && m.timeNow]}>{time}</Text>

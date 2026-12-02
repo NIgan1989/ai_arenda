@@ -46,7 +46,7 @@ function Field({icon,title,shown,value,unit,max=10000000,hint,open,busy,onOpen,o
  if(!open||busy)return <EditRow icon={icon} title={title} line={shown} label={title+'. '+shown} disabled={busy} onPress={onOpen} last={last}/>;
  return <EditRow icon={icon} title={title} line={hint} last={last} right={<View style={e.numberBox}><TextInput autoFocus selectTextOnFocus accessibilityLabel={title} style={e.number} keyboardType="number-pad" value={value?String(value):''} placeholder="0" placeholderTextColor={C.muted} onBlur={onDone} onChangeText={x=>onChange(Math.min(max,Number(x.replace(/[^\d]/g,''))||0))}/><Text style={e.unit}>{unit}</Text></View>}/>;
 }
-export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,onBack,onClose}:{property:Row;busy:boolean;onSave:(data:Row)=>void;onReadiness:(data:Row)=>void;upcoming?:{count:number;next:number};note?:string;onBack?:()=>void;onClose?:()=>void}){
+export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,onBack,onClose,onPrices}:{property:Row;busy:boolean;onSave:(data:Row)=>void;onReadiness:(data:Row)=>void;upcoming?:{count:number;next:number};note?:string;onBack?:()=>void;onClose?:()=>void;onPrices?:()=>void}){
  const op=property.operation||{},start=controlValues(property),staff=!!Number(property.own_staff);
  // Each kind sees only its own prices and words (thread «Формы под каждый тип», 2026-11-28): a home its day, night and
  // hour; a bath, a loft or a field its hour; a car place its hour without a service (the services are in the listing);
@@ -88,7 +88,8 @@ export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,
  const body=<>
   {status}
   {!!note&&<EditNote text={note}/>}
-  <EditHeading title={tr('Цены')}/>
+  {/* Prices are changed in one place, «Объявление» → «Цены» (audit 2026-12-02): here one row leads there; the cleaning fee stays. */}
+  {onPrices?<><EditHeading title={tr('Цены')}/><View><EditRow icon="wallet" title={tr('Цены и депозит')} line={[hall?ownerPrice(property).line:money(v.dailyPrice),v.hourlyPrice>0?tr('{v}/ч',{v:money(v.hourlyPrice)}):'',v.deposit>0?tr('депозит {v}',{v:money(v.deposit)}):''].filter(Boolean).join(' · ')} onPress={onPrices} last={staff}/>{!staff&&field('cleaningFee',tr('Уборка'),cost(v.cleaningFee),{max:1000000,hint:tr('Столько получит исполнитель'),last:true})}</View></>:<><EditHeading title={tr('Цены')}/>
   <View>
    {!hourly&&!hall&&field('dailyPrice',form==='rooms'?tr('Номер в сутки'):tr('Сутки'),money(v.dailyPrice))}
    {hall&&<EditRow icon="wallet" title={tr('На гостя')} line={ownerPrice(property).line||tr('не задана')}/>}
@@ -101,7 +102,7 @@ export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,
   </View>
   {hall&&<EditNote text={tr('Цену на гостя и минимум гостей меняют в «Объявление» → «Цены».')}/>}
   {form==='auto'&&<EditNote text={tr('Услуги и их цены меняют в «Объявление» → «Цены».')}/>}
-  {priced&&<EditNote text={tr('Новые цены действуют для новых заявок.')}/>}
+  {priced&&<EditNote text={tr('Новые цены действуют для новых заявок.')}/>}</>}
   {v.venue&&<VenueHoursRows kind={String(property.details?.type||property.type||'')} value={v.venue} busy={busy} cleaningMinutes={Number(property.cleaning_minutes)||0} onChange={venue=>set({venue})}/>}
   <EditHeading title={tr('Решает автопилот')}/>
   <View>
@@ -112,7 +113,7 @@ export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,
    {!hall&&field('minimumRate',tr('Минимальная цена'),v.minimumRate>0?money(v.minimumRate):tr('не задана'),{icon:'shield',hint:hourly?tr('За час'):tr('За сутки, час или ночь'),last:true})}
   </View>
  </>;
- return shell(tr('Правила'),body,foot,menu,onBack);
+ return shell(tr('Готовность и автопилот'),body,foot,menu,onBack);
 }
 const c=StyleSheet.create({
  plain:{backgroundColor:C.surface,borderRadius:R.xl,padding:16,gap:12,borderWidth:1,borderColor:C.line},

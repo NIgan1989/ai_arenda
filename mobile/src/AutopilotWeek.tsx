@@ -39,7 +39,7 @@ export function AutopilotWeek({journal=[]}:{journal?:{at:number}[]}){
  return <View>
   <View accessible accessibilityLabel={tr('Неделя автопилота, {label}. {summary}',{label:weekName(data),summary:data.summary})} style={w.hero}>
    <View><Text style={w.heroLabel}>{weekName(data)}</Text>
-   <Text style={w.heroValue}>{tr(forms(data.steps,'{n} шаг','{n} шага','{n} шагов'),{n:data.steps})}<Text style={w.heroSub}>{'  '+tr('ИИ сделал без вас')}</Text></Text></View>
+   <Text style={w.heroValue}>{tr(forms(data.steps,'{n} шаг','{n} шага','{n} шагов'),{n:data.steps})}<Text style={w.heroSub}>{'  '+tr('сделал ИИ за неделю')}</Text></Text></View>
    <Bars from={data.from} journal={journal}/>
    <View style={w.stats}>
     {stat(String(data.assigned),forms(data.assigned,'уборку назначил','уборки назначил','уборок назначил'))}

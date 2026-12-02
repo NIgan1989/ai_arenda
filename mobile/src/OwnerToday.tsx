@@ -11,7 +11,7 @@ import { T } from './tokens';
 type Row = Record<string, any>;
 type Tab = 'today' | 'soon' | 'all';
 // view: the tab is chosen outside (the one row of tabs of the opened sheet, 2026-11-27); the own pills are hidden then.
-type Props = { data: Row; now: number; needs?: FeedNeed[]; view?: 'today' | 'soon'; onOpen: (kind: 'booking' | 'job', id: string) => void };
+type Props = { data: Row; now: number; needs?: FeedNeed[]; view?: 'today' | 'soon'; skipAsks?: boolean; onOpen: (kind: 'booking' | 'job', id: string) => void };
 
 const ZONE = 5 * 3600, DAY = 86400;
 const dayOf = (at: number) => Math.floor((at + ZONE) / DAY);
@@ -55,7 +55,7 @@ export function ownerDay(data: Row, now: number) {
 // «Сегодня» of the owner (concept «Один стандарт», 2026-11-26): two pills as Airbnb's «Today» for hosts, one quiet line
 // of the day's sum, then the day by time on one rail. Where the owner is needed the dot is filled and the row has one
 // small dark button; the rest the autopilot does.
-export function OwnerToday({ data, now, needs = [], view, onOpen }: Props) {
+export function OwnerToday({ data, now, needs = [], view, skipAsks = false, onOpen }: Props) {
   const [own, setTab] = useState<Tab>('today');
   const tab: Tab = view || own;
   const [all, setAll] = useState(false);
@@ -65,7 +65,8 @@ export function OwnerToday({ data, now, needs = [], view, onOpen }: Props) {
   const live = threads.filter(t => !t.finished);
   const cleanings = live.filter(t => t.kind === 'job' && dayOf(t.at) === today).length;
   // In the outer «Скоро» what waits for the owner now stays in «Сегодня», where it is answered.
-  const yours = view === 'soon' ? [] : threads.filter(t => t.yours);
+  // skipAsks: a guest's request lives under «Заявки» of the top plate, so the day does not repeat it (audit 2026-12-02).
+  const yours = view === 'soon' ? [] : threads.filter(t => t.yours && !(skipAsks && t.kind === 'booking' && t.tag === 'Бронь' && t.current === 0));
   if (view === 'soon') needs = [];
   const asks = needs.length + yours.length;
   const calm = threads.filter(t => !t.yours).sort((a, b) => whenOf(a) - whenOf(b));

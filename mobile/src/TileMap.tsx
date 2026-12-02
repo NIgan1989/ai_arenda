@@ -6,7 +6,7 @@ import {C} from './styles';
 import {T} from './tokens';
 import {API_URL} from './api';
 import {restoreStep} from './map-memory';
-import {MAX_ZOOM,MIN_ZOOM,TILE,fitView,groupPins,pinBoxWidth,planGroup,roundLabels,project,unproject,validPoint,visibleTiles,type MapPoint} from './map-math';
+import {MAX_ZOOM,MIN_ZOOM,TILE,fitView,groupPins,pinBoxWidth,planGroup,roundLabels,project,unproject,validPoint,visibleTiles,type MapPoint,SIDE_GAP} from './map-math';
 import {appearDelay,flight,flightSteps,lineOrigin,type Flight,type MapLine,type PinState,type PinTone} from './map-motion';
 import {Beam,Cluster,Dot,HouseList,LIST_UP_TO,CrossHead,FRESH,HeatBlob,LEAVE,Leaving,LocateIcon,MeDot,Origin,Pin,Radar,Spark,controlsHeight,SIDE_HEIGHT,m,toneOrder} from './MapPins';
 import {accuracyRadius,type HereFix} from './here-rules';
@@ -84,7 +84,7 @@ export function TileMap({center,pins,selected,focus='',lines=[],heat=[],sparks=[
  // Reframe only when the caller announces a new set of results, never on background refreshes.
  const fitted=useRef(''),fittedHeight=useRef(0),moved=useRef(false),first=useRef(true),restoring=useRef(restore||null);
  const fit=()=>{
-  const points=pins.map(p=>p.point).filter(p=>validPoint(p)),next=points.length?fitView(points,size.w-96,usableHeight-96,15):null;
+  const points=pins.map(p=>p.point).filter(p=>validPoint(p)),next=points.length?fitView(points,size.w-SIDE_GAP,usableHeight-96,15):null;
   moved.current=false;fittedHeight.current=usableHeight;
   // The first view of the screen is simply shown; later ones fly.
   setView(next||{center:validPoint(center)||[76.95,52.287],zoom:12},!first.current);first.current=false;
@@ -142,7 +142,7 @@ export function TileMap({center,pins,selected,focus='',lines=[],heat=[],sparks=[
   const {view:v}=state.current;
   // At the closest zoom the flats share one spot: each tap shows the next one.
   if(v.zoom>=MAX_ZOOM){onSelect?.(keys[(keys.indexOf(selected||'')+1)%keys.length]);return;}
-  const next=fitView(keys.map(key=>byKey.get(key)!.pin.point),size.w-96,usableHeight-96,MAX_ZOOM);
+  const next=fitView(keys.map(key=>byKey.get(key)!.pin.point),size.w-SIDE_GAP,usableHeight-96,MAX_ZOOM);
   moved.current=true;setView({center:next?.center||v.center,zoom:Math.min(MAX_ZOOM,Math.max(v.zoom+1,Math.min(next?.zoom??v.zoom+1,v.zoom+2)))});
  };
  // Where the map stands on the screen, so a held finger (pageX/pageY) is turned into a place on the map.

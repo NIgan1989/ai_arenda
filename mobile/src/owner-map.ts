@@ -30,7 +30,9 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  const working=of('job','in_progress')[0];if(working){const a=Number(working.startedAt),b=Number(working.end);return {label:t('Уборка идёт'),tone:'active',...(a>0&&b>a?{progress:Math.max(0,Math.min(1,(now-a)/(b-a)))}:{})};}
  // A stay past its end without a confirmed departure still needs the owner: the map keeps it until the checkout is confirmed.
  if(of('booking','confirmed').some(b=>Number(b.start)<=now&&now>=Number(b.end)))return {label:venue?t('Уход не подтверждён'):t('Выезд не подтверждён'),tone:'pending'};
- const inside=of('booking','confirmed').find(b=>Number(b.start)<=now&&now<Number(b.end));if(inside)return {label:t('Гость до {when}',{when:soon(Number(inside.end),now)||clock(Number(inside.end))}),tone:'booking'};
+ const inside=of('booking','confirmed').find(b=>Number(b.start)<=now&&now<Number(b.end));// Its time has come but nobody marked the arrival (no payment yet, the guest is late): not «Гость до» (audit 2026-12-02).
+ if(inside&&inside.checkedIn===false)return {label:venue?t('Ждём гостя'):t('Ждём заезд'),tone:'pending'};
+ if(inside)return {label:t('Гость до {when}',{when:soon(Number(inside.end),now)||clock(Number(inside.end))}),tone:'booking'};
  if(of('job','submitted')[0])return {label:t('Уборка на приёмке'),tone:'job'};
  // Assigned, the time has come a quarter of an hour ago, and nobody has started.
  if(of('job','assigned').some(j=>Number(j.start)+900<=now))return {label:t('Исполнитель не начал'),tone:'alert'};

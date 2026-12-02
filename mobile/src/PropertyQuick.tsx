@@ -160,10 +160,7 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
  const kindName=propertyTypes[shownKind as keyof typeof propertyTypes]||'';
 
  return <View style={q.sheet}>
-  <View style={q.top}>
-   {step<3?<Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} onPress={onClose} disabled={busy} style={({pressed})=>[q.pill,pressed&&{opacity:.6}]}><Text style={q.pillText}>{t('Закрыть')}</Text></Pressable>:<View/>}
-   <View style={q.pill}><Text style={q.pillText}>{t('Шаг {v} из 3',{v:Math.min(3,step+1)})}</Text></View>
-  </View>
+  {/* One close (the ✕ of the sheet) and no «Шаг N из 3» over the step bars (audit 2026-12-02). */}
 
   {step===0&&<View style={q.body}>
    {heading(t('Что вы сдаёте?'),t('Пара слов — ИИ поймёт тип и подготовит форму под него'))}

@@ -48,7 +48,7 @@ function PayWay({state,owner,status=false}:{state:Data;owner:boolean;status?:boo
  const head=status&&owner?<Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={({pressed})=>[p.state,pressed&&{opacity:.7}]}>
   <View style={p.stateRing}><Image source={menuIcons.shanyrak} style={p.stateIcon} accessibilityIgnoresInvertColors/></View>
   <View style={{flex:1,gap:2}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}>{managed>0&&!paused&&<View style={p.stateDot}/>}<Text style={p.stateTitle}>{paused?tr('На паузе'):managed?tr(forms(managed,'Включён · {n} объект','Включён · {n} объекта','Включён · {n} объектов'),{n:managed}):tr('Выключен')}</Text></View>
-   <Text style={p.stateNote}>{managed||paused?tr('Тариф {price}',{price}):tr('Включите «Автопилот» в настройках объекта')}</Text></View>
+   <Text style={p.stateNote}>{managed||paused?tr('Тариф {price}',{price}):tr('Включается в объекте: «Настройки» → «Автопилот»')}</Text></View>
   <Text style={[p.stateChev,open&&{transform:[{rotate:'90deg'}]}]}>›</Text>
  </Pressable>:null;
  // As the concept of the menu: the tariff is one row with its rate; what it includes and what it cost open under it.

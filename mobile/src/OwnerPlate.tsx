@@ -74,8 +74,9 @@ export function PlateRow({photo,blank,title,note,dot,mark,right,onPress,onRight,
 }
 
 /** The week ahead as seven bars: how many of the places are taken each day. */
-export function WeekLoad({days}:{days:{label:string;share:number}[]}){
- return <View accessibilityLabel={tr('Занятость на неделю')} style={o.week}>{days.map((d,i)=><View key={i} style={o.day}><View style={o.bar}><View style={[o.fill,{height:Math.round(32*Math.max(0,Math.min(1,d.share)))}]}/></View><Text style={o.dayText}>{d.label}</Text></View>)}</View>;
+// With the date and how many places are taken that day (audit 2026-12-02: bars alone said nothing).
+export function WeekLoad({days}:{days:{label:string;share:number;date?:number;busy?:number}[]}){
+ return <View accessibilityLabel={tr('Занятость на неделю')} style={o.week}>{days.map((d,i)=><View key={i} accessible accessibilityLabel={d.label+' '+(d.date||'')+': '+tr('занято {n}',{n:d.busy||0})} style={o.day}><Text style={[o.dayText,!!d.busy&&o.busyText]}>{d.busy?String(d.busy):'·'}</Text><View style={o.bar}><View style={[o.fill,{height:Math.round(32*Math.max(0,Math.min(1,d.share)))}]}/></View><Text style={o.dayText}>{d.label}</Text>{!!d.date&&<Text style={o.dayDate}>{d.date}</Text>}</View>)}</View>;
 }
 
 const R=T.radius;
@@ -93,7 +94,7 @@ const o=StyleSheet.create({
  right:{minHeight:44,justifyContent:'center',paddingLeft:8},rightText:{...type.label,color:C.muted},
  week:{flexDirection:'row',gap:4,paddingVertical:8},day:{flex:1,alignItems:'center',gap:4},
  bar:{alignSelf:'stretch',height:32,borderRadius:R.sm,backgroundColor:C.surfaceAlt,justifyContent:'flex-end',overflow:'hidden'},fill:{backgroundColor:C.accent},
- dayText:{...type.caption,color:C.muted},
+ dayText:{...type.caption,color:C.muted},busyText:{color:C.ink,fontWeight:'600'},dayDate:{...type.label,color:C.ink,fontWeight:'600'},
  pick:{flex:1,minHeight:64,alignItems:'center',justifyContent:'center',gap:2,borderRadius:R.md,backgroundColor:C.surfaceAlt},pickOn:{backgroundColor:C.ink},pickText:{color:C.surface},
  pickDate:{...type.body,color:C.ink,fontWeight:'600'},pickDot:{width:4,height:4,borderRadius:R.full},
 });

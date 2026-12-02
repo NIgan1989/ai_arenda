@@ -33,25 +33,25 @@ function WindowTipBody({card,busy,onDecide,compact}:{card:Approval;busy:boolean;
 // The week ahead: seven evenings of the city, the busy ones tall and bright, the quiet ones low.
 function ForecastTipBody({card,busy,onDecide,compact}:{card:Approval;busy:boolean;onDecide:(action:'accept'|'reject')=>void;compact:boolean}){
  const f=card.forecast!,priced=f.advice==='raise'||f.advice==='lower';
+ // A quiet week of zeros says nothing as bars: the sentence alone (audit 2026-12-02).
+ const flat=f.days.every(d=>!Number(d.load)),hours=f.advice==='min_hours';
  return <View>
-  <View style={t.days} accessible accessibilityLabel={tr('Загрузка города по вечерам: {v}',{v:f.days.map(d=>d.label+' '+d.load+'%').join(', ')})}>
+  {!flat&&<View style={t.days} accessible accessibilityLabel={tr('Загрузка города по вечерам: {v}',{v:f.days.map(d=>d.label+' '+d.load+'%').join(', ')})}>
    {f.days.map(d=><View key={d.label+d.date} style={t.day}>
     <View style={t.bar}><View style={[t.fill,{height:`${Math.max(8,d.load)}%`},d.level==='busy'?t.fillBusy:d.level==='quiet'?t.fillQuiet:null]}/></View>
     <Text style={[t.dayLabel,d.level==='quiet'&&{color:C.muted}]}>{d.label}</Text><Text style={[t.dayLoad,d.level==='busy'&&t.dayLoadBusy]}>{d.load+'%'}</Text>
    </View>)}
-  </View>
+  </View>}
   <Text numberOfLines={2} style={t.summary}>{f.summary+'.'}</Text>
   {priced&&<View style={t.priceRow} accessible accessibilityLabel={tr('Сейчас {v}, предлагаю {v2}',{v:money(f.from),v2:money(f.to)})}>
    <Text style={t.from}>{money(f.from)}</Text><Text style={t.arrow}>→</Text><Text style={t.to}>{money(f.to)}</Text>
    <View style={[t.delta,f.advice==='raise'?t.deltaUp:t.deltaDown]}><Text style={[t.deltaText,{color:f.advice==='raise'?C.success:C.warning}]}>{(f.advice==='raise'?'+':'−')+f.percent+'%'}</Text></View>
   </View>}
-  {f.advice==='min_hours'&&<View style={t.priceRow} accessible accessibilityLabel={tr('Минимум {from} ч, предлагаю {to} ч',{from:f.from,to:f.to})}>
-   <Text style={t.from}>{tr('от {from} ч',{from:f.from})}</Text><Text style={t.arrow}>→</Text><Text style={t.to}>{tr('от {to} ч',{to:f.to})}</Text>
-  </View>}
-  {f.advice!=='none'&&<Text numberOfLines={compact?2:4} style={t.rows}>{tr('«{title}» свободна в эти дни',{title:f.title})+(compact?'':'. '+f.reasons.map(tServer).join(' · '))}</Text>}
+  {hours&&<Text style={t.ask}>{tr('Сдавать от {to} ч вместо {from} ч?',{from:f.from,to:f.to})}</Text>}
+  {f.advice!=='none'&&<Text numberOfLines={compact?2:4} style={t.rows}>{tr('«{title}»: свободно в эти дни',{title:f.title})+(compact?'':'. '+f.reasons.map(tServer).join(' · '))}</Text>}
   <View style={t.actions}>
-   <Pressable accessibilityRole="button" accessibilityLabel={card.acceptLabel} disabled={busy} onPress={()=>onDecide('accept')} style={({pressed})=>[t.accept,(busy||pressed)&&t.dim]}><Text numberOfLines={1} style={t.acceptText}>{card.acceptLabel}</Text></Pressable>
-   <Pressable accessibilityRole="button" accessibilityLabel={card.rejectLabel} disabled={busy} onPress={()=>onDecide('reject')} style={({pressed})=>[t.reject,(busy||pressed)&&t.dim]}><Text style={t.rejectText}>{card.rejectLabel}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={hours?tr('Да, от {to} ч',{to:f.to}):card.acceptLabel} disabled={busy} onPress={()=>onDecide('accept')} style={({pressed})=>[t.accept,(busy||pressed)&&t.dim]}><Text numberOfLines={1} style={t.acceptText}>{hours?tr('Да, от {to} ч',{to:f.to}):card.acceptLabel}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={hours?tr('Нет, оставить'):card.rejectLabel} disabled={busy} onPress={()=>onDecide('reject')} style={({pressed})=>[t.reject,(busy||pressed)&&t.dim]}><Text style={t.rejectText}>{hours?tr('Нет, оставить'):card.rejectLabel}</Text></Pressable>
   </View>
   {!compact&&f.advice!=='none'&&<Text style={t.note}>{tr('Без вашего согласия ничего не изменится.')}</Text>}
  </View>;
@@ -195,6 +195,7 @@ export function PriceTip({cards,onChanged,onEdit,role='owner',inline=false,pick,
 
 const R=T.radius,H=T.control,F=T.font;
 const t=StyleSheet.create({
+ ask:{marginTop:8,fontSize:F.subtitle[0],lineHeight:F.subtitle[1],fontWeight:'600',color:C.ink},
  box:{position:'absolute',top:68,left:12,right:12,zIndex:100,paddingTop:12,paddingBottom:16,paddingHorizontal:16,borderRadius:R.xl,backgroundColor:C.surface,borderWidth:1,borderColor:C.line,shadowColor:C.ink,shadowOffset:{width:0,height:8},shadowOpacity:.18,shadowRadius:24,elevation:8},
  inline:{paddingTop:12,paddingBottom:16,paddingHorizontal:16,borderRadius:R.xl,backgroundColor:C.surface,borderWidth:1,borderColor:C.line},
  resultBox:{flexDirection:'row',alignItems:'center',gap:12},

@@ -2,7 +2,7 @@ import {lang,t as tr} from '../../lib/i18n';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,Easing,Image,Pressable,StyleSheet,Text,View,type LayoutChangeEvent,type NativeSyntheticEvent} from 'react-native';
 import {Camera,GeoJSONSource,Layer,Map as GlMap,Marker,type CameraRef,type ViewStateChangeEvent} from '@maplibre/maplibre-react-native';
-import {MAX_ZOOM,MIN_ZOOM,fitView,groupPins,pinBoxWidth,planGroup,roundLabels,project,validPoint,type MapPoint} from './map-math';
+import {MAX_ZOOM,MIN_ZOOM,fitView,groupPins,pinBoxWidth,planGroup,roundLabels,project,validPoint,type MapPoint,SIDE_GAP} from './map-math';
 import {appearDelay,lineOrigin,type MapLine} from './map-motion';
 import {restoreStep} from './map-memory';
 import {localizeStyle} from './map-style';
@@ -62,7 +62,7 @@ export function LiveMap({center,pins,selected,focus='',lines=[],heat=[],sparks=[
  const [strayed,setStrayed]=useState(false);
  const fit=()=>{
   setStrayed(false);
-  const points=pins.map(p=>p.point).filter(p=>validPoint(p)),next=points.length?fitView(points,size.w-96,usableHeight-96,15):null;
+  const points=pins.map(p=>p.point).filter(p=>validPoint(p)),next=points.length?fitView(points,size.w-SIDE_GAP,usableHeight-96,15):null;
   moved.current=false;fittedHeight.current=usableHeight;
   flyTo(next||{center:validPoint(center)||fallback,zoom:12},first.current);first.current=false;
  };
@@ -132,7 +132,7 @@ export function LiveMap({center,pins,selected,focus='',lines=[],heat=[],sparks=[
  const [house,setHouse]=useState<string[]|null>(null),[near,setNear]=useState(false),houseAt=house?byKey.get(house[0]):undefined;
  const openGroup=(keys:string[])=>{
   if(view.zoom>=MAX_ZOOM){onSelect?.(keys[(keys.indexOf(selected||'')+1)%keys.length]);return;}
-  const next=fitView(keys.map(key=>byKey.get(key)!.pin.point),size.w-96,usableHeight-96,MAX_ZOOM);
+  const next=fitView(keys.map(key=>byKey.get(key)!.pin.point),size.w-SIDE_GAP,usableHeight-96,MAX_ZOOM);
   moved.current=true;flyTo({center:next?.center||view.center,zoom:Math.min(MAX_ZOOM,Math.max(view.zoom+1,Math.min(next?.zoom??view.zoom+1,view.zoom+2)))});
  };
  // ---------- Beams: new ones are drawn out from the guest's point, as on the web preview ----------

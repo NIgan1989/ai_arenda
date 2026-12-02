@@ -44,7 +44,7 @@ export function FlatHubHead({flat,data,now,tab,open,onTab,onBack,onOpen}:Pick<Pr
  const act=ownerPinAct(ownerThreads(data,now),data,flat.id,now),deal=ownerDeal(data,flat.id,now);
  return <View style={f.head}>
   {/* One head for every sheet: «‹» on the left, the name in the middle, the cross on the right. */}
-  <View style={f.bar}><Pressable accessibilityRole="button" accessibilityLabel={tr('Назад к карте')} onPress={onBack} style={({pressed})=>[f.side,pressed&&f.dim]}><Text style={f.backText}>‹</Text></Pressable>
+  <View style={f.bar}>{/* One way out, the cross (audit 2026-12-02); the empty side keeps the name in the middle. */}<View style={f.side}/>
    <Text accessibilityRole="header" numberOfLines={1} style={f.title}>{flat.title}</Text>
    <Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть и вернуться на карту')} onPress={onBack} style={({pressed})=>[f.side,pressed&&f.dim]}><Text style={f.close}>✕</Text></Pressable></View>
   {late?<Pressable accessibilityRole="button" accessibilityLabel={tr('{status}, открыть',{status:late.status})} onPress={()=>onOpen(late.kind,late.id)} hitSlop={8}><Text numberOfLines={1} style={[h.note,f.late]}>{late.status} ›</Text></Pressable>:<Text numberOfLines={1} style={h.note}>{hubLine(entries,now)}</Text>}
@@ -101,7 +101,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
   {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}
   {view.next.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Дальше')}</Text>{view.next.map(e=>entry(e,words(e.start)+' · '+dayLine(e,dayStart(e.start))))}</>}
   {home?<><Action title={tr('Заказать уборку')} onPress={()=>onEdit('job')}/><Text style={h.note}>{[flat.address,tr('адрес видит только назначенный исполнитель')].filter(Boolean).join(' · ')}</Text><HomeRepeat flat={flat} data={data} now={now} onChanged={onChanged}/>{row(tr('Постоянный исполнитель'),flat.regular_cleaner_name||tr('Закрепите своего: заказы приходят сначала к нему'),()=>onEdit('cleaner'))}</>
-  :!Number(flat.own_staff)&&<Action secondary title={tr('Создать уборку')} onPress={()=>onEdit('job')}/>}
+  :!Number(flat.own_staff)&&<Action secondary title={tr('Заказать уборку')} onPress={()=>onEdit('job')}/>}
  </View>;
  if(tab==='calendar')return <View style={f.panel}>
   <RentalCalendar data={data} role="owner" busy={false} onOpen={(kind,id)=>onOpen(kind as 'booking'|'job',id)} propertyId={flat.id} onChanged={onChanged}/>
@@ -130,7 +130,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
   <FlatAutopilotRow propertyId={flat.id} onChanged={onChanged}/>
   <View>
    <EditRow icon="file" title={tr('Объявление')} line={isVenue(flat.details?.type)?tr('Фото, описание, удобства, вход'):tr('Фото, описание, удобства, заезд')} onPress={()=>onEdit(null)}/>
-   <EditRow icon="shield" title={tr('Правила и готовность')} line={tr('Цены, депозит, подтверждение броней')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
+   <EditRow icon="shield" title={tr('Готовность и автопилот')} line={tr('Подтверждение броней, скидки, цена уборки')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
    {!flat.demo_owner&&<RightsRow propertyId={flat.id} approved={!!flat.approved} onPress={()=>onEdit('rights')} last={!!Number(flat.own_staff)}/>}
    {!Number(flat.own_staff)&&<EditRow icon="users" title={tr('Постоянный исполнитель')} line={flat.regular_cleaner_name||tr('Не закреплён')} onPress={()=>onEdit('cleaner')} last/>}
   </View>
