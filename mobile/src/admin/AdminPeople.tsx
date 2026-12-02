@@ -7,10 +7,17 @@ import {s,C} from '../styles';
 import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,money,day,roleName,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {Docs,IdentityDecide} from './AdminWork';
+import {usePlace,PlaceView,Blocking} from './Place';
 
 // Участники: «Люди» and «Объекты» (board mobbin/admin). A search on top, a role or a state as tabs, one line per person or
 // place; it opens on its own page where the rare steps (block, take off the map) are a line of text with a reason.
 type Nav={go:Go;back:()=>void};
+// A place in a list: its price in the words of its kind (lib/place-words.ts), the state of its check in one word.
+const placePrice=(p:Row)=>p.price_line||money(p.price);
+const checkWord=(status:unknown)=>status==='approved'?t('проверено'):status==='pending'?t('ждёт проверки'):status==='rejected'?t('отклонено'):'';
+export function PlaceLine({p,go}:{p:Row;go:Go}){
+ return <Line icon="building" dot={p.restriction?'red':p.review_status==='pending'?'ink':!p.published?'grey':undefined} title={p.title} note={[p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
+}
 const roles=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>t(roleName[x]||x)).join(', ');
 
 function Search({value,onChange,placeholder}:{value:string;onChange:(v:string)=>void;placeholder:string}){
@@ -44,7 +51,9 @@ export function Users({go}:Nav){
  </View>;
 }
 
-export function User({user:u,back}:{user:Row}&Nav){
+export function User({user:u,go,back}:{user:Row}&Nav){
+ // The owner's places right here, each opens its card (audit 2026-12-02: «Жильё: 5» could not be opened).
+ const places=useAdmin(u.property_count||(Array.isArray(u.roles)&&u.roles.includes('owner'))?'properties?'+new URLSearchParams({ownerId:String(u.id)}).toString():null);
  const r=useAdmin('restrictions'),[asking,setAsking]=useState<'block'|'lift'|null>(null),[ids,setIds]=useState<Row|null>(null),[round,setRound]=useState(0);
  // An ID waiting for a look is decided right here (the administrator opens the participant from a push or a search).
  const idWaiting=!!ids&&!ids.checked&&(ids.docs||[]).length>0;
@@ -55,10 +64,10 @@ export function User({user:u,back}:{user:Row}&Nav){
   <Group>
    {!!u.contact&&<Line icon="phone" title={t('Контакт')} value={u.contact}/>}
    {u.created_at!==undefined&&<Line icon="clock" title={t('С нами с')} value={day(u.created_at)}/>}
-   {u.property_count!==undefined&&<Line icon="building" title={t('Жильё')} value={String(u.property_count)}/>}
    {u.booking_count!==undefined&&<Line icon="star" title={t('Брони как гость')} value={String(u.booking_count)}/>}
    {u.assignment_count!==undefined&&<Line icon="brush" title={t('Уборки')} value={String(u.assignment_count)}/>}
   </Group>
+  {!!(places.data?.items||[]).length&&<Group title={t('Жильё · {n}',{n:places.data?.total||0})}>{(places.data?.items as Row[]).map(p=><PlaceLine key={p.id} p={p} go={go}/>)}</Group>}
   <Group space><Docs key={round} open path={'identity/docs?userId='+encodeURIComponent(u.id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:u.id}}} onState={setIds}/></Group>
   {idWaiting&&<IdentityDecide userId={u.id} onDone={()=>{setIds(null);setRound(n=>n+1);}}/>}
   <Note text={t('Просмотр контакта и документов записывается в журнал.')}/>
@@ -68,36 +77,39 @@ export function User({user:u,back}:{user:Row}&Nav){
  </View>;
 }
 
+type PlaceTab='all'|'waiting'|'check'|'nomap'|'hidden';
 export function Properties({go}:Nav){
- const [search,setSearch]=useState(''),[page,setPage]=useState(0),[tab,setTab]=useState<'all'|'check'|'nomap'|'hidden'>('all');
- const d=useAdmin('properties?'+new URLSearchParams({search,page:String(page)}).toString());
- const items:Row[]=d.data?.items||[];
- const shown=items.filter(p=>tab==='all'||(tab==='check'&&p.review_status!=='approved')||(tab==='nomap'&&!p.has_location)||(tab==='hidden'&&(!p.published||p.restriction)));
+ const [search,setSearch]=useState(''),[page,setPage]=useState(0),[tab,setTab]=useState<PlaceTab>('all');
+ // The server counts each tab over the whole base and sends the places waiting for a check first (audit 2026-12-02).
+ const d=useAdmin('properties?'+new URLSearchParams({search,page:String(page),filter:tab}).toString());
+ const items:Row[]=d.data?.items||[],c:Row=d.data?.counts||{};
+ const empty:Record<PlaceTab,string>={all:t('Ничего не нашли'),waiting:t('Заявок на проверку нет'),check:t('Все объекты проверены'),nomap:t('У всех объектов есть точка'),hidden:t('Скрытых нет')};
  return <View>
   <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, город или владелец')}/>
-  <Tabs value={tab} onChange={setTab} items={[['all',t('Все')],['check',t('Без проверки')],['nomap',t('Без точки')],['hidden',t('Скрыты')]]}/>
+  <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['waiting',t('Ждут проверки'),c.waiting],['check',t('Без проверки'),c.check],['nomap',t('Без точки'),c.nomap],['hidden',t('Скрыты'),c.hidden]]}/>
   {!d.data?<Loading error={d.error}/>:<>
-   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{shown.length?shown.map(p=><Line key={p.id} icon="building" dot={p.restriction?'red':!p.published?'grey':undefined} title={p.title} note={[p.city,p.owner_name,!p.has_location&&t('без точки'),p.review_status==='approved'?t('проверено'):t('не проверено')].filter(Boolean).join(' · ')} value={money(p.price)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>):<Empty text={t('На этой странице таких нет')}/>}</Group>
+   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{items.length?items.map(p=><PlaceLine key={p.id} p={p} go={go}/>):<Empty text={empty[tab]}/>}</Group>
    <Pages page={page} total={d.data.total||0} limit={d.data.limit||25} onPage={setPage}/>
-   {tab!=='all'&&<Note text={t('Отбор по текущей странице списка.')}/>}
   </>}
  </View>;
 }
 
 export function Property({place:p,go,back}:{place:Row}&Nav){
  const d=useAdmin(null),[match,setMatch]=useState(false),[unlisting,setUnlisting]=useState(false),[rights,setRights]=useState<Row|null>(null),[rejectingDoc,setRejectingDoc]=useState(false),[round,setRound]=useState(0);
+ const {place,error}=usePlace(p.id),status=place?.review_status!==undefined?place.review_status:p.review_status,published=place?!!place.published:!!p.published;
  // A review of the document alone (the place is shown already, the owner attached the document later).
  const docOnly=!!rights?.review&&String(rights.review.reference||'').startsWith('Проверка документа о праве');
- const approved=p.review_status==='approved'||docOnly;
+ const approved=status==='approved'||docOnly;
  return <View>
   <Title title={p.title} note={[p.city,p.district].filter(Boolean).join(', ')}/>
+  <PlaceView place={place} error={error}/>
   <Group>
    <Line icon="user" title={p.owner_name||t('Владелец')} note={p.restriction?t('Аккаунт ограничен'):t('Владелец')} dot={p.restriction?'red':undefined} onPress={()=>go({id:'user',title:'Участник',param:{id:p.owner_id,name:p.owner_name,roles:['owner']}})}/>
-   <Line icon="wallet" title={t('Цена')} value={money(p.price)}/>
-   <Line icon="eye" title={t('На карте')} value={p.published?(p.has_location?t('показано'):t('нет точки')):t('скрыто')} dot={!p.has_location?'red':undefined}/>
-   <Line icon="camera" title={t('Фото')} value={String(p.photos||0)}/>
-   <Line icon="check" title={t('Проверка')} value={approved?t('одобрено'):p.review_status==='rejected'?t('отклонено'):p.review_status==='pending'?t('ждёт'):t('не было')}/>
+   <Line icon="wallet" title={t('Цена')} value={placePrice(place||p)}/>
+   <Line icon="eye" title={t('На карте')} value={published?(p.has_location?t('показано'):t('нет точки')):t('скрыто')} dot={published&&!p.has_location?'red':!published?'grey':undefined}/>
+   <Line icon="check" title={t('Проверка')} note={status==='rejected'&&place?.review_notes?place.review_notes:undefined} value={approved?t('одобрено'):status==='rejected'?t('отклонено'):status==='pending'?t('ждёт решения'):t('не было')} dot={status==='pending'?'red':undefined}/>
   </Group>
+  <Blocking place={place}/>
   <Group space>
    <Docs key={'r'+round} path={'rights?propertyId='+encodeURIComponent(p.id)} photo="rights/photo?id=" title={t('Документ на жильё')} ai={{route:'rights/ai',body:{propertyId:p.id}}} onState={v=>setRights(v)}/>
    <Docs path={'identity/docs?userId='+encodeURIComponent(p.owner_id)} photo="identity/photo?id=" title={t('Удостоверение владельца')} ai={{route:'identity/ai',body:{userId:p.owner_id}}}/>
@@ -108,10 +120,11 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
   </Bottom>}
   <TextSheet visible={rejectingDoc} title={t('Замечание владельцу')} note={t('Владелец получит его пушем, фото документа удалятся. Жильё останется на карте без отметки «проверено».')} placeholder={t('Например: на фото не документ о собственности.')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejectingDoc(false)} onSubmit={async v=>{setRejectingDoc(false);if(rights?.review&&await d.save('reviews/decide',{id:rights.review.id,status:'rejected',expectedVersion:rights.review.version,confirmed:true,method:'Администратор в разделе «Объекты»',notes:v,rejectRights:true},false)){setRights(null);setRound(n=>n+1);}}}/>
   {!approved&&<Bottom>
-   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:match}} onPress={()=>setMatch(v=>!v)} style={[a.row,{paddingHorizontal:4}]}><View style={a.wide}><Text style={a.title}>{t('ФИО совпадает')}</Text><Text style={a.note}>{t('В документах, профиле и у получателя Kaspi')}</Text></View><Switch accessibilityLabel={t('ФИО совпадает')} value={match} onValueChange={setMatch} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface}/></Pressable>
-   <SwipeConfirm label={t('Проведите, чтобы одобрить жильё')} disabled={d.busy||!match} onConfirm={async()=>{if(await d.save('properties/approve',{propertyId:p.id,confirmed:true,namesMatch:true},false))back();}}/>
+   {/* The approval is two steps on purpose (lib/platform-admin.ts namesChecked): the switch first, then the swipe; the swipe says so while it waits. */}
+   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:match}} onPress={()=>setMatch(v=>!v)} style={[a.row,{paddingHorizontal:4}]}><View style={a.wide}><Text style={a.title}>{t('1. ФИО совпадает')}</Text><Text style={a.note}>{t('В документах, профиле и у получателя Kaspi')}</Text></View><Switch accessibilityLabel={t('ФИО совпадает')} value={match} onValueChange={setMatch} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface}/></Pressable>
+   <SwipeConfirm label={!match?t('2. Сначала отметьте ФИО выше'):published?t('Проведите, чтобы одобрить жильё'):t('Проведите: одобрить и показать')} disabled={d.busy||!match} onConfirm={async()=>{if(await d.save('properties/approve',{propertyId:p.id,confirmed:true,namesMatch:true},false))back();}}/>
   </Bottom>}
-  {!!p.published&&<Link title={t('Снять с показа')} danger onPress={()=>setUnlisting(true)}/>}
+  {published&&<Link title={t('Снять с показа')} danger onPress={()=>setUnlisting(true)}/>}
   <TextSheet visible={unlisting} title={t('Снять с показа')} note={t('Вернуть можно только после новой проверки. Владелец увидит причину.')} placeholder={t('Причина')} button={t('Снять с показа')} busy={d.busy} onClose={()=>setUnlisting(false)} onSubmit={async v=>{setUnlisting(false);if(await d.save('properties/unlist',{propertyId:p.id,reason:v},false))back();}}/>
   <Said error={d.error} note={d.note}/>
  </View>;
