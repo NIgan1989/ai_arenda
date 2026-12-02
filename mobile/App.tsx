@@ -1095,7 +1095,7 @@ function Chat(){
       {/* The menu is not a place for the last card of the conversation: it shows under every other page. */}
       {pageId!=='account'&&shown.map((m,index)=><View key={m.id} onLayout={event=>{const y=event.nativeEvent.layout.y;messageY.current[m.id]=y;if(index===shown.length-1&&m.sender==='assistant'&&m.id===scrollMessage.current&&scrolledTo.current[m.id]!==y){scrolledTo.current[m.id]=y;scroll.current?.scrollTo({y:Math.max(0,y-12),animated:true});}}} style={[s.message,m.sender==='user'?s.user:s.assistant]}>{m.sender==='assistant'&&!!m.text&&m!==placeMsg&&<Text style={s.sender}>AiQonaq</Text>}{!!m.text&&m!==placeMsg&&<Text selectable style={s.text}>{m.text}</Text>}{m.sender==='assistant'&&block(m)}</View>)}
       {earlier.length>0&&<HistoryFold key={selectedRole||''} messages={earlier} render={m=>block(m as Message)} onClear={()=>{const gone=new Set(earlier.map(m=>m.id));historyEnd.current='';setMessages(prev=>prev.filter(m=>!gone.has(m.id)));}}/>}
-      {busy&&<Thinking label={tr('Ожидаем ответ сервера')} style={{alignSelf:'flex-start',marginBottom:20}}/>}
+      {/* In a card's sheet the swipe itself holds its check while the answer is on its way: a spinner under the card grew the sheet and moved it. */}{busy&&!dealOpen&&<Thinking label={tr('Ожидаем ответ сервера')} style={{alignSelf:'flex-start',marginBottom:20}}/>}
       {saveError&&<Text accessibilityRole="alert" style={s.error}>{tr('История ещё не сохранена. Проверьте связь; заявки хранятся на сервере.')}</Text>}
     </RevealProvider></ScrollView>
     {!placeMsg&&!flow&&feet.length>0&&<View style={s.dealFoot}>{feet[feet.length-1].node}</View>}
