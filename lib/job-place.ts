@@ -26,6 +26,8 @@ export type JobPlaceView = {
   exact: boolean;
   /** Before the assignment: the street and the house, without the flat. */
   street: string;
+  /** After the assignment: the whole address with the flat (cleaner audit 2026-12-02: it was hidden behind the district). */
+  address: string;
 };
 
 const parse = <T,>(value: unknown, fallback: T): T => {
@@ -45,7 +47,9 @@ const KIT = ['washer', 'iron', 'linen', 'towels', 'kitchen', 'elevator'];
 export function cleaningTasks(text: unknown): string[] {
   const value = typeof text === 'string' ? text.trim() : '';
   if (!value) return [];
-  const parts = value.split(/\s*(?:\n|;|•|•|,\s+(?=[а-яёa-z])|\.\s+(?=[А-ЯЁA-Z]))\s*/u)
+  // «Уборка после выезда: сменить бельё, …»: the heading before the colon is not a task of its own.
+  const body = value.replace(/^[^:\n,.;]{3,40}:\s+(?=\S)/u, '');
+  const parts = body.split(/\s*(?:\n|;|•|•|,\s+(?=[а-яёa-z])|\.\s+(?=[А-ЯЁA-Z]))\s*/u)
     .map(part => part.replace(/^[-–—*\d.)\s]+/u, '').replace(/[.;,\s]+$/u, '').trim())
     .filter(Boolean);
   if (parts.length < 2 || parts.length > 10 || parts.some(part => part.length < 3)) return [value];
@@ -85,7 +89,8 @@ export function jobPlace(job: Row | null | undefined): JobPlaceView {
   if (beds) facts.push({ id: 'beds', value: String(beds), label: forms(beds, 'спальное место', 'спальных места', 'спальных мест') });
   if (bath) facts.push({ id: 'bath', value: String(bath), label: forms(bath, 'санузел', 'санузла', 'санузлов') });
   const hasFloor = Number.isFinite(floor) && d.floor !== undefined && d.floor !== null && d.type !== 'house';
-  const kind = kindLabel(d.type);
+  // «Жильё», never «Квартира» for the cleaner (the owner's rule; cleaner audit 2026-12-02).
+  const kind = d.type === 'apartment' ? t('Жильё') : kindLabel(d.type);
   const size = [rooms && d.type !== 'room' ? t(forms(rooms, '{n} комната', '{n} комнаты', '{n} комнат'), { n: rooms }) : '', area ? t('{area} м²', { area }) : ''].filter(Boolean);
   const list: string[] = Array.isArray(d.amenities) ? d.amenities : [];
   return {
@@ -100,5 +105,6 @@ export function jobPlace(job: Row | null | undefined): JobPlaceView {
     minutes: Number(j.cleaning_minutes) || 0,
     exact: !!j.address,
     street: j.address ? '' : String(j.street || ''),
+    address: j.address ? String(j.address).trim() : '',
   };
 }

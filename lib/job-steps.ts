@@ -12,7 +12,7 @@ export function cleanerStep(job: Row | null | undefined, application: Row | unde
   if (job.status === 'open') return !application || application.status === 'rejected' ? { id: 'apply', label: t('Откликнуться') } : null;
   if (job.assigned_to !== userId) return null;
   if (job.status === 'assigned') return job.checkout_confirmed ? { id: 'start', label: t('Начать уборку') } : null;
-  return job.status === 'in_progress' ? { id: 'report', label: t('Отправить отчёт') } : null;
+  return job.status === 'in_progress' ? { id: 'report', label: t('Сдать отчёт') } : null;
 }
 
 // What the owner does next with a cleaning: choose among those who answered, accept the report.
@@ -24,7 +24,10 @@ export function ownerJobStep(job: Row | null | undefined, pending: number): JobS
 
 // One line about a cleaning of the cleaner's day, in the cleaner's words.
 export function cleanerLine(job: Row): string {
-  if (job.status === 'submitted') return t('Отчёт у владельца на приёмке');
+  // A finished cleaning never says «можно начинать» (cleaner audit 2026-12-02): accepted, then paid or waiting for the money.
+  if (job.status === 'completed') return job.payment_received_at || job.settled_at ? t('Принята · оплачено') : t('Принята · ждёт оплаты');
+  if (job.status === 'cancelled') return t('Отменена');
+  if (job.status === 'submitted') return t('На приёмке у владельца');
   if (job.status === 'in_progress') return t('Уборка идёт, подготовьте отчёт');
   if (job.booking_id === null && job.checkout_confirmed) return t('Можно начинать в назначенное время');
   return job.checkout_confirmed ? t('Гость выехал, можно начинать') : t('Ждём выезда гостя');

@@ -1,12 +1,11 @@
 import {t} from '../../lib/i18n';
 import React,{useEffect} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
-import {checkinMethods} from '../../lib/listings';
 import {recordSpan} from '../../lib/record-span';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {SwipeConfirm} from './SwipeConfirm';
-import {feeLabel} from './cleaner-map';
+import {cleanerKeys,feeLabel} from './cleaner-map';
 import {useActivityClock} from './ActivityTimer';
 import {Photo} from './ListingMedia';
 import {jobPlace} from '../../lib/job-place';
@@ -25,7 +24,7 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  let details:Row={};try{details=typeof job.property_details==='string'?JSON.parse(job.property_details||'{}'):job.property_details||{};}catch{details={};}
  const rooms=Number(job.rooms)||0,kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
  const where=[job.district,job.open_address].filter(Boolean).join(' · ')||job.city||t('Адрес после назначения');
- const keys=checkinMethods[details.checkinMethod]?t(checkinMethods[details.checkinMethod]):'';
+ const keys=cleanerKeys(details.checkinMethod);
  const now=useActivityClock()||Math.floor(Date.now()/1000),until=Number(offer?.expires_at)||0,rest=offer?Math.max(0,until-now):0;
  const share=offer?Math.min(1,rest/Math.max(60,until-(Number(offer.created_at)||until-600))):0,mm=Math.floor(rest/60),ss=String(rest%60).padStart(2,'0');
  useEffect(()=>{if(offer&&rest<=0)onExpire?.();},[offer?.id,rest<=0]);

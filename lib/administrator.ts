@@ -69,7 +69,9 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   }
   if(j.status==='assigned'){
    if(j.booking_id&&!base?.terms?.actual_checkout&&due(j.start,owner,'owner'))add(j,'job','vacancy',owner,'owner','Уборка ждёт подтверждения выезда',subject+' · исполнителю нельзя начинать, пока жильё не освобождено',j.start,j.start<=t?3:2);
-   if(due(j.start,j.assigned_to,'cleaner'))add(j,'job','start',j.assigned_to,'cleaner',j.booking_id&&!base?.terms?.actual_checkout?'Дождаться освобождения жилья':'Начать назначенную уборку',subject+' · проверьте время, условия и подтверждение выезда',j.start,j.start+900<=t?3:2);
+   // Waiting for the guest to leave is not a task (cleaner audit 2026-12-02: «Дождаться освобождения жилья» came as a
+   // notice): the cleaner hears «Можно начинать» when the owner confirms the checkout.
+   if(due(j.start,j.assigned_to,'cleaner')&&!(j.booking_id&&!base?.terms?.actual_checkout))add(j,'job','start',j.assigned_to,'cleaner','Начать назначенную уборку',subject+' · проверьте время и адрес',j.start,j.start+900<=t?3:2);
    if(j.start+900<=t)add(j,'job','no-start',owner,'owner','Исполнитель не отметил начало',subject+' · свяжитесь с исполнителем и проверьте необходимость замены',j.start+900,3);
   }
   if(['open','assigned','in_progress'].includes(j.status)&&j.end<=t){

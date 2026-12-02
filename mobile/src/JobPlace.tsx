@@ -17,7 +17,7 @@ export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolea
  const v=jobPlace(job),alt=tr('Фото жилья: {v}',{v:job.title||v.kind}),[width,setWidth]=useState(0),[page,setPage]=useState(0),[open,setOpen]=useState(false);
  const row=(chevron:boolean)=><>
   <View style={p.thumb}><Photo id={v.photos[0]} fill alt={alt}/>{v.photos.length>1&&<Text style={p.thumbCount}>{v.photos.length}</Text>}</View>
-  <View style={p.rowText}><Text numberOfLines={1} style={p.rowTitle}>{v.summary}</Text>{!!(v.street||v.where)&&<Text numberOfLines={1} style={p.rowNote}>{v.street||v.where}</Text>}{!!v.tasks.length&&!open&&<Text numberOfLines={1} style={p.rowNote}>{v.tasks.join(' · ')}</Text>}</View>
+  <View style={p.rowText}><Text numberOfLines={1} style={p.rowTitle}>{v.summary}</Text>{!!(v.address||v.street||v.where)&&<Text numberOfLines={1} style={p.rowNote}>{v.address||v.street||v.where}</Text>}{!!v.tasks.length&&!open&&<Text numberOfLines={1} style={p.rowNote}>{v.tasks.join(' · ')}</Text>}</View>
   {chevron&&<Text style={[p.chevron,open&&p.chevronUp]}>⌄</Text>}
  </>;
  if(compact)return <View style={p.row}>{row(false)}</View>;
@@ -35,7 +35,7 @@ export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolea
    {shown.length>1&&<View style={p.dots}>{shown.map((id,i)=><View key={id} style={[p.dot,i===page&&p.dotOn]}/>)}</View>}
   </View>}
   <View style={p.body}>
-   <View style={{gap:2}}>{!shown.length&&<Text style={p.lock}>{v.kind} · {tr('Владелец ещё не добавил фото')}</Text>}<Text style={p.where}>{v.street||v.where||tr('Район не указан')}</Text>{(v.street?[v.where,v.floor]:[v.floor]).filter(Boolean).length>0&&<Text style={p.lock}>{(v.street?[v.where,v.floor]:[v.floor]).filter(Boolean).join(' · ')}</Text>}{!v.exact&&<Text style={p.lock}>{v.street?tr('Квартира и контакт откроются после назначения'):tr('Точный адрес откроется после назначения')}</Text>}</View>
+   <View style={{gap:2}}>{!shown.length&&<Text style={p.lock}>{v.kind} · {tr('Владелец ещё не добавил фото')}</Text>}<Text style={p.where}>{v.address||v.street||v.where||tr('Район не указан')}</Text>{(v.address||v.street?[v.where,v.floor]:[v.floor]).filter(Boolean).length>0&&<Text style={p.lock}>{(v.address||v.street?[v.where,v.floor]:[v.floor]).filter(Boolean).join(' · ')}</Text>}{!v.exact&&<Text style={p.lock}>{v.street?tr('Квартира и контакт откроются после назначения'):tr('Точный адрес откроется после назначения')}</Text>}</View>
    {v.facts.length>0&&<Text style={p.factLine}>{v.facts.map(f=>f.value+' '+f.label).join(' · ')}</Text>}
    {v.tasks.length>0&&<View style={{gap:8}}>
     <View style={p.todoHead}><Text style={p.todoTitle}>{tr('Что убрать')}</Text>{v.minutes>0&&<Text style={p.time}>{cleaningTime(v.minutes)}</Text>}</View>

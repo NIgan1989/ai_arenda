@@ -13,7 +13,7 @@ test('the cleaner has one step a cleaning: answer, start, report', () => {
   assert.equal(cleanerStep({ status: 'open' }, { status: 'rejected' }, me)?.id, 'apply');
   assert.equal(cleanerStep({ status: 'assigned', assigned_to: me }, undefined, me), null, 'the guest has not left yet');
   assert.equal(cleanerStep({ status: 'assigned', assigned_to: me, checkout_confirmed: 1 }, undefined, me)?.label, 'Начать уборку');
-  assert.equal(cleanerStep({ status: 'in_progress', assigned_to: me }, undefined, me)?.label, 'Отправить отчёт');
+  assert.equal(cleanerStep({ status: 'in_progress', assigned_to: me }, undefined, me)?.label, 'Сдать отчёт');
   assert.equal(cleanerStep({ status: 'submitted', assigned_to: me }, undefined, me), null);
   assert.equal(cleanerStep({ status: 'in_progress', assigned_to: 'someone-else' }, undefined, me), null);
   assert.equal(cleanerStep(null, undefined, me), null);
@@ -31,11 +31,14 @@ test('a stop of the day says what it waits for', () => {
   assert.equal(cleanerLine({ status: 'assigned' }), 'Ждём выезда гостя');
   assert.equal(cleanerLine({ status: 'assigned', checkout_confirmed: true }), 'Гость выехал, можно начинать');
   assert.equal(cleanerLine({ status: 'in_progress' }), 'Уборка идёт, подготовьте отчёт');
-  assert.equal(cleanerLine({ status: 'submitted' }), 'Отчёт у владельца на приёмке');
+  assert.equal(cleanerLine({ status: 'submitted' }), 'На приёмке у владельца');
+  assert.equal(cleanerLine({ status: 'completed', checkout_confirmed: true }), 'Принята · ждёт оплаты');
+  assert.equal(cleanerLine({ status: 'completed', settled_at: 1 }), 'Принята · оплачено');
 });
 
 test('the map of the app takes the cleaner\'s step from the shared rule', () => {
   const app = read('mobile/src/MapHome.tsx');
   assert.match(app, /cleanerStep\(j,undefined,userId\)/);
-  assert.match(app, /act\(j\.id,'start'\)/);
+  // «Начать уборку» on the map opens the job, where the start is a swipe (cleaner audit 2026-12-02).
+  assert.match(app, /step\?\.id==='start'\?<DarkButton title=\{step\.label\} onPress=\{\(\)=>onOpenProcess\('job',j\.id\)\}/);
 });

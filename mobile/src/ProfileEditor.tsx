@@ -18,8 +18,7 @@ type Key='name'|'contact'|'city'|'bio'|'languages'|'districts'|'experience'|'ava
 const FIELDS:{id:Key;label:string;max:number;multiline?:boolean;cleaner?:boolean;placeholder?:string}[]=[
  {id:'name',label:'Имя',max:100},{id:'contact',label:'Телефон или мессенджер',max:120},{id:'city',label:'Город',max:80},
  {id:'bio',label:'О себе',max:500,multiline:true},{id:'languages',label:'Языки общения',max:100,placeholder:'Русский, казахский'},
- {id:'districts',label:'Районы работы',max:300,cleaner:true,placeholder:'Через запятую: Центр, Усольский'},
- {id:'experience',label:'Опыт и услуги',max:1000,multiline:true,cleaner:true},{id:'availability',label:'Дни и часы работы',max:300,cleaner:true,placeholder:'Пн–Пт, 9:00–18:00'},
+ {id:'experience',label:'Опыт и услуги',max:1000,multiline:true,cleaner:true},
 ];
 export function ProfileEditor({profile:p,onSaved,onClose,onHead}:{profile:Row;onSaved:()=>Promise<void>;onClose:()=>void;onHead?:(head:{title:string;label:string;back:()=>void}|null)=>void}){
  const [values,setValues]=useState<Row>({...p,avatarId:p.avatar_id||null,workStatus:p.work_status||'available'}),[open,setOpen]=useState<Key|null>(null),[draft,setDraft]=useState<Row>({});

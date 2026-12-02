@@ -68,7 +68,7 @@ test('a stay under way is «now» on the line and the cleaning waits its turn', 
 test('the performer sees «Отправить отчёт» with the time left on the pin of the cleaning under way', () => {
   const data = state([], [job({status: 'in_progress', started_at: at(18, 10), submitted_at: null, end: at(20, 45)})], {id: 'c1'});
   const threads = cleanerThreads(data, now);
-  assert.deepEqual(pinAct('cleaner', threads, data, now, t => t.id === 'j1'), {label: 'Отправить отчёт · 30 мин', kind: 'job', id: 'j1', urgent: true});
+  assert.deepEqual(pinAct('cleaner', threads, data, now, t => t.id === 'j1'), {label: 'Сдать отчёт · 30 мин', kind: 'job', id: 'j1', urgent: true});
   assert.deepEqual(threadChain(threads[0]).states.slice(0, 4), ['done', 'done', 'done', 'now']);
 });
 

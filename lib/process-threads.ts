@@ -204,16 +204,18 @@ export function jobThread(j: Row, data: Row, now: number): ProcessThread {
   // Direct settlements: the customer's mark is half of the step; it closes when the performer says the money came.
   const got = paid && (!!j.payment_received_at || !!j.guarantee || !Number(j.fee));
   const took = did('Автопилот взял уборку');
+  // After guests the one who pays is the owner; «заказчик» only for a home order (cleaner audit 2026-12-02: three words for one person).
+  const home = j.booking_id === null && j.owner_id !== userId;
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'apply', label: tr('Отклик'), by: took ? 'ai' : 'you', at: application?.created_at, note: application || isMine ? (took ? tr('Автопилот откликнулся за вас') : tr('Отклик отправлен')) : tr('Можно откликнуться') },
     { key: 'assigned', label: tr('Назначено'), by: 'owner', note: isMine ? tr('Вас назначили') : tr('Ждём решения владельца') },
-    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: j.start, note: j.checkout_confirmed ? tr('Гость выехал, можно начинать') : j.guest_here_at ? tr('Гость ещё в жилье · решение владельца придёт сюда') : j.arrived_at ? tr('Вы на месте, владелец знает · сигнал «Можно начинать» придёт сюда') : tr('Ждём сигнала владельца · выезд подтверждает он или его автопилот') }
+    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: j.start, note: j.checkout_confirmed ? tr('Гость выехал, можно начинать') : j.guest_here_at ? tr('Гость ещё в жилье · решение владельца придёт сюда') : j.arrived_at ? tr('Вы на месте · ждём сигнала владельца') : tr('Ждём выезда гостя · начнёте после сигнала владельца') }
       : { key: 'checkout', label: tr('Приезд'), by: 'you', at: j.arrived_at || j.start, note: j.arrived_at ? tr('Вы на месте, можно начинать') : j.on_way_at ? tr('Вы в пути · на месте нажмите «Я на месте»') : tr('Приезжайте к назначенному времени') },
     { key: 'clean', label: tr('Уборка'), by: 'you', at: j.start, progress: working ? part(Number(j.started_at) || j.start, j.end, now) : undefined,
       note: working ? (j.end > now ? tr('Идёт уборка · ещё {left} · затем отчёт',{left:left(j.end - now)}) : tr('Срок прошёл · отправьте отчёт')) : tr('Начать уборку') },
     { key: 'check', label: tr('Приёмка'), by: did('ИИ принял уборку', 'ИИ проверил отчёт') ? 'ai' : 'owner', at: j.submitted_at || undefined,
-      note: accepted ? tr('Уборка принята') : tr('Отчёт на приёмке') },
-    { key: 'pay', label: tr('Оплата'), by: j.guarantee || !Number(j.fee) ? 'ai' : paid && !got ? 'you' : 'owner', at: j.settled_at || undefined, note: paid ? (got ? tr('Вы подтвердили получение') : tr('Заказчик отметил перевод · подтвердите, что деньги пришли')) : j.guarantee ? tr('Сервис заплатит из резерва') : tr('Заказчик переведёт вам напрямую после приёмки') },
+      note: accepted ? tr('Уборка принята') : tr('На приёмке у владельца') },
+    { key: 'pay', label: tr('Оплата'), by: j.guarantee || !Number(j.fee) ? 'ai' : paid && !got ? 'you' : 'owner', at: j.settled_at || undefined, note: paid ? (got ? tr('Вы подтвердили получение') : home ? tr('Заказчик отметил перевод · подтвердите, что деньги пришли') : tr('Владелец отметил перевод · подтвердите, что деньги пришли')) : j.guarantee ? tr('Сервис заплатит из резерва') : accepted ? (home ? tr('Заказчик переведёт вам напрямую') : tr('Владелец переведёт вам напрямую')) : home ? tr('Заказчик переведёт вам напрямую после приёмки') : tr('Владелец переведёт вам напрямую после приёмки') },
   ];
   const came = j.booking_id !== null ? !!j.checkout_confirmed : !!j.arrived_at || working || reported;
   const done = [!!application || isMine, isMine, isMine && came, reported, accepted, got];

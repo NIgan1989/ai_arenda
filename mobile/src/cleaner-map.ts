@@ -110,3 +110,8 @@ export function byDays(list:Row[],now:number):{title:string;jobs:Row[]}[]{
 }
 // «14:00» of a job, Kazakhstan time.
 export function clock(at:number){const d=new Date((Number(at)+ZONE)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
+
+// How the cleaner gets in, in the cleaner's words (cleaner audit 2026-12-02: the guest's «Встреча с хозяином» said
+// nothing to a cleaner). The owner's forms keep their own labels (lib/listings.ts checkinMethods).
+const KEYS:Record<string,string>={meet:'Ключи у владельца',lockbox:'Ключи в сейфе',smartlock:'Умный замок',reception:'Ключи на стойке'};
+export function cleanerKeys(method:unknown):string{const key=KEYS[String(method||'')];return key?t(key):'';}

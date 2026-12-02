@@ -57,7 +57,7 @@ function verb(role:'owner'|'cleaner'|'guest',t:ProcessThread,data:Row,now:number
  }
  const j=((data.jobs||[]) as Row[]).find(x=>x.id===t.id)||{};
  if(key==='checkout')return {label:j.on_way_at?tr('Я на месте'):tr('Выехать на уборку'),until:Number(j.start)||0};
- if(key==='clean')return j.status==='in_progress'?{label:tr('Отправить отчёт'),until:Number(j.end)||0}:{label:tr('Начать уборку'),until:Number(j.start)||0};
+ if(key==='clean')return j.status==='in_progress'?{label:tr('Сдать отчёт'),until:Number(j.end)||0}:{label:tr('Начать уборку'),until:Number(j.start)||0};
  if(key==='pay')return {label:tr('Подтвердить оплату')};
  return null;
 }

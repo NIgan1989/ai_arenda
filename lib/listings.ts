@@ -119,7 +119,7 @@ export function propertyStatus(p:Row,operation?:Row,busy=false,type=''){
 }
 export function cleanerStatus(workStatus:string,jobs:Row[],t:number){
  if(jobs.some(j=>j.status==='in_progress'))return {code:'working',label:tr('На уборке'),tone:'warning'};
- if(jobs.some(j=>j.status==='submitted'))return {code:'review',label:tr('Отчёт на проверке'),tone:'warning'};
+ if(jobs.some(j=>j.status==='submitted'))return {code:'review',label:tr('На приёмке у владельца'),tone:'warning'};
  if(jobs.some(j=>j.status==='assigned'&&j.end<=t))return {code:'late_assignment',label:tr('Просрочено начало уборки'),tone:'warning'};
  if(jobs.some(j=>j.status==='assigned'&&j.start<=t&&j.end>t))return {code:'assigned',label:tr('Назначена уборка'),tone:'warning'};
  if(workStatus==='away')return {code:'away',label:tr('Не принимает задания'),tone:'muted'};

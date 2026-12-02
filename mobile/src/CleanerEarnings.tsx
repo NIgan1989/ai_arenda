@@ -19,9 +19,10 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  const done=mine.filter(j=>j.status==='completed'&&dayOf(Number(j.completed_at||j.end))>=monday&&dayOf(Number(j.completed_at||j.end))<monday+7);
  const days=DAYS.map((_,i)=>done.filter(j=>dayOf(Number(j.completed_at||j.end))===monday+i).reduce((s,j)=>s+(Number(j.fee)||0),0));
  const rated=done.filter(j=>Number(j.rating)>0),late=done.filter(j=>Number(j.submitted_at)>Number(j.end)).length;
+ const got=done.filter(j=>j.payment_received_at||j.settled_at).reduce((s,j)=>s+(Number(j.fee)||0),0);
  const paid=mine.filter(j=>j.status==='completed'&&(j.payment_received_at||j.settled_at)).length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&!j.settled_at).length;
  const tomorrow=mine.filter(j=>j.status==='assigned'&&dayOf(Number(j.start))===today+1).sort((a,b)=>a.start-b.start);
- return {sum:days.reduce((s,v)=>s+v,0),count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
+ return {sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
 }
 
 // «Заработок» of the cleaner (concept of 2026-11-25): the week's money large with how it went, the days as bars,
@@ -29,10 +30,11 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
 // counter to reach it), then two rows: what tomorrow holds and how the owners pay. No tiles, no advice: one look.
 export function CleanerEarnings({jobs,userId,now,regular=0}:{jobs:Row[];userId:string;now:number;regular?:number}){
  const w=cleanerWeek(jobs,userId,now),top=Math.max(1,...w.days);
- const facts=[t('уборок: {n}',{n:w.count}),w.rating?'★ '+w.rating.toFixed(1).replace('.',','):'',w.count?(w.late?t('опозданий: {n}',{n:w.late}):t('без опозданий')):''].filter(Boolean).join(' · ');
+ // What came already is said next to the sum (cleaner audit 2026-12-02: «3 000 ₸» with «0 оплачено» below).
+ const facts=[w.sum?t('получено {v}',{v:tenge(w.got)}):'',t('уборок: {n}',{n:w.count}),w.rating?'★ '+w.rating.toFixed(1).replace('.',','):'',w.count?(w.late?t('опозданий: {n}',{n:w.late}):t('без опозданий')):''].filter(Boolean).join(' · ');
  const next=w.tomorrow.map(j=>clock(Number(j.start))).join(t(' и '));
  return <View style={e.box}>
-  <View style={e.head}><Text style={e.caption}>{t('Эта неделя')}</Text><Text accessibilityRole="header" style={e.sum}>{tenge(w.sum)}</Text><Text style={e.facts}>{facts}</Text></View>
+  <View style={e.head}><Text style={e.caption}>{t('Заработано за неделю')}</Text><Text accessibilityRole="header" style={e.sum}>{tenge(w.sum)}</Text><Text style={e.facts}>{facts}</Text></View>
   <View style={e.bars} accessibilityLabel={t('По дням: {v}',{v:w.days.map((v,i)=>t(DAYS[i])+' '+tenge(v)).join(', ')})}>
    {w.days.map((v,i)=><View key={i} style={e.col}><View style={e.track}><View style={[e.bar,{height:Math.max(v?8:4,Math.round(112*v/top))},i===w.todayIndex?e.barNow:v?e.barDone:null]}/></View><Text style={[e.day,i===w.todayIndex&&e.dayNow]}>{t(DAYS[i])}</Text></View>)}
   </View>

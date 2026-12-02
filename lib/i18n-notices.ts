@@ -133,6 +133,7 @@ export const NOTICES:Words={
  'Владелец отметил, что вернул депозит {sum}. Проверьте поступление и нажмите в брони «Возврат получен» или «Деньги не пришли».':['Иесі {sum} депозитті қайтарғанын белгіледі. Түсімді тексеріп, броньда «Қайтарым алынды» немесе «Ақша келмеді» түймесін басыңыз.','The owner marked that they returned the deposit of {sum}. Check that it arrived and tap “Refund received” or “Money did not arrive” in the booking.'],
  'Владелец отметил компенсацию {sum}.':['Иесі {sum} өтемақыны белгіледі.','The owner marked a compensation of {sum}.'],
  'Заказчик отметил, что перевёл вам {sum} за уборку. Проверьте поступление; если денег нет, нажмите «Есть проблема» в задании.':['Тапсырыс беруші тазалау үшін сізге {sum} аударғанын белгіледі. Түсімді тексеріңіз; ақша болмаса, тапсырмадағы «Мәселе бар» түймесін басыңыз.','The customer marked that they transferred {sum} to you for the cleaning. Check that it arrived; if there is no money, tap “There is a problem” in the job.'],
+ 'Предложение уборки «{title}»: {sum}. Ответьте до {time}.':['«{title}» тазалау ұсынысы: {sum}. {time} дейін жауап беріңіз.','Cleaning offer «{title}»: {sum}. Answer by {time}.'],
  'Новое сообщение':['Жаңа хабарлама','New message'],
  'Открыть AiQonaq':['AiQonaq ашу','Open AiQonaq'],
  'Для гостя':['Қонаққа','For the guest'],

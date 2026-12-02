@@ -2,7 +2,6 @@ import {t} from '../../lib/i18n';
 import React,{useState} from 'react';
 import {Modal,Pressable,ScrollView,StyleSheet,Text,View,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {checkinMethods} from '../../lib/listings';
 import {cleaningTime,jobPlace} from '../../lib/job-place';
 import {recordSpan} from '../../lib/record-span';
 import {C,type} from './styles';
@@ -10,7 +9,7 @@ import {T} from './tokens';
 import {Photo} from './ListingMedia';
 import {PhotoTap} from './PhotoGallery';
 import {SwipeConfirm} from './SwipeConfirm';
-import {feeLabel} from './cleaner-map';
+import {cleanerKeys,clock,feeLabel} from './cleaner-map';
 
 import type {Row} from './model';
 
@@ -20,12 +19,14 @@ import type {Row} from './model';
 // The money, the time and the one swipe stay pinned at the bottom. The exact address comes with the assignment.
 // clash: the person's own cleaning at the same time; then there is no swipe, the card says why.
 // error: why the last answer failed (offline, the job is taken): said over the swipe, the panel behind is hidden.
-export function JobObject({job,visible,busy,applied,clash,metres,error,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
+// offerUntil: a cleaning offered to this person with a time to answer: the swipe takes it at once (cleaner audit
+// 2026-12-02: it opened as an open job, «владелец выбирает из откликов»).
+export function JobObject({job,visible,busy,applied,clash,metres,error,offerUntil,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;offerUntil?:number;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
  const insets=useSafeAreaInsets(),[width,setWidth]=useState(0),[page,setPage]=useState(0);
  if(!job)return null;
  const v=jobPlace(job),shown=v.photos.slice(0,12),title=job.title||v.kind;
  let details:Row={};try{details=typeof job.property_details==='string'?JSON.parse(job.property_details||'{}'):job.property_details||{};}catch{details={};}
- const keys=checkinMethods[details.checkinMethod]?t(checkinMethods[details.checkinMethod]):'';
+ const keys=cleanerKeys(details.checkinMethod);
  const kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
  const where=[v.street||v.where,v.floor].filter(Boolean).join(' · ');
  const onScroll=(e:NativeSyntheticEvent<NativeScrollEvent>)=>{if(width)setPage(Math.round(e.nativeEvent.contentOffset.x/width));};
@@ -53,8 +54,10 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,onApply,o
    </ScrollView>
    <View style={[o.bar,{paddingBottom:Math.max(16,insets.bottom+8)}]}>
     <View style={o.barTop}><Text style={o.fee}>{feeLabel(job.fee)}</Text><Text style={o.muted}>{[recordSpan(job.start,job.end),metres].filter(Boolean).join(' · ')}</Text></View>
+    {!!offerUntil&&<Text style={o.offer}>{t('Вам предлагают · ответ до {time}',{time:clock(offerUntil)})}</Text>}
     {!!error&&!applied&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
     {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
+     :offerUntil?<SwipeConfirm label={t('Проведите, чтобы взять')} disabled={busy} onConfirm={onApply}/>
      :applied?<Text style={o.done}>{t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>
      :<SwipeConfirm label={t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>}
    </View>
@@ -89,6 +92,7 @@ const o=StyleSheet.create({
  fee:{...type.title,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
  clash:{...type.label,color:C.warning,paddingVertical:12},
  done:{...type.label,color:C.success,paddingVertical:12},
+ offer:{...type.label,color:C.accent,fontWeight:'600'},
  error:{...type.label,color:C.danger},
  dim:{opacity:.6},
 });
