@@ -7,7 +7,8 @@ import {authorisedRoom,discussionSubject,appCallAllowed,realtimeReady} from './p
 // The voice goes through Cloudflare Realtime (an SFU): each side opens one Realtime session, publishes its microphone
 // as the track «voice» and then receives the other side's track. The API token stays on the server; the app only
 // sends and gets SDP through these routes, and only for a call it takes part in.
-// Without the incoming push yet, a call rings while the other person has the app open (it asks every few seconds);
+// A call rings while the other person has the app open (it asks every few seconds) and, since 2026-12-02, as a push
+// «Входящий звонок» on their phone (lib/native-push.ts ringNativeCall, sent when the call starts);
 // the server itself ends a ring nobody took once a minute (sweepCalls), writes «Пропущенный звонок» into the chat and
 // leaves a notice. A call counts from the moment the voice is connected on both sides (each side reports it), and a
 // call answered but never heard ends as «Связь не установлена» (audit 2026-11-22).
