@@ -55,7 +55,9 @@ export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
   // paid in cash, the guest transfers to the owner's Kaspi, the service takes nothing from the guest.
   const payHow = paid || told ? '' : requested
     ? t('Пока владелец не подтвердил, платить не нужно. Карту привязывать не нужно: вы переводите владельцу в Kaspi.')
-    : t('Карту привязывать не нужно: переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».');
+    : (prepay === 0 || prepaid) && !arrivalOpen
+      ? t('Карту привязывать не нужно: на месте переведите владельцу в Kaspi по номеру, который откроется здесь за 15 минут до заезда, и нажмите «Я оплатил».')
+      : t('Карту привязывать не нужно: переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».');
   const steps: Omit<PathStep, 'state'>[] = [
     {id: 'request', title: t('Подтверждение'), note: requested ? (left > 0 ? t('Ответ владельца в течение {n} мин. Без ответа заявка отменится автоматически.', {n: Math.min(15, left)}) : t('Ожидается ответ владельца.')) : t('Бронь подтверждена.')},
     // «Адрес и доступ» was not understood (2026-12-01): the guest already sees the street, «доступ» meant nothing.

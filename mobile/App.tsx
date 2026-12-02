@@ -101,6 +101,7 @@ import {OverdueHelp} from './src/OverdueHelp';
 import {isUnclaimed} from '../lib/overdue-text';
 import {CheckinGuide} from './src/CheckinGuide';
 import {StayPath} from './src/StayPath';
+import {stayQuestions} from '../lib/stay-path';
 import {JobProblem} from './src/JobProblem';
 import {menuIcons} from './src/AccountRows';
 import {PageTransition} from './src/PageTransition';
@@ -136,7 +137,7 @@ export function freeCancelLine(quote:Row,mode:string,now=Math.floor(Date.now()/1
 const keptFlow=(_flow:Flow|null|undefined):Flow|null=>null;
 function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow;photo?:string;busy:boolean;done?:boolean;result?:string;onConfirm:(quote:Row)=>void;onEdit:()=>void}){
   const [quote,setQuote]=useState<Row|null>(null),[error,setError]=useState(''),[checking,setChecking]=useState(false),[attempt,setAttempt]=useState(0);
-  const [more,setMore]=useState(false);
+  const [more,setMore]=useState(false),[how,setHow]=useState(false);
   useEffect(()=>{let active=true;if(done)return;setChecking(true);setError('');request('/api/quote',{...flow.answers,...flow.extra}).then(value=>{if(active)setQuote(value);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setChecking(false);});return()=>{active=false;};},[flow,attempt,done]);
   if(done)return result===tr('Изменено')||result==='Изменено'?null:<View style={s.card}><Text style={s.badge}>{result||tr('Сохранено')}</Text><Text style={s.meta}>{tr('Заявка и её статус доступны в «Мои брони».')}</Text></View>;
   // The final action confirms the dates, price, deposit and house rules shown in the review.
@@ -164,6 +165,9 @@ function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow
       {hall&&perGuest>0&&<Text style={s.meta}>{tr('{price} за гостя × {n}.',{price:money(perGuest),n:Math.max(guests,least)})}{guests<least?' '+tr('Наименьший заказ зала: {least} гостей.',{least}):''}{' '}{tr('При отмене вся оплата возвращается: заведение может заявить только расходы на ваш заказ, подтверждённые документами.')}</Text>}
       {bath&&!hall&&extra>0&&<Text style={s.meta}>{tr('В цене гостей: {included}. Доплата за ещё {extra}: {sum}.',{included:guests-extra,extra,sum:money(Number(quote.guestSurcharge)*Number(quote.periods))})}</Text>}
       {deposit>0&&<View style={rv.row}><View style={rv.grow}><Text style={rv.key}>{tr('Депозит')}</Text><Text style={rv.value}>{hall?tr('{sum}, вернётся после мероприятия',{sum:depositSum}):bath?tr('{sum}, вернётся после ухода',{sum:depositSum}):tr('{sum}, вернётся после выезда',{sum:depositSum})}</Text></View></View>}
+      {/* 2026-12-01: how to pay and what comes next, before the guest sends (the tester asked about a card and «реквизиты»). */}
+      {!hall&&!bath&&<><View style={rv.row}><View style={rv.grow}><Text style={rv.key}>{tr('Оплата и ключи')}</Text><Text style={rv.value}>{tr('Перевод владельцу в Kaspi, карта не нужна')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={how?tr('Свернуть'):tr('Как проходит бронь')} accessibilityState={{expanded:how}} disabled={busy} onPress={()=>setHow(v=>!v)} style={({pressed})=>[rv.small,pressed&&rv.pressed]}><Text style={rv.smallText}>{how?tr('Свернуть'):tr('Подробно')}</Text></Pressable></View>
+      {how&&<View style={rv.more}>{stayQuestions({policy:quote.policy||{},details:{}}).filter((_,i)=>i!==2&&i!==4).map(item=><View key={item.q} style={{gap:2}}><Text style={[s.meta,{color:C.ink,fontWeight:'600'}]}>{item.q}</Text><Text style={s.meta}>{item.a}</Text></View>)}<Text style={s.meta}>{tr('Как получить ключи, появится в карточке брони после подтверждения.')}</Text></View>}</>}
       <Text style={rv.free}>{'✓ '+freeCancelLine(quote,String(flow.answers.billingMode||''))}</Text>
       <View style={rv.calm}><Text style={rv.calmText}>{auto?tr('Обычно бронь подтверждается сразу, иначе владелец ответит за 15 минут.'):tr('Сейчас платить не нужно. Владелец ответит за 15 минут, потом вы переведёте ему в Kaspi.')}</Text></View>
       {/* One gesture sends the request, as every main confirmation of the app («Проведите»). */}

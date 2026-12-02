@@ -947,7 +947,7 @@ export const DEALS:Words={
  'Платите только по реквизитам из карточки брони. Если просят перевести на другой номер или по ссылке, нажмите «Есть проблема».':['Тек бронь карточкасындағы деректемелер бойынша төлеңіз. Басқа нөмірге немесе сілтеме арқылы аударуды сұраса, «Мәселе бар» батырмасын басыңыз.','Pay only by the details in the booking card. If you are asked to transfer to another number or by a link, press "There is a problem".'],
  'Владелец проверяет перевод предоплаты':['Иесі алдын ала төлем аударымын тексеріп жатыр','The owner is checking the prepayment transfer'],
  'Предоплата получена, остальное при заселении':['Алдын ала төлем алынды, қалғаны орналасқанда','Prepayment received, the rest at check-in'],
- 'Оплата при заселении: реквизиты откроются за 15 минут до {arrive}':['Төлем орналасқанда: деректемелер {arrive} уақытына 15 минут қалғанда ашылады','Payment at check-in: the details open 15 minutes before {arrive}'],
+ 'Оплата при заселении: номер Kaspi владельца откроется за 15 минут до {arrive}':['Төлем орналасқанда: иесінің Kaspi нөмірі {arrive} уақытына 15 минут қалғанда ашылады','Payment at check-in: the owner\'s Kaspi number opens 15 minutes before {arrive}'],
  'Предоплата 100%':['Алдын ала төлем 100%','Prepayment 100%'],
  'Предоплата {percent}%, остальное при заселении':['Алдын ала төлем {percent}%, қалғаны орналасқанда','Prepayment {percent}%, the rest at check-in'],
  'Встречает администратор':['Әкімші қарсы алады','An administrator meets you'],
