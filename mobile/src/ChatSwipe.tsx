@@ -2,16 +2,19 @@ import React,{useEffect,useRef} from 'react';
 import {AccessibilityInfo,Animated,PanResponder,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {C} from './styles';
+import {ShareIcon} from './ChatIcons';
 import {t} from '../../lib/i18n';
 
 // A row of the list of chats that moves sideways under the finger, as in WhatsApp and Telegram (2026-11-28):
 // to the right it shows «Закрепить» on the left edge, to the left «Архив» and «Удалить» on the right edge.
 // One row is open at a time (`open` is the id of the open row, kept by the list). A tap on an open row closes it.
 // A screen reader gets the same actions as accessibility actions of the row.
-export type SwipeAction={key:string;label:string;icon:'pin'|'unpin'|'archive'|'unarchive'|'trash';tone:'ink'|'grey'|'danger';onPress:()=>void};
+export type SwipeAction={key:string;label:string;icon:'pin'|'unpin'|'archive'|'unarchive'|'trash'|'eye'|'share'|'edit';tone:'ink'|'grey'|'danger';onPress:()=>void};
 const W=80;
-export function SwipeRow({id,open,onOpen,left=[],right=[],children}:{id:string;open:string;onOpen:(id:string)=>void;left?:SwipeAction[];right?:SwipeAction[];children:React.ReactElement<any>}){
- const x=useRef(new Animated.Value(0)).current,at=useRef(0),sides=useRef({l:left.length*W,r:right.length*W});sides.current={l:left.length*W,r:right.length*W};
+// bg: the colour of the row's face, the list's own (a card on the map is white, the chats are on the page's colour).
+// size: the width of one button, wider for longer words («Поделиться»).
+export function SwipeRow({id,open,onOpen,left=[],right=[],bg,size=W,children}:{id:string;open:string;onOpen:(id:string)=>void;left?:SwipeAction[];right?:SwipeAction[];bg?:string;size?:number;children:React.ReactElement<any>}){
+ const x=useRef(new Animated.Value(0)).current,at=useRef(0),sides=useRef({l:left.length*size,r:right.length*size});sides.current={l:left.length*size,r:right.length*size};
  // The row's own tap (its Pressable) is ignored right after a drag: on the web the click comes after the mouse is let go.
  const dragged=useRef(0);
  const reduce=useRef(false),openRef=useRef(onOpen);openRef.current=onOpen;
@@ -45,11 +48,11 @@ export function SwipeRow({id,open,onOpen,left=[],right=[],children}:{id:string;o
  })).current;
  const press=(a:SwipeAction)=>{snap(0);a.onPress();};
  // Each side is half the row wide and painted in the colour of its outer button, so a pull past the buttons shows no gap.
- const buttons=(list:SwipeAction[],side:'left'|'right')=><View style={[s.side,side==='left'?s.left:s.right,s[(side==='left'?list[0]:list[list.length-1]).tone]]}>{list.map(a=><Pressable key={a.key} accessibilityRole="button" accessibilityLabel={a.label} onPress={()=>press(a)} style={({pressed})=>[s.button,s[a.tone],pressed&&s.pressed]}><SwipeIcon icon={a.icon}/><Text numberOfLines={1} style={s.label}>{a.label}</Text></Pressable>)}</View>;
+ const buttons=(list:SwipeAction[],side:'left'|'right')=><View style={[s.side,side==='left'?s.left:s.right,s[(side==='left'?list[0]:list[list.length-1]).tone]]}>{list.map(a=><Pressable key={a.key} accessibilityRole="button" accessibilityLabel={a.label} onPress={()=>press(a)} style={({pressed})=>[s.button,{width:size},s[a.tone],pressed&&s.pressed]}><SwipeIcon icon={a.icon}/><Text numberOfLines={1} style={s.label}>{a.label}</Text></Pressable>)}</View>;
  const actions=[...left,...right];
  return <View style={s.wrap}>
   {left.length>0&&buttons(left,'left')}{right.length>0&&buttons(right,'right')}
-  <Animated.View {...pan.panHandlers} accessible={false} accessibilityActions={actions.map(a=>({name:a.key,label:a.label}))} onAccessibilityAction={e=>actions.find(a=>a.key===e.nativeEvent.actionName)?.onPress()} style={[s.front,{transform:[{translateX:x}]}]}>
+  <Animated.View {...pan.panHandlers} accessible={false} accessibilityActions={actions.map(a=>({name:a.key,label:a.label}))} onAccessibilityAction={e=>actions.find(a=>a.key===e.nativeEvent.actionName)?.onPress()} style={[s.front,!!bg&&{backgroundColor:bg},{transform:[{translateX:x}]}]}>
    {React.cloneElement(children,{onPress:(...a:any[])=>{if(Date.now()-dragged.current<400)return;children.props.onPress?.(...a);}})}
    {open===id&&<Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} onPress={()=>snap(0)} style={StyleSheet.absoluteFill}/>}
   </Animated.View>
@@ -58,6 +61,11 @@ export function SwipeRow({id,open,onOpen,left=[],right=[],children}:{id:string;o
 // Line icons drawn with views, like ChatIcons: the same on every phone, white on the action's colour.
 function SwipeIcon({icon}:{icon:SwipeAction['icon']}){
  const c=C.onAccent,l=2;
+ if(icon==='share')return <ShareIcon color={c} size={24}/>;
+ // An eye: a square with two round corners turned by 45° is the almond of the lids, the pupil a dot in it.
+ if(icon==='eye')return <View style={s.icon}><View style={{position:'absolute',left:4.5,top:4.5,width:15,height:15,borderWidth:l,borderColor:c,borderTopLeftRadius:16,borderBottomRightRadius:16,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:8.5,top:8.5,width:7,height:7,borderRadius:4,backgroundColor:c}}/></View>;
+ // A pencil laid at an angle.
+ if(icon==='edit')return <View style={s.icon}><View style={{position:'absolute',left:9,top:1,width:6,height:18,borderWidth:l,borderColor:c,borderRadius:1.5,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:3,top:21,width:18,height:l,borderRadius:l,backgroundColor:c}}/></View>;
  if(icon==='pin'||icon==='unpin')return <View style={s.icon}><View style={{position:'absolute',left:7,top:2,width:10,height:9,borderWidth:l,borderColor:c,borderTopLeftRadius:2,borderTopRightRadius:2}}/><View style={{position:'absolute',left:4,top:11,width:16,height:l,borderRadius:l,backgroundColor:c}}/><View style={{position:'absolute',left:11,top:12,width:l,height:9,borderRadius:l,backgroundColor:c}}/>{icon==='unpin'&&<View style={{position:'absolute',left:2,top:11,width:22,height:l,borderRadius:l,backgroundColor:c,transform:[{rotate:'-45deg'}]}}/>}</View>;
  if(icon==='archive'||icon==='unarchive')return <View style={s.icon}><View style={{position:'absolute',left:2,top:4,width:20,height:5,borderWidth:l,borderColor:c,borderRadius:2}}/><View style={{position:'absolute',left:4,top:9,width:16,height:11,borderWidth:l,borderTopWidth:0,borderColor:c,borderBottomLeftRadius:2,borderBottomRightRadius:2}}/><View style={{position:'absolute',left:9,top:12,width:6,height:l,borderRadius:l,backgroundColor:c}}/></View>;
  return <View style={s.icon}><View style={{position:'absolute',left:3,top:5,width:18,height:l,borderRadius:l,backgroundColor:c}}/><View style={{position:'absolute',left:9,top:2,width:6,height:4,borderWidth:l,borderBottomWidth:0,borderColor:c,borderTopLeftRadius:1.5,borderTopRightRadius:1.5}}/><View style={{position:'absolute',left:5,top:7,width:14,height:14,borderWidth:l,borderTopWidth:0,borderColor:c,borderBottomLeftRadius:4,borderBottomRightRadius:4}}/></View>;
