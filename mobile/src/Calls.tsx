@@ -174,7 +174,7 @@ const k=StyleSheet.create({
  screen:{flex:1,backgroundColor:C.ink,justifyContent:'space-between',padding:24},
  bar:{flexDirection:'row',justifyContent:'space-between',minHeight:40},
  pill:{minHeight:40,paddingHorizontal:16,borderRadius:999,backgroundColor:'rgba(255,255,255,0.16)',alignItems:'center',justifyContent:'center'},
- pillText:{color:C.onAccent,fontSize:16,lineHeight:22,fontWeight:'600'},
+ pillText:{color:C.onAccent,fontSize:16,lineHeight:24,fontWeight:'600'},
  top:{alignItems:'center',gap:12,marginTop:24},
  avatar:{width:96,height:96,borderRadius:999,backgroundColor:C.inkSoft,alignItems:'center',justifyContent:'center'},
  letter:{color:C.onAccent,fontSize:36,lineHeight:44,fontWeight:'600'},
@@ -195,11 +195,11 @@ const k=StyleSheet.create({
 });
 const b=StyleSheet.create({
  wrap:{position:'absolute',left:12,right:12,zIndex:50,elevation:50},
- bar:{flexDirection:'row',alignItems:'center',gap:8,padding:8,paddingLeft:16,borderRadius:28,backgroundColor:C.ink,shadowColor:'#000',shadowOpacity:0.25,shadowRadius:12,shadowOffset:{width:0,height:4}},
+ bar:{flexDirection:'row',alignItems:'center',gap:8,padding:8,paddingLeft:16,borderRadius:24,backgroundColor:C.ink,shadowColor:C.ink,shadowOpacity:0.25,shadowRadius:12,shadowOffset:{width:0,height:4}},
  main:{flex:1,flexDirection:'row',alignItems:'center',gap:12,minHeight:48},
  dot:{width:10,height:10,borderRadius:999,backgroundColor:C.success},dotOff:{backgroundColor:'rgba(255,255,255,0.4)'},
  text:{flex:1},
- name:{color:C.onAccent,fontSize:16,lineHeight:22,fontWeight:'600'},
+ name:{color:C.onAccent,fontSize:16,lineHeight:24,fontWeight:'600'},
  status:{color:'rgba(255,255,255,0.8)',fontSize:14,lineHeight:20},
  error:{color:C.warning},
  round:{width:48,height:48,borderRadius:999,alignItems:'center',justifyContent:'center'},
