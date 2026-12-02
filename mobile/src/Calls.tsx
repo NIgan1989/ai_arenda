@@ -4,8 +4,8 @@ import {AppState,Modal,Pressable,StyleSheet,Text,Vibration,View} from 'react-nat
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {requestRecordingPermissionsAsync,setAudioModeAsync} from 'expo-audio';
 import {request} from './api';
-import {newPeer,description,microphone,playRemote,stopRemote} from './Rtc';
-import {PhoneIcon} from './ChatIcons';
+import {newPeer,description,microphone,playRemote,stopRemote,callAudio,loudspeaker} from './Rtc';
+import {PhoneIcon,SpeakerIcon} from './ChatIcons';
 import {MicIcon} from './ChatMedia';
 import {C} from './styles';
 import type {Role} from './model';
@@ -25,13 +25,14 @@ async function gathered(pc:any){
 }
 // One side of the call: its microphone is published first, the other side's voice is received once it is there.
 class Line{
- pc:any=null;stream:any=null;closed=false;subscribed=false;busy=false;linked=false;received=false;remote=false;
+ pc:any=null;stream:any=null;closed=false;audio=false;subscribed=false;busy=false;linked=false;received=false;remote=false;
  constructor(private call:()=>Call,private onState:(connected:boolean)=>void){}
  api(path:string,body:Record<string,unknown>={}){const c=this.call();return request('/api/operations/call/'+path,{callId:c.id,...body},undefined,undefined,c.role);}
  async publish(){
   const permission=await requestRecordingPermissionsAsync();if(!permission.granted)throw Error(t('Доступ к микрофону не разрешён. Разрешите его в настройках телефона.'));
   await setAudioModeAsync({allowsRecording:true,playsInSilentMode:true}).catch(()=>{});
   this.stream=await microphone();if(this.closed){this.stop();return;}
+  callAudio(true);this.audio=true;
   const pc=newPeer();this.pc=pc;
   pc.addEventListener('track',(e:any)=>{playRemote(e.track);this.remote=true;});
   pc.addEventListener('connectionstatechange',()=>{this.linked=pc.connectionState==='connected';this.onState(this.linked);});
@@ -52,8 +53,9 @@ class Line{
  // This side hears the other one: its line to Realtime is up and the other side's voice is received.
  // Only after the whole receive went through (subscribe, answer, renegotiate) and the other voice's track arrived.
  get hearing(){return this.linked&&this.received&&this.remote&&!this.closed;}
+ speaker(on:boolean){if(this.audio)loudspeaker(on);}
  mute(on:boolean){this.stream?.getAudioTracks().forEach((track:any)=>{track.enabled=!on;});}
- stop(){this.closed=true;try{this.stream?.getTracks().forEach((track:any)=>track.stop());}catch{}try{this.pc?.close();}catch{}stopRemote();void setAudioModeAsync({allowsRecording:false,playsInSilentMode:true}).catch(()=>{});}
+ stop(){this.closed=true;try{this.stream?.getTracks().forEach((track:any)=>track.stop());}catch{}try{this.pc?.close();}catch{}stopRemote();if(this.audio){this.audio=false;callAudio(false);}void setAudioModeAsync({allowsRecording:false,playsInSilentMode:true}).catch(()=>{});}
 }
 
 // A call that did not get through can be repeated from its own screen: no answer, or no voice.
@@ -68,17 +70,18 @@ function endText(c:Call){
 }
 
 export function CallCenter({userId}:{userId:string}){
- const [call,setCall]=useState<Call|null>(null),[connected,setConnected]=useState(false),[muted,setMuted]=useState(false),[error,setError]=useState(''),[since,setSince]=useState(0),[now,setNow]=useState(Date.now());
+ const [call,setCall]=useState<Call|null>(null),[connected,setConnected]=useState(false),[muted,setMuted]=useState(false),[loud,setLoud]=useState(false),[error,setError]=useState(''),[since,setSince]=useState(0),[now,setNow]=useState(Date.now());
  const line=useRef<Line|null>(null),current=useRef<Call|null>(null),seen=useRef(new Set<string>());
  current.current=call;
- function hangUpLocal(){line.current?.stop();line.current=null;setConnected(false);setMuted(false);setSince(0);Vibration.cancel();}
+ const loudRef=useRef(false);loudRef.current=loud;
+ function hangUpLocal(){line.current?.stop();line.current=null;setConnected(false);setMuted(false);setLoud(false);setSince(0);Vibration.cancel();}
  function settle(next:Call){
   setCall(next);
   if(!LIVE.includes(next.status)){hangUpLocal();if(!retryable(next))setTimeout(()=>{if(current.current?.id===next.id)setCall(null);},2000);}
  }
  async function connect(){
   const l=new Line(()=>current.current!,ok=>{if(!ok)setConnected(false);});line.current=l;
-  try{await l.publish();}catch(e){setError(e instanceof Error&&e.message?e.message:t('Звонок не соединился. Попробуйте ещё раз.'));void end();}
+  try{await l.publish();l.speaker(loudRef.current);}catch(e){setError(e instanceof Error&&e.message?e.message:t('Звонок не соединился. Попробуйте ещё раз.'));void end();}
  }
  starter=(roomId,role,name)=>{
   if(current.current&&LIVE.includes(current.current.status))return;
@@ -130,6 +133,7 @@ export function CallCenter({userId}:{userId:string}){
      <Round label={t('Принять')} tone="success" onPress={()=>void answer()}><PhoneIcon color={C.onAccent} size={28}/></Round>
     </>:<>
      <Round label={muted?t('Включить микрофон'):t('Выключить микрофон')} tone={muted?'on':'plain'} onPress={()=>{const next=!muted;setMuted(next);line.current?.mute(next);}}><View style={k.micBox}><MicIcon color={muted?C.ink:C.onAccent}/>{muted&&<View style={k.slash}/>}</View></Round>
+     <Round label={loud?t('Выключить динамик'):t('Включить динамик')} tone={loud?'on':'plain'} onPress={()=>{const next=!loud;setLoud(next);line.current?.speaker(next);}}><SpeakerIcon color={loud?C.ink:C.onAccent} size={34}/></Round>
      <Round label={t('Завершить звонок')} tone="danger" onPress={()=>void end()}><View style={k.down}><PhoneIcon color={C.onAccent} size={28}/></View></Round>
     </>}
    </View>}
@@ -153,7 +157,7 @@ const k=StyleSheet.create({
  error:{color:C.warning},
  note:{color:'rgba(255,255,255,0.6)',fontSize:14,lineHeight:20,textAlign:'center',marginTop:8},
  actions:{flexDirection:'row',justifyContent:'space-around',marginBottom:32},
- roundWrap:{alignItems:'center',gap:8,width:120},
+ roundWrap:{alignItems:'center',gap:8,width:104},
  round:{width:72,height:72,borderRadius:999,alignItems:'center',justifyContent:'center'},
  danger:{backgroundColor:C.danger},success:{backgroundColor:C.success},plain:{backgroundColor:'rgba(255,255,255,0.16)'},on:{backgroundColor:C.onAccent},
  pressed:{opacity:0.8},
