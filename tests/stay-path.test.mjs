@@ -68,3 +68,19 @@ test('the AI administrator answers «где взять ключи» from the gue
     } finally {globalThis.fetch = original;}
   } finally {f.db.close();}
 });
+
+test('the steps say plainly how to pay and where the keys come from (tester, 2026-12-01)', async () => {
+  const {stayPath, stayQuestions} = await load('stay-path');
+  const asked = stayPath({status: 'requested', start: now + 86400, end: now + 2 * 86400, expires_at: now + 600, terms: {prepay_percent: 100, deposit: 5000}}, now);
+  assert.equal(asked[1].title, 'Заселение и ключи');
+  assert.match(asked[1].note, /номером квартиры.*ключи/);
+  assert.match(asked[2].note, /платить не нужно/);
+  assert.match(asked[2].note, /Карту привязывать не нужно.*Kaspi/);
+  assert.match(asked[2].note, /Депозит 5 000 ₸ отдаёте владельцу/);
+  assert.doesNotMatch(asked.map(s => s.note).join(' '), /реквизит/i);
+  const due = stayPath({status: 'confirmed', start: now + 86400, end: now + 2 * 86400, payment_status: 'unpaid', terms: {prepay_percent: 100}}, now);
+  assert.match(due[2].note, /номеру из этой карточки.*«Я оплатил»/);
+  const told = stayPath({status: 'confirmed', start: now + 86400, end: now + 2 * 86400, payment_status: 'unpaid', terms: {prepay_percent: 100, payment_reported_at: now}}, now);
+  assert.doesNotMatch(told[2].note, /Карту привязывать/);
+  assert.match(stayQuestions({policy: {prepay_percent: 0}, details: {}})[1].a, /Карту привязывать не нужно.*Kaspi/);
+});
