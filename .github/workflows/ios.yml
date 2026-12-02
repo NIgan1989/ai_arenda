@@ -30,8 +30,9 @@ env:
   ARENDA_PUBLIC_URL: ${{ vars.ARENDA_PUBLIC_URL || 'https://ai-arenda.ai-arenda-kz.workers.dev' }}
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 60
+    # macOS arm64 runners often stay unavailable ("not acquired by Runner"), the Intel pool is usually free.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     concurrency:
       group: ios-build-${{ github.ref }}
       cancel-in-progress: true
