@@ -69,3 +69,44 @@ export function routeSummary(stops:{fee?:number;point?:Point|null}[]){
  const fee=stops.reduce((sum,s)=>sum+(Number(s.fee)||0),0);
  return [t(forms(n,'{n} уборка','{n} уборки','{n} уборок'),{n}),pts.length>1?t('{v} км',{v:km<10?km.toFixed(1).replace('.',','):String(Math.round(km))}):'',fee>0?fee.toLocaleString('ru-RU').replace(/\s/g,' ')+' ₸':''].filter(Boolean).join(' · ');
 }
+
+// ── Choosing among many open jobs (thread «Продумать выбор заданий исполнителем», 2026-12-02). ──
+const BUSY=['assigned','in_progress','submitted'];
+// The person's own cleaning that a job would overlap: the server never assigns two at once (trigger cleaner_overlap in
+// drizzle/0000), so such a job is not offered and the list says what it clashes with.
+export function clashOf(job:Row,jobs:Row[],userId:string):Row|undefined{
+ if(!userId)return undefined;
+ return jobs.filter(j=>j.id!==job.id&&j.assigned_to===userId&&BUSY.includes(j.status)&&Number(j.start)<Number(job.end)&&Number(j.end)>Number(job.start)).sort((a,b)=>a.start-b.start)[0];
+}
+// «800 м», «1,2 км», «14 км».
+export function kmLabel(metres:number){
+ if(!Number.isFinite(metres)||metres<0)return '';
+ if(metres<950)return t('{v} м',{v:Math.max(100,Math.round(metres/100)*100)});
+ const km=metres/1000;return t('{v} км',{v:km<10?km.toFixed(1).replace('.',','):String(Math.round(km))});
+}
+export type JobSort='near'|'fee'|'soon';
+// The order of the list: nearest (by the straight line from the cleaner's point), dearest, or soonest. Without a known
+// distance «Ближе» keeps the time order. Ties go by time.
+export function sortJobs(list:Row[],by:JobSort,metres:(j:Row)=>number|null):Row[]{
+ const far=(j:Row)=>{const m=metres(j);return m==null?Infinity:m;};
+ return [...list].sort((a,b)=>by==='fee'?Number(b.fee)-Number(a.fee)||a.start-b.start:by==='near'?far(a)-far(b)||a.start-b.start:a.start-b.start||Number(b.fee)-Number(a.fee));
+}
+// The best job for the folded card: nothing that clashes, then the nearest and the soonest; the money breaks a tie.
+// Distance counts in steps of 2 km, so a job 300 m closer does not beat one that starts hours earlier.
+export function bestJob(list:Row[],metres:(j:Row)=>number|null):Row|undefined{
+ const step=(j:Row)=>{const m=metres(j);return m==null?0:Math.floor(m/2000);};
+ return [...list].sort((a,b)=>step(a)-step(b)||a.start-b.start||Number(b.fee)-Number(a.fee))[0];
+}
+// «Сегодня», «Завтра», «5 декабря»: the days of the list, in the order of the jobs given.
+const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+export function dayTitle(at:number,now:number){
+ const d=day(at)-day(now);if(d<=0)return t('Сегодня');if(d===1)return t('Завтра');
+ const date=new Date((Number(at)+ZONE)*1000);return date.getUTCDate()+' '+t(MONTHS[date.getUTCMonth()]);
+}
+export function byDays(list:Row[],now:number):{title:string;jobs:Row[]}[]{
+ const out:{title:string;jobs:Row[]}[]=[];
+ for(const j of list){const title=dayTitle(j.start,now),group=out.find(g=>g.title===title);if(group)group.jobs.push(j);else out.push({title,jobs:[j]});}
+ return out;
+}
+// «14:00» of a job, Kazakhstan time.
+export function clock(at:number){const d=new Date((Number(at)+ZONE)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}

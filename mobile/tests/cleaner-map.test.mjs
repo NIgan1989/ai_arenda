@@ -62,3 +62,35 @@ test('the route summary counts cleanings, kilometres and pay', () => {
   const text = routeSummary([{fee: 5000, point: [76.9, 52.28]}, {fee: 4500, point: [76.95, 52.3]}, {fee: 4000, point: null}]);
   assert.equal(text, "3 уборки · 4,1 км · 13 500 ₸");
 });
+
+const pick = await loadPure('mobile/src/cleaner-map.ts', 'mobile/src/owner-map.ts', 'lib/stay-words.ts');
+
+test('a job that overlaps the person\'s own cleaning is found, other people and finished work are not', () => {
+  const jobs = [
+    job('mine', 'assigned', at(17), at(18, 30)),
+    job('done', 'completed', at(12), at(13)),
+    job('theirs', 'assigned', at(14), at(15), {assigned_to: 'someone'}),
+  ];
+  assert.equal(pick.clashOf({id: 'x', start: at(18), end: at(19)}, jobs, 'me')?.id, 'mine');
+  assert.equal(pick.clashOf({id: 'x', start: at(18, 30), end: at(19)}, jobs, 'me'), undefined);
+  assert.equal(pick.clashOf({id: 'x', start: at(12), end: at(13)}, jobs, 'me'), undefined);
+  assert.equal(pick.clashOf({id: 'x', start: at(14), end: at(15)}, jobs, 'me'), undefined);
+});
+
+test('the best job is near and soon, the money only breaks a tie; the list sorts three ways', () => {
+  const far = {id: 'far', start: at(11), fee: 9000}, near = {id: 'near', start: at(15), fee: 3000}, nearSoon = {id: 'nearSoon', start: at(12), fee: 2500};
+  const metres = j => ({far: 6000, near: 800, nearSoon: 1500})[j.id];
+  assert.equal(pick.bestJob([far, near, nearSoon], metres).id, 'nearSoon');
+  assert.equal(pick.bestJob([far, near], () => null).id, 'far');
+  assert.deepEqual(pick.sortJobs([far, near, nearSoon], 'near', metres).map(j => j.id), ['near', 'nearSoon', 'far']);
+  assert.deepEqual(pick.sortJobs([far, near, nearSoon], 'fee', metres).map(j => j.id), ['far', 'near', 'nearSoon']);
+  assert.deepEqual(pick.sortJobs([far, near, nearSoon], 'soon', metres).map(j => j.id), ['far', 'nearSoon', 'near']);
+});
+
+test('days and distances are said shortly', () => {
+  assert.deepEqual(pick.byDays([{start: at(11)}, {start: at(15)}, {start: at(9, 0, 1)}, {start: at(9, 0, 3)}], now).map(g => [g.title, g.jobs.length]), [['Сегодня', 2], ['Завтра', 1], ['16 ноября', 1]]);
+  assert.equal(pick.clock(at(9, 5)), '09:05');
+  assert.equal(pick.kmLabel(420), '400 м');
+  assert.equal(pick.kmLabel(1240), '1,2 км');
+  assert.equal(pick.kmLabel(14200), '14 км');
+});
