@@ -25,7 +25,8 @@ export function noticeParts(text:string):[string,string]{const i=text.indexOf('.
 export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
 // What the autopilot already did by itself (offered a cleaning, accepted a booking by the rules) asks nothing of the
 // owner: it folds into one row «Сделал автопилот», opened in place (2026-12-02).
-export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return /^\w+:offer:/.test(key)||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body);}
+// Only the owner's: a cleaner's «offer» is a job to answer, not something done (lib/dispatch.ts).
+export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return key.startsWith('owner:')&&(key.startsWith('owner:offer:')||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body));}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
  const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
  for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
