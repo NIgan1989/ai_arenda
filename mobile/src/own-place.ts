@@ -62,11 +62,13 @@ export function placeMark(propertyId: string, bookings: Row[], now = Date.now() 
   if (!next) return null;
   const tail = t(venue ? 'бронь на {when}' : 'заезд {when}', { when: clock(Number(next.start), now) });
   const mark = (head: string, tone: PlaceMark['tone']): PlaceMark => ({ label: t(head) + ' · ' + tail, tone, tail });
+  // The guest said «Я оплатил» for the stay or the deposit: the owner checks the transfer. Then what is due now: before
+  // the arrival only a prepayment, from 15 minutes before it the stay and the deposit (lib/prepay.ts). Nothing due and the
+  // stay verified: paid; nothing due yet: booked, the guest pays at the arrival.
+  if ((terms(next).payment_reported_at && next.payment_status !== 'owner_verified') || (terms(next).deposit_reported_at && terms(next).deposit_status === 'pending')) return mark('Проверьте оплату', 'unpaid');
+  const due = dueNow(next, now);
+  if ((next.payment_status === 'owner_verified' ? due.deposit : due.sum) > 0) return mark('Ждёт оплаты', 'unpaid');
   if (next.payment_status === 'owner_verified') return mark('Оплачено', 'booked');
-  // The guest said «Я оплатил»: the owner checks the transfer. Nothing due yet: the guest pays at the arrival (lib/prepay.ts),
-  // and from 15 minutes before it the stay is due and the line says «Ждёт оплаты».
-  if (terms(next).payment_reported_at) return mark('Проверьте оплату', 'unpaid');
-  if (dueNow(next, now).left > 0) return mark('Ждёт оплаты', 'unpaid');
   return mark('Забронировано', 'booked');
 }
 

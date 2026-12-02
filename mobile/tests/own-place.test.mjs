@@ -64,6 +64,11 @@ test('the owner sees a request, a booking and its payment instead of «Гото�
   assert.equal(placeMark('p1', [b({terms: {prepay_percent: 0}})], now, true).label, 'Забронировано · бронь на 14:00');
   assert.equal(placeMark('p1', [b({terms: {payment_reported_at: now - 60}})], now).label, 'Проверьте оплату · заезд 14:00');
   assert.deepEqual(placeMark('p1', [b({payment_status: 'owner_verified', start: now + 26 * h, end: now + 50 * h})], now).label, 'Оплачено · заезд завтра 14:00');
+  // A deposit reported after the stay was paid is checked; a deposit due at the door is awaited (Codex on PR #342).
+  const paid = {payment_status: 'owner_verified', start: now + 10 * 60, terms: {paid_amount: 10000, deposit: 5000, deposit_status: 'pending'}};
+  assert.equal(placeMark('p1', [b({...paid, terms: {...paid.terms, deposit_reported_at: now - 60}})], now).label, 'Проверьте оплату · заезд 12:10');
+  assert.equal(placeMark('p1', [b(paid)], now).label, 'Ждёт оплаты · заезд 12:10');
+  assert.equal(placeMark('p1', [b({...paid, terms: {...paid.terms, deposit_status: 'owner_verified'}})], now).label, 'Оплачено · заезд 12:10');
   // Guests inside, cancelled or someone else's booking: nothing added.
   assert.equal(placeMark('p1', [b({terms: {actual_checkin: now - 60}})], now), null);
   assert.equal(placeMark('p1', [b({status: 'cancelled'}), b({property_id: 'p2'})], now), null);
