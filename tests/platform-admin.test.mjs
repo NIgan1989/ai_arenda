@@ -22,6 +22,16 @@ test('admin permission comes only from the server allowlist, never from role, em
   const users=await readPlatformAdmin(f.guest,'users',{},assigned);assert.equal(users.total,4);for(const user of users.users){assert.equal(user.password_hash,undefined);assert.equal(user.recovery_hash,undefined);}
   const properties=await readPlatformAdmin(f.guest,'properties',{},assigned);assert.equal(properties.total,1);assert.equal(properties.items[0].address,undefined);
   await assert.rejects(readPlatformAdmin(f.guest,'properties',{page:'-1'},assigned));
+  // The tabs of «Объекты» are counted over the whole base, a tab is a filter of the server (audit 2026-12-02).
+  assert.deepEqual(properties.counts,{all:1,waiting:0,check:1,nomap:1,hidden:1});
+  assert.equal((await readPlatformAdmin(f.guest,'properties',{filter:'hidden'},assigned)).items.length,1);
+  f.db.raw.prepare("INSERT INTO participant_reviews(id,user_id,role,property_id,created_at) VALUES ('rv-tab',?,'owner',?,unixepoch())").run(f.owner.userId,f.property);
+  const waiting=await readPlatformAdmin(f.guest,'properties',{filter:'waiting'},assigned);assert.equal(waiting.total,1);assert.equal(waiting.items[0].review_status,'pending');
+  assert.equal((await readPlatformAdmin(f.guest,'properties',{ownerId:'nobody'},assigned)).total,0);
+  // One place for its own page: the text, the photos by id, what keeps it hidden; another place's photo is refused.
+  const place=await readPlatformAdmin(f.guest,'property',{id:f.property},assigned);assert.equal(place.id,f.property);assert.ok(Array.isArray(place.photos));assert.ok(place.missing.length>0);assert.equal(place.review_status,'pending');
+  await assert.rejects(readPlatformAdmin(f.guest,'property/photo',{propertyId:f.property,id:'not-its-photo'},assigned),e=>e.status===404);
+  await assert.rejects(readPlatformAdmin(f.owner,'property',{id:f.property},assigned),e=>e.status===403);
   await assert.rejects(writePlatformAdmin(f.guest,'reviews/decide',{id:'anything'},assigned),/фактическую/);
   await assert.rejects(writePlatformAdmin(f.guest,'drop-database',{},assigned),e=>e.status===404);
   const result=await writePlatformAdmin(f.guest,'governance/policy',{confirmed:true,requireOwnerReview:true,requireCleanerReview:false,requirePhone:false,expectedVersion:1},assigned);assert.equal(result.version,2);
