@@ -31,7 +31,7 @@ const g=StyleSheet.create({
  screen:{flex:1,backgroundColor:C.bg},
  head:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,backgroundColor:C.surface},
  headText:{flex:1,minWidth:0},title:{...type.subtitle,fontWeight:'600',color:C.ink},note:{...type.caption,color:C.muted},
- close:{width:44,height:44,borderRadius:T.radius.full,alignItems:'center',justifyContent:'center',backgroundColor:C.surfaceAlt},closeText:{fontSize:18,lineHeight:22,color:C.ink,fontWeight:'600'},
+ close:{width:44,height:44,borderRadius:T.radius.full,alignItems:'center',justifyContent:'center',backgroundColor:C.surfaceAlt},closeText:{fontSize:18,lineHeight:24,color:C.ink,fontWeight:'600'},
  dim:{opacity:0.6},
  body:{padding:16,paddingBottom:24},
 });
