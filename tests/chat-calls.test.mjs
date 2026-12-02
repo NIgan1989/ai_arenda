@@ -111,3 +111,24 @@ test('a point on the map closes a day after check-out; the points sent stay',asy
   assert.equal((await sendDiscussion(f.guest,'guest',{...room,place:{lat:52.28,lon:76.97},requestKey:'soon'})).sent,true);
  }finally{f.db.close();}
 });
+
+test('a call rings on the other phone as a push «Входящий звонок» that opens the chat, only while it rings',async()=>{
+ const {manageNativePush,ringNativeCall}=await load('native-push');
+ const f=await fixture(),R=f.db.raw,rt=fakeRealtime();try{
+  const push={ACCESS_ENCRYPTION_KEY:'test-encryption-key-'.repeat(3)},token='ExponentPushToken['+'o'.repeat(22)+']';
+  R.prepare('INSERT OR IGNORE INTO auth_accounts(id,phone,name,password_hash,recovery_hash,created_at) VALUES (?,?,?,?,?,?)').run('owner','+77770000002','owner','test-only','test-only',now());
+  R.prepare('INSERT INTO auth_mobile_sessions VALUES (?,?,1,?)').run('owner-phone','owner',now()+3600);
+  await manageNativePush(f.owner,'owner',{action:'register',token,platform:'ios'},push,'owner-phone');
+  const room=await openDiscussion(f.guest,'guest',{kind:'booking',entityId:f.booking});
+  R.prepare("UPDATE bookings SET status='confirmed',start=?,end=?+7200,occupied_until=?+14400 WHERE id=?").run(now()+5*86400,now()+5*86400,now()+5*86400,f.booking);
+  const {call}=await startCall(f.guest,'guest',room,rt.config);
+  const seen=[],transport=async(url,init)=>{seen.push(JSON.parse(init.body));return Response.json({data:[{status:'ok'}]});};
+  assert.equal((await ringNativeCall(f.db,{},call.id,45,transport)).sent,0,'no push without the server key');
+  assert.equal((await ringNativeCall(f.db,push,call.id,45,transport)).sent,1);
+  const [m]=seen[0];assert.equal(m.to,token);assert.equal(m.body,'Входящий звонок через AiQonaq');assert.equal(m.priority,'high');assert.equal(m.ttl,45);
+  assert.equal(m.data.role,'owner');assert.equal(m.data.url,'/workspace/owner/chats?room='+call.roomId);assert.equal(m.data.call,call.id);
+  assert.ok(!JSON.stringify(m).includes('+7777'),'no phone number in the push');
+  await endCall(f.guest,'guest',{callId:call.id});
+  assert.equal((await ringNativeCall(f.db,push,call.id,45,transport)).sent,0,'an ended call does not ring');
+ }finally{f.db.close();}
+});

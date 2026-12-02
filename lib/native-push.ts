@@ -136,3 +136,24 @@ async function checkReceipts(db:D1Database,headers:Record<string,string>,transpo
   }else if(receipt)await q(db,"UPDATE native_push_deliveries SET ticket='' WHERE id=?",row.id).run();
  }
 }
+// «Вам звонят» (2026-12-02): a call in the app rings on the other person's phone even when the app is closed.
+// Sent at once, past the queue (the ring lasts RING_S seconds): the person's name and the call, nothing else.
+// The tap opens the call's chat; the app asks for the ringing call as soon as it is open and shows «Принять».
+// Quiet hours do not hold it back: a person is calling. Not delivered, it is not retried, the call shows as missed.
+export async function ringNativeCall(db:D1Database,config:OperationConfig,callId:string,ttl:number,transport:typeof fetch=fetch){
+ if(!nativePushConfigured(config))return {sent:0};
+ const c=await one(db,"SELECT * FROM chat_calls WHERE id=? AND status='ringing'",callId);if(!c)return {sent:0};
+ const name=String((await one(db,'SELECT name FROM profiles WHERE id=?',c.caller_id))?.name||'AiQonaq');
+ const lang=(await one(db,'SELECT lang FROM user_language WHERE user_id=?',c.callee_id))?.lang,l:Lang=isLang(lang)?lang:'ru';
+ const devices=await rows(db,'SELECT v.ciphertext FROM native_push_devices v JOIN auth_mobile_sessions a ON a.hash=v.session_hash AND a.user_id=v.user_id JOIN auth_accounts ac ON ac.id=a.user_id AND ac.credential_version=a.credential_version WHERE v.user_id=? AND v.role=? AND a.expires_at>? LIMIT 12',c.callee_id,c.callee_role,epoch());
+ const messages:Row[]=[];
+ for(const d of devices){try{messages.push(callMessage(checkToken(JSON.parse(await decryptInstructions(d.ciphertext,config)).token),name,l,String(c.callee_role),String(c.room_id),callId,ttl));}catch{/* a broken token is skipped */}}
+ if(!messages.length)return {sent:0};
+ const headers:Record<string,string>={'Content-Type':'application/json',Accept:'application/json',...(config.EXPO_ACCESS_TOKEN?{Authorization:'Bearer '+config.EXPO_ACCESS_TOKEN}:{})};
+ const response=await transport(EXPO_PUSH_URL,{method:'POST',headers,body:JSON.stringify(messages),redirect:'manual',signal:AbortSignal.timeout(8000)});
+ await response.body?.cancel().catch(()=>undefined);
+ return {sent:response.ok?messages.length:0};
+}
+export function callMessage(token:string,name:string,l:Lang,role:string,roomId:string,callId:string,ttl:number):Row{
+ return {to:token,title:clip(name,120),body:tIn(l,'Входящий звонок через AiQonaq'),data:{url:'/workspace/'+role+'/chats?room='+roomId,role,call:callId},sound:'default',priority:'high',channelId:'urgent',ttl,interruptionLevel:'time-sensitive'};
+}
