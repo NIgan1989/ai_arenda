@@ -26,13 +26,11 @@ test('a paid guest at the door is checked in by their own word, with no swipe of
  }finally{f.db.close();}
 });
 
-test('a guest who said «я на месте» before the money: the owner\'s «Деньги получены» starts the stay too',async()=>{
+test('a guest who said «я заселился» before the money: the owner\'s «Деньги получены» starts the stay too',async()=>{
  const f=await fixture();try{
   f.db.raw.prepare('UPDATE bookings SET start=? WHERE id=?').run(now()-60,f.booking);f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
-  const paid=await f.guest.bookingAction(f.booking,{action:'report_paid',arrived:true});
-  assert.match(paid.message,/всё отметится само/);
-  assert.ok(f.db.raw.prepare('SELECT checkin_reported_at FROM booking_terms WHERE booking_id=?').get(f.booking).checkin_reported_at,'one swipe also says «я на месте»');
-  assert.match(notes(f,'owner','owner:paid-reported:%')[0],/и уже на месте/);assert.equal(checkin(f),null);
+  assert.match((await f.guest.bookingAction(f.booking,{action:'report_checkin'})).message,/всё отметится само/);assert.equal(checkin(f),null);
+  await f.guest.bookingAction(f.booking,{action:'report_paid'});
   assert.match((await f.owner.bookingAction(f.booking,{action:'received'})).message,/Гость заселился/);assert.ok(checkin(f));
  }finally{f.db.close();}
 });

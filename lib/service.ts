@@ -1102,24 +1102,15 @@ export class RentalService {
       // What is due now (lib/prepay.ts): the prepayment before the arrival, the rest and the deposit at it.
       const due=dueNow({...b,terms:{...terms,deposit_received_amount:await this.depositIn(bookingId)}},now()),left=due.left,deposit=due.deposit,sum=(n:number)=>n.toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
       if(!left&&!deposit&&due.phase==='prepay'&&b.amount>(Number(terms?.paid_amount)||0))throw new DomainError((prepayOf(terms)?'Предоплата уже учтена, остальное':'По этой брони оплата')+' — при заселении: реквизиты откроются за 15 минут до '+wordsOf(b).arriveGen+'.',409);
-      // At the door the same swipe also says «я на месте» (2026-12-02): the guest swipes once, and the owner's «Деньги
-      // получены» then starts the stay by itself.
-      const arrived=body.arrived===true&&!terms?.actual_checkin&&!terms?.checkin_reported_at&&b.end>now()&&checkinOpensAt(b.start,terms?.early_checkin_at)<=now();
-      if(!left&&!deposit||(!left||terms?.payment_reported_at)&&(!deposit||terms?.deposit_reported_at)){
-        if(arrived){
-          await this.db.batch([this.query('UPDATE booking_terms SET checkin_reported_at=?,version=version+1 WHERE booking_id=? AND checkin_reported_at IS NULL AND actual_checkin IS NULL',now(),bookingId),this.notify(b.owner_id,venueOr(b,'Гость сообщил, что заселился в «'+b.title+'».','Гость сообщил '+wordsOf(b).ofArrive+' в «'+b.title+'».'),'checkin-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkin_reported')]);
-          if(await this.arrivalByGuestWord(bookingId,b.owner_id))return {message:wordsOf(b).arriveOk+'. Хорошего отдыха!'};
-          return {message:'Отметили, что вы на месте. Когда владелец увидит деньги, всё отметится само.'};
-        }
-        return {message:!left&&!deposit?'Владелец уже подтвердил оплату.':'Владелец уже знает о переводе. Он проверит поступление и подтвердит.'};
-      }
+      if(!left&&!deposit)return {message:'Владелец уже подтвердил оплату.'};
+      if((!left||terms?.payment_reported_at)&&(!deposit||terms?.deposit_reported_at))return {message:'Владелец уже знает о переводе. Он проверит поступление и подтвердит.'};
       const what=left&&deposit?sum(left+deposit)+' ('+wordsOf(b).stay.toLowerCase()+' '+sum(left)+' и депозит '+sum(deposit)+')':left?sum(left):'депозит '+sum(deposit),t=now();
       const r=await this.db.batch([
-        this.query('UPDATE booking_terms SET payment_reported_at=CASE WHEN ?>0 THEN COALESCE(payment_reported_at,?) ELSE payment_reported_at END,payment_reported_amount=CASE WHEN ?>0 AND payment_reported_at IS NULL THEN ? ELSE payment_reported_amount END,deposit_reported_at=CASE WHEN ?>0 THEN COALESCE(deposit_reported_at,?) ELSE deposit_reported_at END,deposit_reported_amount=CASE WHEN ?>0 AND deposit_reported_at IS NULL THEN ? ELSE deposit_reported_amount END,checkin_reported_at=CASE WHEN ?=1 AND actual_checkin IS NULL THEN COALESCE(checkin_reported_at,?) ELSE checkin_reported_at END,version=version+1 WHERE booking_id=? AND version=?',left,t,left,left,deposit,t,deposit,deposit,arrived?1:0,t,bookingId,terms?.version),
-        this.notify(b.owner_id,'Гость сообщил, что перевёл вам '+what+' за «'+b.title+'»'+((await this.one('SELECT 1 x FROM payment_receipts WHERE booking_id=?',bookingId))?' и приложил чек':'')+(arrived?' и уже на месте':'')+'. Проверьте поступление в банке и подтвердите в брони'+(arrived?': гость будет отмечен на месте сам.':'.'),`paid-reported:${bookingId}:${terms?.version}`,'owner'),
+        this.query('UPDATE booking_terms SET payment_reported_at=CASE WHEN ?>0 THEN COALESCE(payment_reported_at,?) ELSE payment_reported_at END,payment_reported_amount=CASE WHEN ?>0 AND payment_reported_at IS NULL THEN ? ELSE payment_reported_amount END,deposit_reported_at=CASE WHEN ?>0 THEN COALESCE(deposit_reported_at,?) ELSE deposit_reported_at END,deposit_reported_amount=CASE WHEN ?>0 AND deposit_reported_at IS NULL THEN ? ELSE deposit_reported_amount END,version=version+1 WHERE booking_id=? AND version=?',left,t,left,left,deposit,t,deposit,deposit,bookingId,terms?.version),
+        this.notify(b.owner_id,'Гость сообщил, что перевёл вам '+what+' за «'+b.title+'»'+((await this.one('SELECT 1 x FROM payment_receipts WHERE booking_id=?',bookingId))?' и приложил чек':'')+'. Проверьте поступление в банке и подтвердите в брони.',`paid-reported:${bookingId}:${terms?.version}`,'owner'),
         this.audit(bookingId,'booking.paid_reported')]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
-      return {message:arrived?'Владелец получил сообщение о переводе. Когда он увидит деньги, всё отметится само.':'Владелец получил сообщение о переводе. Когда он увидит деньги, оплата подтвердится.'};
+      return {message:'Владелец получил сообщение о переводе. Когда он увидит деньги, оплата подтвердится.'};
     }
     // «Деньги получены»: the stay and the deposit confirmed in one swipe, each as its own journal entry.
     if(body.action==='received'){
