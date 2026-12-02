@@ -1429,4 +1429,6 @@ export const OWNER:Words={
  'Нет описания':['Сипаттама жоқ','No description'],
  'заезд с {from}, выезд до {to}':['кіру {from} бастап, шығу {to} дейін','check-in from {from}, check-out by {to}'],
  'и ещё {n} сегодня':['және бүгін тағы {n}','and {n} more today'],
+ 'Сделал автопилот: {n}':['Автопилот жасады: {n}','Done by autopilot: {n}'],
+ 'Без вашего участия':['Сіздің қатысуыңызсыз','Without you'],
 };

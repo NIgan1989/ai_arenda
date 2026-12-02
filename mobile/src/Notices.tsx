@@ -23,14 +23,17 @@ export function noticeParts(text:string):[string,string]{const i=text.indexOf('.
 // One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
 export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
+// What the autopilot already did by itself (offered a cleaning, accepted a booking by the rules) asks nothing of the
+// owner: it folds into one row «Сделал автопилот», opened in place (2026-12-02).
+export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return /^\w+:offer:/.test(key)||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body);}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
- const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[];
- for(const v of list){const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
- return {list:out,more:(v:Row)=>more.get(dealOfNotice(v))||0};
+ const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
+ for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
+ return {list:out,auto,more:(v:Row)=>more.get(dealOfNotice(v))||0};
 }
 export function NoticeList({list:raw,now,onOpen,waiting=[],fresh}:{list:Row[];now:number;onOpen?:(notice:Row)=>(()=>void)|undefined;waiting?:NoticeWaiting[];fresh?:(notice:Row)=>boolean}){
  const folded=foldNotices(raw,waiting),list=folded.list;
- const [all,setAll]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
+ const [all,setAll]=useState(false),[autoOpen,setAutoOpen]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
  // Three decisions at most on top, so the day's events stay in view; the rest open in place.
  const asks=waiting.length>0&&<View style={n.block}><Text accessibilityRole="header" style={n.day}>{t('Нужно ваше решение')}</Text>{(allAsks?waiting:waiting.slice(0,3)).map(w=><View key={w.key} style={n.ask}>
    <RowIcon icon="clock" tint={C.goldInk}/>
@@ -38,19 +41,30 @@ export function NoticeList({list:raw,now,onOpen,waiting=[],fresh}:{list:Row[];no
    <Pressable accessibilityRole="button" accessibilityLabel={w.action+': '+w.title} onPress={w.onPress} style={({pressed})=>[n.answer,pressed&&n.pressedSoft]}><Text style={n.answerText}>{w.action}</Text></Pressable>
   </View>)}{waiting.length>3&&<Pressable accessibilityRole="button" accessibilityState={{expanded:allAsks}} onPress={()=>setAllAsks(v=>!v)} style={n.more}><Text style={n.moreText}>{allAsks?t('Свернуть'):t('Ещё {n}',{n:waiting.length-3})}</Text></Pressable>}</View>;
  if(!list.length)return <>{asks}<BrandEmpty title={t('Пока тихо')} text={t('Сюда приходит только то, что ждёт вас или касается денег: заявка, оплата, заезд, отчёт об уборке. Остальное ИИ записывает в «Автопилот».')}/></>;
- let day='';
- return <View>
-  {asks}
-  {shown.map(v=>{
-   const at=Number(v.created_at)||0,head=journalDay(at,now),first=head!==day,go=onOpen?.(v),isNew=!!fresh?.(v);day=head;
-   const open=full===v.id,[title,rest]=noticeParts(noticeText(v.body));
-   return <View key={v.id}>
-    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
+ const row=(v:Row,inner:boolean)=>{const at=Number(v.created_at)||0,go=onOpen?.(v),isNew=!!fresh?.(v),open=full===v.id,[title,rest]=noticeParts(noticeText(v.body));return <View key={v.id} style={inner?n.inner:undefined}>
     <Pressable accessibilityRole="button" accessibilityLabel={(isNew?t('Новое')+'. ':'')+noticeText(v.body)+'. '+journalClock(at)} accessibilityHint={go?t('Открыть'):undefined} accessibilityState={go?undefined:{expanded:open}} onPress={go||(()=>setFull(open?'':v.id))} style={({pressed})=>[n.line,pressed&&n.pressed]}>
      <View style={[n.dot,isNew&&n.dotOn]}/>
      <View style={n.text}><Text numberOfLines={open?undefined:1} style={[n.title,!isNew&&n.titleRead]}>{title}</Text><Text numberOfLines={open?undefined:2} style={n.when}>{[rest,folded.more(v)?t('и ещё {more} по этой сделке',{more:folded.more(v)}):'',journalClock(at)].filter(Boolean).join(' · ')}</Text></View>
      {!!go&&<Text style={n.go}>›</Text>}
     </Pressable>
+   </View>;};
+ let day='';
+ return <View>
+  {asks}
+  {shown.map(v=>{
+   const at=Number(v.created_at)||0,head=journalDay(at,now),first=head!==day;day=head;
+   if(v.autopilot)return <View key={v.id}>
+    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:autoOpen}} accessibilityLabel={t('Сделал автопилот: {n}',{n:folded.auto.length})} onPress={()=>setAutoOpen(o=>!o)} style={({pressed})=>[n.line,pressed&&n.pressed]}>
+     <View style={n.dot}/>
+     <View style={n.text}><Text numberOfLines={1} style={[n.title,n.titleRead]}>{t('Сделал автопилот: {n}',{n:folded.auto.length})}</Text><Text numberOfLines={1} style={n.when}>{t('Без вашего участия')+' · '+journalClock(at)}</Text></View>
+     <Text style={n.go}>{autoOpen?'⌃':'⌄'}</Text>
+    </Pressable>
+    {autoOpen&&folded.auto.map(a=>row(a,true))}
+   </View>;
+   return <View key={v.id}>
+    {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
+    {row(v,false)}
    </View>;
   })}
   {list.length>8&&<Pressable accessibilityRole="button" accessibilityState={{expanded:all}} onPress={()=>setAll(v=>!v)} style={n.more}><Text style={n.moreText}>{all?t('Свернуть'):t('Показать все · {length}',{length:list.length})}</Text></Pressable>}
@@ -78,6 +92,7 @@ export function NoticeToast({notice,more=0,onPress,onDone}:{notice:Row;more?:num
 }
 
 const n=StyleSheet.create({
+ inner:{paddingLeft:16},
  block:{marginBottom:8},
  day:{paddingTop:16,paddingBottom:8,...type.caption,fontWeight:'600',color:C.muted},
  ask:{flexDirection:'row',alignItems:'center',gap:12,minHeight:T.control.primary,paddingHorizontal:12,paddingVertical:12,marginBottom:8,borderRadius:T.radius.lg,borderWidth:2,borderColor:C.gold,backgroundColor:C.surface},
