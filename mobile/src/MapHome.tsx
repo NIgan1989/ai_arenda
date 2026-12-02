@@ -704,7 +704,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const offers=first?[first,...pool.filter(j=>j.id!==first.id).sort((a,b)=>a.start-b.start)]:[];
  // The object of a job (JobObject.tsx): opened from the card, a row of «Рядом» or the job's pin on the map.
  const [objectId,setObjectId]=useState(''),objectJob=objectId?jobs.find(j=>j.id===objectId)||null:null;
- const openObject=(j:Row)=>{if(j.status==='open'&&j.owner_id!==userId)setObjectId(j.id);else onOpenProcess('job',j.id);};
+ const openObject=(j:Row)=>{if(j.status==='open'&&j.owner_id!==userId){setError('');setObjectId(j.id);}else onOpenProcess('job',j.id);};
  useEffect(()=>{if(!selected?.startsWith('job:'))return;const j=jobs.find(x=>'job:'+x.id===selected);if(j&&j.status==='open'&&j.owner_id!==userId){setSelected('');setObjectId(j.id);}},[selected]);
  // A cleaning offered to this person with a time to answer (lib/dispatch.ts) comes first, wherever it is: it waits for
  // this answer only. Its card counts the time down and leaves when the time is up or the answer is given.
@@ -781,7 +781,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{await act(id,'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
  const navError=!!nav.error&&<Text accessibilityRole="alert" style={h.error}>{nav.error}</Text>;
  const objectClash=objectJob?clash(objectJob):undefined;
- const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} clash={objectClash?tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)}):undefined} onApply={()=>{if(objectJob)void apply(objectJob.id);}} onClose={()=>setObjectId('')} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
+ const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)}):undefined} onApply={()=>{if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
  if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
