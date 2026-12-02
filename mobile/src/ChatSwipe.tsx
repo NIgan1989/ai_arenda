@@ -12,8 +12,9 @@ import {t} from '../../lib/i18n';
 export type SwipeAction={key:string;label:string;icon:'pin'|'unpin'|'archive'|'unarchive'|'trash'|'eye'|'share'|'edit';tone:'ink'|'grey'|'danger';onPress:()=>void};
 const W=80;
 // bg: the colour of the row's face, the list's own (a card on the map is white, the chats are on the page's colour).
-export function SwipeRow({id,open,onOpen,left=[],right=[],bg,children}:{id:string;open:string;onOpen:(id:string)=>void;left?:SwipeAction[];right?:SwipeAction[];bg?:string;children:React.ReactElement<any>}){
- const x=useRef(new Animated.Value(0)).current,at=useRef(0),sides=useRef({l:left.length*W,r:right.length*W});sides.current={l:left.length*W,r:right.length*W};
+// size: the width of one button, wider for longer words («Поделиться»).
+export function SwipeRow({id,open,onOpen,left=[],right=[],bg,size=W,children}:{id:string;open:string;onOpen:(id:string)=>void;left?:SwipeAction[];right?:SwipeAction[];bg?:string;size?:number;children:React.ReactElement<any>}){
+ const x=useRef(new Animated.Value(0)).current,at=useRef(0),sides=useRef({l:left.length*size,r:right.length*size});sides.current={l:left.length*size,r:right.length*size};
  // The row's own tap (its Pressable) is ignored right after a drag: on the web the click comes after the mouse is let go.
  const dragged=useRef(0);
  const reduce=useRef(false),openRef=useRef(onOpen);openRef.current=onOpen;
@@ -47,7 +48,7 @@ export function SwipeRow({id,open,onOpen,left=[],right=[],bg,children}:{id:strin
  })).current;
  const press=(a:SwipeAction)=>{snap(0);a.onPress();};
  // Each side is half the row wide and painted in the colour of its outer button, so a pull past the buttons shows no gap.
- const buttons=(list:SwipeAction[],side:'left'|'right')=><View style={[s.side,side==='left'?s.left:s.right,s[(side==='left'?list[0]:list[list.length-1]).tone]]}>{list.map(a=><Pressable key={a.key} accessibilityRole="button" accessibilityLabel={a.label} onPress={()=>press(a)} style={({pressed})=>[s.button,s[a.tone],pressed&&s.pressed]}><SwipeIcon icon={a.icon}/><Text numberOfLines={1} style={s.label}>{a.label}</Text></Pressable>)}</View>;
+ const buttons=(list:SwipeAction[],side:'left'|'right')=><View style={[s.side,side==='left'?s.left:s.right,s[(side==='left'?list[0]:list[list.length-1]).tone]]}>{list.map(a=><Pressable key={a.key} accessibilityRole="button" accessibilityLabel={a.label} onPress={()=>press(a)} style={({pressed})=>[s.button,{width:size},s[a.tone],pressed&&s.pressed]}><SwipeIcon icon={a.icon}/><Text numberOfLines={1} style={s.label}>{a.label}</Text></Pressable>)}</View>;
  const actions=[...left,...right];
  return <View style={s.wrap}>
   {left.length>0&&buttons(left,'left')}{right.length>0&&buttons(right,'right')}
@@ -61,8 +62,8 @@ export function SwipeRow({id,open,onOpen,left=[],right=[],bg,children}:{id:strin
 function SwipeIcon({icon}:{icon:SwipeAction['icon']}){
  const c=C.onAccent,l=2;
  if(icon==='share')return <ShareIcon color={c} size={24}/>;
- // An eye: the outline of the lids and the pupil.
- if(icon==='eye')return <View style={s.icon}><View style={{position:'absolute',left:1,top:6,width:22,height:12,borderWidth:l,borderColor:c,borderRadius:12}}/><View style={{position:'absolute',left:8,top:8,width:8,height:8,borderRadius:4,backgroundColor:c}}/></View>;
+ // An eye: a square with two round corners turned by 45° is the almond of the lids, the pupil a dot in it.
+ if(icon==='eye')return <View style={s.icon}><View style={{position:'absolute',left:4.5,top:4.5,width:15,height:15,borderWidth:l,borderColor:c,borderTopLeftRadius:14,borderBottomRightRadius:14,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:8.5,top:8.5,width:7,height:7,borderRadius:4,backgroundColor:c}}/></View>;
  // A pencil laid at an angle.
  if(icon==='edit')return <View style={s.icon}><View style={{position:'absolute',left:9,top:1,width:6,height:18,borderWidth:l,borderColor:c,borderRadius:1.5,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:3,top:21,width:18,height:l,borderRadius:l,backgroundColor:c}}/></View>;
  if(icon==='pin'||icon==='unpin')return <View style={s.icon}><View style={{position:'absolute',left:7,top:2,width:10,height:9,borderWidth:l,borderColor:c,borderTopLeftRadius:2,borderTopRightRadius:2}}/><View style={{position:'absolute',left:4,top:11,width:16,height:l,borderRadius:l,backgroundColor:c}}/><View style={{position:'absolute',left:11,top:12,width:l,height:9,borderRadius:l,backgroundColor:c}}/>{icon==='unpin'&&<View style={{position:'absolute',left:2,top:11,width:22,height:l,borderRadius:l,backgroundColor:c,transform:[{rotate:'-45deg'}]}}/>}</View>;
