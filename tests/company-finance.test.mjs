@@ -19,10 +19,11 @@ test('payroll follows the 2026 rates: withheld from the employee and paid on top
  assert.equal(selfContributions({...settings,entity:'too'}).self_opv,0);
 });
 
-const settingsBody={entity:'ip',companyName:'AiQonaq',mzp:85000,ownerBase:85000,vosmsSelf:5,startMonth:'2026-11',taxRegime:'simplified',cit:20,simplified:4,vatRegistered:false,vat:16,vatThresholdMrp:10000,mrp:4325,usdRate:500,opv:10,vosmsEmployee:2,ipn:10,ipnDeductionMrp:30,sn:6,so:5,opvr:3.5,vosmsEmployer:3,acquiring:0.95,shareCapital:0};
+const settingsBody={entity:'ip',companyName:'AiQonaq',mzp:85000,ownerBase:85000,vosmsSelf:5,startMonth:monthKey(),taxRegime:'simplified',cit:20,simplified:4,vatRegistered:false,vat:16,vatThresholdMrp:10000,mrp:4325,usdRate:500,opv:10,vosmsEmployee:2,ipn:10,ipnDeductionMrp:30,sn:6,so:5,opvr:3.5,vosmsEmployer:3,acquiring:0.95,shareCapital:0};
 
 // Most of these tests were written for an ИП on the simplified declaration: they put the settings back to it.
-const asIp=f=>f.db.raw.prepare("UPDATE company_finance_settings SET entity='ip',tax_regime='simplified',version=1 WHERE id='global'").run();
+// The books start this month: the seeded '2026-11' would add a month of the owner's own contributions from December on.
+const asIp=f=>f.db.raw.prepare("UPDATE company_finance_settings SET entity='ip',tax_regime='simplified',start_month=?,version=1 WHERE id='global'").run(monthKey());
 test('a new database starts as a ТОО on the general regime (decision of 2026-11-20)',async()=>{
  const f=await fixture();try{
   const s=(await readPlatformAdmin(f.other,'finance',{},config(f))).settings;assert.equal(s.entity,'too');assert.equal(s.tax_regime,'general');assert.equal(s.cit_bp,2000);

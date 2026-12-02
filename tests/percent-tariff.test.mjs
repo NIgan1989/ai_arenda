@@ -69,7 +69,7 @@ test('a banquet hall pays nothing per booking: a fixed month by capacity, free w
   R.prepare("UPDATE platform_billing SET enabled=1,starts_at=0").run();
   const month=b=>R.prepare("SELECT amount,mode FROM service_fees WHERE kind='hall_month' AND ref_id=?").get(f.property+':'+previousMonth(b).name);
   // The booking was confirmed now: the next month's sweep writes this month, the first with bookings: free.
-  const d=new Date((now()+18000)*1000),start=k=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k,1)/1000-18000+86400,next=start(1),later=start(2);
+  const d=new Date((now()+18000)*1000),start=k=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k-1,1)/1000-18000+86400 /* «this month» is the last full one: on the 1st or 2nd an event on the 2nd of the current month has not happened yet */,next=start(1),later=start(2);
   await sweepHallMonths(f.db,now());assert.equal(month(now()),undefined,'a month without bookings costs nothing');
   // The event took place this month: it started on the 2nd and is over.
   const held=start(0)+86400;R.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(held,held+7200,held+7200,f.booking);

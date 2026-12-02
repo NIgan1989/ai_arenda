@@ -50,7 +50,7 @@ test('a hall month is billed by the capacity its bookings had, not by a later ed
   R.prepare("INSERT INTO property_details(property_id,details,revision,updated_at) VALUES (?,'{\"type\":\"banquet\"}','r',?) ON CONFLICT(property_id) DO UPDATE SET details=json_set(details,'$.type','banquet')").run(f.property,now());
   R.prepare('UPDATE properties SET capacity=90 WHERE id=?').run(f.property);
   R.prepare("UPDATE platform_billing SET enabled=1,starts_at=0 WHERE id='global'").run();
-  const d=new Date((now()+18000)*1000),start=k=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k,1)/1000-18000+86400;
+  const d=new Date((now()+18000)*1000),start=k=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k-1,1)/1000-18000+86400 /* «this month» is the last full one: on the 1st or 2nd an event on the 2nd of the current month has not happened yet */;
   // A month before: a booking that already counted, so this month is not the first one.
   const held=start(0)+86400;R.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(held,held+7200,held+7200,f.booking);
   await again(f,now());
