@@ -16,7 +16,7 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
   if (b.status === 'requested') return t('Ждём ответа владельца.');
   const w0 = wordsOf(b);
   // Said at the door, not yet let in (guest audit 2026-12-02: the card wrote «Вы в жилье» with «Не могу попасть» under it).
-  if (b.status === 'confirmed' && b.terms?.checkin_reported_at && !b.terms?.actual_checkin) return t('Ждём владельца: он проверит перевод и подтвердит {arriveAcc}', {arriveAcc: w0.arriveAcc});
+  if (b.status === 'confirmed' && b.terms?.checkin_reported_at && !b.terms?.actual_checkin) return b.payment_status === 'owner_verified' ? t('Ждём владельца: он подтвердит {arriveAcc}', {arriveAcc: w0.arriveAcc}) : t('Ждём владельца: он проверит перевод и подтвердит {arriveAcc}', {arriveAcc: w0.arriveAcc});
   // Said «я выехал»: the card says so at once and what comes next (it kept the timer and «Сфотографируйте жильё»).
   if (b.status === 'confirmed' && b.terms?.checkout_reported_at && !b.terms?.actual_checkout) return Number(b.terms?.deposit) > 0 ? t('{leave} отмечен. Владелец проверит жильё и вернёт депозит {sum} в течение 3 рабочих дней', {leave: w0.leave, sum: tenge(Number(b.terms.deposit))}) : t('{leave} отмечен. Владелец проверит жильё', {leave: w0.leave});
   const step = guestSteps(b, now, paymentMode).find(s => s.id !== 'late');

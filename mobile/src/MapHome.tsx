@@ -925,7 +925,9 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const [away, setAway] = useState<boolean | null>(null);
   const [switching, setSwitching] = useState(false);
   // The plate stays over a booking card and the request sheet too (audit 2026-12-02, 12): never the avatar alone.
-  const floating = role === 'guest' && !!floatBar;
+  const plateUp = role === 'guest' && !!floatBar;
+  // The sheet itself floats only over the bare map: under the full list (snap 2) and under a card it stays a sheet.
+  const floating = plateUp && snap !== 2 && !(spot && cover > 0);
   const host = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const mapCenter = useRef<MapPoint | null>(null);
@@ -1243,7 +1245,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   };
   const pickPlaces: PickPlace[] = ownFlats.map(p => ({ id: 'property:' + p.id, title: p.title, photo: (placeOf(p).photos || p.photos || [])[0], dot: flatDot(p), state: flatState(p), price: ownerPrice(p.details ? p : placeOf(p)).line || undefined }));
   const ownerPlate = role === 'owner' ? { title: chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты'), line: chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Добавьте первое объявление') : [ownFlats.length === 1 ? (living ? (isVenue(ownFlats[0]?.details?.type) ? tr('Гости на месте').toLowerCase() : tr('гости в доме')) : tr('свободно')) : tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · '), caret: true, places: pickPlaces, selected: chosenFlat ? 'property:' + chosenFlat.id : '', onPick: pickPlace } : undefined;
-  const plate = !account || floating ? null : role === 'owner' ? (
+  const plate = !account || plateUp ? null : role === 'owner' ? (
     <RolePlate {...account} width={plateWidth} caret={ownFlats.length > 1} expanded={placesOpen}
       title={chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты')}
       line={chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Добавьте первое объявление') : [ownFlats.length === 1 ? (living ? (isVenue(ownFlats[0]?.details?.type) ? tr('Гости на месте').toLowerCase() : tr('гости в доме')) : tr('свободно')) : tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · ')}
@@ -1260,8 +1262,8 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   // On the guest's map the avatar is the first button of the search plate: drawn over the plate's first slot, without a plate of its own.
   // The same plate stays over an open deal too: no older plate in its place (audit 2026-12-02).
   const topOn = (role === 'owner' || role === 'cleaner') && !desk && !!topBar;
-  const inPlate = !desk && !!menu && (topOn || (floating && !plate));
-  const corner = !!plate && !floating && !topOn ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
+  const inPlate = !desk && !!menu && (topOn || (plateUp && !plate));
+  const corner = !!plate && !plateUp && !topOn ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
   // The guest's bell and chats stand in the column of the map controls, at the right edge: the top row is the plate's.
   const sideChats = (role === 'guest' || topOn) && !desk && !!chats;
   const HERE_LABEL: Record<HereAction, string> = { settings: tr('Открыть настройки'), retry: tr('Ещё раз'), pick: tr('Указать на карте') };
@@ -1310,7 +1312,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             ))}</View></View>
       )}{!!notice && (
         <Text accessibilityLiveRegion="polite" style={h.mapNotice}>{notice}</Text>
-      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && !inPlate && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{(topOn || (floating && !desk)) && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth}>{topOn ? topBar : floatBar}</PlateInset.Provider></View>}{inPlate && corner}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && floating && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
+      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && !inPlate && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{(topOn || (plateUp && !desk)) && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth}>{topOn ? topBar : floatBar}</PlateInset.Provider></View>}{inPlate && corner}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && plateUp && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
             accessibilityRole="button"
             accessibilityLabel={snap === 0 ? tr('Развернуть панель') : tr('Свернуть панель')}
             onPress={() => setSnap(snap === 0 ? 1 : 0)}

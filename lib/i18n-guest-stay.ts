@@ -28,6 +28,7 @@ export const GUEST_STAY:Words={
  'Платите на месте: номер Kaspi откроется за 15 минут до {arriveGen}':['Орнында төлейсіз: Kaspi нөмірі {arriveGen} 15 минут қалғанда ашылады','Pay on site: the Kaspi number opens 15 minutes before {arriveGen}'],
  'Когда уйдёте, проведите «{what}»':['Кеткенде «{what}» деп сырғытыңыз','When you leave, swipe «{what}»'],
  '{leave} отмечен':['{leave} белгіленді','{leave} marked'],
+ 'Ждём владельца: он подтвердит {arriveAcc}':['Иесін күтеміз: ол {arriveAcc} растайды','Waiting for the owner: they will confirm {arriveAcc}'],
  'Ждём владельца':['Иесін күтеміз','Waiting for the owner'],
  'ждём владельца':['иесін күтеміз','waiting for the owner'],
  '{price} / сутки':['{price} / тәулік','{price} / day'],
