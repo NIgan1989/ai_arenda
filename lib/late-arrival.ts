@@ -11,6 +11,11 @@ type Stay={start:number;end:number;arrival_eta?:number|null;late_count?:number|n
 // When the guest is expected: the agreed arrival, or the later time the guest gave.
 export function arrivalDue(b:{start:number;arrival_eta?:number|null}){return Math.max(Number(b.start),Number(b.arrival_eta)||0);}
 
+// «Гость не приехал» (2026-12-02): the owner marks a no-show once the guest has been asked whether they are coming,
+// fifteen minutes after the arrival of an hourly stay and an hour after a daily one (lib/stay-watch.ts ARRIVAL_ASK).
+export const NO_SHOW_MARK={hourly:900,daily:3600};
+export function noShowOpensAt(b:{start:number;arrival_eta?:number|null;billing_mode?:string|null}){return arrivalDue(b)+(b.billing_mode==='hourly'?NO_SHOW_MARK.hourly:NO_SHOW_MARK.daily);}
+
 // The next arrival time a guest who is running late may give, or null when there is nothing left to move.
 export function lateUntil(b:Stay,now:number){
  if((Number(b.late_count)||0)>=LATE_MAX)return null;

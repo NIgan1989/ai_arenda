@@ -62,7 +62,8 @@ import {ownerForecasts,decideForecast} from './load-forecast';
 import {ownerListingTips,decideListingTip} from './listing-quality';
 import {ownerCleaningTips,decideCleaningTip} from './cleaning-price';
 import {releaseStatements,releaseWindow} from './overdue-cleaning';
-import {lateUntil,LATE_OPENS} from './late-arrival';
+import {lateUntil,LATE_OPENS,noShowOpensAt} from './late-arrival';
+import {closeNoShow} from './stay-watch';
 import {reportNotLetIn,BLOCKED_TEXT} from './account-restrictions';
 import {guaranteeReason,GUARANTEE_WAIT} from './guarantee-text';
 import {notLetInWaitedSql} from './checkin-guarantee';
@@ -621,9 +622,9 @@ export class RentalService {
     const enrichedTerms:Row[]=terms.map(t=>{const f=financeBalances.find(f=>f.booking_id===t.booking_id),received=f?.deposit_received??(t.deposit_status==='owner_verified'?t.deposit:0),returned=f?.deposit_returned??(t.deposit_returned_at?t.deposit:0);return {...t,deposit_received_amount:received,deposit_returned_amount:returned,deposit_balance:Math.max(0,received-returned-(Number(t.deposit_kept)||0)),refunded_amount:f?.refunded||0};});
     const policyFor=(p:Row)=>policies.find(v=>v.property_id===p.id)||defaultPolicy;
     // What cancelling right now would cost, for the card: the same rule the cancel action applies.
-    const cancelFor=(b:Row)=>{const t=enrichedTerms.find(v=>v.booking_id===b.id);if(!t||!['requested','confirmed'].includes(b.status)||t.actual_checkin)return null;// Not let in and waited ten minutes (lib/checkin-guarantee.ts): the guest leaves by the owner's terms.
+    const cancelFor=(b:Row,as?:'guest')=>{const t=enrichedTerms.find(v=>v.booking_id===b.id);if(!t||!['requested','confirmed'].includes(b.status)||t.actual_checkin)return null;// Not let in and waited ten minutes (lib/checkin-guarantee.ts): the guest leaves by the owner's terms.
       const waited=(()=>{try{const g=b.guarantee_row?JSON.parse(b.guarantee_row):null;return !!g&&Number(g.reportedAt)+GUARANTEE_WAIT<=serverTime&&!t.checkin_reported_at;}catch{return false;}})();
-      return cancellationTerms({by:b.owner_id===this.userId||b.agreed_row||waited?'owner':'guest',status:b.status,mode:t.billing_mode,rate:t.rate,units:t.units,amount:b.amount,paid:t.paid_amount,deposit:t.deposit_status==='owner_verified'?t.deposit:0,start:b.start,minHours:t.min_hours||policies.find(v=>v.property_id===b.property_id)?.min_hours||1,at:serverTime,banquet:!!t.occasion});};
+      return cancellationTerms({by:as||(b.owner_id===this.userId||b.agreed_row||waited?'owner':'guest'),status:b.status,mode:t.billing_mode,rate:t.rate,units:t.units,amount:b.amount,paid:t.paid_amount,deposit:t.deposit_status==='owner_verified'?t.deposit:0,start:b.start,minHours:t.min_hours||policies.find(v=>v.property_id===b.property_id)?.min_hours||1,at:serverTime,banquet:!!t.occasion});};
     // Completed stays per own place: prepayments open after five of them (lib/prepay.ts).
     const [stayRows,guests,roomCountsOwn]=await Promise.all([
       ownProperties.length?this.all("SELECT b.property_id,COUNT(*) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=? AND b.status='completed' AND t.actual_checkout IS NOT NULL AND b.guest_id<>p.owner_id GROUP BY b.property_id",this.userId):Promise.resolve([] as Row[]),
@@ -636,7 +637,7 @@ export class RentalService {
       this.enrichProperties(properties.map(p=>({...p,...(roomCountsOwn.has(p.id)?{units:{total:roomCountsOwn.get(p.id)}}:{}),policy:publicPolicy(policyFor(p))}))),
       Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))).then(list=>this.enrichProperties(list,true)),
     ]);
-    const state={ profile, properties:shownProperties.map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:shownOwn, bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
+    const state={ profile, properties:shownProperties.map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:shownOwn, bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),...(b.owner_id===this.userId?{no_show_terms:cancelFor(b,'guest')}:{}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
     return {...state,workspaces:Object.fromEntries(roles.map(role=>[role,operationOverview(state,this.userId,role,serverTime)]))};
   }
   async publicCatalog(options:{syntheticPreview?:boolean;rooms?:boolean}={}) {
@@ -1156,6 +1157,18 @@ export class RentalService {
       // The guest already said «Я оплатил»: they are not asked to pay again (audit «Запуск», point 1).
       if(unpaid&&dueNow({...b,terms},now()).reported)return {message:'Спасибо! Ваш перевод на проверке: владелец сверяет банк. Платить заново не нужно. Доступ откроется, когда владелец подтвердит деньги. Если ответа долго нет, нажмите в брони «Не могу попасть».'};
       return {message:unpaid?'Спасибо! Осталось перевести владельцу '+(unpaid==='депозит'?'депозит':'оплату')+' по реквизитам из карточки брони и нажать «Я оплатил»: когда владелец увидит деньги, всё отметится само.':venueOr(b,'Спасибо, отметили. Жильё ещё не отмечено готовым: заселение отметится само, как только владелец подтвердит готовность.','Спасибо, отметили. Готовность ещё не отмечена: всё отметится само, как только владелец её подтвердит.')};
+    }
+    // «Гость не приехал» (2026-12-02): the owner closes a stay the guest did not come to, by the cancellation rules. The AI
+    // never does it for a prepaid stay (lib/stay-watch.ts), so this is the owner's way; it opens once the guest was asked.
+    if(body.action==='no_show'){
+      if(!owner)throw new DomainError('Неявку отмечает владелец.',403);
+      if(b.status!=='confirmed'||terms?.actual_checkin||terms?.checkin_reported_at)throw new DomainError('Эту бронь уже нельзя отметить как неявку.',409);
+      // A transfer the guest reported is checked first (Codex, PR #348): only then is it known how much goes back.
+      if(terms?.payment_reported_at||terms?.deposit_reported_at)throw new DomainError('Сначала проверьте перевод гостя: «Деньги получены» или «Перевод не пришёл».',409);
+      const from=noShowOpensAt({start:b.start,arrival_eta:terms?.arrival_eta,billing_mode:terms?.billing_mode});
+      if(now()<from)throw new DomainError('Отметить неявку можно с '+new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(from*1000))+'.',409);
+      if(!await closeNoShow(this.db,bookingId,now(),this.userId,false))throw new DomainError('Эту бронь уже нельзя отметить как неявку.',409);
+      return {message:'Неявка отмечена, бронь закрыта.'};
     }
     if(body.action==='checkin'){
       if(!owner)throw new DomainError(venueOr(b,'Заселение подтверждает владелец.',wordsOf(b).arrive+' подтверждает владелец.'),403);

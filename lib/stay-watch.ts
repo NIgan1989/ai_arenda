@@ -1,6 +1,6 @@
 import {wordsOf,venueOr,TYPE_SQL} from './stay-words';
 import {epoch,uuid,q,rows,one,type OperationConfig} from './operation-core';
-import {arrivalDue,lateUntil} from './late-arrival';
+import {arrivalDue,lateUntil,NO_SHOW_MARK} from './late-arrival';
 import {assertCalendarAvailable} from './external-calendar';
 import {ruleFor,minutesLabel,type RuleKey,type RuleValue} from './decision-rules';
 import {cancellationTerms} from './cancellation';
@@ -14,14 +14,15 @@ type Row=Record<string,any>; // eslint-disable-line @typescript-eslint/no-explic
 // share, or all of an older booking) is due at the arrival, at most a day after the request: three hours before it is due the guest is reminded, at the due time both sides are warned, thirty minutes
 // later an unpaid stay is released and the home is free again. Payments are an imitation until the launch, so
 // releasing takes no money and returns none; a stay paid in part is never released, the owner decides.
-// Arrival: a paid guest who has not checked in is asked whether they are coming; with no answer the owner's
-// autopilot releases the stay, without it the owner decides. «Задерживаюсь на час» moves the arrival and starts over.
+// Arrival: a guest who has not checked in is asked whether they are coming; with no answer the owner's autopilot
+// releases a stay that nobody paid for yet (paid at the door). Money already sent stays with the owner, so a prepaid
+// stay is never released by the AI (2026-12-02): the owner marks «Гость не приехал», or the stay closes at its end. «Задерживаюсь на час» moves the arrival and starts over.
 // Checkout: at the end of the stay the guest is reminded, thirty minutes later the owner and the cleaner hear the
 // guest is still there (the service admin too when the next guest is close), two hours later the service admin.
 
 // The waits and the reminder lead are each person's choice (lib/decision-rules.ts); these are the fixed parts.
 export const PAY_MIN_WINDOW=1800,PAY_HOLD=24*3600;
-export const ARRIVAL_ASK={hourly:900,daily:3600},ARRIVAL_ACT={hourly:1800,daily:7200};
+export const ARRIVAL_ASK=NO_SHOW_MARK,ARRIVAL_ACT={hourly:1800,daily:7200};
 export const CHECKOUT_WARN=1800,NEXT_CLOSE=3*3600;
 
 const clock=(at:number)=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(at*1000));
@@ -149,7 +150,9 @@ async function arrivals(db:D1Database,at:number,result:Row,rule:Rules){
   const due=arrivalDue({start:b.start,arrival_eta:b.arrival_eta}),kind=hourly(b),title=b.title||'жильё',s=Number(b.arrival_step);
   // The owner's wait, but never more than half an hour for an hourly stay; the guest is asked halfway at the latest.
   const noShow=await rule(b.owner_id,'no_show'),act=kind==='hourly'?Math.min(noShow.minutes*60,ARRIVAL_ACT.hourly):noShow.minutes*60;
-  const actAt=due+act,askAt=due+Math.min(ARRIVAL_ASK[kind],Math.floor(act/2)),releases=noShow.on&&Number(b.autopilot)>0;
+  // Any money sent, or a transfer the guest reported, keeps the stay: only the owner sees the bank and settles a no-show.
+  const prepaid=Number(b.paid_amount)>0||!!b.payment_reported_at;
+  const actAt=due+act,askAt=due+Math.min(ARRIVAL_ASK[kind],Math.floor(act/2)),releases=noShow.on&&Number(b.autopilot)>0&&!prepaid;
   if(at>=actAt){
    if(releases){
     const {c,forGuest,forOwner}=noShowTerms(b,at);
@@ -162,9 +165,10 @@ async function arrivals(db:D1Database,at:number,result:Row,rule:Rules){
      q(db,"INSERT INTO audit_events SELECT ?,'ai-administrator',?,'booking.no_show_released',? WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND status='cancelled')",uuid(),b.id,at,b.id)]);
     if(r[0].meta.changes){result.released++;continue;}
    }
-   // Without the autopilot the owner decides: the guest may be there already and nobody pressed the button.
+   // A prepaid stay, or without the autopilot: the owner decides. The guest may be there already and nobody pressed the button.
+   const why=prepaid?'Бронь оплачена, поэтому я её не снимаю. ':'';
    if(moved(await db.batch([step(db,b.id,'arrival',due,s,2,at),
-    q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",uuid(),b.owner_id,venueOr(b,'ИИ-администратор: гость так и не заселился в «'+title+'» и не ответил. Если он на месте, подтвердите заселение; если не приедет, отмените бронь в карточке.','ИИ-администратор: '+wordsOf(b).notIn+' в «'+title+'» и не ответил. Если гости на месте, подтвердите '+wordsOf(b).arriveAcc+'; если не придут, отмените бронь в карточке.'),'owner:stay-no-show-ask:'+b.id+':'+due,at)])))result.warned++;
+    q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",uuid(),b.owner_id,venueOr(b,'ИИ-администратор: гость так и не заселился в «'+title+'» и не ответил. '+why+'Если он на месте, подтвердите заселение; если не приедет, нажмите в брони «Гость не приехал».','ИИ-администратор: '+wordsOf(b).notIn+' в «'+title+'» и не ответил. '+why+'Если гости на месте, подтвердите '+wordsOf(b).arriveAcc+'; если не придут, нажмите в брони «Гость не приехал».'),'owner:stay-no-show-ask:'+b.id+':'+due,at)])))result.warned++;
    continue;
   }
   if(at>=askAt&&s<1){
@@ -233,20 +237,21 @@ export function similarText(list:Row[]){
  return ' Похожие свободные варианты на эти даты: '+list.map(p=>'«'+p.title+'»').join(', ')+'. Найдите их на карте.';
 }
 
-// «Не приехал» at a car place (lib/bays.ts): the person on shift says the booked car did not come. It is closed as the
-// AI closes a no-show, by the cancellation rules; nobody is charged for the tap itself. False: arrived, or not open.
-export async function closeNoShow(db:D1Database,bookingId:string,at:number,actor:string){
+// «Не приехал» at a car place (lib/bays.ts), or the owner's «Гость не приехал» on a stay (lib/service.ts no_show): the
+// booked guest did not come. It is closed as the AI closes a no-show, by the cancellation rules; nobody is charged for
+// the tap itself. False: arrived, or not open.
+export async function closeNoShow(db:D1Database,bookingId:string,at:number,actor:string,car=true){
  const b=await one(db,STAY_SQL+" WHERE b.id=?2 AND b.status='confirmed' AND t.actual_checkin IS NULL AND t.checkin_reported_at IS NULL AND t.actual_checkout IS NULL AND b.start<=?1 AND "+NOT_DISPUTED,at,bookingId);
  if(!b)return false;
  const title=b.title||'место',{c,forGuest,forOwner}=noShowTerms(b,at),done="EXISTS(SELECT 1 FROM bookings WHERE id=? AND status='cancelled')";
  const r=await db.batch([
   q(db,"UPDATE bookings SET status='cancelled' WHERE id=? AND status='confirmed' AND NOT EXISTS(SELECT 1 FROM booking_terms WHERE booking_id=? AND (actual_checkin IS NOT NULL OR checkin_reported_at IS NOT NULL))",b.id,b.id),
   // A cleaning ordered after the booking is not needed: the job is taken off and its cleaner told.
-  q(db,`INSERT OR IGNORE INTO notifications SELECT ?||j.id,j.assigned_to,?,'cleaner:booking-cancelled:'||j.id,0,? FROM cleaning_jobs j WHERE j.booking_id=? AND j.status='assigned' AND j.assigned_to IS NOT NULL AND ${done}`,uuid()+':','Машина по записи в «'+title+'» не приехала, уборка после этой записи не нужна. Задание снято.',at,b.id,b.id),
+  q(db,`INSERT OR IGNORE INTO notifications SELECT ?||j.id,j.assigned_to,?,'cleaner:booking-cancelled:'||j.id,0,? FROM cleaning_jobs j WHERE j.booking_id=? AND j.status='assigned' AND j.assigned_to IS NOT NULL AND ${done}`,uuid()+':',car?'Машина по записи в «'+title+'» не приехала, уборка после этой записи не нужна. Задание снято.':venueOr(b,'Гость не приехал в «'+title+'», уборка после этой брони не нужна. Задание снято.','Гость не пришёл в «'+title+'», уборка после этой брони не нужна. Задание снято.'),at,b.id,b.id),
   q(db,`UPDATE cleaning_jobs SET status='cancelled' WHERE booking_id=? AND status IN ('open','assigned') AND ${done}`,b.id,b.id),
   settle(db,b.id,c.refund,at),
-  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.guest_id,('Вы не приехали в «'+title+'» к записи, запись снята. '+forGuest).trim(),'guest:stay-no-show:'+b.id,at,b.id),
-  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.owner_id,('Машина по записи в «'+title+'» не приехала, запись снята. '+forOwner).trim(),'owner:stay-no-show:'+b.id,at,b.id),
+  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.guest_id,((car?'Вы не приехали в «'+title+'» к записи, запись снята. ':venueOr(b,'Владелец отметил, что вы не приехали в «'+title+'». Бронь закрыта. ','Владелец отметил, что вы не пришли в «'+title+'». Бронь закрыта. '))+forGuest).trim(),'guest:stay-no-show:'+b.id,at,b.id),
+  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.owner_id,((car?'Машина по записи в «'+title+'» не приехала, запись снята. ':'Неявка отмечена, бронь «'+title+'» закрыта. ')+forOwner).trim(),'owner:stay-no-show:'+b.id,at,b.id),
   q(db,`INSERT INTO audit_events SELECT ?,?,?,'booking.no_show_marked',? WHERE ${done}`,uuid(),actor,b.id,at,b.id)]);
  return !!r[0].meta.changes;
 }

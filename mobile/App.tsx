@@ -21,7 +21,7 @@ import {checkinOpen,checkinOpensLabel} from '../lib/checkin-window';
 import {CheckinGuarantee,OwnerGuarantee,guaranteeChoices} from './src/CheckinGuarantee';
 import {bedsLine,isAuto,isHourlyVenue,kindCategory,kindLabel} from '../lib/listings';
 import {servicesOf} from '../lib/venue-services';
-import {lateOpen,lateNote,lateLabel} from '../lib/late-arrival';
+import {lateOpen,lateNote,lateLabel,noShowOpensAt} from '../lib/late-arrival';
 // How often the background refresh of the app also brings the catalogue of places (see load).
 const CATALOG_EVERY=5*60*1000;
 // The stay as «Задерживаюсь на час» reads it (lib/late-arrival.ts).
@@ -916,6 +916,8 @@ function Chat(){
           // One word is enough (2026-12-02): once the guest said «Я заселился», the owner has no second swipe; the stay starts
           // by itself when the owner confirms the money or the readiness (lib/service.ts arrivalByGuestWord).
           owner&&confirmed&&checkinOpen(b.start,data.serverTime,b.terms?.early_checkin_at)&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&{title:tr('Подтвердить {arriveAcc}',{arriveAcc:wordsOf(b).arriveAcc}),kind:b.payment_status==='owner_verified'&&b.terms?.deposit_status!=='pending'?'main':'side',swipe:tr('Проведите: {what}',{what:wordsOf(b).guestIn.toLowerCase()}),onSwipe:()=>swiped('bookings/'+id,{action:'checkin'},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'checkin'},tr('Подтверждаю: {what}',{what:wordsOf(b).guestIn.toLowerCase()}),'owner-bookings')},
+          // «Гость не приехал» (2026-12-02): the AI never releases a prepaid stay, the owner marks the no-show once the guest was asked.
+          owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&!b.terms?.payment_reported_at&&!b.terms?.deposit_reported_at&&b.end>data.serverTime&&data.serverTime>=noShowOpensAt({start:b.start,arrival_eta:b.terms?.arrival_eta,billing_mode:b.terms?.billing_mode})&&{title:tr('Гость не приехал'),kind:'side',onPress:()=>confirm('bookings/'+id,{action:'no_show'},tr('Отметить неявку'),'owner-bookings',cancelLine(b.no_show_terms,true,b.terms?.paid_amount||0)+'.')},
           owner&&confirmed&&started&&{title:tr('Подтвердить {leaveLow}',{leaveLow:wordsOf(b).leaveLow}),kind:'main',swipe:tr('Проведите: {what}',{what:wordsOf(b).swipeGuestOut}),onSwipe:()=>swiped('bookings/'+id,{action:'checkout'},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'checkout'},tr('Подтверждаю: {swipeGuestOut}, объект свободен',{swipeGuestOut:wordsOf(b).swipeGuestOut}),'owner-bookings')},
           // «Я оплатил»: the guest has transferred the stay and the deposit to the owner; the owner checks the bank and confirms.
           !owner&&confirmed&&due>0&&!owed.reported&&!b.owner_pay&&{title:tr('Спросить в чате'),kind:'main',onPress:()=>{setChatInitial({kind:'booking',entityId:id,channel:'stay'});setPageId('chats');}},
