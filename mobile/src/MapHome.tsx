@@ -22,7 +22,7 @@ import {bestJob,clashOf,clock as jobClock,dayTitle,cleanerPin,dayRoute,distance,
 import {JobList} from './JobList';
 import {JobObject} from './JobObject';
 import {dealChain,marginLabel,ownerDeal,ownerMargin,ownerPinAct,pinAct,threadChain} from './pin-deal';
-import {cleanerThreads,guestThreads,ownerThreads} from '../../lib/process-threads';
+import {cleanerThreads,guestThreads,ownerThreads,threadWhen} from '../../lib/process-threads';
 import {journalToday,latestMove} from '../../lib/ai-move-marks';
 import {TripHead,useTrip} from './Navigator';
 import {SwipeConfirm} from './SwipeConfirm';
@@ -50,6 +50,7 @@ import type {HeadAction} from './head-line';
 import {Action,Grip,SheetHeading,SheetRow,Stage,h,handleHeight,topInset} from './SheetParts';
 import {GuestForm} from './GuestForm';
 import {useFormCount} from './useFormCount';
+import {noteFirstAnswer} from './RoleIntro';
 import type {FormCount} from './form-count';
 import {GuestTokens} from './GuestTokens';
 import {blamedTokens,guestTokens,type Section} from './guest-tokens';
@@ -76,6 +77,7 @@ import {FlatHub,FlatHubHead} from './FlatHub';
 import {RevealProvider,useKeyboardOpen,useKeyboardReveal} from './Keyboard';
 import {readSkipped,saveSkipped} from './skipped-jobs';
 import {ECHO_WINDOW,pinStates,recallMap,rememberMap,stageOf,targetPin,withEchoes,type MapTarget} from './map-memory';
+import {wordsOf} from '../../lib/stay-words';
 
 // Map-first home screen, like a taxi app: a full-screen map and one bottom sheet.
 // Collapsed, the sheet holds only the head (AI line, chips, the "Сейчас" card); expanded, the controls of the role.
@@ -88,7 +90,7 @@ type Publish=(pins:MapPin[],focusKey:string,extra?:MapExtra)=>void;
 // amount: the searched price of this stay, shown at the bottom of the place's page; the booking itself asks for a fresh quote.
 export type MapStay={mode:'daily'|'hourly'|'nightly';start:string;end:string;guests:number;occasion?:string;amount?:number;host?:Reliability|null};
 // showNow: whether the "Сейчас" card has its place in the sheet as it is now (see MapHome).
-type Common={setFloat?:(bar:ReactNode|null)=>void;setFoot?:(bar:ReactNode|null)=>void;setScanning:(on:boolean)=>void;setQuiet:(on:boolean)=>void;accountId:string;data:Row;mapData:Row|null;city:string;publish:Publish;selected:string;setSelected:(key:string)=>void;focus:string;setFocus:(key:string)=>void;snap:number;showNow:boolean;expand:(snap:number)=>void;onHead:(height:number)=>void;onReach:(bottom:number)=>void;onAsk:(text:string)=>void;onIntent:(intent:string,stay?:MapStay)=>void;onBook:(property:Row,stay:MapStay)=>void;onChanged:()=>Promise<unknown>;onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void;onEdit?:(id:string,step:string|null)=>void;onChat?:(kind:'booking'|'job',id:string,call?:boolean)=>void;flyMe:()=>void;notify:(text:string)=>void};
+type Common={setFloat?:(bar:ReactNode|null)=>void;onDropOpen?:(open:boolean)=>void;setFoot?:(bar:ReactNode|null)=>void;setScanning:(on:boolean)=>void;setQuiet:(on:boolean)=>void;accountId:string;data:Row;mapData:Row|null;city:string;publish:Publish;selected:string;setSelected:(key:string)=>void;focus:string;setFocus:(key:string)=>void;snap:number;showNow:boolean;expand:(snap:number)=>void;onHead:(height:number)=>void;onReach:(bottom:number)=>void;onAsk:(text:string)=>void;onIntent:(intent:string,stay?:MapStay)=>void;onBook:(property:Row,stay:MapStay)=>void;onChanged:()=>Promise<unknown>;onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void;onEdit?:(id:string,step:string|null)=>void;onChat?:(kind:'booking'|'job',id:string,call?:boolean)=>void;flyMe:()=>void;notify:(text:string)=>void};
 const liveRequests=new Map<string,string>();
 // The least room above an open card of a deal, under the buttons of the map, in which the pin of that deal is shown.
 const SPOT_ROOM=72;
@@ -158,7 +160,7 @@ function GuestFloatBar({title,when,busy,chips,choice,city,cities,drop,form,kinds
   {(drop==='time'||drop==='filter')&&form}
   {!drop&&chips}</>;
 }
-function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held,route,onRouteDone}:Common&{route?:{id:string;n:number}|null;onRouteDone?:()=>void;held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
+function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held,route,onRouteDone}:Common&{route?:{id:string;n:number}|null;onRouteDone?:()=>void;held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
  const kept=useRef(aimed?undefined:guestSearches.get(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
  const [draft,setDraft]=useState<GuestDraft>(()=>kept?.draft||newDraft(city));
@@ -168,10 +170,12 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const [error,setError]=useState(''),[working,setWorking]=useState(false),[index,setIndex]=useState(0),[acceptedKey,setAcceptedKey]=useState(''),[skew,setSkew]=useState(0);
  const lock=useRef(false),requestKey=useRef(''),pickThenFind=useRef(false),bookedFlat=useRef<Row|null>(null),askedFrom=useRef<MapPoint|null>(null);
  // «Заезд» under the map: the arrival the pins speak for (null: the searched one), and the arrival the strip was built round.
- const [arriveAt,setArriveAt]=useState<number|null>(null),around=useRef(kept?.draft?kept.draft.start+'+05:00':''),shiftTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),latestDraft=useRef(draft);latestDraft.current=draft;
+ const [arriveAt,setArriveAt]=useState<number|null>(null),around=useRef(kept?.draft?kept.draft.start+'+05:00':''),foundKey=useRef(''),shiftTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),latestDraft=useRef(draft);latestDraft.current=draft;
  const active=!!requestId&&(!live||['searching','ready','booking'].includes(live.status)),now=useNow(active)+skew;
  // «Избранное»: the hearts and the homes of earlier stays; they come first in what the search finds.
  // Without an account a heart asks to sign in (App.tsx), instead of failing on the server.
+ // A home the guest already asked for or booked says so on its card, and is not offered as «Лучший выбор» again (guest audit 2026-12-02).
+ const myHeld:Record<string,string>=Object.fromEntries((data.bookings||[]).filter((b:Row)=>(!data.user?.id||b.guest_id===data.user.id)&&['requested','confirmed'].includes(b.status)&&Number(b.end)>Date.now()/1000).map((b:Row)=>[String(b.property_id),b.status==='requested'?tr('Ваша заявка'):tr('Ваша бронь')]));
  const {mine,toggle}=useFavorites(data,onChanged),heart=(id:string)=>{if(!accountId){onIntent('favorite:'+id);return;}void toggle(id).then(text=>{if(text)setError(text);});};
  // Any change of the conditions makes the shown results stale.
  const change=(next:GuestDraft,own=true)=>{if(next.city!==draft.city){setCity(next.city);if(own)chosenCity.add(accountId);}setDraft(next);setPreview(null);setError('');setHint(null);};
@@ -187,6 +191,8 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
   if(!shift){around.current=next.start+'+05:00';clearTimeout(shiftTimer.current);setArriveAt(null);}
   const result=await request('/api/public/matching?q='+encodeURIComponent(JSON.stringify({...matchingBody(next),around:around.current})));
   foundAt.current=Date.now();
+  foundKey.current=JSON.stringify(matchingBody(next));
+  if((result.properties||[]).length)noteFirstAnswer();
   const properties=rotateEquals(favouredFirst(result.properties||[],mine),Math.floor(Date.now()/3600000),p=>mine.favorites.includes(p.id));
   setPreview(old=>({...result,properties,frame:shift&&old?old.frame||old.serverTime:result.serverTime}));
   if(shift)return;
@@ -341,13 +347,23 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const tripOneThread=tripOne?tripThreads.find(t=>t.id===tripOne):undefined;
  const tripWhat=tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
  const openTrips=()=>tripOne?onOpenProcess('booking',tripOne):onOpenPage('bookings');
- const tripText=tripWaiting?' · '+(tripWhat||tr('{n} ждёт вас',{n:tripWaiting})):' · '+tripThreads.filter(t=>!t.finished).length;
+ // The nearest booking says its time, not «ждёт вас: «2-комнатная · ТЕС…»» (guest audit 2026-12-02): the answer of the owner,
+ // the arrival, the leaving. The title is in the card it opens.
+ const going=tripThreads.filter(t=>!t.finished).sort((a,b)=>a.at-b.at),nearest=going.length?(data.bookings||[]).find((b:Row)=>b.id===going[0].id):null;
+ const nearText=!nearest?'':(()=>{const w=wordsOf(nearest),terms=nearest.terms||{};
+  if(nearest.status==='requested')return tr('ответ владельца через {n} мин',{n:Math.max(1,Math.ceil((Number(nearest.expires_at)-stayNow)/60))});
+  if(terms.checkout_reported_at)return tr('{leave} отмечен',{leave:w.leave});
+  if(terms.actual_checkin)return w.leave.toLowerCase()+' '+threadWhen(Number(nearest.end),stayNow);
+  if(terms.checkin_reported_at)return tr('ждём владельца');
+  return (going[0].yours?tr('оплатите')+' · ':'')+w.arrive.toLowerCase()+' '+threadWhen(Number(nearest.start),stayNow);})();
+ const tripText=' · '+(tripOneThread?.finished?tripWhat:nearText?nearText+(going.length>1?' · '+tr('ещё {n}',{n:going.length-1}):''):tripWhat||String(going.length||tripWaiting));
  const stays:(MapPin&{id:string;start:number;canGo:boolean})[]=(mapData?.processes||[]).flatMap((p:Row)=>{
   const own=p.kind==='booking'?(data.bookings||[]).find((b:Row)=>b.id===p.id):null,point=pointOf(p),state=own?guestPin(own,stayNow,data.paymentMode):null;
   return own&&point&&state?[{key:'booking:'+p.id,id:String(p.id),point,title:p.title,label:state.label,tone:state.tone,act:pinAct('guest',tripThreads,data,stayNow,t=>t.id===p.id)||undefined,chain:(t=>t?threadChain(t):undefined)(tripThreads.find(t=>t.id===p.id)),start:Number(own.start),canGo:p.location?.precision==='exact'&&own.status==='confirmed'&&!own.terms?.actual_checkout&&own.start<stayNow+86400&&own.end>stayNow}]:[];
  }).sort((a:{start:number},b:{start:number})=>a.start-b.start);
  const staysKey=stays.map(v=>v.key+v.label+(v.act?.label||'')+(v.chain?.states.join('')||'')).join();
- const go=(stay:{id:string;title?:string;point:MapPoint})=>{setSelected('');expand(0);void nav.start({kind:'booking',id:stay.id,title:stay.title||tr('Жильё'),target:stay.point});};
+ // A way that is not built is said over the map, with the address, and the booking opens again (guest audit 2026-12-02, 17).
+ const go=(stay:{id:string;title?:string;point:MapPoint})=>{setSelected('');expand(0);void nav.start({kind:'booking',id:stay.id,title:stay.title||tr('Жильё'),target:stay.point}).then(failed=>{if(!failed)return;const address=String((data.bookings||[]).find((x:Row)=>x.id===stay.id)?.address||'');notify(address?tr('Маршрут не построился: {why} Адрес: {address}',{why:failed,address}):failed);onOpenProcess('booking',stay.id);});};
  // «Маршрут» from the card of a booking or a row of «Мои брони» (App.tsx, 2026-11-29): the way starts as soon as the
  // stay is on the map. A map answer older than this visit may not have the booking yet, so only a fresh one says no.
  const routeSeen=useRef(0),routeAt=useRef(Date.now()/1000);
@@ -494,9 +510,11 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  const head=<MapSheetHead role="guest" text={asked} onText={setAsked} onSend={ask} onChip={chip} chips={!formOnly} quick={false} category={categoryOf(draft)} kind={draft.kinds.length===1?draft.kinds[0]:''} choice={kindChoice(draft)} recent={lastAsk} onKind={pickKind} pickerOpen={catOpen} onPicker={open=>{if(open){before.current=snap;if(snap<2)expand(2);}else{setCatOpen(false);if(before.current<2&&snap===2)expand(before.current);}}} busy={working} conditions={formOnly||catOpen?null:plateOn?(category:ReactNode)=><GuestTokens tokens={tokens} blamed={blamed} open={snap>0?(refine||(preview?'':'all')):''} line busy={working} lead={category} onOpen={openPart} onClear={token=>retry({...draft,...token.clear})}/>:<GuestTokens tokens={tokens} blamed={blamed} open={snap>0?(refine||(preview?'':'all')):''} busy={working} onOpen={openPart} onClear={token=>retry({...draft,...token.clear})}/>} now={null} onNow={()=>{}}>{/* As in the concept: under the plate «where · when · how many», one button that searches. */}{/* With the sheet open the form below has its own pinned button: one dark button on the screen. */}{!preview&&!picked&&!stay&&!formOnly&&snap===0&&<Action title={working?tr('Ищем…'):tr('Показать варианты')} disabled={working} onPress={()=>void find()}/>}{!!hint&&<View style={h.picked}><Text accessibilityRole={hint.error?'alert':undefined} accessibilityLiveRegion="polite" style={hint.error?h.error:h.note}>{hint.text}</Text>{!!hint.ask&&<Action secondary title={tr('Спросить ИИ-администратора')} onPress={()=>onAsk(hint.ask!)}/>}</View>}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{!!nav.error&&<Text accessibilityRole="alert" style={h.error}>{nav.error}</Text>}{stay&&<View style={h.listRow}><View style={h.grow}><Text numberOfLines={1} style={h.eventTitle}>{stay.title}</Text><Text numberOfLines={1} style={h.note}>{stay.label}</Text></View>{stay.canGo&&<Action title={tr('Маршрут')} onPress={()=>go(stay)}/>}<Action secondary title={tr('Открыть')} onPress={()=>onOpenProcess('booking',stay.id)}/></View>}{/* The guest's own bookings in one line, as in the concept: the feed of them is on the page «Мои брони». */}{!preview&&!picked&&!stay&&!formOnly&&(tripThreads.length>0||stayChecks>0)&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Мои брони')+(tripWaiting?'. '+(tripWhat||tr('Ждёт вас: {n}',{n:tripWaiting})):'')} onPress={openTrips} style={({pressed})=>[h.tripsLine,pressed&&h.dim]}>{tripWaiting>0&&<View style={h.tripsDot}/>}<Text style={h.tripsTitle}>{tr('Мои брони')}</Text><Text numberOfLines={1} style={[h.note,h.grow]}>{tripText}</Text><Text style={h.tripsGo}>›</Text></Pressable>}{/* The sheet is down over an answer: the whole of it in one line, and one tap to the cards. */}{!!preview&&snap===0&&shown.length>0&&!stay&&<Pressable accessibilityRole="button" accessibilityLabel={tr('{v}. Показать',{v:foundLine(shown,plural)})} onPress={()=>expand(1)} style={({pressed})=>[h.listRow,pressed&&h.dim]}><Text numberOfLines={1} style={[h.eventTitle,h.grow]}>{foundLine(shown,plural)}</Text><Text style={[h.note,{color:C.accent,fontWeight:'600'}]}>{tr('Показать')}</Text></Pressable>}{picked&&<View style={h.listRow}><Heart plain on={mine.favorites.includes(picked.id)} title={picked.title} onPress={()=>heart(picked.id)}/><View style={h.grow}><Text numberOfLines={1} style={h.eventTitle}>{picked.title}</Text><Text numberOfLines={1} style={h.note}>{[typeof picked.price==='number'?tr('{v} за сутки',{v:money(picked.price)}):'',picked.district].filter(Boolean).join(' · ')}</Text></View><Action secondary title={tr('Открыть')} onPress={()=>onIntent('property:'+picked.id)}/></View>}</MapSheetHead>;
  // The form and the results live in the opened sheet only; a running request to owners keeps its place in any state.
  // While the form is open, its button counts what the conditions find (useFormCount.ts).
- const formCountNow=useFormCount(draft,!requestId&&snap!==0&&!(preview&&!refine)&&!working);
+ const formCountRaw=useFormCount(draft,!requestId&&snap!==0&&!(preview&&!refine)&&!working);
+ // Audit 2026-12-02 (11): the form over the found list says the list's own number while the conditions are the same, one number on the screen.
+ const formCountNow=formCountRaw&&preview&&foundKey.current===JSON.stringify(matchingBody(freshDraft(draft)))?{...formCountRaw,total:shown.length}:formCountRaw;
  const body=requestId?renderLive():snap===0||catOpen?null:preview&&!refine
-  ?<>{/* The arrival as one row over the results; its hours open on their own sheet. */}{snap<2&&!!preview&&!!arrival&&!stay&&!picked&&!formOnly&&counts.some(n=>n>0)&&<ArrivalStrip arrival={arrival} at={at} asked={Date.parse(around.current)/1000} counts={counts} onPick={arriveBy}/>}<GuestResults preview={preview} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} onBookEdge={onReach} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full={snap===2&&!selected} catalog={data.properties||[]} onMap={listOpen?()=>{setListOpen(false);expand(0);}:undefined}/></>
+  ?<>{/* The arrival as one row over the results; its hours open on their own sheet. */}{snap<2&&!!preview&&!!arrival&&!stay&&!picked&&!formOnly&&counts.some(n=>n>0)&&<ArrivalStrip arrival={arrival} at={at} asked={Date.parse(around.current)/1000} counts={counts} onPick={arriveBy}/>}<GuestResults preview={preview} draft={draft} readiness={readiness} mine={mine} held={myHeld} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} onBookEdge={onReach} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full={snap===2&&!selected} catalog={data.properties||[]} onMap={listOpen?()=>{setListOpen(false);expand(0);}:undefined}/></>
   :<GuestForm key={refine||'all'} only={refine||'all'} draft={draft} onChange={change} onNearMe={meInCity?()=>change({...draft,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{setPicking(true);expand(0);}} onSubmit={()=>void find()} busy={working} count={formCountNow} onFoot={setFoot}/>;
  // The answer as in the concept of 2026-11-25 (Airbnb, Vrbo): the sheet steps aside, the conditions stand on top of the map
  // with the quick steps under them, one card floats at the bottom. «Список» opens every answer in the sheet, «На карте» returns.
@@ -504,6 +522,8 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  // the map and one card at the bottom. Only the filter, the type picker, the list, a running request, a trip and picking
  // a point take the sheet.
  const floatOn=!refine&&!catOpen&&!requestId&&!picking&&!nav.trip&&!listOpen,found=!!preview&&shown.length>0;
+ // Audit 2026-12-02 (12): the plate stays over the full list too, so the avatar never hangs alone over the map.
+ const plateShown=floatOn||(listOpen&&!refine&&!catOpen&&!requestId&&!picking&&!nav.trip);
  // Nothing to show yet: the search runs by itself, for the conditions the guest has (a new city, a closed filter, a new type).
  useEffect(()=>{if(floatOn&&!preview&&!lock.current&&!error)void find();},[floatOn,preview,error]);
  // The filter or the list pulled down (one step is enough, 2026-11-26): it closes and the map returns with its card,
@@ -520,12 +540,14 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
  // The map with its card has no half-open sheet: a search that ends (find opens the sheet) or a held point puts it down.
  useEffect(()=>{if(floatOn&&snap!==0)expand(0);},[floatOn,snap]);
  useEffect(()=>{
-  if(!floatOn){setFloat?.(null);return;}
+  if(!plateShown){setFloat?.(null);return;}
   setFloat?.(<GuestFloatBar title={capsule} when={tokens.find(t=>t.id==='when')?.title||''} busy={working} chips={found?floatChips:null} choice={kindChoice(draft)} city={draft.city} cities={cityRows} drop={drop} onDrop={dropTo} onCity={next=>change({...draft,city:next,district:'',near:null})} kinds={<KindDrop category={categoryOf(draft)} kind={draft.kinds.length===1?draft.kinds[0]:''} busy={working} onPick={(c,k)=>{setDrop('');setSelected('');pickKind(c,k);}}/>}
    form={pending?<DropForm key={drop} only={drop==='time'?'when':'rest'} draft={pending} onChange={setPending} onSubmit={()=>dropTo('')} busy={working} count={dropCount} onNearMe={meInCity?()=>setPending({...pending,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{dropTo('');setPicking(true);expand(0);}}/>:null}/>);
- },[floatOn,capsule,working,floatChips,found,kindChoice(draft).id,draft,cityKey,drop,pending,dropCount]);
+ },[plateShown,capsule,working,floatChips,found,kindChoice(draft).id,draft,cityKey,drop,pending,dropCount]);
  // The plate left the screen (a sheet, a trip, picking a point): nothing stays dropped.
- useEffect(()=>{if(!floatOn&&drop){setDrop('');setPending(null);}},[floatOn]);
+ useEffect(()=>{if(!plateShown&&drop){setDrop('');setPending(null);}},[plateShown]);
+ // What dropped under the plate is never covered by a new notice: the notice waits until it closes (audit 2026-12-02, 12).
+ useEffect(()=>{onDropOpen?.(!!drop);return()=>onDropOpen?.(false);},[drop]);
  useEffect(()=>()=>setFloat?.(null),[]);
  // Under the map: the guest's own stay or bookings in one line, then the homes; while searching or with nothing found, one card says so.
  const empty=preview&&!found?emptyAnswer(preview.empty,draft,narrowed):null;
@@ -534,7 +556,7 @@ function GuestPanel({setFloat,setFoot,setScanning,setQuiet,accountId,data,mapDat
    :(tripThreads.length>0||stayChecks>0)&&!selected&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Мои брони')+(tripWaiting?'. '+(tripWhat||tr('Ждёт вас: {n}',{n:tripWaiting})):'')} onPress={openTrips} style={({pressed})=>[h.tripsLine,h.floatTrips,pressed&&h.dim]}>{tripWaiting>0&&<View style={h.tripsDot}/>}<Text style={h.tripsTitle}>{tr('Мои брони')}</Text><Text numberOfLines={1} style={[h.note,h.grow]}>{tripText}</Text><Text style={h.tripsGo}>›</Text></Pressable>}
   {(!!hint||!!error)&&<View style={[h.floatCard,h.picked]}>{!!hint&&<Text accessibilityRole={hint.error?'alert':undefined} accessibilityLiveRegion="polite" style={hint.error?h.error:h.note}>{hint.text}</Text>}{!!hint?.ask&&<Action secondary title={tr('Спросить ИИ-администратора')} onPress={()=>onAsk(hint.ask!)}/>}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{!!error&&<Action secondary title={tr('Изменить условия')} onPress={()=>openPart('all')}/>}</View>}
   {/* On a computer the panel has room for the whole list under the conditions; the map beside it shows every pin. */}
-  {found?desk?<GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full catalog={data.properties||[]} onChips={setFloatChips}/>:<><Pressable accessibilityRole="button" accessibilityLabel={tr('Список: {n}',{n:shown.length})} onPress={()=>{setListOpen(true);setSelected('');expand(2);}} style={({pressed})=>[h.listPill,pressed&&h.dim]}><Text style={h.listPillText}>☰  {tr('Список · {n}',{n:shown.length})}</Text></Pressable><GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} float onChips={setFloatChips}/></>
+  {found?desk?<GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} held={myHeld} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full catalog={data.properties||[]} onChips={setFloatChips}/>:<><Pressable accessibilityRole="button" accessibilityLabel={tr('Список: {n}',{n:shown.length})} onPress={()=>{setListOpen(true);setSelected('');expand(2);}} style={({pressed})=>[h.listPill,pressed&&h.dim]}><Text style={h.listPillText}>☰  {tr('Список · {n}',{n:shown.length})}</Text></Pressable><GuestResults preview={preview!} draft={draft} readiness={readiness} mine={mine} held={myHeld} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} float onChips={setFloatChips}/></>
    :empty?<View style={[h.floatCard,h.picked]}><Text accessibilityRole="header" style={h.cardTitle}>{empty.title}</Text>{!!empty.note&&<Text style={h.note}>{empty.note}</Text>}{empty.action?<Action title={empty.action.title} disabled={working} onPress={()=>retry({...draft,...empty.action!.patch})}/>:narrowed?<Action title={tr('Показать без уточнений')} disabled={working} onPress={widen}/>:null}<Action secondary title={tr('Изменить условия')} onPress={()=>openPart('all')}/></View>
    :!error&&<View style={[h.floatCard,h.row]}><Thinking size="sm"/><Text style={h.note}>{tr('Ищем варианты…')}</Text></View>}
  </View>:null;
@@ -864,11 +886,13 @@ type Props = {
   // map that card hides, from the bottom, so the pin stands in the part that is still seen.
   spot?: MapTarget | null;
   cover?: number;
+  // Guest: something dropped under the plate is open (App holds a new notice back meanwhile).
+  onDropOpen?: (open: boolean) => void;
 };
 
 // The screen itself: the map, the avatar button over it, and the sheet with its three positions
 // (0: only the head, 1: a little over half of the screen, 2: almost all of it).
-export function MapHome({ role, accountId, data, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, target, onTargetDone, route, onRouteDone, spot, cover = 0 }: Props) {
+export function MapHome({ role, accountId, data, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, target, onTargetDone, route, onRouteDone, spot, cover = 0, onDropOpen }: Props) {
   // What the map kept from the last visit of this account in this role (map-memory.ts): the view, the chosen pin,
   // the last map answer and how each pin looked. A pin asked for by «На карте» wins over the remembered view.
   const scope = accountId + ':' + role;
@@ -909,8 +933,10 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const [placesOpen, setPlacesOpen] = useState(false);
   const [away, setAway] = useState<boolean | null>(null);
   const [switching, setSwitching] = useState(false);
-  // A booking card over the map (the wait for the owner) hides the top bar: only the map and that card stay.
-  const floating = role === 'guest' && !!floatBar && !(spot && cover > 0);
+  // The plate stays over a booking card and the request sheet too (audit 2026-12-02, 12): never the avatar alone.
+  const plateUp = role === 'guest' && !!floatBar;
+  // The sheet itself floats only over the bare map: under the full list (snap 2) and under a card it stays a sheet.
+  const floating = plateUp && snap !== 2 && !(spot && cover > 0);
   const host = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const mapCenter = useRef<MapPoint | null>(null);
@@ -1133,7 +1159,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
     if (covered) cardEdge.setValue(cover);
     Animated.timing(veil, { toValue: covered ? 0 : 1, duration: calmRef.current ? 0 : T.motion.base, useNativeDriver: false }).start();
   }, [covered, cover]);
-  const common: Common = { setFloat: setFloatBar, setFoot: setFootBar, setScanning, setQuiet, accountId, data, mapData, city, publish, selected, setSelected, focus, setFocus, snap, showNow, expand: setSnap, onHead: setHead, onReach: setReach, onAsk, onIntent, onBook, onChanged, onOpenProcess, onOpenPage, onEdit, onChat, flyMe: () => setMeFly(n => n + 1), notify: setNotice };
+  const common: Common = { setFloat: setFloatBar, onDropOpen, setFoot: setFootBar, setScanning, setQuiet, accountId, data, mapData, city, publish, selected, setSelected, focus, setFocus, snap, showNow, expand: setSnap, onHead: setHead, onReach: setReach, onAsk, onIntent, onBook, onChanged, onOpenProcess, onOpenPage, onEdit, onChat, flyMe: () => setMeFly(n => n + 1), notify: setNotice };
   const center = mapCities[city] || validPoint(mapData?.center) || mapCities['Павлодар'];
 
   // Where the person is (here.ts). The first visit of the map asks the phone (the system prompt appears only if it was
@@ -1228,7 +1254,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   };
   const pickPlaces: PickPlace[] = ownFlats.map(p => ({ id: 'property:' + p.id, title: p.title, photo: (placeOf(p).photos || p.photos || [])[0], dot: flatDot(p), state: flatState(p), price: ownerPrice(p.details ? p : placeOf(p)).line || undefined }));
   const ownerPlate = role === 'owner' ? { title: chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты'), line: chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Добавьте первое объявление') : [ownFlats.length === 1 ? (living ? (isVenue(ownFlats[0]?.details?.type) ? tr('Гости на месте').toLowerCase() : tr('гости в доме')) : tr('свободно')) : tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · '), caret: true, places: pickPlaces, selected: chosenFlat ? 'property:' + chosenFlat.id : '', onPick: pickPlace } : undefined;
-  const plate = !account || floating ? null : role === 'owner' ? (
+  const plate = !account || plateUp ? null : role === 'owner' ? (
     <RolePlate {...account} width={plateWidth} caret={ownFlats.length > 1} expanded={placesOpen}
       title={chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты')}
       line={chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Добавьте первое объявление') : [ownFlats.length === 1 ? (living ? (isVenue(ownFlats[0]?.details?.type) ? tr('Гости на месте').toLowerCase() : tr('гости в доме')) : tr('свободно')) : tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · ')}
@@ -1245,8 +1271,8 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   // On the guest's map the avatar is the first button of the search plate: drawn over the plate's first slot, without a plate of its own.
   // The same plate stays over an open deal too: no older plate in its place (audit 2026-12-02).
   const topOn = (role === 'owner' || role === 'cleaner') && !desk && !!topBar;
-  const inPlate = !desk && !!menu && (topOn || (floating && !plate));
-  const corner = !!plate && !floating && !topOn ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
+  const inPlate = !desk && !!menu && (topOn || (plateUp && !plate));
+  const corner = !!plate && !plateUp && !topOn ? <View style={[h.menu, h.plate]}>{plate}</View> : !!menu && <View onLayout={e => setCornerWidth(Math.round(e.nativeEvent.layout.width))} style={inPlate ? h.menuIn : [h.menu, { width: 'auto' }]}>{menu}</View>;
   // The guest's bell and chats stand in the column of the map controls, at the right edge: the top row is the plate's.
   const sideChats = (role === 'guest' || topOn) && !desk && !!chats;
   const HERE_LABEL: Record<HereAction, string> = { settings: tr('Открыть настройки'), retry: tr('Ещё раз'), pick: tr('Указать на карте') };
@@ -1295,7 +1321,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
             ))}</View></View>
       )}{!!notice && (
         <Text accessibilityLiveRegion="polite" style={h.mapNotice}>{notice}</Text>
-      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && !inPlate && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{(topOn || (floating && !desk)) && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth}>{topOn ? topBar : floatBar}</PlateInset.Provider></View>}{inPlate && corner}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && floating && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
+      )}{role === 'guest' && !selected && <PriceTip role={role} cards={data.approvals || []} onChanged={onChanged} onEdit={onEdit} />}</>)}{/* Without an account the round slot widens for the «Войти» word. */}{!desk && !inPlate && corner}{/* The bell and the chats share one pill in the corner. */}{!!chats && !sideChats && <View style={[h.chats, { width: 'auto', flexDirection: 'row' }]}>{chats}</View>}{(topOn || (plateUp && !desk)) && <View pointerEvents="box-none" style={h.floatBar}><PlateInset.Provider value={cornerWidth}>{topOn ? topBar : floatBar}</PlateInset.Provider></View>}{inPlate && corner}{role === 'owner' && <PlacePicker visible={placesOpen} places={pickPlaces} all={ownFlats.length + ' ' + plural(ownFlats.length, 'объект', 'объекта', 'объектов')} selected={chosenFlat ? 'property:' + chosenFlat.id : ''} onClose={() => setPlacesOpen(false)} onPick={pickPlace} />}{!picking && !desk && <MapMood mood={mood} joy={joy} still={calm || quiet} bottom={covered ? cardEdge : sheet} />}<Animated.View style={desk ? [h.sheet, d.panel, { opacity: veil }] : [h.sheet, snap === 2 && !floating && h.sheetSolid, floating && h.sheetFloat, { height: sheet, opacity: veil }]} accessibilityViewIsModal={false}>{desk && corner}{desk && plateUp && <View style={d.floatBar}>{floatBar}</View>}<View {...drag.handle.panHandlers} style={floating || desk ? h.gone : undefined}><Pressable
             accessibilityRole="button"
             accessibilityLabel={snap === 0 ? tr('Развернуть панель') : tr('Свернуть панель')}
             onPress={() => setSnap(snap === 0 ? 1 : 0)}

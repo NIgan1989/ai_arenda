@@ -1,3 +1,4 @@
+import {isLegalOpen} from './LegalAccept';
 import React,{useEffect,useState} from 'react';
 import {Image,Modal,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {t} from '../../lib/i18n';
@@ -58,7 +59,9 @@ export async function offerPasskey(userId:string){
  if(!userId||!show||!passkeyAvailable())return;
  if(await readPasskeyNote('on')===userId||await readPasskeyNote('asked.'+userId))return;
  await writePasskeyNote('asked.'+userId,'1');
- show?.(userId);
+ // One window at a time: the offer waits while the terms of the service are open (guest audit 2026-12-02).
+ const when=()=>{if(isLegalOpen())setTimeout(when,1500);else show?.(userId);};
+ setTimeout(when,2500);
 }
 
 // As the sheet of ChatGPT and Ro after sign-in: one line glyph, a title, a grey line, a dark button and «Не сейчас».

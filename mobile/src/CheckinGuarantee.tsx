@@ -36,7 +36,8 @@ export function CheckinGuarantee({booking,stay,canReport,busy,replacement,onRepo
  // The first booking, cancelled when the guest moved.
  if(g?.replacedBy&&booking.status==='cancelled')return <View style={v.box}><Line icon="shield" title={t('Вы выбрали замену')} note={replacement?t('«{title}» · бронь подтверждена',{title:replacement.title}):t('Новая бронь в ваших бронях')}/></View>;
  // A bath, a hall or a café has no replacement, but the guest still reports not being let in from here.
- if(!open||!stay&&!g&&!canReport)return null;
+ // Once the guest said «я заселился», the door is the card's «Не могу попасть» (guest audit 2026-12-02: three entries to one trouble).
+ if(!open||!g&&booking.terms?.checkin_reported_at||!stay&&!g&&!canReport)return null;
  if(!reported)return <View style={v.gap}>
   {stay&&<Line icon="shield" title={t('Гарантия заселения')} note={t('Не заселили: за 10 минут найдём жильё рядом')}/>}
   {canReport&&<Btn kind="line" title={stay?t('Не получается заселиться'):t('Не получается войти')} disabled={busy} onPress={onReport}/>}

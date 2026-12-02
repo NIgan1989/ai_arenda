@@ -34,6 +34,8 @@ type Props = {
   draft: GuestDraft;
   // The guest's favourites and the homes of earlier stays: they are marked, and the heart on a card changes them.
   mine?: Mine;
+  // Homes with the guest's own request or booking: «Ваша заявка» / «Ваша бронь» on the photo instead of «Лучший выбор».
+  held?: Record<string, string>;
   onFavorite?: (id: string) => void;
   selected: string;
   onSelect: (id: string) => void;
@@ -191,7 +193,7 @@ export function homeLine(flat: Row) {
   return [kind, level, rooms > 0 && flat.details?.type !== 'studio' && kindCategoryOf(flat.details?.type) === 'stay' ? t('{rooms} комн.',{rooms}) : '', capacity > 0 && kindCategoryOf(flat.details?.type) !== 'auto' ? t('до {guests}',{guests:capacity + ' ' + plural(capacity, 'гостя', 'гостей', 'гостей')}) : ''].filter(Boolean).join(' · ');
 }
 
-export function GuestResults({ preview, draft, mine, onFavorite, selected, onSelect, onFocus, onBook, onOpen, onRefine, onWiden, onTry, onBookEdge, busy, steps = [], tried = [], from = null, onStep, onBack, anchor = '', full = false, readiness, float = false, onChips, onMap, catalog = [] }: Props) {
+export function GuestResults({ preview, draft, mine, held = {}, onFavorite, selected, onSelect, onFocus, onBook, onOpen, onRefine, onWiden, onTry, onBookEdge, busy, steps = [], tried = [], from = null, onStep, onBack, anchor = '', full = false, readiness, float = false, onChips, onMap, catalog = [] }: Props) {
   // «Избранное» in the full list: the heart in its head shows only the homes the guest saved (2026-11-27).
   const [favOnly, setFavOnly] = useState(false);
   const found: Row[] = preview.properties || [];
@@ -376,7 +378,7 @@ export function GuestResults({ preview, draft, mine, onFavorite, selected, onSel
           <Pressable
             key={flat.id}
             accessibilityRole="button"
-            accessibilityLabel={t('Открыть: {title}',{title:(flat.match?.best ? (quiet ? t('Подходит лучше других. ') : t('Лучший выбор для вас. ')) : '') + flat.title + ', ' + money(flat.estimate.amount)})}
+            accessibilityLabel={t('Открыть: {title}',{title:(held[flat.id] ? held[flat.id] + '. ' : flat.match?.best ? (quiet ? t('Подходит лучше других. ') : t('Лучший выбор для вас. ')) : '') + flat.title + ', ' + money(flat.estimate.amount)})}
             onPress={() => {
               // The map flies to the chosen card's pin, even when the swipe that showed it has not settled yet.
               // The card opens the page of the place (photos, rules, «Забронировать» at the bottom), as in Airbnb.
@@ -387,7 +389,7 @@ export function GuestResults({ preview, draft, mine, onFavorite, selected, onSel
             }}
             disabled={busy}
             style={({ pressed }) => [r.card, { width: card }, pressed && r.cardPressed]}
-          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.heartOnPhoto}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}{!!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{t('✓ Отмена бесплатно')}</Text></View></View></View></Pressable>
+          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.heartOnPhoto}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{t('✓ Отмена до подтверждения')}</Text></View></View></View></Pressable>
         ))}</ScrollView>{list.length > 1 && !float && (
         <View style={r.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: Math.min(DOTS, list.length) }, (_, i) => {
             // More cards than dots: the dots follow the card in view like a window over the strip.

@@ -63,11 +63,13 @@ test('время по Алматы и последнее действие ИИ �
 test('у гостя бронь идёт той же нитью: его шаги — оплата, заезд, выезд и оценка',async()=>{
  const {guestThreads,tripThread}=await load('process-threads');
  const trip=(id,patch={})=>({id,guest_id:'g',property_id:'p1',title:'Студия',status:'confirmed',payment_status:'pending',amount:20000,start:now+2*H,end:now+26*H,created_at:now-3*H,terms:{paid_amount:0},...patch});
+ // Оплата на месте: за два часа до заезда платить ещё нечего, шаг не гостя (аудит экранов гостя 2026-12-02).
+ const early=tripThread(trip('pay',{terms:{paid_amount:0,prepay_percent:0}}),now,'test');assert.equal(early.yours,false);assert.match(early.line,/^Платите на месте: номер Kaspi откроется за 15 минут до/);
  const pay=tripThread(trip('pay'),now,'test');
  assert.equal(pay.yours,true);assert.equal(pay.steps[1].state,'now');assert.equal(pay.status,'Оплата');assert.match(pay.line,/^Переведите оплату владельцу и нажмите «Я оплатил» → Заезд 14:00$/);
  // Гость сказал «Я оплатил»: дальше ждёт владельца, шаг не его.
  const live=tripThread(trip('live',{terms:{paid_amount:0,payment_reported_at:now}}),now);assert.equal(live.yours,false);assert.equal(live.steps[1].by,'owner');assert.match(live.line,/^Владелец проверяет перевод и подтвердит/);
- const deposit=tripThread(trip('dep',{payment_status:'owner_verified',terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now,'test');
+ const deposit=tripThread(trip('dep',{payment_status:'owner_verified',terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now+2*H-600,'test'); // the deposit is paid at the door
  assert.equal(deposit.yours,true);assert.match(deposit.line,/^Переведите депозит владельцу, он вернётся/);
  // Оплачено, до заезда ещё два часа: от гостя ничего не нужно; за 15 минут до заезда шаг становится его.
  const paid=trip('paid',{payment_status:'owner_verified',terms:{paid_amount:20000}});

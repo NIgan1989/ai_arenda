@@ -43,7 +43,7 @@ const SUGGESTIONS:Record<string,string[]>=/* i18n */{guest:['Мои брони �
 // Ready phrases under the message field of a private chat: a tap puts the phrase into the field, it is not sent at once.
 // iPhone: a plain view lifted by the chat itself (see `lift`); Android keeps KeyboardAvoidingView.
 const Shell:any=Platform.OS==='ios'?View:KeyboardAvoidingView;
-const PHRASES:Record<string,string[]>=L({'guest:stay':['Как добраться?','Где взять ключи?','Можно заехать раньше?','Уже еду'],'owner:stay':['Адрес и как войти','Ключи в ключнице','Во сколько заезд?','Ждём вас!'],'owner:cleaning':['Ключи в ключнице','Во сколько приедете?','Пришлите фото после уборки'],'cleaner:cleaning':['Выезжаю','На месте','Уборка готова','Где взять ключи?']});
+const PHRASES:Record<string,string[]>=L({'guest:stay':['Как добраться?','Где взять ключи?','Заехать раньше?','Уже еду'],'owner:stay':['Адрес и как войти','Ключи в ключнице','Во сколько заезд?','Ждём вас!'],'owner:cleaning':['Ключи в ключнице','Во сколько приедете?','Пришлите фото после уборки'],'cleaner:cleaning':['Выезжаю','На месте','Уборка готова','Где взять ключи?']});
 const STATUS:Record<string,string>=L({requested:'Ждёт подтверждения',confirmed:'Подтверждена',completed:'Завершена',cancelled:'Отменена',rejected:'Отклонена',expired:'Истекла',open:'Ищем исполнителя',assigned:'Исполнитель назначен',in_progress:'Идёт уборка',submitted:'На проверке'});
 const shortDay=(seconds:number)=>dateText(new Date(seconds*1000),{timeZone:'Asia/Almaty',day:'numeric',month:'short'});
 // «13 нояб., 14:00–18:00» for hours, «13–15 нояб.» for days: short enough for one line on a phone.

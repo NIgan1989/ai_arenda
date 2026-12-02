@@ -14,13 +14,14 @@ test('autopilot journey: booking, direct payment, check-in, chat, checkout, clea
   await startOwnerPlan(f.owner,{propertyIds:[f.property]});
   await startCleanerPlan(f.cleaner,{districts:['Центр'],days:127,fromMinute:0,toMinute:1440,minFee:0,maxPerDay:10,askNewOwner:false});await saveWorkerDispatch(f.cleaner,{receiveOffers:true});
   // Guest books through the map; the AI answers and confirms for the owner.
+  R.prepare("DELETE FROM notifications WHERE dedupe LIKE 'guest:phone-ask:%'").run(); // asked once per account: the fixture's booking already asked
   const base=now(),input={city:'Павлодар',start:iso(base+86400),end:iso(base+172800),guests:'2',mode:'daily',maxPrice:'11000',priority:'balanced',features:[]};
   const r=await matchingAction(f.guest,'guest','begin',{...input,requestKey:'j',consent:true});
   const pv=R.prepare('SELECT version FROM property_policies WHERE property_id=?').get(f.property).version;
   const id=(await matchingAction(f.guest,'guest','book',{...input,billingMode:'daily',expectedAmount:10000,expectedPolicyVersion:pv,id:r.id,offerId:r.properties[0].offerId,acceptTerms:true})).id;
   assert.equal(R.prepare('SELECT status FROM bookings WHERE id=?').get(id).status,'confirmed');
   assert.match(notice('owner','owner:booking:'+id),/принял бронь/,'the owner is not asked to confirm what the AI already confirmed');
-  assert.equal(notice('guest','guest:phone-ask:'+id),undefined);
+  assert.equal(notice('guest','guest:phone-ask:'+f.guest.userId),undefined);
   assert.match(notice('guest','guest:confirmed:'+id),/Оплата при заселении: реквизиты владельца откроются/,'a new place: the guest pays at the door');
   assert.equal(R.prepare('SELECT mode,managed FROM platform_commissions WHERE booking_id=?').get(id).mode,'shadow');
   // The AI offers the cleaning, the cleaner's autopilot takes it, the AI assigns.
@@ -81,7 +82,7 @@ test('autopilot journey: booking, direct payment, check-in, chat, checkout, clea
   assert.ok(R.prepare('SELECT deposit_returned_at FROM booking_terms WHERE booking_id=?').get(id).deposit_returned_at);
   assert.ok(R.prepare('SELECT settled_at FROM cleaning_jobs WHERE id=?').get(job.id).settled_at);
   assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND body LIKE 'Владелец отметил, что вернул депозит%'").get().body,/10\s000 ₸/);
-  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND body LIKE 'Заказчик отметил, что перевёл вам%'").get().body,/3\s000 ₸/);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND body LIKE 'Владелец отметил, что перевёл вам%'").get().body,/3\s000 ₸/);
   // The guest is asked to rate the stay and the owner sees it; both plans keep running.
   R.prepare('UPDATE booking_terms SET actual_checkout=actual_checkout-3700 WHERE booking_id=?').run(id);await tick();
   assert.ok(notice('guest','guest:review-request:'+id));await saveStayReview(f.guest,{bookingId:id,rating:5,text:'Отлично'});assert.ok(notice('owner','owner:stay-review:'+id));

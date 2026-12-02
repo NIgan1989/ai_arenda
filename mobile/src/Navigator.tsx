@@ -52,7 +52,8 @@ export function useTrip(role:'cleaner'|'guest',skew:number){
   if(r&&offRoute(navState(r,point),accuracy)&&Date.now()-lastRoute.current>REROUTE_AFTER)void reroute(t,pos).catch(e=>setError(fail(e)));
   if(sharing.current&&accuracy<=500&&Date.now()-lastPoint.current>=POINT_EVERY){lastPoint.current=Date.now();void request('/api/operations/map/journey/point',{id:sharing.current,longitude:point[0],latitude:point[1],accuracy:Math.round(accuracy),recordedAt:stamp(pos.timestamp)},undefined,undefined,role).catch(()=>{});}
  }
- async function start(t:Trip){
+ // '' when the way is on the map, else what went wrong: the caller says it where the person looks (guest audit 2026-12-02).
+ async function start(t:Trip):Promise<string>{
   setTrip(t);live.current.trip=t;setRoute(null);setError('');setStatus('locating');
   try{
    // The shared search (here.ts): a remembered point at once, a fresh one with a time limit, never an endless wait.
@@ -68,7 +69,8 @@ export function useTrip(role:'cleaner'|'guest',skew:number){
    setHere({point:[pos.coords.longitude,pos.coords.latitude],accuracy:pos.coords.accuracy??50});setStatus('routing');
    await reroute(t,pos);
    stopWatch();watch.current=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:4000,distanceInterval:8},onPosition);
-  }catch(e){stopWatch();await stopSharing();setStatus('idle');setTrip(null);setError(fail(e));}
+   return '';
+  }catch(e){stopWatch();await stopSharing();setStatus('idle');setTrip(null);const text=fail(e);setError(text);return text||tr('Маршрут не построился.');}
  }
  // «На машине / Пешком»: the same trip, the way asked again from where the person is now.
  async function setMode(next:TripMode){
