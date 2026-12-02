@@ -47,6 +47,9 @@ test('under autopilot a guest gets an instant answer, the booking confirms itsel
   assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(booking.id).status,'confirmed');
   const job=f.db.raw.prepare('SELECT * FROM cleaning_jobs WHERE booking_id=?').get(booking.id);assert.equal(job.fee,3000);
   await saveWorkerDispatch(f.cleaner,{receiveOffers:true});f.release();await checkAdministratorOwner(f.db,'owner');
+  // One question at a time: an offer for another cleaning is answered first, then this one comes.
+  const first=f.db.raw.prepare("SELECT * FROM cleaning_offers WHERE worker_id='cleaner' AND status='offered'").all();assert.equal(first.length,1);
+  if(first[0].job_id!==job.id){await decideOffer(f.cleaner,{id:first[0].id,action:'decline'});f.release();await checkAdministratorOwner(f.db,'owner');}
   const work=f.db.raw.prepare("SELECT * FROM cleaning_offers WHERE job_id=? AND status='offered'").get(job.id);assert.ok(work,'the AI offers the cleaning to a free cleaner');
   await decideOffer(f.cleaner,{id:work.id,action:'accept'});f.release();await checkAdministratorOwner(f.db,'owner');f.db.raw.prepare("UPDATE notifications SET created_at=created_at-1801 WHERE dedupe LIKE 'owner:administrator-propose:%'").run();f.release();await checkAdministratorOwner(f.db,'owner');
   assert.equal(f.db.raw.prepare('SELECT assigned_to FROM cleaning_jobs WHERE id=?').get(job.id).assigned_to,'cleaner');
