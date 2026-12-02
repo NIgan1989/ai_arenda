@@ -50,7 +50,7 @@ export function Tabs<V extends string>({items,value,onChange}:{items:[V,string,n
 /** One line: what, under it who and when, the value on the right; a red dot is urgent or late, a grey one is «not connected». */
 export function Line({title,note,value,dot,icon,onPress,label,count}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number}){
  const shown=value!==undefined&&value!==null&&value!=='';
- const body=<><RowIcon icon={icon}/>{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[a.value,{flexGrow:0,flexShrink:1,flexBasis:'auto',maxWidth:'50%'},dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
+ const body=<><RowIcon icon={icon}/>{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[k.value,dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
  return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
 }
 /** A report line: a total in bold, a part indented under it. */
@@ -97,6 +97,9 @@ export const today=()=>new Date(Date.now()+5*3600000).toISOString().slice(0,10);
 
 const k=StyleSheet.create({
  said:{marginTop:12},
+ // The value on the right of a line. It never carries `flex`: on a phone `flex:1` beats `flexBasis:'auto'` (Yoga reads
+ // «auto» as «not set»), the text gets the width 0 and the line shows its title alone (styles.ts, the sheet's note).
+ value:{...type.label,color:C.muted,textAlign:'right',flexShrink:1,maxWidth:'50%'},
  tabs:{marginHorizontal:-16,marginTop:4,marginBottom:4,flexGrow:0},tabsIn:{paddingHorizontal:16,gap:8},
  tab:{minHeight:36,paddingHorizontal:14,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,justifyContent:'center',backgroundColor:C.surface},tabOn:{backgroundColor:C.ink,borderColor:C.ink},
  tabText:{...type.label,color:C.ink,fontWeight:'600'},tabTextOn:{color:C.onAccent},

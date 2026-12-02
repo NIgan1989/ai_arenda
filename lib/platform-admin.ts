@@ -1,4 +1,5 @@
 import {ownerPrice} from './place-words';
+import {showMissing} from './show-waiting';
 import {adminInvites,createPartnerCode,setPartnerCodeActive} from './invites';
 import {smsReady} from './sms';
 import {answerObjection,objectionQueue} from './reliability-objection';
@@ -32,6 +33,9 @@ import {accountingExport,reconcileStatement} from './accounting-export';
 import {companyFinance,saveFinanceSettings,saveCost,toggleCost,deleteCost,addCashEntry,deleteCashEntry,addCostPayment,deleteCostPayment,accountingState,payTaxes,deleteTaxPayment} from './company-finance';
 type Config=OperationConfig&{PLATFORM_ADMIN_IDS?:string;PLATFORM_OWNER_IDS?:string;ADMINISTRATOR_RUNNER_SECRET?:string;OPENAI_API_KEY?:string;OPENAI_MODEL?:string};
 type Row=Record<string,any>;
+// A place with its price in the words of its kind (lib/place-words.ts ownerPrice): «от 3 000 ₸», «5 000 ₸ / час», never
+// the technical day price of a bath or a car wash. The raw details stay on the server.
+const priced=(r:Row):Row=>{let details:Row={};try{details=JSON.parse(r.details||'{}');}catch{}const {details:_d,hourly_price,extra_guest_price,...rest}=r;return {...rest,property_type:String(details.type||''),price_line:ownerPrice({price:r.price,details,policy:{hourly_price,extra_guest_price}}).line};};
 export function requirePlatformAdmin(userId:string,config:Config){if(!isPlatformAdmin(userId,config.PLATFORM_ADMIN_IDS))throw new DomainError('Управление сервисом доступно только администратору.',403);}
 export async function readPlatformAdmin(service:RentalService,route:string,params:Row,config:Config){
  requirePlatformAdmin(service.userId,config);
@@ -82,11 +86,36 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='health')return {runtime:await buildRuntimeHealth(service.db,config),queue:await operationalHealth(service,'guest',true),integrations:integrationStatus(config),aiBudget:await aiBudgetState(service,config,true)};
  if(route==='properties'){
   const search=String(params.search||'').trim();if(search.length>100)throw new DomainError('Сократите запрос.');
-  const page=number(params.page||0,'Страница',0,100000),pattern='%'+search.replace(/[\\%_]/g,'\\$&')+'%';
-  const where="p.demo_owner IS NULL AND (p.title LIKE ? ESCAPE '\\' OR p.city LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\')";
-  const total=await service.one(`SELECT COUNT(*) count FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id WHERE ${where}`,pattern,pattern,pattern);
-  const items=await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,o.name owner_name,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id) has_location,(SELECT r.status FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1) review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT 25 OFFSET ?`,pattern,pattern,pattern,page*25);
-  await service.audit(service.userId,'admin.properties_viewed').run();return {items,total:total?.count||0,page,limit:25};
+  const page=number(params.page||0,'Страница',0,100000),pattern='%'+search.replace(/[\\%_]/g,'\\$&')+'%',owner=String(params.ownerId||'').slice(0,100);
+  // The tabs of «Объекты» are counted by the server over the whole base (audit 2026-12-02: a tab used to filter only the
+  // page of 25 that was open, so a place waiting for a check out of 900 was never found).
+  const last="(SELECT r.status FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)";
+  const located='EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id)',held='EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=p.owner_id)';
+  const filters:Row={all:'1',waiting:`${last}='pending'`,check:`COALESCE(${last},'')<>'approved'`,nomap:`NOT ${located}`,hidden:`(p.published=0 OR ${held})`};
+  const filter=Object.hasOwn(filters,String(params.filter||''))?String(params.filter):'all';
+  const base="p.demo_owner IS NULL AND (p.title LIKE ? ESCAPE '\\' OR p.city LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\')"+(owner?' AND p.owner_id=?':''),args=[pattern,pattern,pattern,...(owner?[owner]:[])];
+  const counts=await service.one(`SELECT COUNT(*) total,${Object.entries(filters).filter(([k])=>k!=='all').map(([k,sql])=>`SUM(CASE WHEN ${sql} THEN 1 ELSE 0 END) c_${k}`).join(',')} FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id WHERE ${base}`,...args);
+  const where=base+' AND '+filters[filter];
+  const items=(await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,o.name owner_name,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,d.details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,${located} has_location,${last} review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY CASE WHEN ${last}='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 25 OFFSET ?`,...args,page*25)).map(priced);
+  const c=counts||{},n=(k:string)=>Number(c[k==='total'?k:'c_'+k])||0;
+  await service.audit(service.userId,'admin.properties_viewed').run();return {items,total:filter==='all'?n('total'):n(filter),counts:{all:n('total'),waiting:n('waiting'),check:n('check'),nomap:n('nomap'),hidden:n('hidden')},filter,page,limit:25};
+ }
+ // One place for its own page: what the guest will see (photos, text, the price in the words of its kind) and, for a
+ // hidden place, what still keeps it off the map, so the administrator decides with the place in front of them.
+ if(route==='property'){
+  const id=String(params.id||'').slice(0,100);
+  const p=await service.one(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.address,p.description,p.price,p.published,d.details,d.photos photo_ids,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,(SELECT r.status||'|'||COALESCE(r.notes,'') FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1) review FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=? AND p.demo_owner IS NULL`,id);
+  if(!p)throw new DomainError('Жильё не найдено.',404);
+  let photos:string[]=[];try{photos=JSON.parse(p.photo_ids||'[]').filter((x:unknown)=>typeof x==='string').slice(0,30);}catch{}
+  const [status,...notes]=String(p.review||'').split('|');
+  const {photo_ids:_p,review:_r,...rest}=priced(p);
+  await service.audit(id,'admin.property_viewed').run();
+  return {...rest,photos,review_status:status||null,review_notes:notes.join('|'),missing:p.published?[]:await showMissing(service.db,id)};
+ }
+ if(route==='property/photo'){
+  const id=String(params.propertyId||'').slice(0,100),photo=String(params.id||'').slice(0,100);
+  const m=await service.one("SELECT m.data,m.object_key,m.width,m.height FROM media m JOIN property_details d ON d.property_id=? JOIN json_each(d.photos) f ON f.value=m.id WHERE m.id=? AND m.kind='property'",id,photo);
+  if(!m)throw new DomainError('Фотография недоступна.',404);return service.mediaBody(m,config.BUCKET);
  }
  if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),signals:await adminSignals(service.db,service.userId)};
  if(route==='overview'){

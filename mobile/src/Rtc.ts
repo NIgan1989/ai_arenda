@@ -7,3 +7,6 @@ export async function microphone():Promise<any>{return await navigator.mediaDevi
 let speaker:HTMLAudioElement|null=null;
 export function playRemote(track:any){speaker=speaker||new Audio();speaker.autoplay=true;speaker.srcObject=new MediaStream([track]);void speaker.play().catch(()=>{});}
 export function stopRemote(){if(speaker){speaker.pause();speaker.srcObject=null;}}
+// A browser has one output, chosen by the computer, so the call screen's «Динамик» changes nothing here.
+export function callAudio(_on:boolean){}
+export function loudspeaker(_on:boolean){}

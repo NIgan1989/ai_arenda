@@ -6,13 +6,14 @@ import {autopilotWeek} from '../../../lib/autopilot-week-db';
 import {aiJournal} from '../../../lib/ai-moves';
 import {orderHomeCleaning} from '../../../lib/home-order';
 import { waitUntil, env as workerEnv } from 'cloudflare:workers';
+import {RING_S} from '../../../lib/chat-calls';
 import {isolateTestConfig} from '../../../lib/test-environment';
 import {withAdmins} from '../../../lib/platform-admins';
 import { getAppUser } from '../../session';
 import {authRequest,expireSessionCookie,requestSessionIdentity} from '../../../lib/native-auth';
 import {passkeyRequest} from '../../../lib/passkeys';
 import {webPushState,manageWebPush,deliverWebPush} from '../../../lib/web-push';
-import {nativePushState,manageNativePush,deliverNativePush} from '../../../lib/native-push';
+import {nativePushState,manageNativePush,deliverNativePush,ringNativeCall} from '../../../lib/native-push';
 import { RentalService } from '../../../lib/service';
 import { DomainError } from '../../../lib/domain';
 import {isPlatformAdmin} from '../../../lib/account';
@@ -146,7 +147,7 @@ async function handle(request:Request, context:{params:Promise<{path:string[]}>}
     if(route.join('/')==='push'){const identity=await requestSessionIdentity(request);return json(await manageWebPush(service,parseRole(activeRole),body,env,identity?.kind==='web'?identity.hash:''));}
     if(request.method==='POST'&&route.join('/')==='sessions'){await service.authorizeWorkspace(activeRole,'account');return json(await accountSessions(service,request,body));}
     if(request.method==='PUT'&&route.join('/')==='conversation')return json(await clientConversation(service,parseRole(activeRole),body));
-    if(route[0]==='operations'){const result=await writeOperations(service,parseRole(activeRole),route.slice(1),body,env,admin),response=json(result);if(route[1]==='matching'&&(['begin','respond','book'].includes(route[2])||(result as Record<string,any>).dispatchChanged===true)){waitUntil(deliverWebPush(env.DB,env,3).catch(()=>({configured:true,sent:0,failed:1})));waitUntil(deliverNativePush(env.DB,env,3).catch(()=>undefined));}if((result as Record<string,any>)?.signOut)response.headers.set('Set-Cookie',expireSessionCookie(request));return response;}
+    if(route[0]==='operations'){const result=await writeOperations(service,parseRole(activeRole),route.slice(1),body,env,admin),response=json(result);if(route.join('/')==='operations/call/start'){const call=(result as Record<string,any>)?.call;if(call?.id&&call.status==='ringing'&&call.side==='caller')waitUntil(ringNativeCall(env.DB,env,call.id,RING_S).catch(()=>undefined));}if(route[1]==='matching'&&(['begin','respond','book'].includes(route[2])||(result as Record<string,any>).dispatchChanged===true)){waitUntil(deliverWebPush(env.DB,env,3).catch(()=>({configured:true,sent:0,failed:1})));waitUntil(deliverNativePush(env.DB,env,3).catch(()=>undefined));}if((result as Record<string,any>)?.signOut)response.headers.set('Set-Cookie',expireSessionCookie(request));return response;}
     if(route.length===2&&route[0]==='onboarding'){
       if(!['guest','owner','cleaner'].includes(route[1]))return json({error:'Такой профиль недоступен.'},400);
       if(!await service.profile())await service.saveProfile({name:user.fullName||'Гость',contact:user.phone,city:body.city||'Павлодар',roles:['guest']});

@@ -9,6 +9,7 @@ import {T} from '../tokens';
 import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,money,when,span,roleName,upper,uid,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {reviewSummary} from './AdminHub';
+import {usePlace,PlaceView} from './Place';
 
 // Работа: «Проверки», «Обращения», «Жалобы» (board mobbin/admin). A list is tabs with a count and one line per thing;
 // the thing opens on its own page with what the AI found, and the main step is swiped at the bottom.
@@ -84,7 +85,7 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 }
 
 export function Review({review:r,back}:{review:Row}&Nav){
- const d=useAdmin(null),[rejecting,setRejecting]=useState(false);
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
@@ -96,9 +97,9 @@ export function Review({review:r,back}:{review:Row}&Nav){
  return <View>
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('Исполнитель · отклик на уборку')}/>
   {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok text={reviewSummary(r)}/>}
+  {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error}/></View>}
   <Group>
-   {owner&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
-   {owner&&<Line title={t('Фото')} value={String(r.photos||0)}/>}
+   {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
    <Line title={t('Подана')} value={when(r.created_at)}/>
    {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')} ai={{route:'rights/ai',body:{propertyId:r.property_id}}}/>}
    <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/>

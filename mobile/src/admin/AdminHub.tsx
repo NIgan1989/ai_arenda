@@ -116,10 +116,11 @@ const signalKinds:Row={'silence-checkin':'Гость ждёт заселения
 function Signal({signal,busy,onDone}:{signal:Row;busy:boolean;onDone:()=>void}){
  const title=t(signalKinds[signal.kind]||'Сигнал автопилота');
  return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}><RowIcon icon="alert"/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{when(signal.created_at)}</Text></View>
-  <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.value,{color:C.ink,fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
+  <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.title,{fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
 }
 export const reviewSummary=(x:Row)=>{const checks:Row[]=x.ai_checks||[],bad=checks.filter(c=>c.state==='risk'),fix=checks.filter(c=>c.state==='fix');
- const low=(c:Row)=>String(c.note||'').replace(/^./,ch=>ch.toLowerCase());
+ // «ФИО», «ИИН», «Kaspi» keep their letters: only a capital followed by a small letter is lowered.
+ const low=(c:Row)=>String(c.note||'').replace(/^([А-ЯЁA-Z])(?=[а-яёa-z])/,ch=>ch.toLowerCase());
  return x.ai_verdict==='escalate'?t('ИИ сомневается: {v}',{v:bad.map(low).join('; ')}):x.ai_verdict==='fix'?t('Не хватает: {v}',{v:fix.map(low).join('; ')}):x.ai_verdict==='approve'?t('ИИ: все правила пройдены'):t('ИИ ещё не проверял');};
 
 function WorkGroup({go}:{go:Go}){

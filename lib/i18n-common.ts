@@ -153,6 +153,8 @@ export const COMMON:Words={
   'профиль на {completion}%':['профиль {completion}% толтырылған','profile {completion}% complete'],
   'профиль заполнен':['профиль толтырылған','profile complete'],
   'Изменить':['Өзгерту','Edit'],
+  'Просмотр':['Қарау','View'],
+  'Поделиться':['Бөлісу','Share'],
   'Роль':['Рөл','Role'],
   'Профиль и настройки':['Профиль және баптаулар','Profile and settings'],
   'Вы в роли':['Сіздің рөліңіз','You are now'],
