@@ -22,7 +22,7 @@ export type NoticeWaiting={key:string;title:string;line:string;action:string;onP
 export function noticeParts(text:string):[string,string]{const i=text.indexOf('. ');return i>0&&i<72?[text.slice(0,i),text.slice(i+2)]:[text,''];}
 // One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
-export function dealOfNotice(v:Row){const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(String(v.dedupe||''));if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
+export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
  const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[];
  for(const v of list){const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
