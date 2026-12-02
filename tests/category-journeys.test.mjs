@@ -165,9 +165,8 @@ current='особые случаи';
  const b4=await step('бронь с ущербом',async()=>(await guest.createBooking(bookingBody(k,id,span(3),'x4'))).id);
  // The stay and the deposit are paid at the door (2026-11-28).
  await owner.bookingAction(b4,{action:'confirm',cleaningFee:3000});startIn(b4,5*60);await payDirect(guest,b4,'all');await guest.bookingAction(b4,{action:'report_checkin'});await owner.bookingAction(b4,{action:'checkin'});endNow(b4);
- await guest.bookingAction(b4,{action:'report_checkout'});
- await step('владелец оспорил выезд',async()=>(await owner.bookingAction(b4,{action:'dispute_checkout',reason:'Ключи не оставлены'})).message);
- await guest.bookingAction(b4,{action:'report_checkout'});await owner.bookingAction(b4,{action:'checkout'});
+ // One word is enough (2026-12-02): the guest's «Я выехал» frees the home at once; the owner checks how it was left.
+ await step('гость отметил выезд, бронь закрыта сразу',async()=>{const m=(await guest.bookingAction(b4,{action:'report_checkout'})).message;if(!terms(b4).actual_checkout)throw Error('выезд не закрыт: '+m);return m;});
  await step('приёмка с замечаниями и фото',async()=>(await saveHandover(owner,{bookingId:b4,verdict:'issues',issues:['damage'],note:'Разбита кружка'})).message);
  await step('удержание из депозита',async()=>(await owner.bookingAction(b4,{action:'keep_deposit',amount:2000,reason:'Разбита кружка'})).message);
  await step('возврат остатка депозита',async()=>{const r=await owner.bookingAction(b4,{action:'record_deposit_return',confirmed:true,expectedVersion:terms(b4).version});const back=R.prepare("SELECT SUM(amount) n FROM finance_entries WHERE booking_id=? AND kind='deposit_return'").get(b4).n;if(back!==8000)throw Error('вернули '+back);return r.message+' '+back;});

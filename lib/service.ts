@@ -775,13 +775,24 @@ export class RentalService {
       return {message:'Состояние жилья сохранено.'+(cancelled?' Отменено броней: '+cancelled+', гости получили сообщение о полном возврате.':'')+(kept?' Броней в силе: '+kept+'. К заезду '+day(upcoming.find((_,i)=>i>=cancelled)?.start||upcoming[0].start)+' снова отметьте «Жильё готово», иначе гость не сможет заселиться.':''),priceSuggestion:null};
     }
     // Cleaned early: the rest of the cleaning time is free again, and the owner may let the next guest in early.
-    if(readiness==='ready')await afterReady(this.db,propertyId);
+    if(readiness==='ready'){await afterReady(this.db,propertyId);await this.arrivalsAfterReady(propertyId);}
     const advice=readiness==='ready'?await this.priceAdviceAfterReady(propertyId):null;
     const place=isVenue((await this.one("SELECT json_extract(details,'$.type') type FROM property_details WHERE property_id=?",propertyId))?.type);
     return {message:readiness==='ready'?(place?'Место готово к следующей брони.':'Готовность жилья подтверждена.')+(advice?' ИИ-администратор предлагает новую цену, решение за вами.':''):(place?'Состояние места сохранено.':'Состояние жилья сохранено.'),priceSuggestion:advice};
   }
   // The flat is ready for the next guest: the moment for the AI administrator's price advice.
   // The advice is optional, so a failure here never undoes the owner's action.
+  // One word is enough for the check-in (2026-12-02): the guest's «Я на месте» waits only for what the owner alone can
+  // confirm (the money in the bank, the home ready). The moment the last of them comes, the stay starts by itself,
+  // and nobody swipes «Подтвердить заселение» after the guest already said it.
+  async arrivalByGuestWord(bookingId:string,ownerId:string):Promise<boolean>{
+    try{await new RentalService(this.db,ownerId).bookingAction(bookingId,{action:'checkin'});return true;}
+    catch(error){if(!(error instanceof DomainError))throw error;return false;}
+  }
+  async arrivalsAfterReady(propertyId:string):Promise<void>{
+    const waiting=await this.all("SELECT b.id,p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='confirmed' AND b.end>? AND t.checkin_reported_at IS NOT NULL AND t.actual_checkin IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' ORDER BY b.start LIMIT 1",propertyId,now());
+    for(const b of waiting)await this.arrivalByGuestWord(b.id,b.owner_id);
+  }
   async priceAdviceAfterReady(propertyId:string){
     try{return await offerPriceAdvice(this.db,propertyId);}catch(error){console.error('Price advice failed',error instanceof Error?error.message:'');return null;}
   }
@@ -1003,9 +1014,14 @@ export class RentalService {
     if(body.action==='report_checkout'){
       if(b.guest_id!==this.userId)throw new DomainError(venueOr(b,'Сообщить о выезде может гость.','Сообщить '+wordsOf(b).ofLeave+' может гость.'),403);
       if(b.status!=='confirmed'||b.start>now())throw new DomainError(venueOr(b,'Проживание ещё не началось или уже завершено.','Бронь ещё не началась или уже завершена.'),409);
-      await this.db.batch([this.query('UPDATE booking_terms SET checkout_reported_at=?,version=version+1 WHERE booking_id=? AND checkout_reported_at IS NULL',now(),bookingId),this.notify(b.owner_id,venueOr(b,'Гость сообщил о выезде. Проверьте освобождение жилья.','Гость сообщил '+wordsOf(b).ofLeave+' в «'+b.title+'». Проверьте и подтвердите.'),'checkout-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkout_reported')]);
       // The owner's «Выезд гостя» says who confirms without the owner and after how long (lib/decision-rules.ts).
       const left=await ruleFor(this.db,b.owner_id,'guest_left'),wait=left.minutes===30?'полчаса':minutesLabel(left.minutes);
+      await this.db.batch([this.query('UPDATE booking_terms SET checkout_reported_at=?,version=version+1 WHERE booking_id=? AND checkout_reported_at IS NULL',now(),bookingId),this.audit(bookingId,'booking.checkout_reported')]);
+      // One word is enough (2026-12-02): with «Выезд гостя» on, the guest's «Я выехал» frees the home at once, and the
+      // owner does not swipe «Гость выехал» after the guest said it. The owner hears it and checks the home after.
+      if(left.on)try{await new RentalService(this.db,b.owner_id).bookingAction(bookingId,{action:'checkout',byGuest:true});return {message:wordsOf(b).leaveOk+'. Спасибо, что выбрали нас!'+(Number(terms?.deposit)>0&&terms?.deposit_status==='owner_verified'?' Депозит владелец вернёт после проверки.':'')};}
+      catch(error){if(!(error instanceof DomainError))throw error;}
+      await this.notify(b.owner_id,venueOr(b,'Гость сообщил о выезде. Проверьте освобождение жилья.','Гость сообщил '+wordsOf(b).ofLeave+' в «'+b.title+'». Проверьте и подтвердите.'),'checkout-reported:'+bookingId,'owner').run();
       if(!left.on)return {message:venueOr(b,'Спасибо, выезд отмечен. Владелец подтвердит его.','Спасибо, отметили. Владелец подтвердит.')};
       return {message:venueOr(b,'Спасибо, выезд отмечен. Владелец подтвердит его; если он не ответит за '+wait+', ИИ-администратор подтвердит сам.','Спасибо, отметили. Владелец подтвердит; если он не ответит за '+wait+', ИИ-администратор подтвердит сам.')};
     }
@@ -1086,15 +1102,24 @@ export class RentalService {
       // What is due now (lib/prepay.ts): the prepayment before the arrival, the rest and the deposit at it.
       const due=dueNow({...b,terms:{...terms,deposit_received_amount:await this.depositIn(bookingId)}},now()),left=due.left,deposit=due.deposit,sum=(n:number)=>n.toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
       if(!left&&!deposit&&due.phase==='prepay'&&b.amount>(Number(terms?.paid_amount)||0))throw new DomainError((prepayOf(terms)?'Предоплата уже учтена, остальное':'По этой брони оплата')+' — при заселении: реквизиты откроются за 15 минут до '+wordsOf(b).arriveGen+'.',409);
-      if(!left&&!deposit)return {message:'Владелец уже подтвердил оплату.'};
-      if((!left||terms?.payment_reported_at)&&(!deposit||terms?.deposit_reported_at))return {message:'Владелец уже знает о переводе. Он проверит поступление и подтвердит.'};
+      // At the door the same swipe also says «я на месте» (2026-12-02): the guest swipes once, and the owner's «Деньги
+      // получены» then starts the stay by itself.
+      const arrived=body.arrived===true&&!terms?.actual_checkin&&!terms?.checkin_reported_at&&b.end>now()&&checkinOpensAt(b.start,terms?.early_checkin_at)<=now();
+      if(!left&&!deposit||(!left||terms?.payment_reported_at)&&(!deposit||terms?.deposit_reported_at)){
+        if(arrived){
+          await this.db.batch([this.query('UPDATE booking_terms SET checkin_reported_at=?,version=version+1 WHERE booking_id=? AND checkin_reported_at IS NULL AND actual_checkin IS NULL',now(),bookingId),this.notify(b.owner_id,venueOr(b,'Гость сообщил, что заселился в «'+b.title+'».','Гость сообщил '+wordsOf(b).ofArrive+' в «'+b.title+'».'),'checkin-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkin_reported')]);
+          if(await this.arrivalByGuestWord(bookingId,b.owner_id))return {message:wordsOf(b).arriveOk+'. Хорошего отдыха!'};
+          return {message:'Отметили, что вы на месте. Когда владелец увидит деньги, всё отметится само.'};
+        }
+        return {message:!left&&!deposit?'Владелец уже подтвердил оплату.':'Владелец уже знает о переводе. Он проверит поступление и подтвердит.'};
+      }
       const what=left&&deposit?sum(left+deposit)+' ('+wordsOf(b).stay.toLowerCase()+' '+sum(left)+' и депозит '+sum(deposit)+')':left?sum(left):'депозит '+sum(deposit),t=now();
       const r=await this.db.batch([
-        this.query('UPDATE booking_terms SET payment_reported_at=CASE WHEN ?>0 THEN COALESCE(payment_reported_at,?) ELSE payment_reported_at END,payment_reported_amount=CASE WHEN ?>0 AND payment_reported_at IS NULL THEN ? ELSE payment_reported_amount END,deposit_reported_at=CASE WHEN ?>0 THEN COALESCE(deposit_reported_at,?) ELSE deposit_reported_at END,deposit_reported_amount=CASE WHEN ?>0 AND deposit_reported_at IS NULL THEN ? ELSE deposit_reported_amount END,version=version+1 WHERE booking_id=? AND version=?',left,t,left,left,deposit,t,deposit,deposit,bookingId,terms?.version),
-        this.notify(b.owner_id,'Гость сообщил, что перевёл вам '+what+' за «'+b.title+'»'+((await this.one('SELECT 1 x FROM payment_receipts WHERE booking_id=?',bookingId))?' и приложил чек':'')+'. Проверьте поступление в банке и подтвердите в брони.',`paid-reported:${bookingId}:${terms?.version}`,'owner'),
+        this.query('UPDATE booking_terms SET payment_reported_at=CASE WHEN ?>0 THEN COALESCE(payment_reported_at,?) ELSE payment_reported_at END,payment_reported_amount=CASE WHEN ?>0 AND payment_reported_at IS NULL THEN ? ELSE payment_reported_amount END,deposit_reported_at=CASE WHEN ?>0 THEN COALESCE(deposit_reported_at,?) ELSE deposit_reported_at END,deposit_reported_amount=CASE WHEN ?>0 AND deposit_reported_at IS NULL THEN ? ELSE deposit_reported_amount END,checkin_reported_at=CASE WHEN ?=1 AND actual_checkin IS NULL THEN COALESCE(checkin_reported_at,?) ELSE checkin_reported_at END,version=version+1 WHERE booking_id=? AND version=?',left,t,left,left,deposit,t,deposit,deposit,arrived?1:0,t,bookingId,terms?.version),
+        this.notify(b.owner_id,'Гость сообщил, что перевёл вам '+what+' за «'+b.title+'»'+((await this.one('SELECT 1 x FROM payment_receipts WHERE booking_id=?',bookingId))?' и приложил чек':'')+(arrived?' и уже на месте':'')+'. Проверьте поступление в банке и подтвердите в брони'+(arrived?': гость будет отмечен на месте сам.':'.'),`paid-reported:${bookingId}:${terms?.version}`,'owner'),
         this.audit(bookingId,'booking.paid_reported')]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
-      return {message:'Владелец получил сообщение о переводе. Когда он увидит деньги, оплата подтвердится.'};
+      return {message:arrived?'Владелец получил сообщение о переводе. Когда он увидит деньги, всё отметится само.':'Владелец получил сообщение о переводе. Когда он увидит деньги, оплата подтвердится.'};
     }
     // «Деньги получены»: the stay and the deposit confirmed in one swipe, each as its own journal entry.
     if(body.action==='received'){
@@ -1111,6 +1136,8 @@ export class RentalService {
         if(action==='paid'&&upTo===0)continue;
         const r=await this.bookingAction(bookingId,{action,...(upTo!==undefined&&action==='paid'?{upTo}:{}),...(action==='deposit_received'?{upTo:due.deposit}:{})}) as Row;if(r?.id)done.push(action);
       }
+      // The guest already said «я на месте»: the owner's one swipe also starts the stay (2026-12-02).
+      if(b.status==='confirmed'&&terms?.checkin_reported_at&&!terms?.actual_checkin&&await this.arrivalByGuestWord(bookingId,b.owner_id))return {message:'Оплата подтверждена. '+wordsOf(b).guestIn+'.'};
       return {message:done.length?'Оплата подтверждена, гость это видит.':'Оплата уже была подтверждена.'};
     }
     // The owner looked at the bank and the transfer is not there: the guest is told and can say «Я оплатил» again.
@@ -1131,12 +1158,13 @@ export class RentalService {
       if(b.status!=='confirmed'||b.end<=now()||terms?.actual_checkin)throw new DomainError(venueOr(b,'Сейчас нельзя сообщить о заселении по этой брони.','Сейчас нельзя сообщить '+wordsOf(b).ofArrive+' по этой брони.'),409);
       if(checkinOpensAt(b.start,terms?.early_checkin_at)>now())throw new DomainError(venueOr(b,'Сообщить о заселении можно за 15 минут до заезда: ','Сообщить '+wordsOf(b).ofArrive+' можно за 15 минут до '+wordsOf(b).arriveGen+': ')+checkinOpensLabel(b.start,now(),terms?.early_checkin_at)+'.',409);
       await this.db.batch([this.query('UPDATE booking_terms SET checkin_reported_at=?,version=version+1 WHERE booking_id=? AND checkin_reported_at IS NULL AND actual_checkin IS NULL',now(),bookingId),this.notify(b.owner_id,venueOr(b,'Гость сообщил, что заселился в «'+b.title+'».','Гость сообщил '+wordsOf(b).ofArrive+' в «'+b.title+'».'),'checkin-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkin_reported')]);
-      // The answer says what is really awaited: the guest's payment, or only the owner's word (the AI gives it after ten minutes).
+      // The answer says what is really awaited: the guest's payment, or the home marked ready.
       const unpaid=b.payment_status!=='owner_verified'?venueOr(b,'проживание','бронь'):terms?.deposit_status==='pending'?'депозит':'';
-      const arrival=venueOr(b,'заселение',wordsOf(b).arriveAcc);
+      // Paid and the home is ready: the guest's word starts the stay at once, the owner only hears it (2026-12-02).
+      if(!unpaid&&await this.arrivalByGuestWord(bookingId,b.owner_id))return {message:wordsOf(b).arriveOk+'. Хорошего отдыха!'};
       // The guest already said «Я оплатил»: they are not asked to pay again (audit «Запуск», point 1).
       if(unpaid&&dueNow({...b,terms},now()).reported)return {message:'Спасибо! Ваш перевод на проверке: владелец сверяет банк. Платить заново не нужно. Доступ откроется, когда владелец подтвердит деньги. Если ответа долго нет, нажмите в брони «Не могу попасть».'};
-      return {message:unpaid?'Спасибо! Осталось перевести владельцу '+(unpaid==='депозит'?'депозит':'оплату')+' по реквизитам из карточки брони и нажать «Я оплатил»: когда владелец увидит деньги, '+arrival+' подтвердится.':'Спасибо! Владелец подтвердит '+arrival+'. Если он не ответит за 10 минут, ИИ-администратор подтвердит сам.'};
+      return {message:unpaid?'Спасибо! Осталось перевести владельцу '+(unpaid==='депозит'?'депозит':'оплату')+' по реквизитам из карточки брони и нажать «Я оплатил»: когда владелец увидит деньги, всё отметится само.':venueOr(b,'Спасибо, отметили. Жильё ещё не отмечено готовым: заселение отметится само, как только владелец подтвердит готовность.','Спасибо, отметили. Готовность ещё не отмечена: всё отметится само, как только владелец её подтвердит.')};
     }
     if(body.action==='checkin'){
       if(!owner)throw new DomainError(venueOr(b,'Заселение подтверждает владелец.',wordsOf(b).arrive+' подтверждает владелец.'),403);
@@ -1162,6 +1190,8 @@ export class RentalService {
       if(terms?.actual_checkout)return {message:'Выезд уже подтверждён.'};
       if(b.status!=='confirmed'||b.start>now()||(op?.active_booking_id&&op.active_booking_id!==bookingId))throw new DomainError(venueOr(b,'Сейчас нельзя подтвердить выезд по этой брони.','Сейчас нельзя подтвердить '+wordsOf(b).leaveLow+' по этой брони.'),409);
       const t=now(),checkedOut="EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)";
+      // The guest's own «Я выехал» (report_checkout): the words say who freed the home.
+      const byGuest=body.byGuest===true&&!!terms?.checkout_reported_at;
       const quickTurn=isHourlyVenue(b.property_type)&&!isBath(b.property_type),ownStaffHere=quickTurn&&!!Number((await this.one('SELECT own_staff FROM properties WHERE id=?',b.property_id))?.own_staff);
       // A cleaning that goes back to the search after a late checkout keeps to the day too (lib/night-hours.ts).
       const again=await cleaningWindow(this.db,b.property_id,bookingId,t,Number(b.cleaning_minutes)*60,isVenue(b.property_type));
@@ -1177,7 +1207,7 @@ export class RentalService {
         // The signal the performer waits for (2026-11-28): the checkout is confirmed by the owner or the owner's autopilot,
         // never by the performer, and the performer hears «Можно начинать». A cleaning whose time already passed hears
         // below that it starts now (or goes back to the search).
-        this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:checkout-go:'||id,0,? FROM cleaning_jobs WHERE booking_id=? AND status='assigned' AND assigned_to IS NOT NULL AND start>=? AND ${checkedOut}`,id()+':','Можно начинать уборку «'+b.title+'»: выезд гостя подтвердил '+(this.execution?'автопилот владельца':'владелец')+'.',t,bookingId,t-60,bookingId),
+        this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:checkout-go:'||id,0,? FROM cleaning_jobs WHERE booking_id=? AND status='assigned' AND assigned_to IS NOT NULL AND start>=? AND ${checkedOut}`,id()+':','Можно начинать уборку «'+b.title+'»: '+(byGuest?'гость отметил выезд.':'выезд гостя подтвердил '+(this.execution?'автопилот владельца':'владелец')+'.'),t,bookingId,t-60,bookingId),
         // Own staff cleans here: nobody reports the cleaning in the service, so the flat is ready only when the owner says so
         // (one tap, «Жильё готово»), never by itself right after the guest leaves.
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:own-staff-clean:'||?,0,? FROM properties WHERE id=? AND own_staff=1 AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'». Когда ваш персонал уберёт, нажмите «Жильё готово», и следующего гостя можно будет заселить.',quickTurn?wordsOf(b).guestOut+' из «'+b.title+'». Место снова открыто для броней: перерыв на уборку вашим персоналом уже заложен между бронями.':wordsOf(b).guestOut+' из «'+b.title+'». Когда ваш персонал уберёт, нажмите «'+wordsOf(b).ready+'», и можно будет принимать следующих гостей.'),bookingId,t,b.property_id,bookingId),
@@ -1193,9 +1223,9 @@ export class RentalService {
         this.query("UPDATE applications SET status='rejected' WHERE job_id IN(SELECT id FROM cleaning_jobs WHERE booking_id=? AND status IN ('open','assigned') AND start<?) AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",bookingId,t-60,bookingId),
         this.query("UPDATE cleaning_jobs SET start=?,end=?,assigned_to=NULL,status='open' WHERE booking_id=? AND status IN ('open','assigned') AND start<? AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",again.start,again.end,bookingId,t-60,bookingId),
         this.query('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=? AND actual_checkout IS NULL AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status=\'completed\')',t,bookingId,bookingId),this.audit(bookingId,'booking.checkout_confirmed')]);
-      if(!result[0].meta.changes)throw new DomainError('Выезд уже обрабатывается. Обновите данные.',409);await this.notify(b.guest_id,this.execution?venueOr(b,'Выезд подтверждён. Спасибо, что выбрали нас.',wordsOf(b).leaveOk+'. Спасибо, что выбрали нас.'):venueOr(b,'Владелец подтвердил освобождение жилья. Проживание завершено.','Владелец подтвердил '+wordsOf(b).leaveLow+'. '+wordsOf(b).done+'.'),'checkout-confirmed:'+bookingId,'guest').run();
+      if(!result[0].meta.changes)throw new DomainError('Выезд уже обрабатывается. Обновите данные.',409);if(!byGuest)await this.notify(b.guest_id,this.execution?venueOr(b,'Выезд подтверждён. Спасибо, что выбрали нас.',wordsOf(b).leaveOk+'. Спасибо, что выбрали нас.'):venueOr(b,'Владелец подтвердил освобождение жилья. Проживание завершено.','Владелец подтвердил '+wordsOf(b).leaveLow+'. '+wordsOf(b).done+'.'),'checkout-confirmed:'+bookingId,'guest').run();
       // «Как гость оставил жильё?»: one tap for the owner, the executor's photos come in by themselves (lib/stay-handover.ts).
-      await this.notify(b.owner_id,venueOr(b,'Гость выехал из «'+b.title+'». Как он оставил жильё? Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.',wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.'),'handover-ask:'+bookingId,'owner').run();return {message:venueOr(b,'Выезд подтверждён. Жильё ожидает уборки и проверки.',wordsOf(b).leaveOk+(quickTurn&&ownStaffHere?'. Место снова открыто для броней.':'. Объект ожидает уборки и проверки.'))};
+      await this.notify(b.owner_id,venueOr(b,(byGuest?'Гость отметил выезд из «':'Гость выехал из «')+b.title+'». Как он оставил жильё? Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.',wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.'),'handover-ask:'+bookingId,'owner').run();return {message:venueOr(b,'Выезд подтверждён. Жильё ожидает уборки и проверки.',wordsOf(b).leaveOk+(quickTurn&&ownStaffHere?'. Место снова открыто для броней.':'. Объект ожидает уборки и проверки.'))};
     }
     if(body.action==='confirm') {
       await assertPilotAllowed(this,'booking',b.property_id,undefined,true);
@@ -1634,7 +1664,7 @@ export class RentalService {
       const approveGate=this.execution?" AND EXISTS(SELECT 1 FROM property_policies WHERE property_id=cleaning_jobs.property_id AND version=? AND auto_assign=1 AND auto_confirm=1 AND (mandate_until=0 OR mandate_until>?))":'';
       const r=await this.db.batch([this.query("UPDATE cleaning_jobs SET status='completed' WHERE id=? AND status='submitted' AND version=?"+approveGate,jobId,j.version,...(this.execution?[this.execution.policyVersion,now()]:[])),this.query("UPDATE property_operations SET readiness='ready',version=version+1,updated_at=? WHERE property_id=? AND readiness='inspection' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?)))",now(),j.property_id,jobId,j.property_id,now()),this.notify(j.assigned_to,(this.execution?'ИИ-администратор принял уборку по фотоотчёту.':(j.booking_id?'Владелец принял уборку.':'Заказчик принял уборку.'))+(j.fee>0?(j.booking_id?' Владелец переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.':' Заказчик переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.')+(payTo?'':' Укажите номер Kaspi: задание, кнопка «Указать Kaspi».'):''),'approved:'+jobId,'cleaner'),this.audit(jobId,'job.completed')]);
       if(!r[0].meta.changes) throw new DomainError('Нет отчёта для приёмки.',409);
-      if((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',j.property_id))?.readiness==='ready')await afterReady(this.db,j.property_id);
+      if((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',j.property_id))?.readiness==='ready'){await afterReady(this.db,j.property_id);await this.arrivalsAfterReady(j.property_id);}
       const advice=await this.priceAdviceAfterReady(j.property_id);
       return {message:'Работа принята.'+(j.fee>0&&j.assigned_to&&j.assigned_to!==j.owner_id?' Переведите исполнителю '+tenge(j.fee)+' напрямую'+(payTo?' на Kaspi '+payoutPhoneText(payTo.phone)+' ('+payTo.recipient+')':'')+' и отметьте «Оплатил уборку».':'')+(advice?' ИИ-администратор посмотрел спрос и предлагает новую цену, решение за вами.':''),priceSuggestion:advice};
     }
