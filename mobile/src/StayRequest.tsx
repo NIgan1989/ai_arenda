@@ -1,5 +1,6 @@
 import {dateText,forms,L,t as tr} from '../../lib/i18n';
 import {prepayLabel} from '../../lib/prepay';
+import {stayQuestions} from '../../lib/stay-path';
 import type {HomeAsk} from '../../lib/home-ask';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Thinking} from './Thinking';
@@ -112,7 +113,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   const idx=sessions.reduce((best,x,i)=>Math.abs(x.from-minute)<Math.abs((sessions[best]?.from??1e9)-minute)?i:best,0);return settleSession(day,idx,opened,sessions);});
  const [occasion,setOccasion]=useState(()=>OCCASIONS.some(([id])=>id===initial?.occasion)?String(initial!.occasion):'');
  const [guests,setGuests]=useState(()=>Math.min(cap,Math.max(1,Number(initial?.guests)||(hall?Math.min(cap,least||20):1))));
- const [quote,setQuote]=useState<Row|null>(null),[checking,setChecking]=useState(false),[error,setError]=useState(''),[sheet,setSheet]=useState<''|'price'|'risk'|'when'|'occasion'|'start'|'service'>('');
+ const [quote,setQuote]=useState<Row|null>(null),[checking,setChecking]=useState(false),[error,setError]=useState(''),[sheet,setSheet]=useState<''|'price'|'risk'|'how'|'when'|'occasion'|'start'|'service'>('');
  // A car place (2026-11-28): the guest picks a service, it takes its own minutes, and names the car and its number.
  const services=useMemo<VenueService[]>(()=>servicesOf(property.details),[property.details]);
  const [serviceIdx,setServiceIdx]=useState(0),[car,setCar]=useState(''),service=services[serviceIdx]||null;
@@ -162,8 +163,10 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
    :error?<Text accessibilityRole="alert" style={p.error}>{error}</Text>
    :<View style={p.wait}><Thinking size="sm"/><Text style={p.fact}>{tr('Проверяем свободное время и цену…')}</Text></View>}
   {!!perk&&<Text style={p.note}>{perk}</Text>}
+  {/* 2026-12-01: a guest must understand payment and keys before sending, without asking the chat. */}
+  {!hall&&!bath&&<LineRow title={tr('Оплата и ключи')} value={tr('Перевод владельцу в Kaspi, карта не нужна')} onPress={()=>setSheet('how')}/>}
   {hall&&guests<least&&<Text style={p.note}>{tr('Наименьший заказ зала: {least} гостей.',{least})}</Text>}
-  <Text style={p.note}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места. Деньги сейчас не списываются.'):tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами проживания. Деньги сейчас не списываются.'))}</Text>
+  <Text style={p.note}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места. Деньги сейчас не списываются.'):tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами проживания. Сейчас платить не нужно.'))}</Text>
   <SwipeConfirm label={tr('Проведите: отправить заявку')} disabled={!ready} onConfirm={()=>{if(quote)onConfirm({...body(),expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true});}}/>
   <PopSheet visible={sheet==='when'} title={tr('Когда')} onClose={()=>setSheet('')} footer={<Send title={tr('Готово')} disabled={false} busy={false} onPress={()=>setSheet('')}/>}>
    <Days label={tr('Дата')} value={when.day} now={now} disabled={busy} onChange={day=>setWhen(settleSession(day,when.idx,now,sessions))}/>
@@ -191,6 +194,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
    <View style={p.tasks}>{OCCASIONS.map(([id,title])=>{const on=id===occasion;return <Pressable key={id} accessibilityRole="radio" accessibilityState={{selected:on}} onPress={()=>{setOccasion(id);setSheet('');}} style={[p.task,on&&p.on]}><Text style={[p.taskText,on&&p.onText]}>{title}</Text></Pressable>;})}</View>
   </PopSheet>
   <PopSheet visible={sheet==='risk'} title={bath?tr('Место не проверено'):tr('Жильё не проверено')} onClose={()=>setSheet('')}><Text style={p.fact}>{tr('Сервис не сверял документ о праве владельца сдавать это жильё. Бронируя, вы принимаете этот риск.')}</Text><Text style={p.fact}>{tr('Платите только по реквизитам в карточке брони.')}</Text></PopSheet>
+  <PopSheet visible={sheet==='how'} title={tr('Как проходит бронь')} onClose={()=>setSheet('')}>{stayQuestions(property).slice(0,4).map(item=><View key={item.q} style={p.how}><Text style={p.howQ}>{item.q}</Text><Text style={p.fact}>{item.a}</Text></View>)}</PopSheet>
   <PopSheet visible={sheet==='price'&&!!quote} title={tr('Цена')} onClose={()=>setSheet('')}>{!!quote&&<>
    <Text style={p.span}>{recordSpan(span.start,span.end)}</Text>
    <View style={p.sum}><Text style={p.amount}>{money(quote.amount)}</Text>{hall?(perGuest>0&&<Text style={p.sumNote}>{tr('{price} за гостя × {n}.',{price:money(perGuest),n:Math.max(guests,least)})}</Text>):<Text style={p.sumNote}>{quote.periods} × {money(quote.price)} · {tr(quote.unitLabel)}</Text>}</View>
@@ -250,7 +254,7 @@ const p=StyleSheet.create({
  hallTimes:{gap:8},hallTime:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:H.primary,paddingHorizontal:12,borderRadius:R.md,backgroundColor:C.surfaceAlt},hallTimeOn:{backgroundColor:C.ink},hallTimeGone:{opacity:0.4},hallTimeTitle:{...type.body,color:C.ink},hallTimeTitleOn:{color:C.surface},hallTimeNote:{...type.caption,color:C.muted},
  segments:{flexDirection:'row',gap:4,padding:4,borderRadius:R.lg,backgroundColor:C.surfaceAlt},segment:{flex:1,minHeight:H.primary,paddingHorizontal:4,borderRadius:R.md,alignItems:'center',justifyContent:'center'},segmentOn:{backgroundColor:C.surface},segmentTitle:{...type.label,color:C.inkSoft,fontWeight:'600'},segmentNote:{...type.caption,color:C.muted},
  fixed:{...type.label,color:C.inkSoft},
- total:{gap:8,padding:16,borderRadius:R.lg,backgroundColor:C.accentSoft},span:{...type.label,color:C.ink,fontWeight:'600'},sum:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',columnGap:12,rowGap:4},amount:{...type.heading,color:C.ink,fontWeight:'600',letterSpacing:-.5},sumNote:{...type.caption,color:C.inkSoft},fact:{...type.label,color:C.inkSoft},error:{...type.label,color:C.danger},wait:{flexDirection:'row',alignItems:'center',gap:8},
+ total:{gap:8,padding:16,borderRadius:R.lg,backgroundColor:C.accentSoft},span:{...type.label,color:C.ink,fontWeight:'600'},sum:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',columnGap:12,rowGap:4},amount:{...type.heading,color:C.ink,fontWeight:'600',letterSpacing:-.5},sumNote:{...type.caption,color:C.inkSoft},fact:{...type.label,color:C.inkSoft},how:{gap:2,paddingVertical:8},howQ:{...type.label,color:C.ink,fontWeight:'600'},error:{...type.label,color:C.danger},wait:{flexDirection:'row',alignItems:'center',gap:8},
  consent:{flexDirection:'row',alignItems:'flex-start',gap:12,minHeight:H.touch},box:{width:24,height:24,borderRadius:R.xs,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},boxOn:{backgroundColor:C.accent,borderColor:C.accent},tick:{...type.label,color:C.onAccent,fontWeight:'600'},consentText:{...type.label,color:C.ink,flex:1},
  send:{minHeight:H.primary,borderRadius:R.md,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:16},sendOff:{backgroundColor:C.surfaceAlt},sendText:{...type.body,color:C.onAccent,fontWeight:'600'},
  tasks:{flexDirection:'row',flexWrap:'wrap',gap:8},task:{minHeight:H.compact,paddingVertical:8,paddingHorizontal:12,borderWidth:1,borderColor:C.line,borderRadius:R.full,backgroundColor:C.surface,justifyContent:'center'},taskOn:{borderColor:C.accentLine,backgroundColor:C.accentSoft},taskText:{...type.label,color:C.inkSoft},

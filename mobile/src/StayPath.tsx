@@ -8,11 +8,12 @@ import type {Row} from './model';
 
 // «Этапы брони» (the tester's notes of 2026-11-29; the owner asked for a business tone the same day): the guest sees the whole way of a booking at once, the step
 // they are on in bold with what to do, the others in one quiet line each. Words: lib/stay-path.ts.
+// 2026-12-01: the tester could not read the next steps (cut to one line with «…»). Every step now opens by a tap; the current one is open.
 export function StayPath({booking,now}:{booking:Row;now:number}){
- const steps=stayPath(booking,now);
+ const steps=stayPath(booking,now),[open,setOpen]=useState<string[]>([]);
  if(!steps.length)return null;
- return <View accessibilityLabel={t('Этапы брони')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Этапы брони')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done';
-  return <View key={step.id} style={p.row}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><Text style={[p.title,!on&&p.titleQuiet]}>{step.title}</Text>{(on||done&&step.id==='pay')&&<Text style={p.note}>{step.note}</Text>}{!on&&!done&&<Text numberOfLines={1} style={p.noteQuiet}>{step.note}</Text>}</View></View>;})}</View>;
+ return <View accessibilityLabel={t('Этапы брони')} style={p.box}><Text accessibilityRole="header" style={p.head}>{t('Этапы брони')}</Text>{steps.map((step,i)=>{const on=step.state==='now',done=step.state==='done',shown=on||open.includes(step.id);
+  return <Pressable key={step.id} accessibilityRole="button" accessibilityState={{expanded:shown}} disabled={on} onPress={()=>setOpen(v=>v.includes(step.id)?v.filter(x=>x!==step.id):[...v,step.id])} style={({pressed})=>[p.row,pressed&&{opacity:.7}]}><View style={p.rail}><View style={[p.dot,done&&p.dotDone,on&&p.dotNow]}>{done?<Text style={p.tick}>✓</Text>:<Text style={[p.num,on&&p.numNow]}>{i+1}</Text>}</View>{i<steps.length-1&&<View style={[p.line,done&&p.lineDone]}/>}</View><View style={p.words}><View style={p.titleRow}><Text style={[p.title,!on&&p.titleQuiet,p.grow]}>{step.title}</Text>{!on&&<Text style={[p.chevron,shown&&p.chevronUp]}>⌄</Text>}</View>{shown&&<Text style={on?p.note:p.noteOpen}>{step.note}</Text>}</View></Pressable>;})}</View>;
 }
 
 // «Как проходит заселение» on the page of a home: one row that opens the answers to the questions guests ask.
@@ -34,7 +35,8 @@ const p=StyleSheet.create({
  line:{flex:1,width:1.5,minHeight:12,backgroundColor:C.lineStrong,marginVertical:2},lineDone:{backgroundColor:C.success},
  words:{flex:1,minWidth:0,paddingBottom:12},
  title:{...type.body,color:C.ink,fontWeight:'600'},titleQuiet:{color:C.inkSoft,fontWeight:'500'},
- note:{...type.label,color:C.inkSoft,marginTop:2},noteQuiet:{...type.caption,color:C.muted,marginTop:2},
+ note:{...type.label,color:C.inkSoft,marginTop:2},noteOpen:{...type.label,color:C.muted,marginTop:2},
+ titleRow:{flexDirection:'row',alignItems:'center',gap:8},grow:{flex:1},
  faq:{marginTop:12,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  faqHead:{flexDirection:'row',alignItems:'center',minHeight:T.control.touch,paddingTop:8},
  faqTitle:{...type.body,flex:1,color:C.ink,fontWeight:'600'},
