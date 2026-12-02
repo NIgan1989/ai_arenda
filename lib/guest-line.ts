@@ -14,6 +14,11 @@ type Row = Record<string, any>;
 export function guestLine(b: Row | null | undefined, now: number, paymentMode?: string): string | null {
   if (!b) return null;
   if (b.status === 'requested') return t('Ждём ответа владельца.');
+  const w0 = wordsOf(b);
+  // Said at the door, not yet let in (guest audit 2026-12-02: the card wrote «Вы в жилье» with «Не могу попасть» under it).
+  if (b.status === 'confirmed' && b.terms?.checkin_reported_at && !b.terms?.actual_checkin) return b.payment_status === 'owner_verified' ? t('Ждём владельца: он подтвердит {arriveAcc}', {arriveAcc: w0.arriveAcc}) : t('Ждём владельца: он проверит перевод и подтвердит {arriveAcc}', {arriveAcc: w0.arriveAcc});
+  // Said «я выехал»: the card says so at once and what comes next (it kept the timer and «Сфотографируйте жильё»).
+  if (b.status === 'confirmed' && b.terms?.checkout_reported_at && !b.terms?.actual_checkout) return Number(b.terms?.deposit) > 0 ? t('{leave} отмечен. Владелец проверит жильё и вернёт депозит {sum} в течение 3 рабочих дней', {leave: w0.leave, sum: tenge(Number(b.terms.deposit))}) : t('{leave} отмечен. Владелец проверит жильё', {leave: w0.leave});
   const step = guestSteps(b, now, paymentMode).find(s => s.id !== 'late');
   if (!step) return null;
   const w = wordsOf(b);
@@ -24,13 +29,14 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
     // «Всё готово» is said when all three are there, otherwise the line names what is still waited for.
     const arrive = ' → ' + w.arrive + ' ' + threadWhen(b.start, now);
     // Paid at the arrival (lib/prepay.ts): nothing is owed yet, the details open 15 minutes before it.
-    if (b.payment_status !== 'owner_verified' && dueNow(b, now).phase === 'prepay') return (prepayOf(b.terms) ? (dueNow(b, now).sum ? t('Владелец проверяет перевод предоплаты') : t('Предоплата получена, остальное при заселении')) : t('Оплата при заселении: номер Kaspi владельца откроется за 15 минут до {arrive}', { arrive: w.arriveGen })) + arrive;
+    if (b.payment_status !== 'owner_verified' && dueNow(b, now).phase === 'prepay') return (prepayOf(b.terms) ? (dueNow(b, now).sum ? t('Владелец проверяет перевод предоплаты') : t('Предоплата получена, остальное при заселении')) : t('Платите на месте: номер Kaspi откроется за 15 минут до {arrive}', { arrive: w.arriveGen })) + arrive;
     if (b.payment_status !== 'owner_verified') return t('Владелец проверяет перевод и подтвердит оплату') + arrive;
     // The deposit is paid only at the door, together with the rest (2026-11-28): before it opens nothing is to check.
     if (b.terms?.deposit > 0 && b.terms?.deposit_status === 'pending' && !b.terms?.deposit_reported_at && !checkinOpen(Number(b.start), now, b.terms?.early_checkin_at)) return t('Депозит {sum} — при заселении', { sum: tenge(Number(b.terms.deposit)) }) + arrive;
     if (b.terms?.deposit > 0 && b.terms?.deposit_status === 'pending') return t('Владелец проверяет перевод и подтвердит депозит') + arrive;
     return b.readiness === 'ready' ? t('Всё готово') + arrive : null;
   }
-  if (step.id === 'checkout') return w.youInside + ' → ' + w.leave + ' ' + threadWhen(b.end, now);
+  // Inside: the time of leaving is on the timer of the card, the line says how to leave (guest audit 2026-12-02).
+  if (step.id === 'checkout') return b.terms?.actual_checkin ? t('Когда уйдёте, проведите «{what}»', {what: w.swipeOut}) : w.youInside + ' → ' + w.leave + ' ' + threadWhen(b.end, now);
   return t('{done}. Оцените его, это помогает другим гостям.',{done:w.done});
 }

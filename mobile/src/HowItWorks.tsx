@@ -28,13 +28,15 @@ const FILM_ASPECT=9/16;
 const ROLES:Role[]=['guest','owner','cleaner'];
 
 export function HowItWorks({role}:{role:Role}){
- const order=[role,...ROLES.filter(r=>r!==role)],clips=order.filter(r=>!ROLE_FILMS[r]);
+ // The person's own role first: its short film, then the detailed one. The common film and the other roles are folded
+ // under one row (guest audit 2026-12-02: seven films in a row, the person's own was not first).
+ const others=ROLES.filter(r=>r!==role),[more,setMore]=useState(false),own=ROLE_FILMS[role];
+ const films=(r:Role)=>{const film=ROLE_FILMS[r];return film?[<Film key={r+':short'} url={film.short.url} poster={film.poster} title={t('Как это работает · {role}',{role:t(introRoleName[r])})} note={film.short.length+' · '+t(film.short.note)}/>,<Film key={r} url={film.url} poster={film.poster} title={t('Подробно · {role}',{role:t(introRoleName[r])})} note={film.length+' · '+t(film.note)}/>]:[<Group key={r} title={t('Короткие ролики')}><Row icon="play" title={t(introRoleName[r])} value={INTRO[r].length+' '+plural(INTRO[r].length,['ролик','ролика','роликов'],['clip','clips'],'ролик')} onPress={()=>showRoleIntro(r)}/></Group>];};
  return <View style={f.page}>
-  <Film url={FILM_URL} poster={poster} title={t('Как работает AiQonaq')} note={t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}/>
-  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r+':short'} url={film.short.url} poster={film.poster} title={t('Как это работает · {role}',{role:t(introRoleName[r])})} note={film.short.length+' · '+t(film.short.note)}/>:null;})}
-  {/* The long films, each step at its own pace: for those who want every detail (2026-12-02). */}
-  {order.map(r=>{const film=ROLE_FILMS[r];return film?<Film key={r} url={film.url} poster={film.poster} title={t('Подробно · {role}',{role:t(introRoleName[r])})} note={film.length+' · '+t(film.note)}/>:null;})}
-  {clips.length>0&&<Group title={t('Короткие ролики')}>{clips.map(r=>{const n=INTRO[r].length;return <Row key={r} icon="play" title={t(introRoleName[r])} value={n+' '+plural(n,['ролик','ролика','роликов'],['clip','clips'],'ролик')} onPress={()=>showRoleIntro(r)}/>;})}</Group>}
+  {films(role)}
+  {!own&&<Film url={FILM_URL} poster={poster} title={t('Как работает AiQonaq')} note={t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}/>}
+  <Group><Row icon="play" open={more} title={more?t('Скрыть другие роли'):t('Другие роли и общий фильм')} onPress={()=>setMore(v=>!v)}/></Group>
+  {more&&<>{!!own&&<Film url={FILM_URL} poster={poster} title={t('Как работает AiQonaq')} note={t('4:49 · бронь от поиска до расчёта глазами гостя, владельца и исполнителя')}/>}{others.flatMap(films)}</>}
  </View>;
 }
 

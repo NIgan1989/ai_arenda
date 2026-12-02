@@ -98,7 +98,8 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  let pics:string[]=[];try{pics=Array.isArray(item.property_photos)?item.property_photos:JSON.parse(item.property_photos||'[]');}catch{pics=[];}
  // A finished stay not yet rated waits for the guest: «Мои брони · 1 ждёт вас» on the map counts it, so the row says why (2026-11-29).
  const rating=kind==='booking'&&role==='guest'&&item.guest_id===userId&&clock>0&&canRate(item,clock);
- const status=rating?{label:wordsOf(item).rate,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
+ // Opened, the card asks once, in its «Оцените» row; the status says what happened (guest audit 2026-12-02).
+ const status=rating?{label:compact&&!unfolded?wordsOf(item).rate:wordsOf(item).done,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
  const total=thread?thread.steps.length:flow.labels.length,done=thread?thread.finished:flow.done,step=Math.min(thread?thread.current:flow.current,total-1),line=flow.stopped?flow.hint:thread?thread.line:own||flow.hint;
  // «Маршрут» to the home on our map, for the guest from a day before the arrival till leaving (2026-11-29).
  const all=[...actions,!!onRoute&&{title:t('Маршрут'),kind:'side' as const,row:true,onPress:onRoute}].filter(Boolean) as RecordAction[],main=all.find(a=>a.kind==='main'),rowed=all.filter(a=>a.row&&a!==main),rest:Maybe<RecordAction>[]=[...all.filter(a=>a!==main&&!rowed.includes(a)),!!onMap&&{title:t('Показать на карте'),kind:'side' as const,icon:'map' as const,onPress:onMap}];

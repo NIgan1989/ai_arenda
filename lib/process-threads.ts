@@ -263,13 +263,16 @@ export function tripThread(b: Row, now: number, paymentMode?: string): ProcessTh
   const terms: Row = b.terms || {}, w = wordsOf(b);
   const confirmed = ['confirmed', 'completed'].includes(b.status), paid = b.payment_status === 'owner_verified';
   const left = Number(b.amount) - (Number(terms.paid_amount) || 0), depositDue = Number(terms.deposit) > 0 && terms.deposit_status === 'pending';
-  const told = (left <= 0 || !!terms.payment_reported_at) && (!depositDue || !!terms.deposit_reported_at), canPay = (left > 0 || depositDue) && !told;
+  const told = (left <= 0 || !!terms.payment_reported_at) && (!depositDue || !!terms.deposit_reported_at), owed = (left > 0 || depositDue) && !told;
+  // Paid at the door (lib/prepay.ts): nothing is the guest's to do before the owner's Kaspi number opens 15 minutes before
+  // the arrival (guest audit 2026-12-02: «Нужно ваше решение: переведите» came two days early).
+  const canPay = owed && dueNow(b, now).sum > 0, later = owed && !canPay;
   // After the end of the stay the check-in can no longer be reported (lib/guest-trips.ts): the guest is led to the checkout.
   const inside = !!terms.actual_checkin, out = !!terms.actual_checkout || b.status === 'completed', over = !inside && now >= b.end;
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: 'owner', at: b.created_at, note: confirmed ? tr('Бронь подтверждена') : tr('Ждём ответа владельца') },
-    { key: 'pay', label: tr('Оплата'), by: canPay ? 'you' : 'owner',
-      note: paid && !depositDue ? tr('Оплата подтверждена') : canPay ? (left > 0 && depositDue ? tr('Переведите владельцу оплату и депозит и нажмите «Я оплатил»') : left > 0 ? tr('Переведите оплату владельцу и нажмите «Я оплатил»') : tr('Переведите депозит владельцу, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) : tr('Владелец проверяет перевод и подтвердит') },
+    { key: 'pay', label: tr('Оплата'), by: owed ? 'you' : 'owner',
+      note: paid && !depositDue ? tr('Оплата подтверждена') : later ? tr('Платите на месте: номер Kaspi откроется за 15 минут до {arriveGen}',{arriveGen:w.arriveGen}) : canPay ? (left > 0 && depositDue ? tr('Переведите владельцу оплату и депозит и нажмите «Я оплатил»') : left > 0 ? tr('Переведите оплату владельцу и нажмите «Я оплатил»') : tr('Переведите депозит владельцу, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) : tr('Владелец проверяет перевод и подтвердит') },
     { key: 'checkin', label: w.arrive, by: 'you', at: b.start,
       note: inside ? w.youIn : over ? tr('Срок брони закончился') : terms.checkin_reported_at ? tr('Владелец подтверждает {arriveAcc}',{arriveAcc:w.arriveAcc}) : tr('{label} в {when}',{label:w.arrive,when:threadWhen(b.start, now)}) },
     { key: 'stay', label: w.stay, by: 'you', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined, note: w.youInside },

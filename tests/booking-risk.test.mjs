@@ -28,7 +28,7 @@ test('the owner sees the risk on the request and can confirm it with the advised
   const row=f.db.raw.prepare('SELECT * FROM booking_risks WHERE booking_id=?').get(id);
   assert.equal(row.level,'medium');assert.equal(row.deposit_advice,5000);assert.equal(row.held,0);
   assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe=?").get('owner:booking:'+id).body,/Риск средний/);
-  assert.ok(f.db.raw.prepare("SELECT 1 FROM notifications WHERE dedupe=?").get('guest:phone-ask:'+id),'the guest is asked to verify the phone');
+  assert.ok(f.db.raw.prepare("SELECT 1 FROM notifications WHERE dedupe=?").get('guest:phone-ask:'+f.guest.userId),'the guest is asked to verify the phone');
   const card=(await f.owner.roleState('owner')).approvals.find(c=>c.id==='booking:'+id);
   assert.equal(card.risk.label,'Риск средний');assert.equal(card.depositLabel.replace(/\s/g,' '),'С депозитом 5 000 ₸');
   assert.match(card.risk.advice,/возвратный депозит 5\s000\s₸/);

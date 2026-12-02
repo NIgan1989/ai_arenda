@@ -59,6 +59,8 @@ export function noticeIn(l:Lang,body:string){
 type Held={bookings?:{id?:unknown;changes?:{id?:unknown}[]|null}[];jobs?:{id?:unknown}[];applications?:{id?:unknown;job_id?:unknown}[]};
 export function noticeOpen(dedupe:unknown,data:Held|null|undefined):{kind:'booking'|'job';id:string}|null{
  if(typeof dedupe!=='string')return null;
+ // «Подтвердите телефон» is about the profile, not a booking (guest audit 2026-12-02): App opens the profile.
+ if(/(^|:)phone-ask:/.test(dedupe))return null;
  const bookings=data?.bookings||[],jobs=data?.jobs||[];
  for(const part of dedupe.split(/[:",\[\]]+/).slice(2,10)){
   if(!part)continue;

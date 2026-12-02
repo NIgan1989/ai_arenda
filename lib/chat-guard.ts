@@ -45,4 +45,4 @@ export function chatGuard(text:string,o:{phoneOpen:boolean}):ChatGuard{
  return {ok:true};
 }
 /** The guest's reminder under the chat. */
-export const chatPayNote=()=>tr('Платите только по реквизитам из карточки брони. Если просят перевести на другой номер или по ссылке, нажмите «Есть проблема».');
+export const chatPayNote=()=>tr('Платите только по реквизитам из карточки брони. Если просят перевести на другой номер или по ссылке, нажмите «Есть проблема» в карточке брони.');

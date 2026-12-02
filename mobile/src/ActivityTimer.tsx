@@ -42,7 +42,8 @@ export function ActivityTimer({kind,item,compact=false}:{kind:'booking'|'job';it
   {clock.phase==='waiting'?<Text style={a.wait}>{kind==='booking'?(isHome(item)?tr('Таймер пойдёт с фактического заезда.'):tr('Таймер пойдёт, когда отметят {arriveAcc}.',{arriveAcc:wordsOf(item).arriveAcc})):tr('Таймер пойдёт, когда исполнитель нажмёт «Начать уборку».')}</Text>
   :<View style={a.top}><Text accessibilityLiveRegion="none" style={[a.digits,late&&a.red]}>{digits}</Text><Text style={a.note}>{note}</Text></View>}
   {bar}
-  <View style={a.row}><Text style={a.end}>{tr('Начало')}{' '}<Text style={a.endB}>{clock.started?at(clock.started):'—'}</Text></Text><Text style={a.end}>{clock.phase==='stopped'&&clock.stopped?<>{tr('Конец')}{' '}<Text style={a.endB}>{at(clock.stopped)}</Text></>:<>{tr('Срок')}{' '}<Text style={a.endB}>{at(clock.deadline)}</Text>{late&&<>{' '}{tr('· сейчас')}{' '}<Text style={a.endB}>{hm(t)}</Text></>}</>}</Text></View>
+  {/* A booking has its arrival and leaving in the card's own box: the timer says the time once (guest audit 2026-12-02). */}
+  {kind!=='booking'&&<View style={a.row}><Text style={a.end}>{tr('Начало')}{' '}<Text style={a.endB}>{clock.started?at(clock.started):'—'}</Text></Text><Text style={a.end}>{clock.phase==='stopped'&&clock.stopped?<>{tr('Конец')}{' '}<Text style={a.endB}>{at(clock.stopped)}</Text></>:<>{tr('Срок')}{' '}<Text style={a.endB}>{at(clock.deadline)}</Text>{late&&<>{' '}{tr('· сейчас')}{' '}<Text style={a.endB}>{hm(t)}</Text></>}</>}</Text></View>}
  </View>;
 }
 const a=StyleSheet.create({
