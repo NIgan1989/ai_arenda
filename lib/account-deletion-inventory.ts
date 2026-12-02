@@ -100,7 +100,7 @@ export const accountDeletionColumns:Record<string,string>={
  "delivery_links": "hash,user_id,role,expires_at,used_at",
  "delivery_outbox": "id,notification_id,user_id,role,channel,status,attempts,available_at,lease_until,lease_token,provider_reference,last_error,created_at,sent_at,delivered_at,read_at",
  "discussion_blocks": "room_id,blocker_id,blocker_role,created_at",
- "discussion_messages": "seq,room_id,sender_id,sender_role,body,request_key,created_at,photo_data,reply_to,audio_data,audio_ms,place",
+ "discussion_messages": "seq,room_id,sender_id,sender_role,body,request_key,created_at,photo_data,reply_to,audio_data,audio_ms,place,listing_id",
  "discussion_rooms": "id,entity_kind,entity_id,channel,membership_key,members,title,created_at",
  "discussion_visits": "room_id,user_id,role,last_seq,seen_at,typing_until,pinned_at,shelved_at,cleared_seq",
  "chat_calls": "id,room_id,caller_id,caller_role,callee_id,callee_role,status,caller_session,callee_session,caller_seen,callee_seen,created_at,answered_at,ended_at,caller_audio,callee_audio,end_reason",
