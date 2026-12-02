@@ -69,25 +69,45 @@ test('a paid guest who does not come is asked, then the owner decides without th
  }finally{f.db.close();}
 });
 
-test('with the autopilot a no-show is released; «Задерживаюсь на час» moves the arrival and starts over',async()=>{
+test('with the autopilot a no-show of a stay paid at the door is released; «Задерживаюсь на час» moves the arrival and starts over',async()=>{
  const f=await fixture();try{
-  paid(f);autopilot(f);at(f,-1000);
+  // Paid at the door (lib/prepay.ts 0%): nothing was sent before the arrival.
+  f.db.raw.prepare('UPDATE booking_terms SET prepay_percent=0 WHERE booking_id=?').run(f.booking);autopilot(f);at(f,-1000);
   await sweepStays(f.db,{});assert.equal(watch(f).arrival_step,1);
   // The guest answers: one hour later. The questions start over from the new time.
   assert.match((await f.guest.bookingAction(f.booking,{action:'report_late'})).message,/Владелец предупреждён/);
   assert.equal(booking(f).late_count,1);assert.ok(booking(f).arrival_eta>now()+3000);assert.equal(watch(f).arrival_step,0);
   assert.equal(notes(f,'owner','owner:guest-late:%'),1);
   await sweepStays(f.db,{});assert.equal(booking(f).status,'confirmed');
-  // Still nobody an hour and a half after the new time: the stay is released.
+  // Still nobody an hour and a half after the new time, and no money sent: the stay is released.
   f.db.raw.prepare('UPDATE bookings SET start=? WHERE id=?').run(now()-3000,f.booking);
   f.db.raw.prepare('UPDATE booking_terms SET arrival_eta=? WHERE booking_id=?').run(now()-1900,f.booking);
-  f.db.raw.prepare('UPDATE booking_terms SET paid_amount=(SELECT amount FROM bookings WHERE id=booking_id) WHERE booking_id=?').run(f.booking);
   assert.equal((await sweepStays(f.db,{})).released,1);
   assert.equal(booking(f).status,'cancelled');assert.equal(notes(f,'owner','owner:stay-no-show:%'),1);
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show:%'").get().body,/возвращать нечего|Оплаты не было|освободил/);
+ }finally{f.db.close();}
+});
+
+test('a prepaid no-show is never released by the AI: the owner marks «Гость не приехал» by the cancellation rules',async()=>{
+ const f=await fixture();try{
+  paid(f);autopilot(f);at(f,-1000);
+  f.db.raw.prepare('UPDATE booking_terms SET paid_amount=(SELECT amount FROM bookings WHERE id=booking_id) WHERE booking_id=?').run(f.booking);
+  // Too early to mark: the guest has not been asked yet.
+  at(f,-600);
+  await assert.rejects(f.owner.bookingAction(f.booking,{action:'no_show'}),/Отметить неявку можно с/);
+  await assert.rejects(f.guest.bookingAction(f.booking,{action:'no_show'}),e=>e.status===403);
+  at(f,-7300);
+  const r=await sweepStays(f.db,{});assert.equal(r.released,0);
+  assert.equal(booking(f).status,'confirmed');
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show-ask:%'").get().body,/Бронь оплачена, поэтому я её не снимаю.*«Гость не приехал»/);
+  assert.match((await f.owner.bookingAction(f.booking,{action:'no_show'})).message,/Неявка отмечена/);
+  assert.equal(booking(f).status,'cancelled');
   // Not coming is a late cancellation: the owner is asked to return only what the rules leave to the guest.
-  const terms=f.db.raw.prepare('SELECT paid_amount,refund_due,refund_recorded_at FROM booking_terms WHERE booking_id=?').get(f.booking);
+  const terms=f.db.raw.prepare('SELECT paid_amount,refund_due FROM booking_terms WHERE booking_id=?').get(f.booking);
   assert.ok(terms.refund_due!=null&&terms.refund_due<terms.paid_amount,'refund_due '+terms.refund_due+' of '+terms.paid_amount);
-  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show:%'").get().body,/у вас остаётся/);
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show:%'").get().body,/Неявка отмечена.*у вас остаётся/);
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'guest:stay-no-show:%'").get().body,/Владелец отметил/);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM audit_events WHERE entity_id=? AND action='booking.no_show_marked'").get(f.booking).n,1);
  }finally{f.db.close();}
 });
 

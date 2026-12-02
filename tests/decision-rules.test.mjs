@@ -20,7 +20,12 @@ test('every question has a default that keeps what the service did before',()=>{
 test('the owner and the guest each see and change only their own questions',async()=>{
  const f=await fixture();try{
   const owner=await rulesState(f.db,'owner','owner'),guest=await rulesState(f.db,'guest','guest');
-  assert.equal(owner.rules.length,10);assert.deepEqual(guest.rules.map(r=>r.key),['pay_remind']);
+  // «Отчёт ждёт сутки» is said under «Приёмка уборки», not as a row (2026-12-02).
+  assert.equal(owner.rules.length,9);assert.ok(!owner.rules.some(r=>r.key==='accept_day'));
+  // «Выезд гостя» says who confirms instead of a time; «Быстрая приёмка» hides while «Приёмка уборки» is off.
+  const left=owner.rules.find(r=>r.key==='guest_left');assert.equal(left.time,null);assert.equal(left.onLabel,'по слову гостя');assert.equal(left.offLabel,'только вы');
+  assert.ok((await set(f,'owner','owner','accept',{on:false})).rules.every(r=>r.key!=='accept_fast'));
+  assert.ok((await set(f,'owner','owner','accept',{on:true})).rules.some(r=>r.key==='accept_fast'));assert.deepEqual(guest.rules.map(r=>r.key),['pay_remind']);
   assert.deepEqual((await rulesState(f.db,'cleaner','cleaner')).rules,[]);
   assert.deepEqual(owner.rules.find(r=>r.key==='assign').choices,[[15,'15 мин'],[30,'30 мин'],[60,'1 ч']]);
   const saved=await set(f,'owner','owner','assign',{on:false});
