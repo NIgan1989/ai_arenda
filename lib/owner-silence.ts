@@ -18,13 +18,14 @@ const notice=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(
 const tenge=(n:number)=>Number(n).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
 const said=(r:D1Result[])=>r.some(x=>!!x?.meta?.changes);
 
-// The guest paid, came and said so. Ten minutes later the check-in is confirmed for the owner. A home that is not
+// The guest paid, came and said so. The guest's word is enough (2026-12-02): the check-in is confirmed at once, as soon
+// as the money and the home are there, whichever came last. A home that is not
 // marked ready is the owner's to answer at once; half an hour after the guest's word the service administrator is called.
 async function arrivals(db:D1Database,at:number,result:Row,admin:string[]){
  // Arrivals already asked about (the home is not ready) go after the ones not tried yet and take turns among
  // themselves, so fifty blocked homes never keep a ready home or a new guest out of the batch.
  const list=await rows(db,`SELECT b.id,b.guest_id,p.owner_id,p.title,${TYPE_SQL},t.checkin_reported_at reported,EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=b.guest_id AND n.dedupe='guest:silence-checkin-ask:'||b.id) asked FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id
-  WHERE b.status='confirmed' AND b.end>? AND t.checkin_reported_at IS NOT NULL AND t.checkin_reported_at<=? AND t.actual_checkin IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' ORDER BY asked,CASE asked WHEN 0 THEN t.checkin_reported_at ELSE RANDOM() END LIMIT 50`,at,at-CHECKIN_WAIT);
+  WHERE b.status='confirmed' AND b.end>? AND t.checkin_reported_at IS NOT NULL AND t.checkin_reported_at<=? AND t.actual_checkin IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' ORDER BY asked,CASE asked WHEN 0 THEN t.checkin_reported_at ELSE RANDOM() END LIMIT 50`,at,at);
  for(const b of list){
   const title=b.title||'жильё';
   try{

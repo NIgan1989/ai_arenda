@@ -82,7 +82,8 @@ test('under autopilot the guest report of leaving frees the flat; an owner answe
  for(const mode of ['manual','auto']){const f=await fixture();try{
   await matchingAction(f.owner,'owner','preference',{propertyId:f.property,mode});
   f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(now()-3600,now()+600,now()+6000,f.booking);
-  await f.guest.bookingAction(f.booking,{action:'report_checkout'});f.release();await checkAdministratorOwner(f.db,'owner');
+  // A report left open (the guest's own swipe frees the home at once, lib/service.ts report_checkout): the autopilot closes it.
+  f.db.raw.prepare('UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=?').run(now(),f.booking);f.release();await checkAdministratorOwner(f.db,'owner');
   const terms=f.db.raw.prepare('SELECT actual_checkout FROM booking_terms WHERE booking_id=?').get(f.booking),status=f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(f.booking).status;
   if(mode==='auto'){assert.ok(terms.actual_checkout);assert.equal(status,'completed');assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:administrator-checkout:%'").get().n,1);assert.ok(f.db.raw.prepare("SELECT id FROM audit_events WHERE entity_id=? AND actor_id='system:rental-policy' AND action LIKE '%checkout_confirmed%'").get(f.booking));}
   else{assert.equal(terms.actual_checkout,null);assert.equal(status,'confirmed');}
@@ -112,7 +113,7 @@ test('an automatic checkout stops if the autopilot is turned off while it runs',
  const {RentalService}=await load('service'),f=await fixture();try{
   await matchingAction(f.owner,'owner','preference',{propertyId:f.property,mode:'auto'});
   f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(now()-3600,now()+600,now()+6000,f.booking);
-  await f.guest.bookingAction(f.booking,{action:'report_checkout'});
+  f.db.raw.prepare('UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=?').run(now(),f.booking);
   const policy=f.db.raw.prepare('SELECT * FROM property_policies WHERE property_id=?').get(f.property),delegated=new RentalService(f.db,'owner',{propertyId:f.property,policyVersion:policy.version});
   // The owner switches to «Я сам» after the AI read the mandate but before its write lands.
   const read=delegated.one.bind(delegated);delegated.one=async(sql,...args)=>{const row=await read(sql,...args);if(/FROM property_policies/.test(sql))f.db.raw.prepare('UPDATE property_policies SET auto_assign=0 WHERE property_id=?').run(f.property);return row;};

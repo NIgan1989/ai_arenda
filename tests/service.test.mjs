@@ -15,6 +15,7 @@ for(const name of readdirSync('lib').filter(f=>f.endsWith('.ts')&&!f.endsWith('.
   writeFileSync(`outputs/test-lib/${name}.js`,compiled.replace(/from '(\.\/[^']+)'/g,(_,name)=>`from '${name.endsWith('.js')?name:name+'.js'}'`));
 }
 const {RentalService}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/service.js'));
+const {saveRule}=await import(pathToFileURL(process.cwd()+'/outputs/test-lib/decision-rules.js'));
 // «Тихие часы» move a cleaning that ends at night to the morning; these tests follow the real clock, so the rule is off
 // here as in tests/helpers/platform.mjs (tests/night-hours.test.mjs checks it). Otherwise a run at night fails.
 (await import(pathToFileURL(process.cwd()+'/outputs/test-lib/night-hours.js'))).nightRule.on=false;
@@ -520,8 +521,10 @@ test('check-in requires ready premises, owner-verified payment and the agreed de
     await assert.rejects(f.o.readinessAction(f.propertyId,{readiness:'ready',expectedVersion:3,note:'Проверено',inspected:true}),/выезд/);
   }finally{f.database.db.close();}
 });
-test('guest checkout report cannot release premises; cleaning and inspection gate readiness',async()=>{
+// With «Выезд гостя» off only the owner frees the home; on (the default) the guest's «Я выехал» frees it at once (tests/owner-silence.test.mjs).
+test('with «Выезд гостя» off a guest checkout report cannot release premises; cleaning and inspection gate readiness',async()=>{
   const f=await occupiedFixture();try{
+    await saveRule(f.database,'o','owner',{rule:'guest_left',on:false});
     await f.g.bookingAction(f.b.id,{action:'report_checkout'});
     assert.equal((await f.o.state()).bookings[0].status,'confirmed');
     f.database.db.prepare('UPDATE cleaning_jobs SET start=?,end=? WHERE id=?').run(f.t,f.t+5400,f.j.id);
@@ -699,8 +702,9 @@ test('cleaning timestamps survive service reload and report rework never restart
  }finally{f.database.db.close();}
 });
 
-test('guest checkout agreement requires owner inspection and rejection keeps premises occupied',async()=>{
+test('with «Выезд гостя» off the guest checkout needs the owner, and a rejection keeps premises occupied',async()=>{
  const f=await rentalFixture();try{
+  await saveRule(f.database,'o','owner',{rule:'guest_left',on:false});
   const b=await pendingStay(f);await f.o.bookingAction(b.id,{action:'confirm'});await f.o.bookingAction(b.id,{action:'paid'});await f.o.bookingAction(b.id,{action:'deposit_received'});
   await f.o.readinessAction(f.propertyId,{readiness:'ready',expectedVersion:1,inspected:true,note:'Inspected'});
   f.database.db.prepare('UPDATE bookings SET start=unixepoch()-300,end=unixepoch()+1800,occupied_until=unixepoch()+7200 WHERE id=?').run(b.id);

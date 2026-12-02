@@ -15,14 +15,23 @@ async function arrived(f,ready,ago){
 }
 const checkin=f=>f.db.raw.prepare('SELECT actual_checkin FROM booking_terms WHERE booking_id=?').get(f.booking).actual_checkin;
 
-test('a paid guest at the door is checked in after ten minutes of the owner\'s silence',async()=>{
+// One word is enough (2026-12-02): a paid guest's «Я заселился» starts the stay at once, the owner only hears it.
+test('a paid guest at the door is checked in by their own word, with no swipe of the owner',async()=>{
  const f=await fixture();try{
-  assert.match((await arrived(f,true,CHECKIN_WAIT-60)).message,/ИИ-администратор подтвердит сам/);
-  assert.equal((await sweepSilence(f.db,config)).checkedIn,0,'the owner still has time');assert.equal(checkin(f),null);
-  f.db.raw.prepare('UPDATE booking_terms SET checkin_reported_at=? WHERE booking_id=?').run(now()-CHECKIN_WAIT-5,f.booking);
-  assert.equal((await sweepSilence(f.db,config)).checkedIn,1);assert.ok(checkin(f));
-  assert.equal(notes(f,'guest','guest:silence-checkin-done:%').length,1);assert.equal(notes(f,'owner','owner:silence-checkin-done:%').length,1);
+  assert.match((await arrived(f,true,60)).message,/^Заселение подтверждено/);assert.ok(checkin(f));
+  assert.equal(f.db.raw.prepare('SELECT readiness FROM property_operations').get().readiness,'occupied');
+  assert.match(notes(f,'owner','owner:checkin-reported:%')[0],/Гость сообщил, что заселился/);
+  assert.match((await f.owner.bookingAction(f.booking,{action:'checkin'})).message,/уже подтверждено/);
   assert.equal((await sweepSilence(f.db,config)).checkedIn,0);
+ }finally{f.db.close();}
+});
+
+test('a guest who said «я заселился» before the money: the owner\'s «Деньги получены» starts the stay too',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare('UPDATE bookings SET start=? WHERE id=?').run(now()-60,f.booking);f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
+  assert.match((await f.guest.bookingAction(f.booking,{action:'report_checkin'})).message,/всё отметится само/);assert.equal(checkin(f),null);
+  await f.guest.bookingAction(f.booking,{action:'report_paid'});
+  assert.match((await f.owner.bookingAction(f.booking,{action:'received'})).message,/Гость заселился/);assert.ok(checkin(f));
  }finally{f.db.close();}
 });
 
@@ -43,9 +52,9 @@ test('a home not marked ready: the owner is asked at once, the service administr
   f.db.raw.prepare('UPDATE booking_terms SET checkin_reported_at=? WHERE booking_id=?').run(now()-CHECKIN_HANDOVER-5,f.booking);
   assert.equal((await sweepSilence(f.db,config)).escalated,1);assert.equal(notes(f,'admin','admin:silence-checkin:%').length,1);
   assert.equal((await sweepSilence(f.db,config)).escalated,0,'said once');
-  // The owner marks the home ready: the next round checks the guest in.
+  // The owner marks the home ready: the guest who already said «я на месте» is checked in at once.
   await f.owner.readinessAction(f.property,{readiness:'ready',inspected:true});
-  assert.equal((await sweepSilence(f.db,config)).checkedIn,1);assert.ok(checkin(f));
+  assert.ok(checkin(f));assert.equal((await sweepSilence(f.db,config)).checkedIn,0);
  }finally{f.db.close();}
 });
 
@@ -104,16 +113,28 @@ test('unpaid accepted cleaning: the cleaner hears after a day, the service admin
 
 // The guest left, the money the owner holds for the guest.
 const terms=f=>f.db.raw.prepare('SELECT * FROM booking_terms WHERE booking_id=?').get(f.booking);
-async function left(f,ago){
- await arrived(f,true,7200);await f.owner.bookingAction(f.booking,{action:'checkin'});
- const said=await f.guest.bookingAction(f.booking,{action:'report_checkout'});
+// word: the guest swipes «Я выехал»; without it the report is left open, as when the home could not be freed at once.
+async function left(f,ago,word=false){
+ await arrived(f,true,7200);
+ const said=word?await f.guest.bookingAction(f.booking,{action:'report_checkout'}):{message:''};
  f.db.raw.prepare('UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=?').run(now()-ago,f.booking);
  return said;
 }
 
-test('a guest who said they left is checked out after half an hour of the owner\'s silence',async()=>{
+test('a guest\'s «Я выехал» frees the home at once, the owner only checks how it was left',async()=>{
  const f=await fixture();try{
-  assert.match((await left(f,CHECKOUT_WAIT-60)).message,/ИИ-администратор подтвердит сам/);
+  assert.match((await left(f,0,true)).message,/^Выезд подтверждён/);
+  assert.ok(terms(f).actual_checkout);assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(f.booking).status,'completed');
+  assert.match(notes(f,'owner','owner:handover-ask:%')[0],/Гость отметил выезд/);
+  assert.equal(notes(f,'owner','owner:checkout-reported:%').length,0,'no «проверьте освобождение» for a home already free');
+  assert.equal(notes(f,'guest','guest:checkout-confirmed:%').length,0,'the guest is not told the owner confirmed it');
+  assert.equal((await sweepSilence(f.db,config)).checkedOut,0);
+ }finally{f.db.close();}
+});
+
+test('a report of leaving left open is checked out after half an hour of the owner\'s silence',async()=>{
+ const f=await fixture();try{
+  await left(f,CHECKOUT_WAIT-60);
   assert.equal((await sweepSilence(f.db,config)).checkedOut,0,'the owner still has time');
   f.db.raw.prepare('UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=?').run(now()-CHECKOUT_WAIT-5,f.booking);
   assert.equal((await sweepSilence(f.db,config)).checkedOut,1);
@@ -128,7 +149,7 @@ test('with «Выезд гостя» off only the owner confirms the checkout; t
  const {saveRule}=await load('decision-rules');
  const f=await fixture();try{
   await saveRule(f.db,'owner','owner',{rule:'guest_left',on:false});
-  assert.match((await left(f,CHECKOUT_WAIT+5)).message,/^Спасибо, выезд отмечен\. Владелец подтвердит его\.$/);
+  assert.match((await left(f,CHECKOUT_WAIT+5,true)).message,/^Спасибо, выезд отмечен\. Владелец подтвердит его\.$/);
   assert.equal((await sweepSilence(f.db,config)).checkedOut,0);assert.equal(terms(f).actual_checkout,null);
   await saveRule(f.db,'owner','owner',{rule:'guest_left',on:true,minutes:60});
   assert.equal((await sweepSilence(f.db,config)).checkedOut,0,'an hour is not over yet');
