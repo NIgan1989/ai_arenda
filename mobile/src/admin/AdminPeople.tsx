@@ -16,7 +16,7 @@ type Nav={go:Go;back:()=>void};
 const placePrice=(p:Row)=>p.price_line||money(p.price);
 const checkWord=(status:unknown)=>status==='approved'?t('проверено'):status==='pending'?t('ждёт проверки'):status==='rejected'?t('отклонено'):'';
 export function PlaceLine({p,go}:{p:Row;go:Go}){
- return <Line icon="building" dot={p.review_status==='pending'||p.restriction?'red':!p.published?'grey':undefined} title={p.title} note={[p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
+ return <Line icon="building" dot={p.restriction?'red':p.review_status==='pending'?'ink':!p.published?'grey':undefined} title={p.title} note={[p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
 }
 const roles=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>t(roleName[x]||x)).join(', ');
 
