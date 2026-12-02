@@ -1163,6 +1163,8 @@ export class RentalService {
     if(body.action==='no_show'){
       if(!owner)throw new DomainError('Неявку отмечает владелец.',403);
       if(b.status!=='confirmed'||terms?.actual_checkin||terms?.checkin_reported_at)throw new DomainError('Эту бронь уже нельзя отметить как неявку.',409);
+      // A transfer the guest reported is checked first (Codex, PR #348): only then is it known how much goes back.
+      if(terms?.payment_reported_at||terms?.deposit_reported_at)throw new DomainError('Сначала проверьте перевод гостя: «Деньги получены» или «Перевод не пришёл».',409);
       const from=noShowOpensAt({start:b.start,arrival_eta:terms?.arrival_eta,billing_mode:terms?.billing_mode});
       if(now()<from)throw new DomainError('Отметить неявку можно с '+new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(from*1000))+'.',409);
       if(!await closeNoShow(this.db,bookingId,now(),this.userId,false))throw new DomainError('Эту бронь уже нельзя отметить как неявку.',409);

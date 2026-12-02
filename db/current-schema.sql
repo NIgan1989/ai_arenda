@@ -120,6 +120,7 @@
 -- migration 0116_booking_beds.sql sha256:2b081d1acf1f6f9cee83675a7808c13fbe4912957c7f443769185334890433ab
 -- migration 0117_cleaner_terms.sql sha256:96ef733783293cf6ab22f7cd12f077519bfda59a028d99a78ae324fcb200bebc
 -- migration 0118_doc_checks.sql sha256:4c6ba864df5bd9550a8d896cde2caa39a0036edeac2bd81f88b6a6c9909a0712
+-- migration 0119_chat_listing.sql sha256:6d87684d005722b5582746e2620e0aaf2be796449ffe5f832f18926a78bd15b9
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -820,7 +821,7 @@ CREATE TABLE discussion_blocks (
 CREATE TABLE discussion_messages (
  seq INTEGER PRIMARY KEY AUTOINCREMENT,room_id TEXT NOT NULL REFERENCES discussion_rooms(id),
  sender_id TEXT NOT NULL,sender_role TEXT NOT NULL CHECK(sender_role IN ('owner','guest','cleaner')),
- body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),request_key TEXT NOT NULL,created_at INTEGER NOT NULL, photo_data TEXT NOT NULL DEFAULT '', reply_to INTEGER REFERENCES discussion_messages(seq), audio_data TEXT NOT NULL DEFAULT '', audio_ms INTEGER NOT NULL DEFAULT 0, place TEXT NOT NULL DEFAULT '',
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),request_key TEXT NOT NULL,created_at INTEGER NOT NULL, photo_data TEXT NOT NULL DEFAULT '', reply_to INTEGER REFERENCES discussion_messages(seq), audio_data TEXT NOT NULL DEFAULT '', audio_ms INTEGER NOT NULL DEFAULT 0, place TEXT NOT NULL DEFAULT '', listing_id TEXT NOT NULL DEFAULT '',
  UNIQUE(room_id,sender_id,sender_role,request_key)
 );
 

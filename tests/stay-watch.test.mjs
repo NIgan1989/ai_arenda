@@ -100,6 +100,10 @@ test('a prepaid no-show is never released by the AI: the owner marks «Гост�
   const r=await sweepStays(f.db,{});assert.equal(r.released,0);
   assert.equal(booking(f).status,'confirmed');
   assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show-ask:%'").get().body,/Бронь оплачена, поэтому я её не снимаю.*«Гость не приехал»/);
+  // A transfer the guest reported is checked first.
+  f.db.raw.prepare('UPDATE booking_terms SET payment_reported_at=?,payment_reported_amount=1000 WHERE booking_id=?').run(now(),f.booking);
+  await assert.rejects(f.owner.bookingAction(f.booking,{action:'no_show'}),/Сначала проверьте перевод/);
+  f.db.raw.prepare('UPDATE booking_terms SET payment_reported_at=NULL,payment_reported_amount=0 WHERE booking_id=?').run(f.booking);
   assert.match((await f.owner.bookingAction(f.booking,{action:'no_show'})).message,/Неявка отмечена/);
   assert.equal(booking(f).status,'cancelled');
   // Not coming is a late cancellation: the owner is asked to return only what the rules leave to the guest.

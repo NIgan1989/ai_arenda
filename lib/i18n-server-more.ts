@@ -100,6 +100,7 @@ export const SERVER_MORE:Words={
  'Только в режиме «ИИ». Отчёт с замечаниями решаете вы. Отчёт без замечаний, который ждёт сутки, ИИ принимает в любом режиме.':['Тек «ЖИ» режимінде. Ескертуі бар есепті сіз шешесіз. Бір тәулік күткен ескертусіз есепті ЖИ кез келген режимде қабылдайды.','Only in the «AI» mode. You decide on a report with remarks. A report without remarks that waits a day is accepted by the AI in any mode.'],
  'Отметить неявку':['Келмегенін белгілеу','Mark the no-show'],
  'Неявка отмечена, бронь закрыта.':['Келмегені белгіленді, бронь жабылды.','No-show marked, the booking is closed.'],
+ 'Сначала проверьте перевод гостя: «Деньги получены» или «Перевод не пришёл».':['Алдымен қонақтың аударымын тексеріңіз: «Ақша түсті» немесе «Аударым түспеді».','First check the guest’s transfer: «Money received» or «Transfer did not arrive».'],
  'Неявку отмечает владелец.':['Келмегенін иесі белгілейді.','The owner marks a no-show.'],
  'Эту бронь уже нельзя отметить как неявку.':['Бұл броньды енді келмеді деп белгілеуге болмайды.','This booking can no longer be marked as a no-show.'],
  'ИИ снимает неоплаченную бронь':['ЖИ төленбеген броньды алып тастайды','The AI removes an unpaid booking'],
