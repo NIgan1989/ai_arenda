@@ -19,10 +19,9 @@ export function reportLists(description:unknown):string[][]{
 /** The owner's own «Что убрать», when it splits into 3 to 11 points, and the last check before the guest
  *  (cleaner audit 2026-12-02: the report asked 7 points of its own while the owner had asked for 3). */
 export function ownerList(description:unknown):string[]|null{
- const tasks=cleaningTasks(description);
- if(tasks.length<3||tasks.length>11)return null;
- const list=[...tasks.filter(v=>v!==LAST_CHECK),LAST_CHECK];
- return new Set(list).size===list.length&&list.every(v=>v.length<=200)?list:null;
+ const list=[...cleaningTasks(description).filter(v=>v!==LAST_CHECK),LAST_CHECK];
+ // The server takes 4 to 12 confirmed items: a shorter or longer owner list falls back to the room list.
+ return list.length>=4&&list.length<=12&&new Set(list).size===list.length&&list.every(v=>v.length<=200)?list:null;
 }
 const LAST_CHECK='Жильё проверено перед заездом';
 /** Whether the names the app sent are exactly one of the lists this job may show. */

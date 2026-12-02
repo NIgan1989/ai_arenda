@@ -76,3 +76,9 @@ test('with the autopilot on, the owner is told who will be assigned and when, if
   assert.equal(autopilotPick(data, { ...job, fee: 9000 }, apps, now), '');
   assert.equal(autopilotPick({ ...data, ownProperties: [{ id: 'p', policy: {} }] }, job, apps, now), '');
 });
+
+test('the owner checklist in the report always fits the 4 to 12 items the server takes', async () => {
+  const { ownerList } = await load('cleaning-report');
+  assert.equal(ownerList('Сменить бельё; Вынести мусор; Жильё проверено перед заездом'), null);
+  assert.deepEqual(ownerList('Уборка после выезда: сменить бельё, проверить санузел и кухню, вынести мусор.'), ['Сменить бельё', 'Проверить санузел и кухню', 'Вынести мусор', 'Жильё проверено перед заездом']);
+});
