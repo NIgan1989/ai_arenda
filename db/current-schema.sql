@@ -121,6 +121,7 @@
 -- migration 0117_cleaner_terms.sql sha256:96ef733783293cf6ab22f7cd12f077519bfda59a028d99a78ae324fcb200bebc
 -- migration 0118_doc_checks.sql sha256:4c6ba864df5bd9550a8d896cde2caa39a0036edeac2bd81f88b6a6c9909a0712
 -- migration 0119_chat_listing.sql sha256:6d87684d005722b5582746e2620e0aaf2be796449ffe5f832f18926a78bd15b9
+-- migration 0120_public_reviews.sql sha256:d3e6ebe4b7cb2992e36f5e821891510ad7852ec054e4316a8732beb89e5ff762
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -1559,7 +1560,7 @@ CREATE TABLE stay_reviews (
  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
  body TEXT NOT NULL DEFAULT '' CHECK(length(body)<=1000),
  created_at INTEGER NOT NULL
-);
+, public INTEGER NOT NULL DEFAULT 0);
 
 -- table stay_watch
 CREATE TABLE stay_watch (

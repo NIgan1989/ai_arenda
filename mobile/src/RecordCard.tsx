@@ -59,7 +59,7 @@ export function AnswerWait({item,bare=false}:{item:Row;bare?:boolean}){
  const now=useActivityClock(),until=Number(item.expires_at)||0,from=Number(item.created_at)||until-900,left=until-now;
  if(!now||!until||left<=0)return null;
  const share=Math.max(0,Math.min(1,left/Math.max(60,until-from))),mm=Math.floor(left/60),ss=String(left%60).padStart(2,'0');
- return <View accessible accessibilityLabel={t('Владелец ответит через {v}',{v:mm+':'+ss})} style={[r.wait,bare&&r.waitBare]}><Text style={r.waitLabel}>{t('Владелец ответит через')}</Text><Text style={r.waitDigits}>{mm}:{ss}</Text><View style={r.waitBar}><View style={[r.waitFill,{width:`${Math.round(share*100)}%` as const}]}/></View><Text style={r.waitNote}>{t('Время придержано для вас. Деньги не списаны.')}</Text></View>;
+ return <View accessible accessibilityLabel={t('Владелец ответит через {v}',{v:mm+':'+ss})} style={[r.wait,bare&&r.waitBare]}><Text style={r.waitLabel}>{t('Владелец ответит через')}</Text><Text style={r.waitDigits}>{mm}:{ss}</Text><View style={r.waitBar}><View style={[r.waitFill,{width:`${Math.round(share*100)}%` as const}]}/></View><Text style={r.waitNote}>{t('Время придержано для вас. Платить пока не нужно.')}</Text></View>;
 }
 if(Platform.OS==='android')UIManager.setLayoutAnimationEnabledExperimental?.(true);
 // «Ещё»: the three dots open a small sheet of rows (board «Экраны старой версии», 2026-11-26, as «Что изменить?» in Airbnb)
@@ -99,7 +99,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  // A finished stay not yet rated waits for the guest: «Мои брони · 1 ждёт вас» on the map counts it, so the row says why (2026-11-29).
  const rating=kind==='booking'&&role==='guest'&&item.guest_id===userId&&clock>0&&canRate(item,clock);
  // Opened, the card asks once, in its «Оцените» row; the status says what happened (guest audit 2026-12-02).
- const status=rating?{label:compact&&!unfolded?wordsOf(item).rate:wordsOf(item).done,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item);
+ const status=rating?{label:compact&&!unfolded?wordsOf(item).rate:wordsOf(item).done,tone:'warning',bucket:'done'}:processStatus(kind,item,role,userId,application),[,ink]=tones[status.tone]||tones.neutral,flow=processJourney(kind,item,role==='guest'&&item.guest_id===userId);
  const total=thread?thread.steps.length:flow.labels.length,done=thread?thread.finished:flow.done,step=Math.min(thread?thread.current:flow.current,total-1),line=flow.stopped?flow.hint:thread?thread.line:own||flow.hint;
  // «Маршрут» to the home on our map, for the guest from a day before the arrival till leaving (2026-11-29).
  const all=[...actions,!!onRoute&&{title:t('Маршрут'),kind:'side' as const,row:true,onPress:onRoute}].filter(Boolean) as RecordAction[],main=all.find(a=>a.kind==='main'),rowed=all.filter(a=>a.row&&a!==main),rest:Maybe<RecordAction>[]=[...all.filter(a=>a!==main&&!rowed.includes(a)),!!onMap&&{title:t('Показать на карте'),kind:'side' as const,icon:'map' as const,onPress:onMap}];
@@ -177,7 +177,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   const photos=pics;
   return <View style={r.card}>
    <View style={r.dealTop}><View style={r.grow}><AnswerWait item={item} bare/></View>{dots(more,others.length>0||!!extra)}</View>
-   <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} accessibilityHint={t('Открыть подробности')} onPress={flip} style={({pressed})=>[r.waitPlace,pressed&&r.pressed]}>{!!photos[0]&&<PhotoTap ids={photos} title={item.title} style={r.waitThumb}><Photo id={photos[0]} alt={t('{title}, фото',{title:item.title})} fill/></PhotoTap>}<View style={r.grow}><Text numberOfLines={1} style={r.dealTitle}>{item.title}</Text><Text numberOfLines={2} style={r.rowWhen}>{recordSpan(item.start,item.end)} · {money(item.amount)}</Text></View><View style={r.state}><View style={[r.dot,{backgroundColor:C.gold}]}/><Text style={r.stateText}>{t('Ждём')}</Text></View></Pressable>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} accessibilityHint={t('Открыть подробности')} onPress={flip} style={({pressed})=>[r.waitPlace,pressed&&r.pressed]}>{!!photos[0]&&<PhotoTap ids={photos} title={item.title} style={r.waitThumb}><Photo id={photos[0]} alt={t('{title}, фото',{title:item.title})} fill/></PhotoTap>}<View style={r.grow}><Text numberOfLines={1} style={r.dealTitle}>{item.title}</Text><Text numberOfLines={2} style={r.rowWhen}>{recordSpan(item.start,item.end)} · {money(item.amount)}</Text></View><View style={r.state}><View style={[r.dot,{backgroundColor:C.gold}]}/><Text style={r.stateText}>{t('Ждёт ответа')}</Text></View></Pressable>
    {always}
    {!pinned&&waitRow}
    {open&&details}

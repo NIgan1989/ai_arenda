@@ -1,4 +1,4 @@
-import {L,t as tr} from './i18n';
+import {L,dateText,t as tr} from './i18n';
 import { checkinOpen, checkinOpensLabel } from './checkin-window';
 import { dueNow } from './prepay';
 import { wordsOf } from './stay-words';
@@ -24,6 +24,13 @@ const PAST: Record<string, string> = L({
   completed: 'Проживание завершено', cancelled: 'Бронь отменена', rejected: 'Заявка отклонена', expired: 'Срок заявки истёк',
 });
 
+// The stay has ended and the guest never came in (no «я заселился», no check-in by the owner): nothing is the guest's to
+// do any more, no payment, no check-in, no checkout. Until the owner marks the no-show the booking says so instead of
+// asking to pay for a time that has passed (guest audit 2026-12-04, 2).
+export function missedStay(b: Row | null | undefined, now: number): boolean {
+  return !!b && b.status === 'confirmed' && !b.terms?.actual_checkin && !b.terms?.checkin_reported_at && Number(b.end) <= now;
+}
+
 // What the booking waits for, in the guest's own words: the next thing the guest (or the owner) has to do.
 function state(b: Row, now: number): Pick<GuestTrip, 'status' | 'tone'> {
   const w = wordsOf(b);
@@ -36,6 +43,7 @@ function state(b: Row, now: number): Pick<GuestTrip, 'status' | 'tone'> {
       : { status: b.status === 'completed' ? w.done : PAST[b.status] || tr('Бронь закрыта'), tone: 'neutral' };
   }
   if (b.terms?.actual_checkout) return { status: w.done, tone: 'neutral' };
+  if (missedStay(b, now)) return { status: tr('Время брони прошло'), tone: 'neutral' };
   if (b.end <= now) {
     return b.terms?.checkout_reported_at ? { status: tr('{leave} на проверке',{leave:w.leave}), tone: 'neutral' } : { status: tr('Сообщите {ofLeave}',{ofLeave:w.ofLeave}), tone: 'warning' };
   }
@@ -51,7 +59,7 @@ export function guestTrips(data: Row | null | undefined, now: number, past = 5):
   const userId = data?.user?.id;
   if (!userId) return [];
   const mine: Row[] = (data.bookings || []).filter((b: Row) => b.guest_id === userId);
-  const open = (b: Row) => b.status === 'requested' ? b.expires_at === undefined || b.expires_at > now : b.status === 'confirmed' && !b.terms?.actual_checkout;
+  const open = (b: Row) => b.status === 'requested' ? b.expires_at === undefined || b.expires_at > now : b.status === 'confirmed' && !b.terms?.actual_checkout && !missedStay(b, now);
   const row = (b: Row, isOpen: boolean): GuestTrip => ({ id: b.id, title: b.title, start: b.start, when: recordSpan(b.start, b.end), ...state(b, now), open: isOpen });
   return [
     ...mine.filter(open).sort((a, b) => a.start - b.start).map(b => row(b, true)),
@@ -83,7 +91,7 @@ export function payDue(b: Row, now = Math.floor(Date.now() / 1000)): { left: num
 export function guestSteps(b: Row, now: number, paymentMode?: string): GuestStep[] {
   const w = wordsOf(b);
   if (b.status === 'completed') return canRate(b, now) ? [{ id: 'review', label: w.rateBtn }] : [];
-  if (b.status !== 'confirmed') return [];
+  if (b.status !== 'confirmed' || missedStay(b, now)) return [];
   const steps: GuestStep[] = [];
   // The guest transfers the stay and the deposit straight to the owner and says so in one tap («Я оплатил»);
   // after that the step is the owner's (he checks the bank and confirms), so the guest sees no payment button.
@@ -112,11 +120,13 @@ export function guestStep(b: Row | null | undefined, now: number, paymentMode?: 
 // Yellow while a payment is due, green from the moment the check-in opens (15 minutes before the arrival),
 // calm while the guest lives there. The step rules are guestSteps above.
 export function guestPin(b: Row, now: number, paymentMode?: string): { label: string; tone: 'pending' | 'booked' | 'booking' } | null {
-  if (b.status !== 'confirmed') return null;
+  if (b.status !== 'confirmed' || missedStay(b, now)) return null;
   const clock = (at: number) => { const d = new Date((at + 5 * 3600) * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
   const step = guestStep(b, now, paymentMode);
   if (step?.id === 'pay') return { label: tr('Оплатить'), tone: 'pending' };
   if (step?.id === 'checkin') return { label: wordsOf(b).canIn, tone: 'booked' };
   if (b.terms?.actual_checkin || b.terms?.checkin_reported_at) return { label: tr('Вы здесь до {v}',{v:clock(b.end)}), tone: 'booking' };
-  return { label: wordsOf(b).arrive + ' ' + clock(b.start), tone: 'booking' };
+  // Not today: the day too («Заезд 6 дек. 19:17»), the pin of a stay two days ahead must not read as tonight's.
+  const day = (at: number) => dateText(at * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
+  return { label: wordsOf(b).arrive + ' ' + (day(b.start) === day(now) ? '' : day(b.start) + ' ') + clock(b.start), tone: 'booking' };
 }

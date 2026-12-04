@@ -76,6 +76,8 @@ import {cleaningWindow,movedNote} from './night-hours';
 import {venueHours,venueHoursInput,sessionAt,fitsHours,hallTimesText,bathHoursText} from './venue-hours';
 
 type Row = Record<string, any>;
+// The number is confirmed by SMS only once an SMS provider is connected (lib/sms.ts smsReady); until then nobody is asked to.
+const SMS_CONFIRM = false;
 const now = () => Math.floor(Date.now() / 1000);
 const id = () => crypto.randomUUID();
 const clockLabel=(at:number)=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(at*1000));
@@ -578,7 +580,7 @@ export class RentalService {
       this.profile(),
       includeCatalog?this.all('SELECT id,title,city,district,description,price,rooms,capacity,cleaning_minutes,stay_class,demo_owner,published FROM properties p WHERE published=1 AND (demo_owner IS NULL OR demo_owner=?) AND '+pilotPropertyVisibleSql('p')+' AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) ORDER BY created_at DESC', this.userId):Promise.resolve([]),
       this.all('SELECT p.*,(SELECT c.name FROM regular_cleaners r JOIN profiles c ON c.id=r.cleaner_id WHERE r.property_id=p.id) regular_cleaner_name,(SELECT group_concat(a.name,\', \') FROM property_staff x JOIN auth_accounts a ON a.id=x.staff_id WHERE x.property_id=p.id) staff_name,(SELECT MAX(x.end) FROM external_blocks x JOIN calendar_sources c ON c.id=x.source_id WHERE x.property_id=p.id AND c.external_property_id IN (\'aiqonaq:busy\',\'aiqonaq:busy:\'||p.id) AND x.start<=unixepoch() AND x.end>unixepoch()) busy_until,(SELECT COALESCE(SUM(v.shown),0) FROM property_views v WHERE v.property_id=p.id AND v.day>CAST((unixepoch()+18000)/86400 AS INTEGER)-7) views_week FROM properties p WHERE p.owner_id=? AND p.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) ORDER BY p.created_at DESC', this.userId),
-      this.all(`SELECT b.*,p.title,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) property_type,p.owner_id,p.city,p.district,p.demo_owner,(SELECT photos FROM property_details WHERE property_id=p.id) property_photos,
+      this.all(`SELECT b.*,p.title,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) property_type,(SELECT json_extract(details,'$.checkinMethod') FROM property_details WHERE property_id=p.id) checkin_method,p.owner_id,p.city,p.district,p.demo_owner,(SELECT photos FROM property_details WHERE property_id=p.id) property_photos,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN p.address ELSE NULL END address,
         (SELECT json_object('state',a.state,'city',a.city,'district',a.district,'address',a.address) FROM booking_addresses a WHERE a.booking_id=b.id) agreed_row,
         (SELECT json_object('reason',g.reason,'reportedAt',g.reported_at,'replacedBy',g.replaced_by) FROM checkin_guarantees g WHERE g.booking_id=b.id) guarantee_row,
@@ -910,7 +912,10 @@ export class RentalService {
     if(held)throw new DomainError('На это время у вас уже есть неоплаченная бронь: «'+held.title+'». Оплатите или отмените её, затем оформляйте новую бронь.',409);
     const policyNow=await this.one('SELECT * FROM property_policies WHERE property_id=?',p.id),mandated=!!policyNow?.auto_confirm&&mandateActive(policyNow)&&policyNow.version===checked.policy.version;
     // «Подтверждать запись сразу» of a car place (lib/bay-plan.ts): only free times are offered, so a booking needs no answer.
-    const instant=isAuto(checked.kind)&&!mandated&&!!(await autoPlan(this.db,p.id))?.instant,autoConfirm=mandated||instant;
+    const instant=isAuto(checked.kind)&&!mandated&&!!(await autoPlan(this.db,p.id))?.instant;
+    // The owner already answered «Готов» to a quick request for exactly this stay (lib/smart-matching.ts): that answer is the
+    // confirmation, the owner is not asked a second time for 15 minutes (guest audit 2026-12-04, 3).
+    const accepted=options.ownerReady===true&&!mandated&&!instant,autoConfirm=mandated||instant||accepted;
     // The owner's own time to answer a request («Автопилот: решения и сроки»).
     const answer=(await ruleFor(this.db,owner!.owner_id,'request')).minutes;
     const signals=await riskSignals(this.db,this.userId,{start,end,billingMode:checked.billingMode,price:isVenue(checked.kind)?amount:Number(owner!.price||0),deposit:checked.policy.deposit});
@@ -921,7 +926,7 @@ export class RentalService {
     // Under autopilot a high risk is not confirmed automatically: the owner decides.
     risk.held=autoConfirm&&risk.level==='high';
     // A home not ready with the arrival close: the owner is told in the request, the autopilot leaves the decision to them.
-    const unready=unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now());
+    const unready=accepted?'':unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now());
     // A banquet always has an occasion: it marks the booking as a banquet and tells the owner what to get ready for.
     const occasion=isBanquet(checked.kind)?(Object.hasOwn(occasions,String(body.occasion))?String(body.occasion):'other'):'',served=String((checked as Row).serviceLine||''),event=occasion?' '+(occasion==='other'?'Банкет':occasionLabel(occasion))+', гостей: '+guests+'.':served?' Услуга: '+served+'.':'';
     // «Принял бронь» is said only once the confirmation is written: the autopilot may be switched off in between (audit 2026-11-22).
@@ -932,15 +937,17 @@ export class RentalService {
       ...(accepting?[]:[this.notify(owner!.owner_id,risk.held?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${riskLabel.high.toLowerCase()} (${risk.reasons.slice(0,2).join(', ')}).${unready?' '+unready+'.':''} Решите в течение ${minutesLabel(answer)}.`:autoConfirm&&unready?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${unready[0].toLowerCase()+unready.slice(1)}. Отметьте «Жильё готово», если успеете, или решите сами в течение ${minutesLabel(answer)}.`:autoConfirm?`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`:`Новая заявка на «${checked.title}».${event} ${riskLabel[risk.level]}.${unready?' '+unready+'.':''} Подтвердите её в течение ${minutesLabel(answer)}.`,`booking:${bookingId}`,'owner')]),this.audit(bookingId,'booking.requested'),
       saveRiskSql(this.db,bookingId,p.id,this.userId,owner!.owner_id,risk),
       ...holdBeds(this.db,bookingId,owner!.owner_id,(checked as Row).bedRooms||[],start,end+p.cleaning_minutes*60),
-      ...(!risk.phone&&risk.level!=='low'&&!(autoConfirm&&!risk.held&&!unready)?[this.notify(this.userId,'Подтвердите телефон в профиле: владельцу так спокойнее, и заявку на «'+checked.title+'» подтвердят быстрее.','phone-ask:'+this.userId,'guest')]:[])
+      // «Подтвердите телефон» is not sent while the number cannot be confirmed by SMS (no provider yet): the profile says
+      // «Пока ничего делать не нужно», and the notice led there to nothing (guest audit 2026-12-04, 8).
+      ...(SMS_CONFIRM&&!risk.phone&&risk.level!=='low'&&!(autoConfirm&&!risk.held&&!unready)?[this.notify(this.userId,'Подтвердите телефон в профиле: владельцу так спокойнее, и заявку на «'+checked.title+'» подтвердят быстрее.','phone-ask:'+this.userId,'guest')]:[])
     ]);
     const policy=policyNow!;
     if(autoConfirm&&!risk.held&&!unready){
       // The owner was told the AI accepted it; if the confirmation fails after all, the owner decides and is told so.
-      try{await (instant?new RentalService(this.db,owner!.owner_id):new RentalService(this.db,owner!.owner_id,{propertyId:p.id,policyVersion:policy.version})).bookingAction(bookingId,{action:'confirm',cleaningFee:policy.cleaning_fee});
-        await this.notify(owner!.owner_id,`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`,`booking:${bookingId}`,'owner').run();}
+      try{await (instant||accepted?new RentalService(this.db,owner!.owner_id):new RentalService(this.db,owner!.owner_id,{propertyId:p.id,policyVersion:policy.version})).bookingAction(bookingId,{action:'confirm',cleaningFee:policy.cleaning_fee});
+        await this.notify(owner!.owner_id,accepted?`Бронь на «${checked.title}» подтверждена по вашему ответу «Готов».${event} ${riskLabel[risk.level]}.`:`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`,`booking:${bookingId}`,'owner').run();}
       catch(error){if(!(error instanceof DomainError))throw error;await this.notify(owner!.owner_id,`ИИ-администратор не смог подтвердить заявку на «${checked.title}» сам: ${error.message} Решите в течение ${minutesLabel(answer)}.`,`booking-held:${bookingId}`,'owner').run();return {id:bookingId,amount,message:'Заявка отправлена. Интервал зарезервирован на '+minutesLabel(answer)+' до решения владельца.'};}
-      return {id:bookingId,amount,message:'Бронь подтверждена автоматически по правилам владельца. Оплата и депозит учитываются отдельно.'};}
+      return {id:bookingId,amount,message:accepted?'Бронь подтверждена: владелец уже ответил «Готов». Оплата и депозит учитываются отдельно.':'Бронь подтверждена автоматически по правилам владельца. Оплата и депозит учитываются отдельно.'};}
     return {id:bookingId,amount,message:'Заявка отправлена. Интервал зарезервирован на '+minutesLabel(answer)+' до решения владельца.'};
   }
   /** What came in as deposit for a booking, by the journal. */

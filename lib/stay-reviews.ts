@@ -2,9 +2,11 @@ import {DomainError,number,required} from './domain';
 import type {RentalService} from './service';
 import {q,one,rows,uuid,epoch,type Row} from './operation-core';
 import {venueOr,wordsOf,TYPE_SQL} from './stay-words';
+import {pilotPropertyVisibleSql} from './pilot-governance';
 
 // After checkout the AI administrator asks the guest to rate the stay, once. A rating needs a
-// completed booking of this guest; the text goes only to the owner, the average is public.
+// completed booking of this guest; the average is public. Since 2026-12-04 the text is public too, without the name
+// (public=1, the form says so); older texts stay with the owner.
 import {REVIEW_ASK_AFTER,REVIEW_WINDOW} from './review-window';
 export {REVIEW_ASK_AFTER,REVIEW_WINDOW};
 
@@ -21,12 +23,12 @@ export async function saveStayReview(s:RentalService,body:Row){
  if((await one(s.db,"SELECT require_phone FROM pilot_policy WHERE id='global'"))?.require_phone&&!await one(s.db,'SELECT 1 x FROM phone_verifications v JOIN auth_accounts a ON a.id=v.user_id AND a.phone=v.phone WHERE v.user_id=? AND v.verified_at IS NOT NULL',s.userId))throw new DomainError('Чтобы оставить отзыв, подтвердите номер телефона: Меню → Профиль → «Подтвердить номер».',409);
  const t=epoch(),stars='★'.repeat(rating)+'☆'.repeat(5-rating);
  const result=await s.db.batch([
-  q(s.db,"INSERT OR IGNORE INTO stay_reviews(booking_id,property_id,guest_id,owner_id,rating,body,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND guest_id=? AND status='completed')",b.id,b.property_id,s.userId,b.owner_id,rating,text,t,b.id,s.userId),
+  q(s.db,"INSERT OR IGNORE INTO stay_reviews(booking_id,property_id,guest_id,owner_id,rating,body,created_at,public) SELECT ?,?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND guest_id=? AND status='completed')",b.id,b.property_id,s.userId,b.owner_id,rating,text,t,b.id,s.userId),
   q(s.db,'INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0',uuid(),b.owner_id,venueOr(b,'Гость оценил проживание в «','Гость оценил '+wordsOf(b).stay.toLowerCase()+' в «')+b.title+'»: '+stars+(text?' «'+text+'»':''),'owner:stay-review:'+b.id,t),
   q(s.db,'UPDATE notifications SET read=1 WHERE user_id=? AND dedupe=?',s.userId,'guest:review-request:'+b.id)
  ]);
  if(!result[0].meta.changes)throw new DomainError(venueOr(b,'Вы уже оценили это проживание.','Вы уже оценили эту бронь.'),409);
- return {message:'Спасибо за оценку! Владелец её увидит.'};
+ return {message:text?'Спасибо за отзыв! Его увидят владелец и другие гости.':'Спасибо за оценку! Владелец её увидит.'};
 }
 
 // Public rating per card: average and count. Rooms of one type («таких номеров 12», lib/room-units.ts) share one rating,
@@ -38,6 +40,17 @@ export async function ratingsFor(db:D1Database,ids:string[]){
   rated AS (SELECT COALESCE(u.lead_id,r.property_id) lead,ROUND(AVG(r.rating),1) average,COUNT(*) count FROM stay_reviews r LEFT JOIN room_units u ON u.property_id=r.property_id WHERE COALESCE(u.lead_id,r.property_id) IN (SELECT lead FROM asked) GROUP BY 1)
   SELECT asked.id property_id,rated.average,rated.count FROM asked JOIN rated ON rated.lead=asked.lead`,JSON.stringify([...new Set(ids)]));
  return new Map(list.map(r=>[r.property_id,{average:r.average,count:r.count}]));
+}
+
+// The latest public review texts of a published place, for its page: rating, text and month, no names.
+// Rooms of one type share them, like the rating.
+export async function publicReviews(db:D1Database,id:string){
+ if(!/^[\w-]{1,100}$/.test(id))return {reviews:[]};
+ const list=await rows(db,`WITH lead AS (SELECT COALESCE((SELECT lead_id FROM room_units WHERE property_id=?),?) id)
+  SELECT r.rating,r.body,r.created_at FROM stay_reviews r LEFT JOIN room_units u ON u.property_id=r.property_id JOIN properties p ON p.id=r.property_id
+  WHERE COALESCE(u.lead_id,r.property_id)=(SELECT id FROM lead) AND r.public=1 AND length(trim(r.body))>0 AND p.published=1 AND p.archived_at IS NULL AND ${pilotPropertyVisibleSql('p')}
+  ORDER BY r.created_at DESC LIMIT 5`,id,id);
+ return {reviews:list.map(r=>({rating:Number(r.rating),text:String(r.body),at:Number(r.created_at)}))};
 }
 
 // Called by the owner's coordinator: an hour after checkout the guest is asked once to rate the stay.

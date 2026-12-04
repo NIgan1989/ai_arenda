@@ -1,5 +1,6 @@
 import {placeWords} from '../../lib/place-words';
-import {forms,t} from '../../lib/i18n';
+import {dateText,forms,t} from '../../lib/i18n';
+import {FREE_DAILY,FREE_HOURLY} from '../../lib/cancellation';
 import {unitWords} from '../../lib/listings';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -107,6 +108,17 @@ function stayWords(draft: GuestDraft) {
   const units = draftUnits(draft);
   if (draft.mode === 'night') return units + ' ' + plural(units, 'ночь', 'ночи', 'ночей');
   return draft.mode === 'hourly' ? units + ' ' + plural(units, 'час', 'часа', 'часов') : units + ' ' + plural(units, 'сутки', 'суток', 'суток');
+}
+
+// The free cancellation of the searched stay, as the guest offer counts it (lib/cancellation.ts): a hall always, a stay until
+// a day before (two hours before an hourly one), later only until the owner confirms (guest audit 2026-12-04, 5).
+function freeTag(draft: GuestDraft, now = Date.now() / 1000) {
+  if (categoryOf(draft) === 'banquet') return t('✓ Бесплатная отмена');
+  const until = Date.parse(draft.start + ':00+05:00') / 1000 - (draft.mode === 'hourly' ? FREE_HOURLY : FREE_DAILY);
+  if (!(until > now)) return t('✓ Отмена до подтверждения');
+  const day = (n: number) => dateText(n * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
+  const sameDay = day(until) === day(now);
+  return t('✓ Бесплатная отмена до {v}', { v: sameDay ? dateText(until * 1000, { timeZone: 'Asia/Almaty', hour: '2-digit', minute: '2-digit' }) : day(until) });
 }
 
 // What the guest sees after a search: a short list, then one flat with a way to book it and a way back.
@@ -389,7 +401,7 @@ export function GuestResults({ preview, draft, mine, held = {}, onFavorite, sele
             }}
             disabled={busy}
             style={({ pressed }) => [r.card, { width: card }, pressed && r.cardPressed]}
-          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.heartOnPhoto}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{t('✓ Отмена до подтверждения')}</Text></View></View></View></Pressable>
+          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.heartOnPhoto}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{freeTag(draft)}</Text></View></View></View></Pressable>
         ))}</ScrollView>{list.length > 1 && !float && (
         <View style={r.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: Math.min(DOTS, list.length) }, (_, i) => {
             // More cards than dots: the dots follow the card in view like a window over the strip.

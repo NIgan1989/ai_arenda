@@ -29,8 +29,10 @@ test('a row says what the booking waits for, in the guest\'s words',()=>{
  assert.equal(said({payment_status:'owner_verified'}),'Оплачено');
  assert.equal(said({payment_status:'owner_verified',start:now-hour}),'Время заезда наступило');
  assert.equal(said({start:now-hour,terms:{actual_checkin:now-hour}}),'Вы заселены');
- assert.equal(said({start:now-2*day,end:now-hour}),'Сообщите о выезде');
- assert.equal(said({start:now-2*day,end:now-hour,terms:{checkout_reported_at:now-60}}),'Выезд на проверке');
+ assert.equal(said({start:now-2*day,end:now-hour,terms:{actual_checkin:now-2*day}}),'Сообщите о выезде');
+ assert.equal(said({start:now-2*day,end:now-hour,terms:{actual_checkin:now-2*day,checkout_reported_at:now-60}}),'Выезд на проверке');
+ // The time passed and the guest never checked in: no payment or checkout is asked any more (guest audit 2026-12-04).
+ assert.equal(said({start:now-2*day,end:now-hour}),'Время брони прошло');
  assert.equal(said({status:'completed',start:now-2*day,end:now-day,terms:{actual_checkout:now-day}}),'Оцените проживание');
  // Fourteen days after checkout the term to review is over: the row no longer asks for it (audit 2026-11-22).
  assert.equal(said({status:'completed',start:now-16*day,end:now-15*day,terms:{actual_checkout:now-15*day}}),'Проживание завершено');
@@ -71,7 +73,7 @@ test('the guest\'s own booking on the map says the next thing to do',async()=>{
  assert.equal(guestPin(booking('b',{status:'requested'}),now,'test'),null);
  const paid={payment_status:'owner_verified',terms:{paid_amount:20000}};
  assert.equal(guestPin(booking('b',paid),now,'test').tone,'booking');
- assert.match(guestPin(booking('b',paid),now,'test').label,/^Заезд \d\d:\d\d$/);
+ assert.match(guestPin(booking('b',paid),now,'test').label,/^Заезд (\d+ \S+ )?\d\d:\d\d$/);
  assert.deepEqual(guestPin(booking('b',{...paid,start:now-hour}),now,'test'),{label:'Можно заселяться',tone:'booked'});
  assert.match(guestPin(booking('b',{start:now-hour,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d\d:\d\d$/);
 });
