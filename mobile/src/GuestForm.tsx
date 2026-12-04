@@ -10,6 +10,7 @@ import { OCCASIONS, STAY_CLASS_LIST, allKinds, maxGuestsOf, wishesOf, draftSlot,
 import { SECTION_TITLES, sectionWords, type Section } from './guest-tokens';
 import { hasChoices, resetDraft, type FormCount } from './form-count';
 import { wishIcons } from './wish-icons';
+import { DayCalendar } from './DayCalendar';
 import { stayClassNotes, isStayClass } from '../../lib/stay-class';
 import { BANQUET_SLOTS, addDays, kzToday, plural, type BanquetSlot } from '../../lib/map-search-request';
 
@@ -39,6 +40,8 @@ type Part = 'when' | 'guests' | 'price' | 'where' | 'kind' | 'class' | 'rooms' |
 const PARTS: Record<Section, Part[]> = { when: ['when'], guests: ['guests'], price: ['price'], where: ['where'], home: ['kind', 'class', 'rooms'], wishes: ['wishes'], priority: ['priority'] };
 // Long lists show their first chips; the chosen ones are always shown.
 const SHORT_KINDS = 5, SHORT_WISHES = 8;
+// How far ahead a day can be picked in the calendar (the hall's day stepper goes as far).
+const DAYS_AHEAD = 89;
 // Quick budgets per day, per hour or per guest of a hall; the field under them takes any other.
 const BUDGETS = { stay: [10000, 15000, 20000, 30000], hourly: [2000, 3000, 5000, 8000], banquet: [5000, 8000, 12000, 15000] };
 
@@ -99,6 +102,8 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const priceKey = draft.city + '|' + category + '|' + draft.mode, usual = useRef<{ key: string; low: number; high: number } | null>(null);
   if (count?.low && count.high) usual.current = { key: priceKey, low: count.low, high: count.high };
   const usualPrice = usual.current?.key === priceKey ? usual.current : null;
+  // «Другой день»: a month calendar under the chips, up to three months ahead.
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [open, setOpen] = useState<Part[]>(only === 'rest' ? ['guests', 'price', 'class'] : ['when', 'class', 'price']);
   const [allKindsShown, setAllKindsShown] = useState(false), [allWishesShown, setAllWishesShown] = useState(false);
   const toggleWish = (id: string) =>
@@ -123,8 +128,8 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           onChange={mode => onChange(withMode(draft, mode))}
           disabled={busy}
         />
-      )}<Chips label={t('Когда')} value={draft.start.slice(0, 10)} options={dayChoices(draft)} onChange={day => onChange(withDay(draft, day))} disabled={busy} />{hall && (
-        <View style={h.pair}><Stepper label={t('День')} value={ahead} text={dayText(day)} min={0} max={89} onChange={n => onChange(withDay(draft, addDays(today, n)))} disabled={busy} /><View style={h.stepper}><Chips label={t('Время')} value={draftSlot(draft)} options={(Object.keys(BANQUET_SLOTS) as BanquetSlot[]).map(id => [id, BANQUET_SLOTS[id].title + ' ' + BANQUET_SLOTS[id].from.slice(0, 2) + '–' + (BANQUET_SLOTS[id].to.slice(0, 2) === '00' ? '24' : BANQUET_SLOTS[id].to.slice(0, 2))])} onChange={slot => onChange(withSlot(draft, day, slot as BanquetSlot))} disabled={busy} /></View></View>
+      )}<Chips label={t('Когда')} value={calendarOpen ? 'pick' : day} options={[...dayChoices(draft), ['pick', t('Другой день') + ' ›']]} onChange={id => { if (id === 'pick') setCalendarOpen(!calendarOpen); else { setCalendarOpen(false); onChange(withDay(draft, id)); } }} disabled={busy} />{calendarOpen && <DayCalendar value={day} from={today} to={addDays(today, DAYS_AHEAD)} onPick={date => { setCalendarOpen(false); onChange(withDay(draft, date)); }} disabled={busy} />}{hall && (
+        <View style={h.pair}><Stepper label={t('День')} value={ahead} text={dayText(day)} min={0} max={DAYS_AHEAD} onChange={n => onChange(withDay(draft, addDays(today, n)))} disabled={busy} /><View style={h.stepper}><Chips label={t('Время')} value={draftSlot(draft)} options={(Object.keys(BANQUET_SLOTS) as BanquetSlot[]).map(id => [id, BANQUET_SLOTS[id].title + ' ' + BANQUET_SLOTS[id].from.slice(0, 2) + '–' + (BANQUET_SLOTS[id].to.slice(0, 2) === '00' ? '24' : BANQUET_SLOTS[id].to.slice(0, 2))])} onChange={slot => onChange(withSlot(draft, day, slot as BanquetSlot))} disabled={busy} /></View></View>
       )}{!hall && <View style={h.pair}><Stepper
           label={hourly ? t('Начало') : t('Заезд')}
           value={startMinutes}
