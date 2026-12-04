@@ -21,14 +21,16 @@ export async function saveStayReview(s:RentalService,body:Row){
  // When the service requires confirmed numbers (an SMS provider is connected), a review counts only from a confirmed one:
  // a rating bought from throwaway accounts is the cheapest way to dress up a fake home (fraud check, step 2).
  if((await one(s.db,"SELECT require_phone FROM pilot_policy WHERE id='global'"))?.require_phone&&!await one(s.db,'SELECT 1 x FROM phone_verifications v JOIN auth_accounts a ON a.id=v.user_id AND a.phone=v.phone WHERE v.user_id=? AND v.verified_at IS NOT NULL',s.userId))throw new DomainError('Чтобы оставить отзыв, подтвердите номер телефона: Меню → Профиль → «Подтвердить номер».',409);
+ // Public only from a form that told the guest so: an older app build sends no marker and stays with the owner (Codex, PR #352).
+ const open=body.public===true?1:0;
  const t=epoch(),stars='★'.repeat(rating)+'☆'.repeat(5-rating);
  const result=await s.db.batch([
-  q(s.db,"INSERT OR IGNORE INTO stay_reviews(booking_id,property_id,guest_id,owner_id,rating,body,created_at,public) SELECT ?,?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND guest_id=? AND status='completed')",b.id,b.property_id,s.userId,b.owner_id,rating,text,t,b.id,s.userId),
+  q(s.db,"INSERT OR IGNORE INTO stay_reviews(booking_id,property_id,guest_id,owner_id,rating,body,created_at,public) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND guest_id=? AND status='completed')",b.id,b.property_id,s.userId,b.owner_id,rating,text,t,open,b.id,s.userId),
   q(s.db,'INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0',uuid(),b.owner_id,venueOr(b,'Гость оценил проживание в «','Гость оценил '+wordsOf(b).stay.toLowerCase()+' в «')+b.title+'»: '+stars+(text?' «'+text+'»':''),'owner:stay-review:'+b.id,t),
   q(s.db,'UPDATE notifications SET read=1 WHERE user_id=? AND dedupe=?',s.userId,'guest:review-request:'+b.id)
  ]);
  if(!result[0].meta.changes)throw new DomainError(venueOr(b,'Вы уже оценили это проживание.','Вы уже оценили эту бронь.'),409);
- return {message:text?'Спасибо за отзыв! Его увидят владелец и другие гости.':'Спасибо за оценку! Владелец её увидит.'};
+ return {message:text&&open?'Спасибо за отзыв! Его увидят владелец и другие гости.':'Спасибо за оценку! Владелец её увидит.'};
 }
 
 // Public rating per card: average and count. Rooms of one type («таких номеров 12», lib/room-units.ts) share one rating,

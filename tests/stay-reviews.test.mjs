@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now} from './helpers/platform.mjs';
-const {saveStayReview}=await load('stay-reviews'),{checkAdministratorOwner}=await load('administrator-runtime');
+const {saveStayReview,publicReviews}=await load('stay-reviews'),{checkAdministratorOwner}=await load('administrator-runtime');
 
 test('an hour after checkout the AI asks the guest once to rate the stay; the rating reaches the owner and the flat card',async()=>{
  const f=await fixture();try{
@@ -19,5 +19,9 @@ test('an hour after checkout the AI asks the guest once to rate the stay; the ra
   const state=await f.guest.roleState('guest',{catalog:true});
   assert.deepEqual(state.properties.find(p=>p.id===f.property).rating,{average:4,count:1});
   assert.equal(state.bookings.find(b=>b.id===f.booking).review_rating,4);
+  // A review from a form without the public note (older app, the site) stays with the owner; the new form marks it public.
+  assert.deepEqual((await publicReviews(f.db,f.property)).reviews,[]);
+  f.db.raw.prepare('UPDATE stay_reviews SET public=1 WHERE booking_id=?').run(f.booking);
+  assert.deepEqual((await publicReviews(f.db,f.property)).reviews.map(r=>[r.rating,r.text]),[[4,'Чисто и тихо']]);
  }finally{f.db.close();}
 });
