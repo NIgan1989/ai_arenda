@@ -28,7 +28,8 @@ test('«Вы заселились?» is asked on the cancelled booking in «Мо
  assert.match(app,/<StayCheck key=\{'stay-check:'\+id\}/);
  // the answer is quiet: no chat message (perform's last argument)
  assert.match(app,/perform\('approvals',body,uid\(\),undefined,false,true\)/);
- // an open question keeps the booking in «Активные»
- assert.match(app,/selectedRole==='guest'&&\(stayCheckOf\(b\.id\)\|\|stayChecked\[b\.id\]\)\?'active'/);
+ // an open question keeps the booking in «Активные»; once answered it goes to «Отменённые» (2026-12-04)
+ assert.match(app,/selectedRole==='guest'&&stayCheckOf\(b\.id\)\?'active'/);
+ assert.doesNotMatch(app,/stayChecked\[b\.id\]\)\?'active'/);
  assert.match(check,/if\(said\)return <Text/);
 });

@@ -1066,8 +1066,9 @@ function Chat(){
   const nextTask=data.assistantBrief?.automatic?data.assistantBrief.prompts[0]:null;
   const homeCity=String(data.profile?.city||''),cityFlats=pageId==='catalog'&&homeCity?data.properties.filter((p:Row)=>p.city===homeCity):[],byCity=cityFlats.length>0&&!allCities;
   // Tabs of the list pages (lib/booking-filters.ts, lib/job-filters.ts): which tabs the page has, and the tab of each item on it.
+  // A guest's cancelled booking waits in «Активные» only while «Вы заселились?» is not answered; the answer sends it to «Отменённые» (2026-12-04).
   const pageTabs:{tabs:{id:string;label:string}[];of:(item:Row)=>string;items:Row[];label:string}|null=pageId==='bookings'&&selectedRole==='owner'?{tabs:ownerRequestTabs,of:b=>ownerRequestTab(b,userId||'',data.serverTime||Date.now()/1000),items:data.bookings,label:tr('Заявки')}
-   :pageId==='bookings'?{tabs:bookingTabs,of:b=>selectedRole==='guest'&&(stayCheckOf(b.id)||stayChecked[b.id])?'active':bookingTab(b,selectedRole||'',userId||''),items:data.bookings,label:tr('Брони')}
+   :pageId==='bookings'?{tabs:bookingTabs,of:b=>selectedRole==='guest'&&stayCheckOf(b.id)?'active':bookingTab(b,selectedRole||'',userId||''),items:data.bookings,label:tr('Брони')}
    :pageId==='cleaning'&&selectedRole==='owner'?{tabs:ownerJobTabs,of:ownerJobTab,items:cleaningFlat?data.jobs.filter((j:Row)=>String(j.property_id)===cleaningFlat):data.jobs,label:tr('Уборки')}
    :pageId==='assignments'?{tabs:cleanerJobTabs,of:j=>cleanerJobTab(j,userId||'',data.applications.find((a:Row)=>a.job_id===j.id&&a.user_id===userId)),items:data.jobs.filter((j:Row)=>j.assigned_to===userId||data.applications.some((a:Row)=>a.job_id===j.id&&a.user_id===userId)),label:tr('Задания')}:null;
   // The owner's «Новые» also count the cleaners' responses shown above the guests' requests.
