@@ -21,7 +21,7 @@ const clock=(at:number)=>dateText(at*1000,{hour:'2-digit',minute:'2-digit',timeZ
 const far=(m:number)=>m<1000?t('{v} м от вас',{v:m}):t('{v} км',{v:String(Math.round(m/100)/10).replace('.',',')});
 
 export function CheckinGuarantee({booking,stay,canReport,busy,replacement,onReport,onPick}:{booking:Row;stay:boolean;canReport:boolean;busy:boolean;replacement?:Row|null;onReport:()=>void;onPick:(o:GuaranteeOption)=>void}){
- const g=booking.guarantee as Row|null,open=booking.status==='confirmed'&&!booking.terms?.actual_checkin;
+ const g=booking.guarantee as Row|null,open=booking.status==='confirmed'&&!booking.terms?.actual_checkin&&(!!g||Number(booking.end)>Date.now()/1000);
  const reported=!!g&&open&&!booking.terms?.checkin_reported_at;
  const [state,setState]=useState<State|null>(null),[error,setError]=useState(''),live=useRef(true);
  const load=useCallback(()=>request('/api/operations/guarantee/'+booking.id,undefined,undefined,undefined,'guest').then((v:State)=>{if(live.current){setState(v);setError('');}}).catch((e:unknown)=>{if(live.current)setError(e instanceof Error&&e.message?e.message:t('Не удалось загрузить.'));}),[booking.id]);

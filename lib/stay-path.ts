@@ -1,6 +1,7 @@
 import {checkinOpen} from './checkin-window';
 import {t} from './i18n';
 import {prepaySum} from './prepay';
+import {missedStay} from './guest-trips';
 
 // «Этапы брони» («Что будет дальше») for a guest (the tester's notes of 2026-11-29): after «Забронировать» it was not clear how long to
 // wait, when to pay, how the keys are handed and what the deposit is. The same words go to three places, so they never
@@ -35,7 +36,7 @@ export type PathStep = {id: 'request' | 'pay' | 'checkin'; title: string; note: 
  * (guest audit 2026-12-02: «Заселение и ключи» and «Заселение» were two steps of one moment, the payment between them).
  */
 export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
-  if (!b || !['requested', 'confirmed'].includes(b.status) || b.terms?.actual_checkin || b.terms?.checkin_reported_at) return [];
+  if (!b || !['requested', 'confirmed'].includes(b.status) || b.terms?.actual_checkin || b.terms?.checkin_reported_at || missedStay(b, now)) return [];
   const requested = b.status === 'requested';
   const terms = b.terms || {};
   const prepay = terms.prepay_percent == null ? 100 : Number(terms.prepay_percent) || 0;

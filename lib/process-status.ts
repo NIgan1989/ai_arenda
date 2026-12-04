@@ -1,5 +1,6 @@
 import {t} from './i18n';
 import {isHome,wordsOf} from './stay-words';
+import {missedStay} from './guest-trips';
 type Row=Record<string,any>;
 export function processStatus(kind:string,item:Row,role:string,userId:string,application?:Row){
  if(kind==='property')return {label:item.display_status?.label?t(item.display_status.label):t('Ожидает проверки'),tone:['ready','good'].includes(item.display_status?.tone)?'success':item.display_status?.tone==='danger'?'danger':item.display_status?.tone==='warning'?'warning':'neutral',bucket:'active'};
@@ -9,7 +10,9 @@ export function processStatus(kind:string,item:Row,role:string,userId:string,app
  if(kind==='job'&&role==='owner'&&item.status==='open'&&!item.assigned_to&&Number(item.end)<=Date.now()/1000)return {label:t('Срок прошёл · нет исполнителя'),tone:'danger',bucket:'active'};
  // The guest reads the booking in their own words (guest audit 2026-12-02: «Гость заселён» was shown to the guest).
  const guest=kind==='booking'&&role==='guest'&&(!userId||item.guest_id===userId);
- const labels:Row=kind==='booking'?{requested:t('Ожидает подтверждения'),confirmed:guest?(item.terms?.checkout_reported_at?t('{leave} отмечен',{leave:wordsOf(item).leave}):item.terms?.actual_checkin?wordsOf(item).youIn:item.terms?.checkin_reported_at?t('Ждём владельца'):t('Бронь подтверждена')):item.terms?.actual_checkin?(isHome(item)?t('Гость заселён'):wordsOf(item).guestIn):t('Бронь подтверждена'),completed:wordsOf(item).done,cancelled:t('Бронь отменена'),rejected:t('Заявка отклонена'),expired:t('Срок заявки истёк')}:{open:role==='cleaner'?t('Можно откликнуться'):t('Нужен исполнитель'),assigned:role==='cleaner'&&item.assigned_to===userId?t('Вы назначены'):t('Исполнитель назначен'),in_progress:t('Уборка в работе'),submitted:t('На приёмке'),completed:t('Уборка принята'),cancelled:t('Задание отменено')};
+ // The time of the stay passed without a check-in: said as it is, not «Бронь подтверждена» (guest audit 2026-12-04, 2).
+ if(guest&&missedStay(item,Date.now()/1000))return {label:t('Время брони прошло'),tone:'neutral',bucket:'active'};
+ const labels:Row=kind==='booking'?{requested:guest?t('Ждёт ответа владельца'):t('Ожидает подтверждения'),confirmed:guest?(item.terms?.checkout_reported_at?t('{leave} отмечен',{leave:wordsOf(item).leave}):item.terms?.actual_checkin?wordsOf(item).youIn:item.terms?.checkin_reported_at?t('Ждём владельца'):t('Бронь подтверждена')):item.terms?.actual_checkin?(isHome(item)?t('Гость заселён'):wordsOf(item).guestIn):t('Бронь подтверждена'),completed:wordsOf(item).done,cancelled:t('Бронь отменена'),rejected:t('Заявка отклонена'),expired:t('Срок заявки истёк')}:{open:role==='cleaner'?t('Можно откликнуться'):t('Нужен исполнитель'),assigned:role==='cleaner'&&item.assigned_to===userId?t('Вы назначены'):t('Исполнитель назначен'),in_progress:t('Уборка в работе'),submitted:t('На приёмке'),completed:t('Уборка принята'),cancelled:t('Задание отменено')};
  const done=['completed','cancelled','rejected','expired'].includes(item.status),waiting=['requested','open','submitted'].includes(item.status);
  return {label:labels[item.status]||t('Ожидает проверки'),tone:done?(item.status==='completed'?'success':'neutral'):waiting?'warning':'active',bucket:done?'done':waiting?'waiting':'active'};
 }

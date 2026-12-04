@@ -10,6 +10,7 @@ import { refundLeft } from './cancellation';
 import { isHome, wordsOf } from './stay-words';
 import { canRate } from './review-window';
 import { dueNow } from './prepay';
+import { missedStay } from './guest-trips';
 
 type Row = Record<string, any>;
 const tenge = (n: number) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ₸';
@@ -285,6 +286,13 @@ export function tripThread(b: Row, now: number, paymentMode?: string): ProcessTh
   // A completed stay is over whatever the money marks say: after the term to review it must not wait for a payment again.
   const t = place(steps, [confirmed, paid && !depositDue, inside || over, (inside || over) && leaving, out].map(d => d || b.status === 'completed'), i => i === 0 || i === 1 || i === 3 || (i === 2 ? now >= b.start - 15 * 60 : true));
   const review = canRate(b, now);
+  // The time of the stay is over and the guest never came in: nothing waits for the guest, the card says what happened
+  // instead of «Переведите оплату → Заезд 17:27» (guest audit 2026-12-04, 2). The owner marks the no-show.
+  if (missedStay(b, now)) {
+    const shown = { ...t, finished: true, current: steps.length - 1, steps: t.steps.map(s => ({ ...s, state: 'done' as const })) };
+    return { id: b.id, kind: 'booking', tag: 'Бронь', title: b.title || tr('Бронь'), propertyId: b.property_id, ...shown, yours: false,
+      status: tr('Время брони прошло'), line: tr('Вы не заселились. Если вы платили или были на месте, напишите владельцу в чате брони'), at: b.start };
+  }
   const yours = t.finished ? review
     : t.current === 1 ? canPay
     : t.current === 2 ? t.steps[2].state === 'now' && !terms.checkin_reported_at
