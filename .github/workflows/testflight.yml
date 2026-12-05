@@ -50,7 +50,7 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          count=$(git log --since='24 hours ago' --oneline -- mobile lib | wc -l)
+          count=$(git log --first-parent --since='24 hours ago' --oneline -- mobile lib | wc -l)
           echo "Commits touching the app in 24 hours: $count" >> "$GITHUB_STEP_SUMMARY"
           if [ "$count" -gt 0 ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
 
