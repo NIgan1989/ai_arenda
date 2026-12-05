@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadPure} from './helpers/pure.mjs';
 
-const {placeNow, takenNow, placeMark, ownerPlaceLine} = await loadPure('mobile/src/own-place.ts', 'lib/prepay.ts', 'lib/checkin-window.ts');
+const {placeNow, takenNow, placeMark, ownerPlaceLine, homeState} = await loadPure('mobile/src/own-place.ts', 'lib/prepay.ts', 'lib/checkin-window.ts');
 // 15 November 2026, 12:00 in Almaty (UTC+5).
 const now = Date.UTC(2026, 10, 15, 7, 0) / 1000, h = 3600;
 
@@ -42,9 +42,10 @@ test('a guest past the planned end is still inside; a missed arrival is awaited'
   assert.equal(gone.line, 'Свободно, броней впереди нет');
 });
 
-test('taken now: a guest inside or a stay whose time has come, not a later arrival', () => {
+test('taken now: a guest inside, not a stay not let in yet or a later arrival', () => {
   const b = (o) => ({property_id: 'p1', status: 'confirmed', start: now - h, end: now + 20 * h, ...o});
-  assert.equal(takenNow('p1', [b({})], now), true);
+  assert.equal(takenNow('p1', [b({})], now), false);
+  assert.equal(takenNow('p1', [b({terms: {actual_checkin: now - 60}})], now), true);
   assert.equal(takenNow('p1', [b({start: now - 26 * h, end: now - 2 * h, terms: {actual_checkin: now - 25 * h}})], now), true);
   assert.equal(takenNow('p1', [b({start: now + 2 * h, end: now + 26 * h})], now), false);
   assert.equal(takenNow('p1', [b({status: 'requested'})], now), false);
@@ -78,4 +79,13 @@ test('the owner sees a request, a booking and its payment instead of «Гото�
   assert.equal(ownerPlaceLine('Ожидает уборки', 'awaiting_cleaning', mark), 'Ожидает уборки · заезд 14:00');
   assert.equal(ownerPlaceLine('Черновик', 'draft', mark), 'Черновик');
   assert.equal(ownerPlaceLine('Готово к заселению', 'ready', null), 'Готово к заселению');
+});
+
+test('the home with its cleanings: on acceptance, waiting for a cleaning, not marked ready', () => {
+  const j = (o) => ({property_id: 'p1', status: 'assigned', start: now + 2 * h, end: now + 3 * h, ...o});
+  assert.equal(homeState('p1', 'inspection', 'Требует проверки', [j({status: 'submitted'})], now), 'Уборка на приёмке');
+  assert.equal(homeState('p1', 'cleaning', 'На уборке', [j({status: 'in_progress'})], now), 'На уборке');
+  assert.match(homeState('p1', 'awaiting_cleaning', 'Ожидает уборки', [j({})], now), /^Ждёт уборки · /);
+  assert.equal(homeState('p1', 'inspection', 'Требует проверки', [], now), 'Не отмечено готовым');
+  assert.equal(homeState('p1', 'ready', 'Готово к заселению', [j({status: 'cancelled'})], now), 'Готово к заселению');
 });

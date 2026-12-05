@@ -35,13 +35,26 @@ export function placeNow(propertyId: string, bookings: Row[], now = Date.now() /
   return { line: t('Свободно, броней впереди нет'), busy: false, requests };
 }
 
-// Taken now, for the owner's top plate «{a} из {b} заняты» (MapHome.tsx): guests inside, or a confirmed stay whose time
-// has come, as the map's «Гость до …» says. An arrival later, a request or «Готово к заезду» is not a guest.
+// Taken now, for the owner's top plate «{a} из {b} заняты» (MapHome.tsx): guests inside, from the check-in to the checkout.
+// A stay whose time has come but who was not let in yet is not «гости в доме» (owner audit 2026-12-04, 5).
 export function takenNow(propertyId: string, bookings: Row[], now = Date.now() / 1000) {
+  void now;
   return bookings.some(b => {
     const terms = (b.terms || {}) as Row;
-    return b.property_id === propertyId && b.status === 'confirmed' && !terms.actual_checkout && (!!terms.actual_checkin || (Number(b.start) <= now && now < Number(b.end)));
+    return b.property_id === propertyId && b.status === 'confirmed' && !terms.actual_checkout && !!terms.actual_checkin;
   });
+}
+
+// The state of the home itself with its cleanings (owner audit 2026-12-04, 5): the server says «Требует проверки» both for
+// a new place nobody marked ready and for a cleaning waiting for the owner's acceptance; the cleaning says which it is.
+export function homeState(propertyId: string, code: string, label: string, jobs: Row[], now = Date.now() / 1000) {
+  const own = jobs.filter(j => j.property_id === propertyId && j.status !== 'cancelled');
+  if (own.some(j => j.status === 'submitted')) return t('Уборка на приёмке');
+  if (own.some(j => j.status === 'in_progress')) return t('На уборке');
+  if (code !== 'inspection' && code !== 'awaiting_cleaning') return label;
+  const next = own.filter(j => ['open', 'assigned'].includes(String(j.status)) && Number(j.end) > now).sort((a, b) => Number(a.start) - Number(b.start))[0];
+  if (next) return t('Ждёт уборки · {when}', { when: when(Number(next.start), now) });
+  return code === 'inspection' ? t('Не отмечено готовым') : label;
 }
 
 export type PlaceMark = { label: string; tone: 'request' | 'unpaid' | 'booked'; tail: string };

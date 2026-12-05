@@ -73,18 +73,19 @@ function MoreSheet({open,onClose,actions,busy,extra}:{open:boolean;onClose:()=>v
 const smooth=()=>LayoutAnimation.configureNext(LayoutAnimation.create(220,LayoutAnimation.Types.easeInEaseOut,LayoutAnimation.Properties.opacity));
 // The owner's fee for one booking, to show the sum as top apps do (Airtasker, alias): what the guest pays, minus the
 // service's fee, what stays. The rate and its cap come from the server; during the free start the fee is zero.
-export type OwnerFee={rate:number;max:number;freeUntil:number|null};
+export type OwnerFee={rate:number;max:number;freeUntil:number|null;charge?:boolean};
 let feeCache:Promise<OwnerFee>|null=null;
 export function useOwnerFee(on:boolean){
  const [fee,setFee]=useState<OwnerFee|null>(null);
  useEffect(()=>{if(!on)return;let live=true;
-  feeCache=feeCache||Promise.all([request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner'),request('/api/operations/autopilot/state').catch(()=>null)]).then(([b,a]:any[])=>({rate:Number(b?.rates?.owner??400),max:Number(b?.rates?.ownerMax??0),freeUntil:a?.billing?.freeUntil??null}));
+  feeCache=feeCache||Promise.all([request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner'),request('/api/operations/autopilot/state').catch(()=>null)]).then(([b,a]:any[])=>({rate:Number(b?.rates?.owner??400),max:Number(b?.rates?.ownerMax??0),freeUntil:a?.billing?.freeUntil??null,charge:a?.settings?.charge!==false}));
   feeCache.then(v=>{if(live)setFee(v);}).catch(()=>{feeCache=null;});
   return()=>{live=false;};},[on]);
  return fee;
 }
 export function feeOf(amount:number,fee:OwnerFee,at:number){
- if(fee.freeUntil&&fee.freeUntil>at)return 0;
+ // The service takes no fee yet (billing off): the request says so, as «Доходы» does (owner audit 2026-12-04, 13).
+ if(fee.charge===false||fee.freeUntil&&fee.freeUntil>at)return 0;
  let v=Math.floor((amount*fee.rate+5000)/10000);if(fee.max>0)v=Math.min(v,fee.max);return Math.max(0,Math.min(v,amount));
 }
 // The owner's quick answer to a request: the approval card of the booking and how to send the decision.
@@ -155,7 +156,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
    {!!item.terms?.service&&<View style={r.askRow}><Text style={r.askKey}>{t('Услуга')}</Text><Text numberOfLines={2} style={r.askValue}>{item.terms.service}</Text></View>}
    <View style={r.askMoney}>
     <View style={r.askLine}><Text style={r.askKey}>{t('Гость платит')}</Text><Text style={r.askValue}>{money(item.amount)}</Text></View>
-    {!!ownerFee&&<View style={r.askLine}><Text style={r.askKey}>{feeOf(Number(item.amount)||0,ownerFee,clock)?t('Комиссия сервиса {n}%',{n:String(ownerFee.rate/100).replace('.',',')}):t('Комиссия сервиса · бесплатный старт')}</Text><Text style={r.askValue}>{'−'+money(feeOf(Number(item.amount)||0,ownerFee,clock))}</Text></View>}
+    {!!ownerFee&&<View style={r.askLine}><Text style={r.askKey}>{feeOf(Number(item.amount)||0,ownerFee,clock)?t('Комиссия сервиса {n}%',{n:String(ownerFee.rate/100).replace('.',',')}):ownerFee.charge===false?t('Комиссия сервиса · пока не берётся'):t('Комиссия сервиса · бесплатный старт')}</Text><Text style={r.askValue}>{'−'+money(feeOf(Number(item.amount)||0,ownerFee,clock))}</Text></View>}
     <View style={[r.askLine,r.askTotal]}><Text style={r.askTotalKey}>{t('Вы получите')}</Text><Text style={r.askSum}>{money((Number(item.amount)||0)-(ownerFee?feeOf(Number(item.amount)||0,ownerFee,clock):0))}</Text></View>
    </View>
    {/* Where the guest pays, as «Payment method» in Airbnb or Fresha: the bank, the last digits, «Изменить». */}

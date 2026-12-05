@@ -38,12 +38,15 @@ const digits=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
 const money=(n:number)=>digits(n)+' ₸';
 const percent=(bp:number)=>String(bp/100).replace('.',',')+'%';
 
-export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onReview,onClose,onMap,onPin,onDone,onHome,onUnderstand,onTop,onClassGuess,onClass}:{onClassGuess?:(body:Row)=>Promise<Row>;onClass?:(body:Row)=>Promise<unknown>;city:string;onHome?:(ask?:HomeAsk)=>void;onSave:(body:Row)=>Promise<Row>;onUpdate?:(id:string,body:Row)=>Promise<unknown>;call?:(path:string,body:Row)=>Promise<any>;onGuestMode:(body:Row)=>Promise<unknown>;onPlace?:(body:Row)=>Promise<unknown>;onReview?:(body:Row)=>Promise<unknown>;onClose:()=>void;onMap?:(id:string)=>void;onPin?:(id:string)=>void;onDone:(saved:Saved)=>void;onUnderstand?:(text:string)=>Promise<Row|null>;onTop?:()=>void;onPriceHint?:(body:Row)=>Promise<Row>}){
+export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onPlace,onReview,onClose,onMap,onPin,onDone,onHome,onUnderstand,onTop,onClassGuess,onClass}:{onReady?:(id:string)=>Promise<unknown>;onClassGuess?:(body:Row)=>Promise<Row>;onClass?:(body:Row)=>Promise<unknown>;city:string;onHome?:(ask?:HomeAsk)=>void;onSave:(body:Row)=>Promise<Row>;onUpdate?:(id:string,body:Row)=>Promise<unknown>;call?:(path:string,body:Row)=>Promise<any>;onGuestMode:(body:Row)=>Promise<unknown>;onPlace?:(body:Row)=>Promise<unknown>;onReview?:(body:Row)=>Promise<unknown>;onClose:()=>void;onMap?:(id:string)=>void;onPin?:(id:string)=>void;onDone:(saved:Saved)=>void;onUnderstand?:(text:string)=>Promise<Row|null>;onTop?:()=>void;onPriceHint?:(body:Row)=>Promise<Row>}){
  const [step,setStep]=useState(0),[text,setText]=useState(''),[draft,setDraft]=useState<ListingDraft>(()=>emptyDraft(city)),[found,setFound]=useState<string[]>([]);
  const [extras,setExtras]=useState<FormExtras|null>(null);
  const [photos,setPhotos]=useState<string[]>([]),[uploading,setUploading]=useState(false),[mode,setMode]=useState<'auto'|'manual'>('auto'),[open,setOpen]=useState('');
  const [busy,setBusy]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState<Saved|null>(null);
  const [place,setPlace]=useState('');
+ // «Жильё готово к заезду?» right after publishing (owner audit 2026-12-04, 1): a new place starts «Требует проверки»,
+ // and the only other way to say it is ready was four levels deep in its settings.
+ const [ready,setReady]=useState<''|'busy'|'done'|'later'>(''),[readyError,setReadyError]=useState('');
  // Step 1: the kind the owner picked from the list wins over the one read from his words; the list opens by a tap.
  const [picked,setPicked]=useState(''),[listOpen,setListOpen]=useState(false),[readText,setReadText]=useState<string|null>(null);
  const ruleKind=useMemo(()=>{if(!text.trim())return '';const r=readListingText(text,emptyDraft(city));return r.found.includes('type')?r.draft.type:'';},[text]);
@@ -225,6 +228,15 @@ export function PropertyQuick({city,onSave,onUpdate,call,onGuestMode,onPlace,onR
    {heading(draftTitle(draft),saved.message,(saved.placed?t('Метку на карте ИИ поставил сам по адресу.')+' ':'')+(mode==='auto'?(draft.ownStaff?t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам.'):t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам и закажет уборку.')):t('Запросы гостей будут приходить вам.')))}
    {/* «Право сдавать жильё» right here, not only in the place's card on the map: the owner finds it while the place is fresh. */}
    <RightDocs propertyId={saved.id} approved={false} kind={draft.type}/>
+   {saved.published&&onReady&&ready!=='later'&&<View style={q.readyBox}>
+    <Text style={q.readyTitle}>{ready==='done'?t('Отмечено: готово к заезду'):venue?t('Место готово принимать гостей?'):t('Жильё готово к заезду?')}</Text>
+    {ready!=='done'&&<Text style={q.hint}>{t('Убрано, бельё и ключи на месте. Без этой отметки гостя нельзя заселить.')}</Text>}
+    {!!readyError&&<Text accessibilityRole="alert" style={q.error}>{readyError}</Text>}
+    {ready!=='done'&&<View style={q.grid}>
+     <Pressable accessibilityRole="button" disabled={ready==='busy'} onPress={()=>{setReady('busy');setReadyError('');onReady(saved.id).then(()=>setReady('done')).catch(e=>{setReady('');setReadyError(e instanceof Error?e.message:String(e));});}} style={({pressed})=>[q.next,q.grow,pressed&&{opacity:.85}]}><Text style={q.nextText}>{ready==='busy'?t('Сохраняем…'):t('Да, готово')}</Text></Pressable>
+     <Pressable accessibilityRole="button" onPress={()=>setReady('later')} style={({pressed})=>[q.outline,q.grow,pressed&&{opacity:.85}]}><Text style={q.outlineText}>{t('Позже')}</Text></Pressable>
+    </View>}
+   </View>}
    <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,q.segOn]}/>)}</View>
    {/* Without a pin the map has nothing to show: the main button opens the address of the new card, where the pin is set. */}
    {saved.pinned===false&&onPin?<Pressable accessibilityRole="button" onPress={()=>onPin(saved.pinId||saved.id)} style={({pressed})=>[q.next,q.wide,pressed&&{opacity:.85}]}><Text style={q.nextText}>{t('Поставить метку на карте')}</Text></Pressable>
@@ -283,5 +295,6 @@ const q=StyleSheet.create({
  kind:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:R.lg,borderWidth:1.5,borderColor:C.ink},kindName:{color:C.ink,...type.body,fontWeight:'600'},kindHead:{flexDirection:'row',alignItems:'center',gap:12},
  listBox:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,padding:12},
  sec:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,padding:12,gap:12},secTitle:{color:C.ink,...type.body,fontWeight:'600'},
+ readyBox:{borderWidth:1,borderColor:C.line,borderRadius:R.lg,padding:12,gap:8},readyTitle:{color:C.ink,...type.body,fontWeight:'600'},grow:{flex:1},
  doneMark:{width:56,height:56,borderRadius:R.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},doneMarkText:{color:C.onAccent,...type.title,fontWeight:'600'}
 });

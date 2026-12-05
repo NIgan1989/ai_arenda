@@ -64,6 +64,8 @@ async function city(f){
  const flats=[f.property];
  for(const n of [1,2]){const id=(await f.other.createProperty({title:'Other '+n,city:'Павлодар',district:'Центр',address:'Other '+n,description:'Test',price:10000,rooms:1,capacity:2,cleaningMinutes:60})).id;await f.other.savePolicy(id,{...f.policy,expectedVersion:0});flats.push(id);}
  f.db.raw.prepare('UPDATE properties SET published=1').run();
+ // Listed long ago: a place younger than two weeks gets no forecast.
+ f.db.raw.prepare('UPDATE properties SET created_at=created_at-30*86400').run();
  return flats;
 }
 
@@ -133,5 +135,13 @@ test('only bookable flats and dates count: archived flats and other calendars',a
   const id=await offerWeeklyForecast(f.db,'owner',t),row=f.db.raw.prepare('SELECT * FROM load_forecasts WHERE id=?').get(id);
   assert.ok(JSON.parse(row.days).every(d=>d.level!=='busy'),'the archived flat\'s weekends do not make the city busy');
   assert.equal(row.advice,'none');
+ }finally{f.db.close();}
+});
+
+test('a place listed today gets no forecast yet',async()=>{
+ const f=await fixture();try{
+  await city(f);f.db.raw.prepare('UPDATE properties SET created_at=?').run(Math.floor(Date.now()/1000));
+  const {offerWeeklyForecast}=await load('load-forecast');
+  assert.equal(await offerWeeklyForecast(f.db,'owner'),null);
  }finally{f.db.close();}
 });

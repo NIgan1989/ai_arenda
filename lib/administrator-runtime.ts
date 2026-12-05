@@ -139,6 +139,7 @@ async function adviceDue(db:D1Database,ownerId:string,at:number){
  return !!await db.prepare(`INSERT INTO administrator_runs(id,checked_at) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at
  WHERE administrator_runs.checked_at<=? RETURNING id`).bind('advice:'+ownerId,at,at-ADVICE_EVERY).first();
 }
+const FIRST_NOTICE_DELAY=900;
 export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=now()){
  const key='owner:'+ownerId,token=await acquire(db,key,120);
  if(!token)return {checked:false,actions:0};
@@ -146,14 +147,15 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
  try{
   if(!await service.one('SELECT id FROM properties WHERE owner_id=? LIMIT 1',ownerId))return {checked:false,actions:0};
   // Expiry is a calendar fact; it never implies a physical checkout or completed work.
-  const expired=await service.all("SELECT b.id,b.guest_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE p.owner_id=? AND b.status='requested' AND b.expires_at<=?",ownerId,t);
+  const expired=await service.all("SELECT b.id,b.guest_id,b.start,p.title,(SELECT auto_confirm FROM property_policies WHERE property_id=b.property_id) auto FROM bookings b JOIN properties p ON p.id=b.property_id WHERE p.owner_id=? AND b.status='requested' AND b.expires_at<=?",ownerId,t);
   for(const b of expired){
    // The guest is not left with nothing: up to three similar homes free on the same dates.
    const others=similarText(await similarFree(db,b.id).catch(()=>[]));
    await db.batch([
     service.query("UPDATE bookings SET status='expired' WHERE id=? AND status='requested' AND expires_at<=?",b.id,t),
     service.notify(b.guest_id,'ИИ-администратор: владелец не ответил вовремя, заявка истекла.'+(others||' Выберите другое жильё или даты на карте.'),'expired:'+b.id,'guest'),
-    service.notify(ownerId,'ИИ-администратор: заявка истекла без решения. Проверьте новые обращения.','expired:'+b.id,'owner')
+    // Which request and what happened to the guest (owner audit 2026-12-04, 3): «Проверьте новые обращения» said neither.
+    service.notify(ownerId,'Заявка на «'+(b.title||'жильё')+'», заезд '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.start)*1000))+', истекла без ответа. '+(others?'Гостю предложено похожее жильё.':'Гость выберет другое жильё.')+(Number(b.auto)?'':' Чтобы не пропускать заявки, включите автопилот: ИИ будет отвечать сам.'),'expired:'+b.id,'owner')
    ]);
   }
   // A proposal to change the stay that nobody answered: both sides hear that the old dates stand.
@@ -188,15 +190,22 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,reason=excluded.reason,section=excluded.section,deadline=excluded.deadline,priority=excluded.priority,status='open',resolved_at=NULL,first_seen=CASE WHEN administrator_tasks.status='resolved' THEN excluded.first_seen ELSE administrator_tasks.first_seen END,last_notified=CASE WHEN administrator_tasks.status='resolved' THEN 0 ELSE administrator_tasks.last_notified END,notice_count=CASE WHEN administrator_tasks.status='resolved' THEN 0 ELSE administrator_tasks.notice_count END,notified_priority=CASE WHEN administrator_tasks.status='resolved' THEN 0 ELSE administrator_tasks.notified_priority END,updated_at=excluded.updated_at,seen_run=excluded.seen_run`,task.id,task.owner_id,task.user_id,task.role,task.property_id,task.entity_kind,task.entity_id,task.stage,task.title,task.reason,task.section,task.deadline,task.priority,t,t,token).run();
   }
   // Only a complete successful scan can close tasks that no longer have a factual cause.
-  await renew();await service.query("UPDATE administrator_tasks SET status='resolved',resolved_at=?,updated_at=? WHERE owner_id=? AND status='open' AND seen_run<>? AND EXISTS(SELECT 1 FROM administrator_runs WHERE id=? AND token=?)",t,t,ownerId,token,key,token).run();
-  // A task that is done takes its notices to the archive (cleaner audit 2026-12-04: «Начать назначенную уборку» stayed after the start).
-  await service.query("UPDATE notifications SET read=2 WHERE read<2 AND dedupe LIKE '%:administrator:%' AND user_id IN (SELECT user_id FROM administrator_tasks WHERE owner_id=?) AND EXISTS(SELECT 1 FROM administrator_tasks a WHERE a.owner_id=? AND a.status='resolved' AND notifications.dedupe LIKE '%:administrator:'||a.id||':%')",ownerId,ownerId).run();
+  await renew();
+  const closing=await service.all("SELECT id FROM administrator_tasks WHERE owner_id=? AND status='open' AND seen_run<>?",ownerId,token);
+  await service.query("UPDATE administrator_tasks SET status='resolved',resolved_at=?,updated_at=? WHERE owner_id=? AND status='open' AND seen_run<>? AND EXISTS(SELECT 1 FROM administrator_runs WHERE id=? AND token=?)",t,t,ownerId,token,key,token).run();
+  // A task that is done takes its reminders out of the list (owner audit 2026-12-04, 4: «Рассчитаться с исполнителем»
+  // stayed after the payment): unread ones go to the archive (read=2, lib/notice-feed.ts), nothing is deleted.
+  for(const c of closing)await service.query("UPDATE notifications SET read=2 WHERE read=0 AND dedupe LIKE ? AND EXISTS(SELECT 1 FROM administrator_tasks WHERE id=? AND status='resolved')",'%:administrator:'+c.id+':%',c.id).run();
   const persisted=await service.all("SELECT * FROM administrator_tasks WHERE owner_id=? AND status='open'",ownerId);
   for(const task of persisted){
    const settings=data.settings[task.user_id+':'+task.role]||defaultAssistantSettings;
    const priority=task.priority>=2&&task.first_seen+settings.repeatMinutes*120<=t?3:task.priority;
    if(priority!==task.priority)await service.query('UPDATE administrator_tasks SET priority=? WHERE id=?',priority,task.id).run();
    if(priority<2||settings.mode==='reactive')continue;
+   // The deal itself has just told this person about the same booking or cleaning (a request, «Гость сообщил о переводе»):
+   // the AI's first reminder waits until that notice is 15 minutes old, so one event is one notice (owner audit
+   // 2026-12-04, 4: seven in one second).
+   if(!Number(task.notice_count)&&await service.one("SELECT 1 x FROM notifications WHERE user_id=? AND created_at>? AND created_at<=? AND instr(dedupe,?)>0 AND instr(dedupe,':administrator:')=0 LIMIT 1",task.user_id,t-FIRST_NOTICE_DELAY,t,String(task.entity_id)))continue;
    const sent=Number(task.notice_count)||0,gap=noticeGap(sent,settings.repeatMinutes),raised=task.notified_priority<task.priority;
    if(sent>=NOTICE_LIMIT||sent&&quietNow(NIGHT,t))continue;
    if(task.last_notified&&task.last_notified+gap>t&&!raised)continue;

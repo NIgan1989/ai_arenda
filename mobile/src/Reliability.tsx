@@ -15,7 +15,7 @@ export const FACTS=/* i18n */['{n} проживание','{n} проживани
 export function ReliabilityBadge({value,title,compact=false,subtleAttention=false}:{value?:Reliability|null;title?:string;compact?:boolean;subtleAttention?:boolean}){
  if(!value)return null;
  const score=value.score===null?'—':'★ '+value.score.toFixed(1).replace('.',','),label=LABELS.includes(value.label)?t(value.label):value.label;
- if(compact)return <Text style={[r.chip,value.level==='new'&&r.chipNew]}>{value.score===null?t('новый'):score}</Text>;
+ if(compact)return <Text style={[r.chip,value.level==='new'&&r.chipNew]}>{value.score===null?t('новый'):t('надёжность {v}',{v:value.score.toFixed(1).replace('.',',')})}</Text>;
  return <View accessibilityLabel={(title||t('Надёжность'))+': '+label} style={[r.box,value.level==='excellent'&&r.excellent,value.level==='attention'&&!subtleAttention&&r.attention]}>
   <View style={r.score}><Text style={[r.scoreText,value.level==='new'&&{color:C.accent}]}>{score}</Text></View>
   <View style={r.text}>{!!title&&<Text style={r.title}>{title}</Text>}<Text style={[r.label,subtleAttention&&value.level==='attention'&&r.attentionLabel]}>{label}</Text>{value.facts.length>0&&<Text style={r.facts}>{value.facts.map(tLine).join(' · ')}</Text>}{value.identity!==undefined&&<Text style={[r.facts,value.identity?r.idOk:r.idNo]}>{value.identity?t('✓ Личность подтверждена'):t('Личность не подтверждена')}</Text>}</View>

@@ -81,12 +81,15 @@ const expireSql="UPDATE load_forecasts SET status='expired',decided_at=? WHERE s
 // The forecast prices the day of a home (simulation of 2026-11-28): a bath, a hall, a loft or a car wash is sold by the
 // hour, the service or the guest, and its stored day price is only a technical number, never offered to be changed.
 const HOUSING=`COALESCE((SELECT json_extract(d.details,'$.type') FROM property_details d WHERE d.property_id=p.id),'apartment') IN (${categories.stay.types.map(t=>"'"+t+"'").join(',')})`;
+// A place listed less than two weeks ago has no week of its own yet: a minute after publishing it was told «вся неделя
+// тихая, сдавайте от 1 ч» while «Доходы» said «загрузка 90%» (owner audit 2026-12-04, 11).
+const NEW_PLACE_DAYS=14;
 export async function offerWeeklyForecast(db:D1Database,ownerId:string,t=epoch()):Promise<string|null>{
  const week=weekStart(t);
  if(t<week+FORECAST_START_HOUR*HOUR)return null;
  if(await one(db,'SELECT 1 FROM load_forecasts WHERE owner_id=? AND week_start=?',ownerId,week))return null;
  const own=await rows(db,`SELECT p.id,p.title,p.city,p.price,p.rooms,COALESCE(pp.hourly_price,0) hourly,COALESCE(pp.nightly_price,0) nightly,COALESCE(pp.min_hours,2) min_hours,COALESCE(pp.minimum_rate,0) minimum_rate,pp.version
-  FROM properties p JOIN property_policies pp ON pp.property_id=p.id WHERE p.owner_id=? AND p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND ${HOUSING} ORDER BY p.id`,ownerId);
+  FROM properties p JOIN property_policies pp ON pp.property_id=p.id WHERE p.owner_id=? AND p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND p.created_at<=? AND ${HOUSING} ORDER BY p.id`,ownerId,t-NEW_PLACE_DAYS*DAY);
  if(!own.length)return null;
  // The city where the owner has the most flats: the forecast is about one market.
  const byCity=new Map<string,number>();for(const p of own)byCity.set(p.city,(byCity.get(p.city)||0)+1);

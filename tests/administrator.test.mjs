@@ -50,6 +50,7 @@ test('administrator persists participant tasks, deduplicates reminders and close
 });
 test('retries and simultaneous checks acquire one lease; delayed work escalates without flooding',async()=>{
  const f=await fixture();try{
+  f.db.raw.prepare('UPDATE notifications SET created_at=created_at-1000').run();
   const results=await Promise.all([checkAdministratorOwner(f.db,'owner'),checkAdministratorOwner(f.db,'owner')]);assert.equal(results.filter(r=>r.checked).length,1);
   f.db.raw.prepare("UPDATE administrator_tasks SET first_seen=?,last_notified=?,priority=2,notified_priority=2 WHERE role='owner'").run(now()-8000,now()-4000);
   f.db.raw.prepare("UPDATE administrator_tasks SET notice_count=0 WHERE role='owner'").run();
@@ -77,6 +78,7 @@ test('a reminder about one matter comes later each time, never at night and at m
 test('legacy reactive and quiet settings cannot disable the system coordinator',async()=>{
  const f=await fixture();try{
   f.db.raw.prepare('INSERT INTO assistant_preferences VALUES (?,?,?,?,?)').run('owner','owner',JSON.stringify({mode:'reactive',quietEnabled:true,quietStart:'00:00',quietEnd:'23:59',urgentInQuiet:false}),1,now());
+  f.db.raw.prepare('UPDATE notifications SET created_at=created_at-1000').run();
   await checkAdministratorOwner(f.db,'owner');assert.ok(f.db.raw.prepare("SELECT COUNT(*) n FROM administrator_tasks WHERE role='owner'").get().n>0);
   assert.ok(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'owner:administrator:%'").get().n>0);
  }finally{f.db.close();}
@@ -181,5 +183,20 @@ test('revoking a mandate between validation and commit blocks assignment and cre
   assert.equal(f.db.raw.prepare('SELECT assigned_to FROM cleaning_jobs WHERE id=?').get(job.id).assigned_to,null);
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM audit_events WHERE entity_id=? AND actor_id='system:rental-policy'").get(job.id).n,0);
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'cleaner:assigned:%'").get().n,0);
+ }finally{f.db.close();}
+});
+
+test('a reminder does not repeat a notice the deal sent a moment ago; a finished task leaves the list',async()=>{
+ const f=await fixture();try{
+  await checkAdministratorOwner(f.db,'owner');
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:administrator:%'").get().n,0,'the request notice is enough for now');
+  f.db.raw.prepare('UPDATE notifications SET created_at=created_at-1000').run();f.release();
+  await checkAdministratorOwner(f.db,'owner');
+  const sent=f.db.raw.prepare("SELECT dedupe FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:administrator:%' AND read=0").all();
+  assert.ok(sent.length>0,'15 minutes later the reminder comes');
+  await f.owner.bookingAction(f.booking,{action:'reject',reason:'Другие планы'}).catch(()=>f.owner.bookingAction(f.booking,{action:'cancel'}));f.release();
+  await checkAdministratorOwner(f.db,'owner');
+  const left=f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND dedupe LIKE ? AND read=0").get('%'+f.booking+'%request%').n;
+  assert.equal(left,0,'the request answered, its reminder is archived');
  }finally{f.db.close();}
 });
