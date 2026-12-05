@@ -740,6 +740,7 @@ export const DEALS:Words={
  'Вы в пути · на месте нажмите «Я на месте»':['Сіз жолдасыз · жеткенде «Мен келдім» түймесін басыңыз','You are on the way · tap “I am here” when you arrive'],
  'Приезжайте к назначенному времени':['Белгіленген уақытқа келіңіз','Come at the set time'],
  'Идёт уборка · ещё {left} · затем отчёт':['Тазалау жүріп жатыр · тағы {left} · содан кейін есеп','Cleaning in progress · {left} more · then the report'],
+ 'Идёт уборка · затем отчёт':['Тазалау жүріп жатыр · содан кейін есеп','Cleaning under way · then the report'],
  'Срок прошёл · отправьте отчёт':['Мерзімі өтті · есепті жіберіңіз','Time is up · send the report'],
  'Отчёт на приёмке':['Есеп қабылдауда','The report is being reviewed'],
  'Заказчик переведёт вам напрямую после приёмки':['Тапсырыс беруші қабылдаған соң сізге тікелей аударады','The customer will transfer straight to you after acceptance'],

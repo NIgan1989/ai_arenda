@@ -21,7 +21,7 @@ import {noticeShelved} from '../../lib/notice-feed';
 // «What to do. Place · why»: the first part is the title, the rest a grey line with the time; a dot marks what is new.
 // A row opens the card of its booking or cleaning when the person still has it; a row with no card opens its own
 // words in full. Eight rows, the rest open in place.
-export type NoticeWaiting={key:string;title:string;line:string;action:string;onPress:()=>void};
+export type NoticeWaiting={key:string;title:string;line:string;action:string;heading?:string;onPress:()=>void};
 export function noticeParts(text:string):[string,string]{const i=text.indexOf('. ');return i>0&&i<72?[text.slice(0,i),text.slice(i+2)]:[text,''];}
 // One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
@@ -43,7 +43,7 @@ export function NoticeList({list:raw,now,onOpen,waiting=[],fresh}:{list:Row[];no
  const folded=foldNotices(all0.filter(v=>!noticeShelved(v,now)),waiting),list=folded.list;
  const [all,setAll]=useState(false),[autoOpen,setAutoOpen]=useState(false),[full,setFull]=useState(''),[allAsks,setAllAsks]=useState(false),shown=all?list:list.slice(0,8);
  // Three decisions at most on top, so the day's events stay in view; the rest open in place.
- const asks=waiting.length>0&&<View style={n.block}><Text accessibilityRole="header" style={n.day}>{t('Нужно ваше решение')}</Text>{(allAsks?waiting:waiting.slice(0,3)).map(w=><View key={w.key} style={n.ask}>
+ const asks=waiting.length>0&&<View style={n.block}><Text accessibilityRole="header" style={n.day}>{waiting[0]?.heading||t('Нужно ваше решение')}</Text>{(allAsks?waiting:waiting.slice(0,3)).map(w=><View key={w.key} style={n.ask}>
    <RowIcon icon="clock" tint={C.goldInk}/>
    <View style={n.text}><Text numberOfLines={2} style={n.title}>{w.title}</Text>{!!w.line&&<Text numberOfLines={2} style={n.when}>{w.line}</Text>}</View>
    <Pressable accessibilityRole="button" accessibilityLabel={w.action+': '+w.title} onPress={w.onPress} style={({pressed})=>[n.answer,pressed&&n.pressedSoft]}><Text style={n.answerText}>{w.action}</Text></Pressable>

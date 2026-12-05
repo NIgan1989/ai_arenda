@@ -21,7 +21,7 @@ import type {Row} from './model';
 // error: why the last answer failed (offline, the job is taken): said over the swipe, the panel behind is hidden.
 // offerUntil: a cleaning offered to this person with a time to answer: the swipe takes it at once (cleaner audit
 // 2026-12-02: it opened as an open job, «владелец выбирает из откликов»).
-export function JobObject({job,visible,busy,applied,clash,metres,error,offerUntil,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;offerUntil?:number;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
+export function JobObject({job,visible,busy,applied,clash,metres,error,offerUntil,offerTakes=false,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;offerUntil?:number;offerTakes?:boolean;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
  const insets=useSafeAreaInsets(),[width,setWidth]=useState(0),[page,setPage]=useState(0);
  if(!job)return null;
  const v=jobPlace(job),shown=v.photos.slice(0,12),title=job.title||v.kind;
@@ -44,7 +44,7 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
     </View>
     <View style={o.body}>
      <Text accessibilityRole="header" style={o.title}>{v.summary||title}</Text>
-     <Text style={o.muted}>{[where,v.exact?'':t('адрес после назначения')].filter(Boolean).join(' · ')}</Text>
+     <Text style={o.muted}>{[where,v.exact?'':t('точный адрес после назначения')].filter(Boolean).join(' · ')}</Text>
      {(v.facts.length>0||v.kit.length>0)&&<View style={o.facts}>{v.facts.map(f=><Text key={f.id} style={o.fact}>{f.value+' '+f.label}</Text>)}{v.kit.map(k=><Text key={k} style={o.fact}>{t(k)}</Text>)}</View>}
      {section(t('Что убрать'),v.tasks.join(' · ')||kind)}
      {section(t('Сколько времени'),cleaningTime(v.minutes))}
@@ -57,7 +57,7 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
     {!!offerUntil&&<Text style={o.offer}>{t('Вам предлагают · ответ до {time}',{time:clock(offerUntil)})}</Text>}
     {!!error&&!applied&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
     {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
-     :offerUntil?<SwipeConfirm label={t('Проведите, чтобы взять')} disabled={busy} onConfirm={onApply}/>
+     :offerUntil?<SwipeConfirm label={offerTakes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')} disabled={busy} onConfirm={onApply}/>
      :applied?<Text style={o.done}>{t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>
      :<SwipeConfirm label={t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>}
    </View>

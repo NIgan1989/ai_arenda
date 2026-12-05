@@ -88,7 +88,7 @@ export function PayoutForm({initial,pending:initialPending,role,onSaved}:{initia
  }
  // As the concept of the menu (Revolut's payout account): saved details are one card; the fields open with «Изменить».
  return <View style={{gap:12}}>
-  <Text style={s.meta}>{role==='owner'?t('Сюда гости переводят оплату за жильё. Сервис эти деньги не принимает.'):t('Сюда заказчики переводят оплату за уборку. Сервис эти деньги не принимает.')}</Text>
+  <Text style={s.meta}>{role==='owner'?t('Сюда гости переводят оплату за жильё. Сервис эти деньги не принимает.'):t('Сюда владельцы и заказчики переводят оплату за уборку. Сервис эти деньги не принимает.')}</Text>
   {!!pending&&<View style={pf.wait}><Text style={p.waitText}>{t('Замена ждёт: Kaspi {phone} ({name}) вступит в силу {when}. До этого вам платят по прежним реквизитам.',{phone:phoneText(pending.phone),name:pending.recipient,when:when(pending.until)})}</Text>
    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void send({action:'cancel'},t('Замена отменена.'))} style={({pressed})=>[pf.text,(pressed||busy)&&{opacity:.7}]}><Text style={pf.textLink}>{t('Отменить замену')}</Text></Pressable></View>}
   {!editing&&current?<>
@@ -108,7 +108,7 @@ export function PayoutForm({initial,pending:initialPending,role,onSaved}:{initia
   </>}
   {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   {!!done&&<Text accessibilityRole="text" style={s.meta}>{done}</Text>}
-  <Text style={s.meta}>{role==='owner'?t('Номер видит только гость с подтверждённой бронью.'):t('Номер видит только заказчик после принятой уборки.')}</Text>
+  {/* The saved answer already says who sees the number (cleaner audit 2026-12-04: two lines about it). */}{!done&&<Text style={s.meta}>{role==='owner'?t('Номер видит только гость с подтверждённой бронью.'):t('Номер видит только тот, кто вам платит, после принятой уборки.')}</Text>}
  </View>;
 }
 const pf=StyleSheet.create({

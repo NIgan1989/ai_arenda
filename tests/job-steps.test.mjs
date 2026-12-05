@@ -33,7 +33,8 @@ test('a stop of the day says what it waits for', () => {
   assert.equal(cleanerLine({ status: 'in_progress' }), 'Уборка идёт, подготовьте отчёт');
   assert.equal(cleanerLine({ status: 'submitted' }), 'На приёмке у владельца');
   assert.equal(cleanerLine({ status: 'completed', checkout_confirmed: true }), 'Принята · ждёт оплаты');
-  assert.equal(cleanerLine({ status: 'completed', settled_at: 1 }), 'Принята · оплачено');
+  assert.equal(cleanerLine({ status: 'completed', settled_at: 1 }), 'Принята · проверьте перевод');
+  assert.equal(cleanerLine({ status: 'completed', settled_at: 1, payment_received_at: 2 }), 'Принята · оплачено');
 });
 
 test('the map of the app takes the cleaner\'s step from the shared rule', () => {

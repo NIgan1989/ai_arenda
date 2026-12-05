@@ -25,7 +25,7 @@ export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row
    const v=jobPlace(j),clash=clashOf(j),m=metres(j),km=m==null?'':kmLabel(m),sent=applied(j.id);
    const size=v.facts.find(f=>f.id==='rooms')?(v.facts.find(f=>f.id==='rooms')!.value+' '+t('комн.')):v.kind;
    const when=(by==='soon'||by==='near'&&!known?'':dayShort(j.start,now)+' ')+clock(j.start);
-   const line=clash?t('занято вашей уборкой {time}',{time:clock(clash.start)}):[sent?t('Отклик отправлен'):'',size,when,km].filter(Boolean).join(' · ');
+   const line=clash?(clash.status==='open'?t('пересекается с вашим откликом {time}',{time:clock(clash.start)}):t('занято вашей уборкой {time}',{time:clock(clash.start)})):[sent?t('Отклик отправлен'):'',size,when,km].filter(Boolean).join(' · ');
    return <Pressable key={j.id} accessibilityRole="button" accessibilityLabel={feeLabel(j.fee)+', '+line+'. '+t('Открыть объект')} onPress={()=>onOpen(j)} style={({pressed})=>[l.row,clash&&l.clash,pressed&&l.dim]}>
     <View style={l.thumb}><Photo id={v.photos[0]} fill alt={t('Фото жилья: {v}',{v:j.title||v.kind})}/></View>
     <View style={l.text}><Text style={l.fee}>{feeLabel(j.fee)}</Text><Text numberOfLines={1} style={l.line}>{line}</Text></View>

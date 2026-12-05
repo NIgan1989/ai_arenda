@@ -17,7 +17,7 @@ export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolea
  const v=jobPlace(job),alt=tr('Фото жилья: {v}',{v:job.title||v.kind}),[width,setWidth]=useState(0),[page,setPage]=useState(0),[open,setOpen]=useState(false);
  const row=(chevron:boolean)=><>
   <View style={p.thumb}><Photo id={v.photos[0]} fill alt={alt}/>{v.photos.length>1&&<Text style={p.thumbCount}>{v.photos.length}</Text>}</View>
-  <View style={p.rowText}><Text numberOfLines={1} style={p.rowTitle}>{v.summary}</Text>{!!(v.address||v.street||v.where)&&<Text numberOfLines={1} style={p.rowNote}>{v.address||v.street||v.where}</Text>}{!!v.tasks.length&&!open&&<Text numberOfLines={1} style={p.rowNote}>{v.tasks.join(' · ')}</Text>}</View>
+  <View style={p.rowText}><Text numberOfLines={1} style={p.rowTitle}>{v.summary}</Text>{!!(v.address||v.street||v.where)&&<Text numberOfLines={v.address?3:1} style={p.rowNote}>{v.address||v.street||v.where}</Text>}{!!v.tasks.length&&!open&&<Text numberOfLines={1} style={p.rowNote}>{v.tasks.join(' · ')}</Text>}</View>
   {chevron&&<Text style={[p.chevron,open&&p.chevronUp]}>⌄</Text>}
  </>;
  if(compact)return <View style={p.row}>{row(false)}</View>;

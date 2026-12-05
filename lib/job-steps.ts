@@ -25,7 +25,8 @@ export function ownerJobStep(job: Row | null | undefined, pending: number): JobS
 // One line about a cleaning of the cleaner's day, in the cleaner's words.
 export function cleanerLine(job: Row): string {
   // A finished cleaning never says «можно начинать» (cleaner audit 2026-12-02): accepted, then paid or waiting for the money.
-  if (job.status === 'completed') return job.payment_received_at || job.settled_at ? t('Принята · оплачено') : t('Принята · ждёт оплаты');
+  // «Оплачено» once the cleaner says the money came; the owner's mark alone is a transfer to check (cleaner audit 2026-12-04).
+  if (job.status === 'completed') return job.payment_received_at || job.guarantee === 'paid' ? t('Принята · оплачено') : job.settled_at ? t('Принята · проверьте перевод') : t('Принята · ждёт оплаты');
   if (job.status === 'cancelled') return t('Отменена');
   if (job.status === 'submitted') return t('На приёмке у владельца');
   if (job.status === 'in_progress') return t('Уборка идёт, подготовьте отчёт');

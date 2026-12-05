@@ -74,9 +74,11 @@ export function routeSummary(stops:{fee?:number;point?:Point|null}[]){
 const BUSY=['assigned','in_progress','submitted'];
 // The person's own cleaning that a job would overlap: the server never assigns two at once (trigger cleaner_overlap in
 // drizzle/0000), so such a job is not offered and the list says what it clashes with.
-export function clashOf(job:Row,jobs:Row[],userId:string):Row|undefined{
+// A response or a «yes» to an offer still waiting for its owner holds its time as well (cleaner audit 2026-12-04: a «yes» at
+// 08:53 and then jobs at 09:00 on the card); such a clash comes back with the job still «open».
+export function clashOf(job:Row,jobs:Row[],userId:string,applied:(id:string)=>boolean=()=>false):Row|undefined{
  if(!userId)return undefined;
- return jobs.filter(j=>j.id!==job.id&&j.assigned_to===userId&&BUSY.includes(j.status)&&Number(j.start)<Number(job.end)&&Number(j.end)>Number(job.start)).sort((a,b)=>a.start-b.start)[0];
+ return jobs.filter(j=>j.id!==job.id&&(j.assigned_to===userId&&BUSY.includes(j.status)||j.status==='open'&&applied(String(j.id)))&&Number(j.start)<Number(job.end)&&Number(j.end)>Number(job.start)).sort((a,b)=>a.start-b.start)[0];
 }
 // «800 м», «1,2 км», «14 км».
 export function kmLabel(metres:number){

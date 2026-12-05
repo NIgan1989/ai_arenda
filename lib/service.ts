@@ -1498,10 +1498,10 @@ export class RentalService {
     // «Деньги получены»: the performer confirms the transfer the owner marked.
     if(body.action==='payment_received'){
       if(j.assigned_to!==this.userId)throw new DomainError('Получение оплаты подтверждает исполнитель.',403);
-      if(!j.settled_at)throw new DomainError('Заказчик ещё не отметил оплату этой уборки.',409);
+      if(!j.settled_at)throw new DomainError(j.booking_id?'Владелец ещё не отметил оплату этой уборки.':'Заказчик ещё не отметил оплату этой уборки.',409);
       if(j.payment_received_at)return {message:'Получение оплаты уже подтверждено.'};
       await this.db.batch([this.query('UPDATE cleaning_jobs SET payment_received_at=? WHERE id=? AND payment_received_at IS NULL',now(),jobId),this.notify(j.owner_id,'Исполнитель подтвердил, что получил оплату за уборку «'+j.title+'».','payment-received:'+jobId,'owner'),this.audit(jobId,'job.payment_received')]);
-      return {message:'Спасибо! Заказчик видит, что деньги дошли.'};
+      return {message:j.booking_id?'Спасибо! Владелец видит, что деньги дошли.':'Спасибо! Заказчик видит, что деньги дошли.'};
     }
     if(body.action==='record_job_payment'){
       if(j.owner_id!==this.userId)throw new DomainError('Оплату исполнителю отмечает владелец.',403);
@@ -1548,7 +1548,7 @@ export class RentalService {
         this.query("UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND end>? AND version=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND EXISTS(SELECT 1 FROM applications WHERE id=? AND job_id=cleaning_jobs.id AND user_id=? AND status='pending')"+mandateGate,a.user_id,jobId,now(),j.version,a.user_id,a.id,a.user_id,...(this.execution?[this.execution.policyVersion,now()]:[])),
         this.query('INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0',auditId,this.execution?'system:rental-policy':this.userId,jobId,auditAction,now()),
         this.query("UPDATE applications SET status=CASE WHEN user_id=(SELECT assigned_to FROM cleaning_jobs WHERE id=?) THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,jobId,auditId),
-        this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.','cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
+        this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),(j.booking_id?'Вас назначили на уборку «'+j.title+'». Адрес и чат с владельцем в задании.':'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.'),'cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
       ]);
       if(!results[0].meta.changes) throw new DomainError('Исполнитель уже назначен или задание истекло.',409);
       return {message:'Исполнитель назначен.'};
@@ -1627,10 +1627,10 @@ export class RentalService {
       return {message:'Владелец предупреждён: вы начнёте к '+clockLabel(start)+'.'};
     }
     // «Выезжаю» и «Я на месте»: уборка без брони (заказ на дом, своя уборка владельца). Заказчик дома и ждёт:
-    // он узнаёт об этом сразу и видит на карте. После гостей приезд отмечает «Гостя нет, жильё свободно».
+    // он узнаёт об этом сразу и видит на карте. После гостей приезд отмечает «Я на месте» (at_door).
     if((body.action==='on_way'||body.action==='arrived')&&j.assigned_to===this.userId){
       const arrived=body.action==='arrived',t=now();
-      if(j.booking_id)throw new DomainError('Для уборки после гостей отметьте «Гостя нет, жильё свободно» или начните уборку.',409);
+      if(j.booking_id)throw new DomainError('Для уборки после гостей отметьте «Я на месте» в задании.',409);
       if(j.status!=='assigned')throw new DomainError('Отметить приезд можно по назначенной уборке до её начала.',409);
       if(arrived?j.arrived_at:j.on_way_at||j.arrived_at)return {message:arrived?'Заказчик уже знает, что вы на месте.':'Заказчик уже знает, что вы выехали.'};
       if(t<Number(j.start)-(arrived?3600:3*3600))throw new DomainError(arrived?'Отметить «Я на месте» можно не раньше чем за час до уборки.':'Отметить выезд можно не раньше чем за 3 часа до уборки.',409);
