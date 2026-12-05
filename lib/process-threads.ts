@@ -172,7 +172,8 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   const aiAccepts = did('ИИ принял уборку', 'ИИ проверил отчёт');
   // The guest's own time to leave, not the cleaning's start: «Выезд гостя завтра 09:00» was the cleaning (audit 16).
   const stay = (data?.bookings || []).find((b: Row) => b.id === j.booking_id), guestOut = Number(stay?.terms?.actual_checkout) || Number(stay?.end) || j.start;
-  const flagged = j.status === 'submitted' && (data?.notifications || []).some((n: Row) => String(n.dedupe || '').includes('administrator-review-issue:' + j.id + ':' + j.version));
+  // The AI's review result comes with the job (review_issue); the feed holds only the latest 40 notices.
+  const flagged = j.status === 'submitted' && (Number(j.review_issue) > 0 || (data?.notifications || []).some((n: Row) => String(n.dedupe || '').includes('administrator-review-issue:' + j.id + ':' + j.version)));
   // Nobody took it and its time is over: the owner decides in the card (new time, cleaned without a cleaner, cancel).
   const late = j.status === 'open' && !j.assigned_to && Number(j.end) <= now;
   // The owner closed it as cleaned without a performer: nobody was picked and nobody came, and that is the end of it.

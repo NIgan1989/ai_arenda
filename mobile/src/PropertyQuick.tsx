@@ -295,6 +295,6 @@ const q=StyleSheet.create({
  kind:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:R.lg,borderWidth:1.5,borderColor:C.ink},kindName:{color:C.ink,...type.body,fontWeight:'600'},kindHead:{flexDirection:'row',alignItems:'center',gap:12},
  listBox:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,padding:12},
  sec:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,padding:12,gap:12},secTitle:{color:C.ink,...type.body,fontWeight:'600'},
- readyBox:{borderWidth:1,borderColor:C.line,borderRadius:R.lg,padding:14,gap:8},readyTitle:{color:C.ink,...type.body,fontWeight:'600'},grow:{flex:1},
+ readyBox:{borderWidth:1,borderColor:C.line,borderRadius:R.lg,padding:12,gap:8},readyTitle:{color:C.ink,...type.body,fontWeight:'600'},grow:{flex:1},
  doneMark:{width:56,height:56,borderRadius:R.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},doneMarkText:{color:C.onAccent,...type.title,fontWeight:'600'}
 });
