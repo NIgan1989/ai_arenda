@@ -35,6 +35,7 @@ import {OwnerToday,ownerDay,timeLabel} from './OwnerToday';
 import {cleanerWeek} from './CleanerEarnings';
 import {BlockHead,DarkButton,DayLine,IconRow,NowFrame,PinRow,PlaceRow,QuietButton,SheetTabs,TimeRow,type Dot} from './MainParts';
 import {CleanerOffer} from './CleanerOffer';
+import {recordSpan} from '../../lib/record-span';
 import {getHere,locate,openLocationSettings,useHere} from './here';
 import {hereNote,isFresh,nearestCity,type HereAction,type HereNote} from './here-rules';
 import {countdown,mapCities,validPoint,type MapPoint} from './map-math';
@@ -748,7 +749,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // Choosing among many (2026-12-02): a job that overlaps the person's own cleaning is never offered (the server would not
  // assign it); of the rest the card shows the nearest and soonest (cleaner-map.ts bestJob), the money breaks a tie.
  const hereNow=useHere(),from:MapPoint|null=hereNow.fix?.point||(terms?.home?[terms.home.longitude,terms.home.latitude]:null);
- const metres=(j:Row)=>{const at=located.get(j.id);return from&&at?distance(from,at):null;},clash=(j:Row)=>clashOf(j,jobs,userId||'');
+ const metres=(j:Row)=>{const at=located.get(j.id);return from&&at?distance(from,at):null;},clash=(j:Row)=>clashOf(j,jobs,userId||'',applied);
  const kmOf=(j:Row)=>{const m=metres(j);return m==null?'':kmLabel(m);};
  const pool=fitting.filter(j=>!applied(j.id)&&!skipped.includes(j.id)&&!clash(j)),first=bestJob(pool,metres);
  const offers=first?[first,...pool.filter(j=>j.id!==first.id).sort((a,b)=>a.start-b.start)]:[];
@@ -767,13 +768,18 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // The person's own cleanings of the day have their own card (cleaner audit 2026-12-02: a cleaning under way showed
  // «Нужно ваше решение · Решить»): the cleaning under way comes before any decision, and a decision never repeats it.
  const yours=cleanerThreads(data,clock).filter(t=>t.yours&&!(t.kind==='job'&&mine.some(j=>j.id===t.id&&j.status!=='submitted'))),doing=mine.find(j=>j.status==='in_progress'),coming=mine.find(j=>j.id===next)||mine.find(j=>j.status==='assigned');
- const lead=proposal&&offer?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
+ // An own cleaning within the hour stays on top of a new offer (cleaner audit 2026-12-04: an offer for tomorrow hid «Поехали»
+ // five minutes before a cleaning); the offer then waits in a row under it, with its time.
+ const soonOwn=!!coming&&coming.status==='assigned'&&Number(coming.start)-clock<3600;
+ const lead=proposal&&offer&&!soonOwn?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
  const offerId=lead==='offer'&&offer?offer.id:'';
+ // The job the card on top already leads with keeps its button there only: one «Поехали» on the screen (audit 2026-12-04).
+ const leadJob=lead==='doing'?doing?.id:lead==='next'?coming?.id:undefined;
  useEffect(()=>{
   // Each job says what to do now; the day's stops carry their number and are joined by the route line in order.
   const shown=(mapData?.processes||[]).filter((p:Row)=>p.kind==='job'&&(p.status!=='open'||nearby.some(j=>j.id===p.id)));
   const at=serverNow(mapData||data),byId=new Map(jobs.map(j=>[j.id,j])),threads=cleanerThreads(data,at);
-  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&(!fitting.some(j=>j.id===p.id)||!!byId.get(p.id)&&!!clashOf(byId.get(p.id)!,jobs,userId||'')),when:p.status==='open'&&byId.get(p.id)?dayTitle(byId.get(p.id)!.start,at).toLocaleLowerCase('ru')+' '+jobClock(byId.get(p.id)!.start):undefined,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
+  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...byId.get(p.id),...p},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&(!fitting.some(j=>j.id===p.id)||!!byId.get(p.id)&&!!clashOf(byId.get(p.id)!,jobs,userId||'',applied)),when:p.status==='open'&&byId.get(p.id)?dayTitle(byId.get(p.id)!.start,at).toLocaleLowerCase('ru')+' '+jobClock(byId.get(p.id)!.start):undefined,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
   const placed=new Map<string,MapPoint|null>(shown.map((p:Row)=>[p.id,pointOf(p)]));
   // On a trip the map shows only the way: the object, the cleaner's point and the road between them; it frames them at the start and after a new route.
   if(nav.trip){
@@ -790,10 +796,10 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // pins are published, which clears the focus of a new set of pins.
  useEffect(()=>{setFocus(offerId?'job:'+offerId:'');},[offerId,mapData]);
  // The step of a job taken right on the map: an answer to an open one, the start of the one the guest has left.
- async function act(id:string,action:'apply'|'start'|'arrived'){if(lock.current)return;lock.current=true;setWorking(id);setError('');try{await request('/api/jobs/'+id,{action},undefined,'map-'+action+':'+id,'cleaner');await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking('');}}
+ async function act(id:string,action:'apply'|'start'|'arrived'|'at_door'){if(lock.current)return;lock.current=true;setWorking(id);setError('');try{await request('/api/jobs/'+id,{action},undefined,'map-'+action+':'+id,'cleaner');await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking('');}}
  const apply=(id:string)=>act(id,'apply');
  // The answer to an offer made to this person: «да» takes it (a pinned cleaner is assigned at once), «нет» passes it on.
- async function answer(o:Row,action:'accept'|'decline'){if(lock.current)return;lock.current=true;setWorking(o.job_id);setError('');try{await request('/api/operations/dispatch/offer',{id:o.id,action},undefined,'offer-'+action+':'+o.id,'cleaner');setPassed(v=>[...v,o.id]);await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking('');}}
+ async function answer(o:Row,action:'accept'|'decline'){if(lock.current)return;lock.current=true;setWorking(o.job_id);setError('');try{await request('/api/operations/dispatch/offer',{id:o.id,action},undefined,'offer-'+action+':'+o.id,'cleaner');setPassed(v=>[...v,o.id]);if(action==='decline')skip(o.job_id);await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking('');}}
  // As a taxi order in the concept: while there is a new job, the collapsed sheet is its card alone; the AI line and the
  // rest are one pull of the sheet away, with the card on top of them.
  const offerCard=offer?(proposal?<CleanerOffer job={offer} offer={proposal} left={0} busy={!!working} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>setPassed(v=>[...v,proposal.id])} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
@@ -801,10 +807,10 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
   const step=cleanerStep(j,undefined,userId),isNext=j.id===next,late=j.status==='assigned'&&Number(j.start)<clock;
-  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[date(j.start)+' → '+date(j.end),money(j.fee)].join(' · ')}>{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
+  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
  };
  const decision=yours[0];
- const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · нужно ваше решение')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={tr('Решить')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
+ const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
   :<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Новых заданий рядом нет')} line={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/>;
  const week=cleanerWeek(jobs,userId||'',clock);
@@ -813,7 +819,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const shut=(run:()=>void)=>()=>{setDrop('');run();};
  const dayRow=(j:Row,i:number,list:Row[],close:boolean)=>{
   const step=cleanerStep(j,undefined,userId),isNext=j.id===next,wrap=(run:()=>void)=>close?shut(run):run;
-  const button=step?.id==='start'?{title:step.label,run:wrap(()=>onOpenProcess('job',j.id))}:step?.id==='report'?{title:step.label,run:wrap(()=>onOpenProcess('job',j.id))}:isNext?{title:tr('Поехали'),run:wrap(()=>go(j))}:null;
+  const button=j.id===leadJob?null:step?.id==='start'?{title:step.label,run:wrap(()=>onOpenProcess('job',j.id))}:step?.id==='report'?{title:step.label,run:wrap(()=>onOpenProcess('job',j.id))}:isNext?{title:tr('Поехали'),run:wrap(()=>go(j))}:null;
   return <TimeRow key={j.id} now={isNext||j.status==='in_progress'} last={i===list.length-1} time={timeLabel(j.start,clock)} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={cleanerLine(j)} button={button?.title} onButton={button?.run} busy={!!working||(!!nav.trip&&button?.title===tr('Поехали'))} onPress={wrap(()=>onOpenProcess('job',j.id))}/>;
  };
  // The calendar: the week as seven days, the picked day with its cleanings in time order and the step of each.
@@ -829,17 +835,20 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // The plate says what the day holds, the same as its calendar (cleaner audit 2026-12-02: «Сегодня заданий нет» over a
  // day with a cleaning accepted that morning). A personal offer is said shortly, with its time to answer.
  const todayDone=weekDays[0]?.count?plural(weekDays[0].count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(weekDays[0].count))+' · '+money(weekDays[0].sum):'';
- const plateLine=!plate?'':proposal?tr('Ответьте до {t}',{t:jobClock(Number(proposal.expires_at))}):plate.on?summary||(mine[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(mine[0].start,clock)}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет')):tr('Задания не придут');
+ // A cleaning sent for acceptance is behind the cleaner, never «ближайшая» (cleaner audit 2026-12-04); responses and «yes»
+ // to offers that wait for their owner are said when nothing is assigned.
+ const ahead=mine.filter(j=>j.status!=='submitted'),waitingOwner=open.filter(j=>applied(j.id)).length;
+ const plateLine=!plate?'':proposal?tr('Ответьте до {t}',{t:jobClock(Number(proposal.expires_at))}):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(ahead[0].start,clock)}):waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет')):tr('Задания не придут');
  useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} on={plate.on} busy={plate.busy} can={plate.can} title={plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={plate.onSwitch}>{dropped}</CleanerPlate>);},
   [inset,plate?.on,plate?.busy,plate?.can,plateLine,!!proposal,drop,pickDay,weekSum,termsKey,termsBusy,termsError,pilotLive,fittingIds,working,error,routeIds,own.map(j=>j.id+j.status).join(),mine.map(j=>j.id+j.status).join(),next,week.sum,nav.trip?.id,data.profile?.profile_version]);
  useEffect(()=>()=>setTop?.(null),[]);
- if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{await act(id,'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
+ if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{/* After guests the door is «at_door» (lib/service.ts); «arrived» is for a home order (cleaner audit 2026-12-04: the swipe always failed). */await act(id,j.booking_id?'at_door':'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
  const navError=!!nav.error&&<Text accessibilityRole="alert" style={h.error}>{nav.error}</Text>;
  const objectClash=objectJob?clash(objectJob):undefined;
  const objectOffer=objectJob&&proposal&&proposal.job_id===objectJob.id?proposal:undefined;
- const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} offerUntil={objectOffer?Number(objectOffer.expires_at):undefined} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)}):undefined} onApply={()=>{if(objectOffer){setObjectId('');void answer(objectOffer,'accept');}else if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
+ const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} offerUntil={objectOffer?Number(objectOffer.expires_at):undefined} offerTakes={!!Number(objectOffer?.regular)} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?(objectClash.status==='open'?tr('Это время пересекается с вашим откликом {time}. Чтобы откликнуться, сначала отзовите его.',{time:jobClock(objectClash.start)}):tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)})):undefined} onApply={()=>{if(objectOffer){setObjectId('');void answer(objectOffer,'accept');}else if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {fee}',{fee:money(proposal.fee)})} value={tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})} onPress={()=>{setError('');setObjectId(offer.id);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
@@ -850,7 +859,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   :sheetTab==='week'?<View><WeekDays jobs={jobs} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
   :<>{nowCard}{lead!=='offer'&&offerCard}{mine.length>0&&<View><BlockHead title={route.length?tr('Мой день'):tr('Ваше задание')}/>{!!summary&&<Text style={[h.note,{marginBottom:8}]}>{summary}</Text>}{mine.map((j,i)=>{
     const step=cleanerStep(j,undefined,userId),isNext=j.id===next;
-    const button=step?.id==='start'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:step?.id==='report'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:isNext?{title:tr('Поехали'),run:()=>go(j)}:null;
+    const button=j.id===leadJob?null:step?.id==='start'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:step?.id==='report'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:isNext?{title:tr('Поехали'),run:()=>go(j)}:null;
     return <TimeRow key={j.id} now={isNext||j.status==='in_progress'} last={i===mine.length-1} time={timeLabel(j.start,clock)} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={cleanerLine(j)} button={button?.title} onButton={button?.run} busy={!!working||(!!nav.trip&&button?.title===tr('Поехали'))} onPress={()=>onOpenProcess('job',j.id)}/>;
    })}</View>}<View><AutopilotLine role="cleaner" onOpen={()=>onOpenPage('account:autopilot')}/></View><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>;
  // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the

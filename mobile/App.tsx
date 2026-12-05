@@ -704,7 +704,9 @@ function Chat(){
       setWorkspaceRole(null);activeRoleRef.current=null;setSelectedRole(null);
       // While the last role is opening the chooser is not shown, so the map is the first thing seen after «Войти».
       // Signed in to book or to see something from the visitor map: the guest's pages open, and that goes on there.
-      setOpening(true);try{const state=await load();if(afterSignIn.current&&state?.user)await hydrate('guest');else await openLastRole(state);}finally{setOpening(false);}
+      // A new account chooses what it came for (cleaner audit 2026-12-04: it went straight to the guest's map, the cleaner's
+      // role three taps away); an account made to book goes on with the booking.
+      setOpening(true);try{const state=await load();if(afterSignIn.current&&state?.user)await hydrate('guest');else if(mode!=='register')await openLastRole(state);}finally{setOpening(false);}
       // Signed in by the password: once, the offer to sign in by Face ID or a fingerprint next time.
       if(mode!=='passkey'&&result.user?.id)void offerPasskey(String(result.user.id));
     }finally{locked.current=false;setBusy(false);}
@@ -990,7 +992,7 @@ function Chat(){
           // Accepted and still not paid by the owner: one tap opens an issue the service administrator sees too.
           // «Деньги получены»: the performer confirms the owner's direct transfer; if nothing came, the service administrator is told.
           assigned&&!owner&&!!j.settled_at&&!j.payment_received_at&&!j.guarantee&&gotSum>0&&{title:tr('Деньги получены · {v}',{v:money(gotSum)}),kind:'main',swipe:tr('Проведите: получено {v}',{v:money(gotSum)}),onSwipe:()=>swiped('jobs/'+id,{action:'payment_received'},'my-jobs'),onPress:()=>confirm('jobs/'+id,{action:'payment_received'},(j.status==='cancelled'?tr('Подтверждаю: {sum} за отмену уборки получены',{sum:money(gotSum)}):tr('Подтверждаю: {sum} за уборку получены',{sum:money(gotSum)})),'my-jobs')},
-          assigned&&!owner&&!!j.settled_at&&!j.payment_received_at&&!j.guarantee&&gotSum>0&&{title:tr('Деньги не пришли'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'issue',issue:'Заказчик отметил оплату '+money(gotSum)+(j.status==='cancelled'?' за отмену уборки':' за уборку')+', но исполнитель её не получил.'},tr('Сообщить, что деньги за уборку не пришли'),'my-jobs',tr('Заказчик и администратор сервиса получат сообщение.'))},
+          assigned&&!owner&&!!j.settled_at&&!j.payment_received_at&&!j.guarantee&&gotSum>0&&{title:tr('Деньги не пришли'),kind:'side',row:true,onPress:()=>confirm('jobs/'+id,{action:'issue',issue:(j.booking_id?'Владелец':'Заказчик')+' отметил оплату '+money(gotSum)+(j.status==='cancelled'?' за отмену уборки':' за уборку')+', но исполнитель её не получил.'},tr('Сообщить, что деньги за уборку не пришли'),'my-jobs',j.booking_id?tr('Владелец и администратор сервиса получат сообщение.'):tr('Заказчик и администратор сервиса получат сообщение.'))},
           // Nowhere to pay yet: the way to say it is one tap away (cleaner audit 2026-12-02: «Меню, «Настройки»…» as text).
           assigned&&!owner&&j.status==='completed'&&!j.settled_at&&j.fee>0&&!data.payout&&{title:tr('Указать Kaspi'),kind:'main',onPress:()=>{dropSheets();setMenuStart('payout');openPage('account');}},
           assigned&&j.status==='completed'&&!j.settled_at&&!j.guarantee&&j.fee>(j.settlement_paid||0)&&{title:tr('Не получил оплату'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'issue',issue:'Исполнитель не получил оплату '+money(j.fee-(j.settlement_paid||0))+' за уборку.'},tr('Сообщить, что оплата за уборку не пришла'),'my-jobs',tr('Владелец и администратор сервиса получат сообщение.'))},
@@ -998,7 +1000,7 @@ function Chat(){
           !owner&&j.status==='open'&&application?.status==='pending'&&{title:tr('Отозвать отклик'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'withdraw'},tr('Отозвать отклик на эту уборку'),'jobs')},
           // After guests the performer never decides that the guest left (2026-11-28): the owner or the owner's autopilot
           // confirms the checkout and the performer gets «Можно начинать». At the door the performer only says what they see.
-          assigned&&j.status==='assigned'&&!!j.booking_id&&!j.checkout_confirmed&&!j.arrived_at&&clock>=j.start-1800&&{title:tr('Я на месте'),kind:'side',row:true,onPress:()=>swiped('jobs/'+id,{action:'at_door'},'my-jobs')},
+          assigned&&j.status==='assigned'&&!!j.booking_id&&!j.checkout_confirmed&&!j.arrived_at&&clock>=j.start-1800&&{title:tr('Я на месте'),kind:'main',swipe:tr('Проведите: я на месте'),onSwipe:()=>swiped('jobs/'+id,{action:'at_door'},'my-jobs'),onPress:()=>swiped('jobs/'+id,{action:'at_door'},'my-jobs')},
           assigned&&j.status==='assigned'&&!!j.booking_id&&!j.checkout_confirmed&&!!j.arrived_at&&!j.guest_here_at&&{title:tr('Гость ещё здесь'),kind:'side',row:true,onPress:()=>confirm('jobs/'+id,{action:'guest_here'},tr('Сообщить владельцу, что гость ещё в жилье'),'my-jobs',tr('Решает владелец: подождать или отпустить вас. Его ответ придёт сюда.'))},
           // The owner's side of the same moment: one swipe frees the home, or a choice when the guest is still there.
           owner&&j.status==='assigned'&&!!j.booking_id&&!!j.assigned_to&&!j.checkout_confirmed&&(!!j.arrived_at||clock>=j.start-1800)&&{title:tr('Гость выехал'),kind:'main',swipe:tr('Проведите: гость выехал'),onSwipe:()=>swiped('bookings/'+j.booking_id,{action:'checkout'},'owner-jobs'),onPress:()=>confirm('bookings/'+j.booking_id,{action:'checkout'},tr('Подтверждаю: гость выехал, жильё свободно'),'owner-jobs',tr('Исполнитель получит сигнал «Можно начинать».'))},
@@ -1161,7 +1163,10 @@ const rp=StyleSheet.create({side:{flex:1,minHeight:T.control.primary,borderRadiu
 // «Нужно ваше решение» on top of «Уведомления»: the deals of the role whose next step is the person's own, one button each.
 function waitingFor(role:Role,data:Row,open:(kind:'booking'|'job',id:string)=>void){
  const now=Number(data.serverTime)||Date.now()/1000,threads=role==='owner'?ownerThreads(data,now):role==='cleaner'?cleanerThreads(data,now):guestThreads(data,now,data.paymentMode);
- return threads.filter(t=>t.yours&&!t.finished).sort((a,b)=>Number(b.kind==='booking'&&b.current===0)-Number(a.kind==='booking'&&a.current===0)).map(t=>{const ask=t.kind==='booking'&&t.tag==='Бронь'&&t.current===0&&role==='owner';return {key:t.kind+':'+t.id,title:(ask?tr('Заявка'):tr(t.tag))+' · '+t.title,line:t.line,action:ask?tr('Ответить'):tr('Решить'),onPress:()=>open(t.kind,t.id)};});
+ return threads.filter(t=>t.yours&&!t.finished).sort((a,b)=>Number(b.kind==='booking'&&b.current===0)-Number(a.kind==='booking'&&a.current===0)).map(t=>{const ask=t.kind==='booking'&&t.tag==='Бронь'&&t.current===0&&role==='owner';// The cleaner has steps, not decisions (cleaner audit 2026-12-04: «Решить» over «Начать уборку»): the button names the step.
+  const step=t.steps[t.current]?.key,job=role==='cleaner'&&t.kind==='job'?(data.jobs||[]).find((j:Row)=>j.id===t.id):undefined;
+  const action=ask?tr('Ответить'):job?(step==='clean'?(job.status==='in_progress'?tr('Сдать отчёт'):tr('Начать')):step==='pay'?tr('Подтвердить'):tr('Открыть')):tr('Решить');
+  return {key:t.kind+':'+t.id,title:(ask?tr('Заявка'):tr(t.tag))+' · '+t.title,line:t.line,action,heading:role==='cleaner'?tr('Ваш шаг'):undefined,onPress:()=>open(t.kind,t.id)};});
 }
 // What the report says when the performer adds no remark of their own.
 const REPORT_DONE='Всё сделано по чек-листу, замечаний нет.';

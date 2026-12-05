@@ -107,7 +107,7 @@ export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall,mode
  return <View style={n.card} accessibilityLiveRegion="polite">
   <View style={[n.strip,there&&n.stripThere]}><Text numberOfLines={1} style={n.stripText}>{strip}</Text>{!!turn&&<Text numberOfLines={1} style={n.turn}>{turn}</Text>}</View>
   <View style={n.body}>
-   <View><Text numberOfLines={2} style={n.big}>{address||trip.title}</Text>
+   <View>{/* The whole address: the flat number is at its end (cleaner audit 2026-12-04). */}<Text numberOfLines={4} style={n.big}>{address||trip.title}</Text>
    {!!(detail||address)&&<Text numberOfLines={1} style={h.note}>{detail||trip.title}</Text>}</View>
    {modes&&!there&&<View accessibilityRole="radiogroup" style={n.modes}>{([['driving',tr('На машине')],['walking',tr('Пешком')]] as [TripMode,string][]).map(([m,title])=>{const on=nav.mode===m;return <Pressable key={m} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{selected:on,disabled:status==='routing'}} disabled={status==='routing'} onPress={()=>void nav.setMode(m)} style={({pressed})=>[n.mode,on&&n.modeOn,pressed&&n.pressed]}><Text numberOfLines={1} style={[n.modeText,on&&n.modeTextOn]}>{title}</Text></Pressable>;})}</View>}
    {!!nav.error&&<Text accessibilityRole="alert" style={n.error}>{nav.error}</Text>}

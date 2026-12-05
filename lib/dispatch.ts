@@ -23,18 +23,20 @@ export async function dispatchState(service:RentalService,role:Role){
 // The map shows the first one as «Вам предлагают уборку» with the time left going round (mobile/src/CleanerOffer.tsx).
 export async function cleanerOffers(db:D1Database,userId:string,at=epoch()){
  const [offers,pinned]=await Promise.all([
-  rows(db,"SELECT o.id,o.job_id,o.fee,o.start,o.end,o.created_at,o.expires_at FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='offered' AND o.expires_at>? AND j.status='open' AND j.version=o.job_version ORDER BY o.expires_at LIMIT 20",userId,at),
+  rows(db,"SELECT o.id,o.job_id,o.fee,o.start,o.end,o.created_at,o.expires_at,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=o.worker_id) regular FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='offered' AND o.expires_at>? AND j.status='open' AND j.version=o.job_version ORDER BY o.expires_at LIMIT 20",userId,at),
   one(db,'SELECT COUNT(*) n FROM regular_cleaners WHERE cleaner_id=?',userId),
  ]);
  return {cleaningOffers:offers,regularPlaces:Number(pinned?.n)||0};
 }
+// An offer answered or gone takes its «Ответьте до…» notice to the archive (cleaner audit 2026-12-04: old offers stayed on top).
+const answered=(db:D1Database,offerId:string)=>q(db,"UPDATE notifications SET read=2 WHERE dedupe=? AND read<2",'cleaner:offer:'+offerId);
 export async function decideOffer(service:RentalService,body:Row){
  await service.requireRole('cleaner');const offer=await one(service.db,'SELECT o.*,j.status job_status,j.version current_version,j.start current_start,j.end current_end,j.fee current_fee FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.id=? AND o.worker_id=?',required(body.id,'Предложение',100),service.userId);
  if(!offer)throw new DomainError('Предложение недоступно.',403);
  if(offer.status==='accepted'&&body.action==='accept')return {message:'Ваше согласие уже сохранено.'};
  if(offer.status!=='offered'||offer.expires_at<=epoch()||offer.job_status!=='open'||offer.current_version!==offer.job_version)throw new DomainError('Время предложения истекло или условия изменились.',409);
  if(!['accept','decline'].includes(body.action))throw new DomainError('Выберите ответ на предложение.');
- if(body.action==='decline'){await q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id).run();return {message:'Отказ сохранён. Предложение перейдёт следующему исполнителю.'};}
+ if(body.action==='decline'){await service.db.batch([q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id),answered(service.db,offer.id)]);return {message:'Отказ сохранён. Предложение перейдёт следующему исполнителю.'};}
  const job=await one(service.db,'SELECT property_id FROM cleaning_jobs WHERE id=?',offer.job_id);
  let regular=!!await one(service.db,'SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=?',job?.property_id,service.userId);
  if(regular){try{await assertPilotAllowed(service,'assignment',job!.property_id,service.userId);}catch{regular=false;}}
@@ -50,8 +52,14 @@ export async function decideOffer(service:RentalService,body:Row){
   ]:[])
  ]);
  if(!result[0].meta.changes)throw new DomainError('Условия изменились или у вас пересекается другая работа.',409);
+ await answered(service.db,offer.id).run();
  if(regular&&result[3]?.meta.changes)return {message:'Уборка ваша. Адрес и контакт владельца в задании.',assigned:true};
- return {message:'Согласие на условия сохранено. Владелец или ИИ-администратор назначит исполнителя в пределах полномочий.'};
+ // Not pinned: the owner agrees the cleaner (lib/administrator-runtime.ts proposes and, with «auto_assign», assigns).
+ // Without the owner's autopilot nobody else would tell the owner (cleaner audit 2026-12-04: the «yes» was silent).
+ const job2=await one(service.db,"SELECT p.title,j.start,j.owner_id,COALESCE(pp.auto_assign,0) auto_assign,(SELECT name FROM profiles WHERE id=?) name FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN property_policies pp ON pp.property_id=j.property_id WHERE j.id=?",service.userId,offer.job_id);
+ if(job2&&!Number(job2.auto_assign)){const when=new Date(Number(job2.start)*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  await q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),job2.owner_id,'Исполнитель '+(job2.name||'')+' согласен убрать «'+job2.title+'» '+when+'. Назначьте его в карточке уборки.','owner:offer-accepted:'+offer.id,at).run();}
+ return {message:'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
 }
 export async function declineAssignment(service:RentalService,body:Row){
  await service.requireRole('cleaner');const job=await one(service.db,"SELECT * FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned'",required(body.jobId,'Задание',100),service.userId);if(!job)throw new DomainError('Отказ доступен до начала назначенной работы.',409);
@@ -65,6 +73,7 @@ export async function declineAssignment(service:RentalService,body:Row){
 
 export async function coordinateDispatch(service:RentalService){
  const at=epoch(),db=service.db;
+ await q(db,"UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||o.id FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE j.owner_id=? AND (o.status='offered' AND o.expires_at<=? OR o.status='offered' AND (j.status<>'open' OR j.version<>o.job_version)))",service.userId,at).run();
  await q(db,"UPDATE cleaning_offers SET status='expired',decided_at=? WHERE status='offered' AND expires_at<=? AND job_id IN(SELECT id FROM cleaning_jobs WHERE owner_id=?)",at,at,service.userId).run();
  await q(db,"UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND job_id IN(SELECT j.id FROM cleaning_jobs j WHERE j.owner_id=? AND (j.status<>'open' OR j.version<>cleaning_offers.job_version))",at,service.userId).run();
  const late=await service.all("SELECT j.* FROM cleaning_jobs j JOIN operation_rules r ON r.property_id=j.property_id JOIN property_policies pp ON pp.property_id=j.property_id WHERE j.owner_id=? AND r.auto_replace=1 AND pp.auto_assign=1 AND (pp.mandate_until=0 OR pp.mandate_until>?) AND j.status='assigned' AND j.start+900<=? AND j.end>? AND (j.booking_id IS NULL OR EXISTS(SELECT 1 FROM booking_terms WHERE booking_id=j.booking_id AND actual_checkout IS NOT NULL)) AND EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=j.id AND o.worker_id=j.assigned_to AND o.status='accepted' AND o.replacement_allowed=1 AND o.start=j.start AND o.end=j.end AND o.fee=j.fee AND o.decided_at+900<=?)",service.userId,at,at,at,at);
@@ -93,17 +102,19 @@ export async function coordinateDispatch(service:RentalService){
   if(await one(db,"SELECT id FROM cleaning_offers WHERE job_id=? AND job_version=? AND status IN ('offered','accepted') AND (status='accepted' OR expires_at>?)",job.id,job.version,at))continue;
   if(quiet&&!night)continue;
   // The regular cleaner always comes first, whatever her general offer setting or city, if she is free and has not answered this cleaning yet.
-  let regular=job.regular_id&&await one(db,"SELECT p.id FROM profiles p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1)))",job.regular_id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee);
+  let regular=job.regular_id&&await one(db,"SELECT p.id FROM profiles p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1)))",job.regular_id,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee);
   let worker:{id:string;name?:string;reasons:string[]}|undefined,auto=false;
   // At night the regular cleaner is asked only when her own autopilot hours take the cleaning; otherwise others who work at night.
   if(regular&&quiet&&!await autopilotFits(db,job.regular_id,job,at))regular=null;
+  // An agreement or a response waiting for its owner holds that time too (cleaner audit 2026-12-04: after a «yes» at
+  // 08:53 the same person got offers at 09:00), so overlapping cleanings go to someone else.
   // One question at a time (cleaner audit 2026-12-02: seven offers came at once with one deadline and six burnt out
   // unseen): a cleaner who still has an offer to answer gets the next one after that answer or its time.
   const asked=async(id:string)=>!!await one(db,"SELECT id FROM cleaning_offers WHERE worker_id=? AND status='offered' AND expires_at>?",id,at);
   if(regular&&await asked(job.regular_id))continue;
   if(regular){worker={id:job.regular_id,name:job.regular_name,reasons:['ваш постоянный исполнитель']};auto=await autopilotFits(db,job.regular_id,job,at);}
   else{
-   const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
+   const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
    // Cleaners on the «Автопилот» plan whose rules fit this cleaning get it first; among them, as among
    // everyone else, the most reliable one and the one who knows this flat comes first.
    const fitting:Row[]=[];for(const c of candidates)if(await autopilotFits(db,c.id,job,at))fitting.push(c);

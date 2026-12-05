@@ -189,6 +189,8 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
   }
   // Only a complete successful scan can close tasks that no longer have a factual cause.
   await renew();await service.query("UPDATE administrator_tasks SET status='resolved',resolved_at=?,updated_at=? WHERE owner_id=? AND status='open' AND seen_run<>? AND EXISTS(SELECT 1 FROM administrator_runs WHERE id=? AND token=?)",t,t,ownerId,token,key,token).run();
+  // A task that is done takes its notices to the archive (cleaner audit 2026-12-04: «Начать назначенную уборку» stayed after the start).
+  await service.query("UPDATE notifications SET read=2 WHERE read<2 AND dedupe LIKE '%:administrator:%' AND user_id IN (SELECT user_id FROM administrator_tasks WHERE owner_id=?) AND EXISTS(SELECT 1 FROM administrator_tasks a WHERE a.owner_id=? AND a.status='resolved' AND notifications.dedupe LIKE '%:administrator:'||a.id||':%')",ownerId,ownerId).run();
   const persisted=await service.all("SELECT * FROM administrator_tasks WHERE owner_id=? AND status='open'",ownerId);
   for(const task of persisted){
    const settings=data.settings[task.user_id+':'+task.role]||defaultAssistantSettings;
