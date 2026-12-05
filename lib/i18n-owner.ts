@@ -1454,4 +1454,12 @@ export const OWNER:Words={
  'При заселении: {sum}':['Кіргенде: {sum}','At check-in: {sum}'],
  'Ждём от гостя {sum} + депозит {deposit}':['Қонақтан {sum} + депозит {deposit} күтеміз','Waiting for {sum} + deposit {deposit} from the guest'],
  'Ждём от гостя депозит {deposit}':['Қонақтан депозит {deposit} күтеміз','Waiting for the deposit {deposit} from the guest'],
+ 'Объекта нет на карте: поставьте метку':['Нысан картада жоқ: белгі қойыңыз','The place is not on the map: set a pin'],
+ 'Поставьте метку':['Белгі қойыңыз','Set a pin'],
+ 'Спросить реквизиты в чате':['Деректемелерді чатта сұрау','Ask for payment details in chat'],
+ 'на ответ {t}':['жауапқа {t}','{t} to answer'],
+ 'надёжность {v}':['сенімділік {v}','reliability {v}'],
+ 'ИИ нашёл замечания · проверьте отчёт сами':['ЖИ ескертулер тапты · есепті өзіңіз тексеріңіз','AI found issues · check the report yourself'],
+ 'Мероприятия по согласованию':['Іс-шаралар келісім бойынша','Events by agreement'],
+ 'Мероприятия запрещены':['Іс-шараларға тыйым салынған','No events'],
 };

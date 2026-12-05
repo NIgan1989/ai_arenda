@@ -34,7 +34,7 @@ export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:
     {blocked&&<Text style={[a.admission,admission==='rejected'&&a.admissionBad]}>{tr(admissionNotes[admission])}</Text>}
     {!card&&!blocked&&<Text style={[a.note,{color:C.danger}]}>{tr('Срок ответа истёк. Обновите данные.')}</Text>}
    </View>;})}
-  {applications.every(x=>(x.admission??x.worker?.admission??'not_required')==='not_required')&&<Text style={a.note}>{tr('Анкету заполняет исполнитель, платформа её пока не проверяет.')}</Text>}
+  
  </View>;
 }
 // The cleaner's own card: what happens next with the response, said once.

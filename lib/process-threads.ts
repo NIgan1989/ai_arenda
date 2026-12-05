@@ -55,6 +55,8 @@ export function threadWhen(at: number, now: number) {
   const d = new Date((at + ZONE) * 1000);
   return d.getUTCDate() + ' ' + tr(MONTHS[d.getUTCMonth()]) + ' ' + clock;
 }
+// «Заезд в 14:00» today, «Заезд завтра 14:00» another day: never «в завтра» (owner audit 2026-12-04, 16).
+const labelAt = (label: string, at: number, now: number) => dayOf(at) === dayOf(now) ? tr('{label} в {when}',{label,when:threadWhen(at, now)}) : label + ' ' + threadWhen(at, now);
 const left = (seconds: number) => { const m = Math.max(1, Math.round(seconds / 60)); return m >= 60 ? (m % 60 ? tr('{h} ч {m} мин',{h:Math.floor(m / 60),m:m % 60}) : tr('{h} ч',{h:Math.floor(m / 60)})) : tr('{m} мин',{m}); };
 const part = (from: number, to: number, now: number) => to > from ? Math.max(0, Math.min(1, (now - from) / (to - from))) : 0;
 
@@ -99,7 +101,7 @@ function statusOf(t: { steps: ThreadStep[]; current: number; finished: boolean }
 function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, now: number, finishedLine: string) {
   if (t.finished) return finishedLine;
   const s = t.steps[t.current], after = t.steps[t.current + 1];
-  let text = s.note || (s.state === 'next' && s.at ? tr('{label} в {when}',{label:s.label,when:threadWhen(s.at, now)}) : s.label);
+  let text = s.note || (s.state === 'next' && s.at ? labelAt(s.label, s.at, now) : s.label);
   if (after) text += ' → ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
   return text;
 }
@@ -128,11 +130,11 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : tr('Заявка ждёт вашего ответа') },
     { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,
-      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : tr('{label} в {when}',{label:w.arrive,when:threadWhen(b.start, now)}) },
+      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : labelAt(w.arrive, b.start, now) },
     { key: 'stay', label: w.stay, by: 'guest', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined,
       note: w.guestInside },
     { key: 'checkout', label: w.leave, by: did('ИИ подтвердил выезд') ? 'ai' : 'guest', at: b.end,
-      note: out ? (did('ИИ подтвердил выезд') ? w.aiOut : w.leaveOk) : terms.checkout_reported_at ? tr('Гость сообщил {ofLeave} · подтвердите',{ofLeave:w.ofLeave}) : now >= b.end ? tr('Время {leaveGen} прошло · подтвердите {leaveLow}',{leaveGen:w.leaveGen,leaveLow:w.leaveLow}) : tr('{label} в {when}',{label:w.leave,when:threadWhen(b.end, now)}) },
+      note: out ? (did('ИИ подтвердил выезд') ? w.aiOut : w.leaveOk) : terms.checkout_reported_at ? tr('Гость сообщил {ofLeave} · подтвердите',{ofLeave:w.ofLeave}) : now >= b.end ? tr('Время {leaveGen} прошло · подтвердите {leaveLow}',{leaveGen:w.leaveGen,leaveLow:w.leaveLow}) : labelAt(w.leave, b.end, now) },
   ];
   // A deposit the owner received is a last step of its own: the stay is not closed until it is back with the guest.
   const held = terms.deposit_status === 'owner_verified' && Number(terms.deposit) > 0, owed = Number(terms.deposit_balance) || 0, kept = Number(terms.deposit_kept) || 0;
@@ -168,6 +170,9 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   const pending = (data?.applications || []).filter((a: Row) => a.job_id === j.id && a.status === 'pending').length;
   const policy = data?.ownProperties?.find((p: Row) => p.id === j.property_id)?.policy || {}, auto = !!Number(policy.auto_assign);
   const aiAccepts = did('ИИ принял уборку', 'ИИ проверил отчёт');
+  // The guest's own time to leave, not the cleaning's start: «Выезд гостя завтра 09:00» was the cleaning (audit 16).
+  const stay = (data?.bookings || []).find((b: Row) => b.id === j.booking_id), guestOut = Number(stay?.terms?.actual_checkout) || Number(stay?.end) || j.start;
+  const flagged = j.status === 'submitted' && (data?.notifications || []).some((n: Row) => String(n.dedupe || '').includes('administrator-review-issue:' + j.id + ':' + j.version));
   // Nobody took it and its time is over: the owner decides in the card (new time, cleaned without a cleaner, cancel).
   const late = j.status === 'open' && !j.assigned_to && Number(j.end) <= now;
   // The owner closed it as cleaned without a performer: nobody was picked and nobody came, and that is the end of it.
@@ -179,12 +184,14 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
         : pending ? (auto ? tr('Откликнулись: {pending} · ИИ выберет сам',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
           : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
     // A cleaning without a booking (a home cleaning, the owner's own order) waits for nobody's departure, only for its time.
-    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: j.start, note: j.checkout_confirmed ? tr('Гость выехал') : j.guest_here_at ? tr('Исполнитель у двери: гость ещё здесь · решите, подождать или отпустить') : j.arrived_at ? tr('Исполнитель у двери и ждёт вашего сигнала') : tr('Ждём выезда гостя') }
+    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: guestOut, note: j.checkout_confirmed ? tr('Гость выехал') : j.guest_here_at ? tr('Исполнитель у двери: гость ещё здесь · решите, подождать или отпустить') : j.arrived_at ? tr('Исполнитель у двери и ждёт вашего сигнала') : tr('Ждём выезда гостя') }
       : { key: 'checkout', label: tr('Приезд'), by: 'cleaner', at: j.arrived_at || j.start, note: j.arrived_at ? tr('Исполнитель на месте') : j.on_way_at ? tr('Исполнитель в пути') : tr('Исполнитель приедет к назначенному времени') },
     { key: 'clean', label: tr('Уборка'), by: 'cleaner', at: j.start, progress: working ? part(Number(j.started_at) || j.start, j.end, now) : undefined,
-      note: working ? (j.end > now ? tr('Исполнитель убирает · ещё {left}',{left:left(j.end - now)}) : tr('Срок уборки прошёл')) : j.arrived_at ? tr('Исполнитель на месте, начнёт уборку') : tr('Уборка в {when}',{when:threadWhen(j.start, now)}) },
-    { key: 'check', label: tr('Приёмка'), by: accepted ? (aiAccepts ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: j.submitted_at || j.end,
-      note: accepted ? (aiAccepts ? tr('ИИ принял уборку') : tr('Уборка принята')) : auto ? tr('ИИ проверяет фото') : tr('Отчёт ждёт вашей проверки') },
+      note: working ? (j.end > now ? tr('Исполнитель убирает · ещё {left}',{left:left(j.end - now)}) : tr('Срок уборки прошёл')) : j.arrived_at ? tr('Исполнитель на месте, начнёт уборку') : tr('Уборка {when}',{when:threadWhen(j.start, now)}) },
+    // The AI looked at the report and found something (no photos, a problem in the words): it is the owner's now, and the
+    // card no longer says «ИИ проверяет фото» (owner audit 2026-12-04, 9).
+    { key: 'check', label: tr('Приёмка'), by: accepted ? (aiAccepts ? 'ai' : 'owner') : auto && !flagged ? 'ai' : 'you', at: j.submitted_at || j.end,
+      note: accepted ? (aiAccepts ? tr('ИИ принял уборку') : tr('Уборка принята')) : flagged ? tr('ИИ нашёл замечания · проверьте отчёт сами') : auto ? tr('ИИ проверяет фото') : tr('Отчёт ждёт вашей проверки') },
     { key: 'pay', label: tr('Оплата'), by: service ? 'ai' : 'you', at: j.settled_at || undefined, note: accepted && !j.assigned_to ? tr('Убрано без исполнителя') : paid ? (service || j.payment_received_at ? tr('Исполнитель подтвердил получение') : tr('Вы отметили перевод · ждём подтверждения исполнителя')) : service ? tr('Сервис заплатит из резерва') : tr('Ждём ваш перевод · переведите исполнителю напрямую и отметьте оплату') },
   ];
   // Without a booking the step is the performer's arrival: «Я на месте», or the start of the work itself.
@@ -279,7 +286,7 @@ export function tripThread(b: Row, now: number, paymentMode?: string): ProcessTh
     { key: 'pay', label: tr('Оплата'), by: owed ? 'you' : 'owner',
       note: paid && !depositDue ? tr('Оплата подтверждена') : later ? tr('Платите на месте: номер Kaspi откроется за 15 минут до {arriveGen}',{arriveGen:w.arriveGen}) : canPay ? (left > 0 && depositDue ? tr('Переведите владельцу оплату и депозит и нажмите «Я оплатил»') : left > 0 ? tr('Переведите оплату владельцу и нажмите «Я оплатил»') : tr('Переведите депозит владельцу, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) : tr('Владелец проверяет перевод и подтвердит') },
     { key: 'checkin', label: w.arrive, by: 'you', at: b.start,
-      note: inside ? w.youIn : over ? tr('Срок брони закончился') : terms.checkin_reported_at ? (paid && !depositDue ? tr('Ждём, когда владелец отметит готовность') : tr('Ждём, когда владелец увидит перевод')) : tr('{label} в {when}',{label:w.arrive,when:threadWhen(b.start, now)}) },
+      note: inside ? w.youIn : over ? tr('Срок брони закончился') : terms.checkin_reported_at ? (paid && !depositDue ? tr('Ждём, когда владелец отметит готовность') : tr('Ждём, когда владелец увидит перевод')) : labelAt(w.arrive, b.start, now) },
     { key: 'stay', label: w.stay, by: 'you', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined, note: w.youInside },
     { key: 'checkout', label: w.leave, by: 'you', at: b.end,
       note: out ? w.leaveOk : terms.checkout_reported_at ? tr('Владелец подтверждает {leaveLow}',{leaveLow:w.leaveLow}) : tr('Сообщите {ofLeave}, когда уйдёте',{ofLeave:w.ofLeave}) },

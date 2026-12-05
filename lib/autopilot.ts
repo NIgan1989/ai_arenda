@@ -49,7 +49,9 @@ export async function setGuestMode(s:RentalService,body:Row){
  const policyChanged=!!policy&&(policy.auto_confirm!==auto||policy.auto_assign!==auto||Number(policy.cleaning_fee)!==fee);
  if(policyChanged)statements.push(q(db,'UPDATE property_policies SET auto_confirm=?,auto_assign=?,cleaning_fee=?,cleaning_budget=MAX(cleaning_budget,?),version=version+1,revision=?,updated_at=? WHERE property_id=? AND version=?',auto,auto,fee,fee,uuid(),t,p.id,policy.version));
  if(auto?!rules||!rules.auto_offers||!rules.auto_replace:!!rules&&(!!rules.auto_offers||!!rules.auto_replace))
-  statements.push(q(db,'INSERT INTO operation_rules VALUES (?,?,?,0,10,1,?) ON CONFLICT(property_id) DO UPDATE SET auto_offers=excluded.auto_offers,auto_replace=excluded.auto_replace,version=operation_rules.version+1,updated_at=excluded.updated_at',p.id,auto,auto,t));
+  // Under autopilot the AI accepts cleanings by their photos (lib/cleaning-review.ts): a new place asks for them from the
+  // start, or every report came back «нет фото» (owner audit 2026-12-04, 9). An existing choice is kept.
+  statements.push(q(db,'INSERT INTO operation_rules VALUES (?,?,?,?,10,1,?) ON CONFLICT(property_id) DO UPDATE SET auto_offers=excluded.auto_offers,auto_replace=excluded.auto_replace,version=operation_rules.version+1,updated_at=excluded.updated_at',p.id,auto,auto,auto,t));
  statements.push(q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.id,JSON.stringify({action:'property.guest_mode',mode,cleaningFee:auto?fee:undefined}),t));
  const result=await db.batch(statements);
  if(policyChanged&&!result[1].meta.changes)throw new DomainError('Правила жилья уже изменились. Обновите экран.',409);
