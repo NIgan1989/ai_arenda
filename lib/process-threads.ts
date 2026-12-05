@@ -108,8 +108,10 @@ function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, 
 // (lib/prepay.ts): then the line says when the money comes, not «ждём перевод» for days (2026-11-28).
 function payLine(b: Row, now: number) {
   const terms: Row = b.terms || {}, due = dueNow(b, now), deposit = Number(terms.deposit) > 0 && terms.deposit_status === 'pending' ? Number(terms.deposit) : 0;
-  if (due.phase === 'prepay' && !due.sum) return deposit ? tr('Оплата и депозит {sum} — при заселении',{sum:tenge(deposit)}) : tr('Оплата при заселении');
-  return due.deposit ? tr('Ждём от гостя оплату и депозит {sum}',{sum:tenge(due.deposit)}) : tr('Ждём перевод от гостя на ваши реквизиты');
+  // Both sums by name: «Оплата и депозит 5 000 ₸» read as 5 000 for everything (owner audit 2026-12-04, 13).
+  const left = Math.max(0, Number(b.amount) - (Number(terms.paid_amount) || 0));
+  if (due.phase === 'prepay' && !due.sum) return deposit ? tr('При заселении: {sum} + депозит {deposit}',{sum:tenge(left),deposit:tenge(deposit)}) : tr('При заселении: {sum}',{sum:tenge(left)});
+  return due.deposit && due.left ? tr('Ждём от гостя {sum} + депозит {deposit}',{sum:tenge(due.left),deposit:tenge(due.deposit)}) : due.deposit ? tr('Ждём от гостя депозит {deposit}',{deposit:tenge(due.deposit)}) : tr('Ждём перевод от гостя на ваши реквизиты');
 }
 
 // ---------- Бронь глазами владельца ----------
