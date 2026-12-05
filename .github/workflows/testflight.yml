@@ -4,13 +4,16 @@ name: iPhone to TestFlight
 # Pull requests that touch the Expo settings run the "check" job (the EXPO_TOKEN secret works and mobile/app.json points
 # at the right Expo project) and the "credentials" job (the signing certificate and profile exist on Expo).
 # Nothing is built and no app is sent to Apple.
-# A build starts only by hand: Actions, "iPhone to TestFlight", "Run workflow" on main. The free Expo plan has a monthly
-# limit of iOS builds, so this workflow does not run on every push.
+# A build starts by hand (Actions, "iPhone to TestFlight", "Run workflow" on main) or by itself every evening at 21:15
+# Almaty time, but only when the app (mobile/ or lib/) changed on main during the last 24 hours. The free Expo plan has
+# a monthly limit of iOS builds, so this workflow does not run on every push.
 #
 # Repository secrets: EXPO_TOKEN (Expo robot token), ASC_KEY_P8 (text of the App Store Connect API key file),
 # ASC_KEY_ID, ASC_ISSUER_ID, APPLE_TEAM_ID. Repository variable: ASC_APP_ID (Apple ID of the app in App Store Connect,
 # needed only to upload; without it the build still runs and the upload step explains what is missing).
 on:
+  schedule:
+    - cron: '15 16 * * *'
   workflow_dispatch:
     inputs:
       upload:
@@ -29,7 +32,31 @@ concurrency:
   group: testflight-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  # The evening run builds only when the app changed on main during the last 24 hours.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 200
+      - name: Look for app changes in the last 24 hours
+        id: diff
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count=$(git log --first-parent --since='24 hours ago' --oneline -- mobile lib | wc -l)
+          echo "Commits touching the app in 24 hours: $count" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
+
   check:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -132,7 +159,7 @@ jobs:
             "eas credentials:configure-build --platform ios --profile testflight" "$RUNNER_TEMP/credentials.log"
 
   build:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     needs: credentials
     runs-on: ubuntu-latest
     outputs:
@@ -198,7 +225,7 @@ jobs:
           jq -r '.[0].id' "$RUNNER_TEMP/build.json" > "$RUNNER_TEMP/build-id"
           echo "build_number=$(jq -r '.[0].appBuildVersion' "$RUNNER_TEMP/build.json")" >> "$GITHUB_OUTPUT"
       - name: Upload the build to TestFlight
-        if: inputs.upload
+        if: inputs.upload || github.event_name == 'schedule'
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -218,7 +245,7 @@ jobs:
 
   # After the upload the same build goes to the group «Павлодар бета» and to Apple's beta review.
   testers:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    if: (github.event_name == 'workflow_dispatch' && inputs.upload) || github.event_name == 'schedule'
     needs: build
     uses: ./.github/workflows/testflight-testers.yml
     with:
