@@ -9,7 +9,10 @@ export type {BookingRisk,RiskLevel};
 // and tells the owner whether to confirm as is, take a deposit or ask for a verified phone.
 // It never refuses a guest on its own; under autopilot a high risk only stops the
 // automatic confirmation and hands the request to the owner.
-export type RiskSignals={phone:boolean;completed:number;disputes:number;cancels:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number};
+// sms: a number can be confirmed at all. Until an SMS provider works nobody can confirm one, so «телефон не подтверждён»
+// was said of every guest and made a new guest at short notice «высокий»: the autopilot confirmed nobody (owner audit
+// 2026-12-04, 3). The first confirmed number in the service turns the signal on.
+export type RiskSignals={sms?:boolean;phone:boolean;completed:number;disputes:number;cancels:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number};
 const DAY=86400;
 const plural=(n:number,one:string,few:string,many:string)=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 const round1000=(n:number)=>Math.round(n/1000)*1000;
@@ -17,7 +20,7 @@ const round1000=(n:number)=>Math.round(n/1000)*1000;
 export function assessBookingRisk(s:RiskSignals):BookingRisk{
  let score=0;const reasons:string[]=[];
  if(s.disputes>0){score+=3;reasons.push(s.disputes===1?'был спор при выезде':s.disputes+' '+plural(s.disputes,'спор','спора','споров')+' при выезде');}
- if(!s.phone){score+=2;reasons.push('телефон не подтверждён');}
+ if(!s.phone&&s.sms!==false){score+=2;reasons.push('телефон не подтверждён');}
  if(s.completed===0){score+=1;reasons.push('первая бронь в сервисе');}
  else if(!s.disputes){const k=s.completed>=3?2:1;score-=k;reasons.push(s.completed+' '+plural(s.completed,'проживание','проживания','проживаний')+' без замечаний');}
  if(s.cancels>=2){score+=1;reasons.push(s.cancels+' '+plural(s.cancels,'отмена','отмены','отмен')+' после подтверждения');}
@@ -36,12 +39,13 @@ const localHour=(t:number)=>Number(new Date(t*1000).toLocaleString('en-GB',{time
 export async function riskSignals(db:D1Database,guestId:string,booking:{start:number;end:number;billingMode:string;price:number;deposit:number},t=epoch()):Promise<RiskSignals>{
  const g=await one(db,`SELECT p.created_at,
   EXISTS(SELECT 1 FROM phone_verifications v WHERE v.user_id=p.id AND v.verified_at IS NOT NULL) phone,
+  EXISTS(SELECT 1 FROM phone_verifications v WHERE v.verified_at IS NOT NULL) sms,
   (SELECT COUNT(*) FROM bookings b JOIN properties lp ON lp.id=b.property_id WHERE b.guest_id=p.id AND b.status='completed' AND lp.demo_owner IS NULL) completed,
   (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action LIKE '%booking.checkout_disputed%' AND ${notVoided('dispute','p.id','guest','b.id')}) disputes,
   (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE a.actor_id=p.id AND b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action='booking.cancelled' AND ${notVoided('guest_cancel','p.id','guest','b.id')} AND EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at)) cancels
   FROM profiles p WHERE p.id=?`,guestId)||{} as Row;
  const h=localHour(booking.start);
- return {phone:!!g.phone,completed:Number(g.completed||0),disputes:Number(g.disputes||0),cancels:Number(g.cancels||0),accountAge:t-Number(g.created_at||t),lead:booking.start-t,
+ return {sms:!!g.sms,phone:!!g.phone,completed:Number(g.completed||0),disputes:Number(g.disputes||0),cancels:Number(g.cancels||0),accountAge:t-Number(g.created_at||t),lead:booking.start-t,
   nightHourly:booking.billingMode==='hourly'&&(h>=22||h<5),price:booking.price,deposit:booking.deposit};
 }
 

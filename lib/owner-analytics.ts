@@ -102,7 +102,8 @@ export function ownerAdvice(r:Omit<OwnerAnalytics,'advice'>&{advice?:string[]}):
  if(s.requests>=4&&s.cancelRate>=20)out.push(`Отменяется ${s.cancelRate}% заявок. Депозит и предоплата уменьшат отмены.`);
  if(r.funnel.views>=50&&r.funnel.conversion!==null&&r.funnel.conversion<2)out.push(`Из ${count(r.funnel.views)} показов заявок ${r.funnel.requests}. Обновите фото и первую строку описания.`);
  if(m.change.net!==null&&m.change.net>=10)out.push(`Чистая прибыль выросла на ${m.change.net}% к прошлому сроку.`);
- if(s.occupancy>=85)out.push(`Загрузка ${s.occupancy}%: спрос высокий, можно поднять цену на 5–10%.`);
+ // One or two stays are not demand: the advice to raise the price waits for a few (owner audit 2026-12-04, 11).
+ if(s.occupancy>=85&&s.sold>=3)out.push(`Загрузка ${s.occupancy}%: спрос высокий, можно поднять цену на 5–10%.`);
  if(!out.length)out.push(m.net>=0?`Чистыми ${tenge(m.net)}. Всё идёт ровно, ИИ продолжает следить за ценой и уборками.`:`Расходы выше выручки на ${tenge(-m.net)}. Посмотрите, что дороже всего, ниже в «Расходы».`);
  return out.slice(0,3);
 }

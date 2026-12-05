@@ -57,6 +57,8 @@ test('under autopilot a high risk is not confirmed automatically and goes to the
  const f=await fixture();try{
   await f.owner.bookingAction(f.booking,{action:'cancel'});
   f.db.raw.prepare('UPDATE property_policies SET auto_confirm=1 WHERE property_id=?').run(f.property);
+  // SMS works in the service: somebody's number is confirmed, so an unconfirmed one counts.
+  f.db.raw.prepare("INSERT INTO phone_verifications VALUES ('owner','+77000000008','x',0,0,0,?)").run(now());
   const start=now()+3600,r=await f.guest.createBooking({propertyId:f.property,start:iso(start),end:iso(start+7200),guests:1,billingMode:'hourly',requestKey:'risk3',acceptTerms:true,expectedPolicyVersion:policyVersion(f)});
   assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(r.id).status,'requested');
   const row=f.db.raw.prepare('SELECT level,held FROM booking_risks WHERE booking_id=?').get(r.id);assert.deepEqual([row.level,row.held],['high',1]);
@@ -85,4 +87,9 @@ test('only the guest own cancellations of confirmed bookings count, once per boo
   ins.run('c4','owner',req,'booking.cancelled',t+4);
   assert.equal((await sig()).cancels,1);
  }finally{f.db.close();}
+});
+
+test('without SMS nobody can confirm a number: it is not held against a guest',()=>{
+ const r=assessBookingRisk(signals({sms:false,phone:false,accountAge:3600,lead:3600}));
+ assert.equal(r.level,'medium');assert.ok(!r.reasons.includes('телефон не подтверждён'));
 });

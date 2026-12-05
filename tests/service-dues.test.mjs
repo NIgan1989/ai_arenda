@@ -63,6 +63,8 @@ test('end to end, one tariff in percent: the AI costs nothing extra, a cleaning 
   assert.equal(started.done.length,2,started.message);assert.equal(await dueOf(f.db,'owner'),0,'no bookings, nothing to pay');
   await startCleanerPlan(f.cleaner,{districts:[],days:127,fromMinute:0,toMinute:1440,minFee:0,maxPerDay:4,askNewOwner:false});assert.equal(await dueOf(f.db,'cleaner'),0);
   // An ordinary cleaning for 4 000 ₸: the owner pays the performer directly; the service accrues 5% (200 ₸) to the performer only.
+  // The autopilot now asks for cleaning photos on a new rule (owner audit 2026-12-04); this test is about money, not photos.
+  R.prepare('UPDATE operation_rules SET require_photos=0 WHERE property_id=?').run(f.property);
   R.prepare("UPDATE cleaning_jobs SET fee=4000,status='assigned',assigned_to='cleaner',start=?,end=? WHERE id=?").run(now()+15,now()+5415,f.job.id);
   R.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(now()-600,now()+15,now()+5415,f.booking);
   await f.owner.bookingAction(f.booking,{action:'checkout'});await f.cleaner.jobAction(f.job.id,{action:'start'});

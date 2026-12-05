@@ -47,8 +47,10 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   if(b.status!=='confirmed')continue;
   // The owner's words follow the place too: a loft or a car bay has a visit, not a stay.
   const w=wordsOf(b),home=(text:string,venue:string)=>venueOr(b,text,venue);
-  if(b.payment_status!=='owner_verified')bookingTask(b,'payment',home('Проверить оплату проживания','Проверить оплату брони'),subject+' · отметьте, когда деньги придут',b.start);
-  if(terms.deposit_status==='pending')bookingTask(b,'deposit','Проверить депозит',subject+' · ждём депозит от гостя',b.start);
+  // The guest who said «Я оплатил» is not asked to pay again: the check is the owner's (owner audit 2026-12-04, 4: the
+  // guest got «платить заново не нужно» and «Оплатить проживание» in the same second).
+  if(b.payment_status!=='owner_verified')bookingTask(b,'payment',home('Проверить оплату проживания','Проверить оплату брони'),subject+' · отметьте, когда деньги придут',b.start,terms.payment_reported_at?['owner']:undefined);
+  if(terms.deposit_status==='pending')bookingTask(b,'deposit','Проверить депозит',subject+' · ждём депозит от гостя',b.start,terms.deposit_reported_at?['owner']:undefined);
   if(!terms.actual_checkin&&!terms.actual_checkout){
    if(p?.readiness!=='ready')bookingTask(b,'readiness',home('Подготовить жильё к заезду','Подготовить место'),home(subject+' · готовность жилья не подтверждена',subject+' · готовность места не подтверждена'),b.start,['owner']);
    bookingTask(b,'checkin',home('Проверить заселение','Проверить '+w.arriveAcc),home(subject+' · отметьте заезд после оплаты',subject+' · отметки «'+w.iAmIn+'» ещё нет; сначала нужны готовность, оплата и депозит'),b.start);
