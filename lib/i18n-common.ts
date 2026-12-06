@@ -498,7 +498,7 @@ export const COMMON:Words={
   'Перейти в режим гостя':['Қонақ режиміне өту','Switch to guest mode'],
   'Новое':['Жаңа','New'],
   'Что вы хотите делать?':['Не істегіңіз келеді?','What would you like to do?'],
-  'Можно сменить в любой момент в профиле.':['Профильде кез келген уақытта ауыстыруға болады.','You can change it any time in your profile.'],
+  'Роль меняется в профиле.':['Рөл профильде ауыстырылады.','You can change the role in your profile.'],
   'на часы или сутки, баню, зал':['сағатқа не тәулікке, монша, зал','by the hour or day, a sauna, a hall'],
   'ИИ ведёт брони и уборки':['Брондар мен тазалауды ЖИ жүргізеді','The AI runs bookings and cleanings'],
   'Убирать и зарабатывать':['Тазалап, табыс табу','Clean and earn'],

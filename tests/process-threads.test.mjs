@@ -66,7 +66,7 @@ test('у гостя бронь идёт той же нитью: его шаги 
  // Оплата на месте: за два часа до заезда платить ещё нечего, шаг не гостя (аудит экранов гостя 2026-12-02).
  const early=tripThread(trip('pay',{terms:{paid_amount:0,prepay_percent:0}}),now,'test');assert.equal(early.yours,false);assert.match(early.line,/^Платите на месте: номер Kaspi откроется за 15 минут до/);
  const pay=tripThread(trip('pay'),now,'test');
- assert.equal(pay.yours,true);assert.equal(pay.steps[1].state,'now');assert.equal(pay.status,'Оплата');assert.match(pay.line,/^Переведите оплату владельцу и нажмите «Я оплатил» → Заезд 14:00$/);
+ assert.equal(pay.yours,true);assert.equal(pay.steps[1].state,'now');assert.equal(pay.status,'Оплата');assert.match(pay.line,/^Переведите оплату владельцу и нажмите «Я оплатил» · Заезд 14:00$/);
  // Гость сказал «Я оплатил»: дальше ждёт владельца, шаг не его.
  const live=tripThread(trip('live',{terms:{paid_amount:0,payment_reported_at:now}}),now);assert.equal(live.yours,false);assert.equal(live.steps[1].by,'owner');assert.match(live.line,/^Владелец проверяет перевод и подтвердит/);
  const deposit=tripThread(trip('dep',{payment_status:'owner_verified',terms:{paid_amount:20000,deposit:5000,deposit_status:'pending'}}),now+2*H-600,'test'); // the deposit is paid at the door

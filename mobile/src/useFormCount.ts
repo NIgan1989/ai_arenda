@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { request } from './api';
 import { freshDraft, matchingBody, type GuestDraft } from './ai-request';
 import { countDraft, formCount, type FormCount } from './form-count';
@@ -19,5 +19,9 @@ export function useFormCount(draft: GuestDraft, on: boolean): FormCount | null {
     }, 600);
     return () => clearTimeout(timer);
   }, [body]);
-  return on && found && found.body === body ? formCount(draft, found.properties) : null;
+  // The same object while nothing changed: the map's plate hands its dropped form up in an effect that depends on the
+  // count, and a new object at every render made it loop («Maximum update depth exceeded», audit 2026-12-06, 1).
+  const key = JSON.stringify(draft);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (on && found && found.body === body ? formCount(draft, found.properties) : null), [on, found, body, key]);
 }

@@ -876,7 +876,7 @@ export const GUEST:Words={
  'в сутки':['тәулігіне','per day'],
  'Например, {sum}':['Мысалы, {sum}','For example, {sum}'],
  'Все типы':['Барлық түрлері','All types'],
- 'Можно выбрать несколько. Класс жилья предлагает ИИ, владелец подтверждает.':['Бірнешеуін таңдауға болады. Баспана класын ЖИ ұсынады, иесі растайды.','You can choose several. The AI suggests the class, the owner confirms it.'],
+ 'Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.':['Біреуін немесе бірнешеуін таңдаңыз. Баспана класын ЖИ ұсынады, иесі растайды.','Choose one or several. The AI suggests the class, the owner confirms it.'],
  'Показать все':['Барлығын көрсету','Show all'],
  'Все удобства и правила':['Барлық ыңғайлылықтар мен ережелер','All amenities and rules'],
  'Сейчас: оплатите → дальше инструкция за час до {arriveGen}':['Қазір: төлеңіз → нұсқаулық {arriveGen:dat} бір сағат қалғанда ашылады','Now: pay → the instructions open an hour before {arriveGen}'],
@@ -1026,4 +1026,5 @@ export const GUEST:Words={
  'Вы на месте. Продлить или изменить даты — в меню «•••».':['Сіз орындасыз. Ұзарту немесе күндерді өзгерту — «•••» мәзірінде.','You are in. To extend or change the dates, use the «•••» menu.'],
  'Всё готово к заезду. Инструкция — в разделе «Как заселиться».':['Кіруге бәрі дайын. Нұсқаулық — «Қалай орналасуға болады» бөлімінде.','Everything is ready for arrival. See «How to check in» for the instructions.'],
  'Владелец готовит объект к заезду. Сообщим, когда будет готово.':['Иесі нысанды кіруге дайындап жатыр. Дайын болғанда хабарлаймыз.','The owner is preparing the place. We will tell you when it is ready.'],
+ 'Спасибо, оценка {n} ★':['Рахмет, бағаңыз {n} ★','Thank you, your rating is {n} ★'],
 };

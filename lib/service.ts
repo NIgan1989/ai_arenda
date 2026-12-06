@@ -1306,6 +1306,7 @@ export class RentalService {
       const forOwner0=!terms?.paid_amount&&!c.deposit?(told?reviewOwner.trim():'Оплаты не было, возвращать нечего.'):c.withheld?'По правилам отмены у вас остаётся '+money(c.withheld)+(c.refund?', гостю нужно вернуть '+money(c.refund):'')+'.'+deposit:'Верните гостю всю оплату: '+money(c.refund)+'.'+deposit;
       const forGuest=forGuest0+(terms?.paid_amount||c.deposit?reviewGuest:''),forOwner=forOwner0+(terms?.paid_amount||c.deposit?reviewOwner:'');
       const jobText='Бронь '+title+' отменена, уборка после неё не нужна. Задание снято.';
+      const moneyNote=!!(terms?.paid_amount||c.deposit||told||tariffNote);
       const r=await this.db.batch([
         this.query("UPDATE bookings SET status='cancelled' WHERE id=? AND status IN ('requested','confirmed')",bookingId),
         // Only when this request did the cancelling (a guest who cancelled a moment earlier keeps it free); written
@@ -1318,8 +1319,10 @@ export class RentalService {
         this.query("INSERT OR IGNORE INTO notifications SELECT ?||j.id,j.assigned_to,?,'cleaner:booking-cancelled:'||j.id,0,? FROM cleaning_jobs j WHERE j.booking_id=? AND j.status='assigned' AND j.assigned_to IS NOT NULL",id()+':',jobText,t,bookingId),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?||a.id,a.user_id,?,'cleaner:booking-cancelled:'||j.id||':'||a.user_id,0,? FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id WHERE j.booking_id=? AND j.status='open' AND a.status='pending'",id()+':',jobText,t,bookingId),
         this.query("UPDATE cleaning_jobs SET status='cancelled' WHERE booking_id=? AND status IN ('open','assigned')",bookingId),
-        this.notify(b.guest_id,(owner?who+' '+title+'. ':'Бронь '+title+' отменена. ')+forGuest,`cancelled:${bookingId}`,'guest'),
-        this.notify(b.owner_id,(owner?'Бронь '+title+' отменена. ':who+' '+title+'. ')+forOwner+tariffNote,`cancelled:${bookingId}`,'owner'),
+        // Audit 2026-12-06 (11): the one who cancelled sees the answer on the screen; a notice about their own act is
+        // written only when it holds money to follow (a refund, a transfer on check, the tariff note).
+        ...(!owner&&!moneyNote?[]:[this.notify(b.guest_id,(owner?who+' '+title+'. ':'Бронь '+title+' отменена. ')+forGuest,`cancelled:${bookingId}`,'guest')]),
+        ...(owner&&!moneyNote?[]:[this.notify(b.owner_id,(owner?'Бронь '+title+' отменена. ':who+' '+title+'. ')+forOwner+tariffNote,`cancelled:${bookingId}`,'owner')]),
         this.audit(bookingId,'booking.cancelled')]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
       return {message:'Бронь отменена. '+(owner?forOwner+tariffNote:forGuest),cancel:c};
