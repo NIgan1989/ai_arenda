@@ -70,7 +70,8 @@ function endText(c:Call){
 }
 
 // onOpenChat: «Чат» during a call folds the call into a bar at the top and opens the call's chat (a point on the map, a photo).
-export function CallCenter({userId,onOpenChat}:{userId:string;onOpenChat?:(role:Role,roomId:string)=>void}){
+// paused: the terms of the service are not accepted yet; the server answers 428 to every call until they are (audit 2026-12-06, 15).
+export function CallCenter({userId,onOpenChat,paused=false}:{userId:string;onOpenChat?:(role:Role,roomId:string)=>void;paused?:boolean}){
  const [call,setCall]=useState<Call|null>(null),[connected,setConnected]=useState(false),[muted,setMuted]=useState(false),[loud,setLoud]=useState(false),[small,setSmall]=useState(false),[error,setError]=useState(''),[since,setSince]=useState(0),[now,setNow]=useState(Date.now());
  const line=useRef<Line|null>(null),current=useRef<Call|null>(null),seen=useRef(new Set<string>());
  current.current=call;
@@ -93,9 +94,10 @@ export function CallCenter({userId,onOpenChat}:{userId:string;onOpenChat?:(role:
  useEffect(()=>()=>{starter=null;line.current?.stop();Vibration.cancel();},[]);
  // Someone calling: asked every 4 seconds while the app is open and no call is going on.
  useEffect(()=>{
+  if(paused)return;
   const ask=()=>{if(AppState.currentState!=='active'||current.current)return;void request('/api/operations/call/incoming',{}).then(r=>{if(r.call&&!current.current&&!seen.current.has(r.call.id)){seen.current.add(r.call.id);setError('');setSmall(false);setCall(r.call);Vibration.vibrate([0,700,900],true);}}).catch(()=>{});};
   ask();const timer=setInterval(ask,4000),back=AppState.addEventListener('change',state=>{if(state==='active')ask();});return()=>{clearInterval(timer);back.remove();};
- },[userId]);
+ },[userId,paused]);
  // The call itself: its state every 1.5 seconds keeps both sides alive and tells when the other side is ready.
  useEffect(()=>{
   if(!call?.id||!LIVE.includes(call.status))return;

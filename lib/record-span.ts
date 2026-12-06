@@ -7,7 +7,7 @@ export function recordSpan(start:number,end?:number){
  if(!start)return '—';
  const day=(v:number)=>part(v,{day:'numeric',month:'long'}),time=(v:number)=>part(v,{hour:'2-digit',minute:'2-digit'});
  if(!end)return day(start)+', '+time(start);
- return day(start)===day(end)?day(start)+', '+time(start)+'–'+time(end):day(start)+', '+time(start)+' → '+day(end)+', '+time(end);
+ return day(start)===day(end)?day(start)+', '+time(start)+'–'+time(end):day(start)+', '+time(start)+' – '+day(end)+', '+time(end);
 }
 
 // A hall's request said in one line beside its sum (audit of 2026-11-22): «15:00–24:00 · 80 гостей · Свадьба, той»;

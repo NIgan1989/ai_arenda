@@ -129,3 +129,12 @@ test('after the stay the owner keeps a part of the deposit once, with a reason, 
   assert.ok(terms(f).deposit_returned_at);
  }finally{f.db.close();}
 });
+
+// Audit 2026-12-06 (11): the one who cancelled reads the answer on the screen; a notice about their own act without money to follow is not written.
+test('a guest who cancels an unpaid booking gets no notice about it; the owner does',async()=>{
+ const f=await fixture();try{
+  const r=await f.guest.bookingAction(f.booking,{action:'cancel'});assert.match(r.message,/Оплаты не было/);
+  assert.equal(note(f,f.guest.userId,'guest:cancelled:%'),undefined);
+  assert.match(note(f,f.owner.userId,'owner:cancelled:%').body,/Гость отменил бронь/);
+ }finally{f.db.close();}
+});

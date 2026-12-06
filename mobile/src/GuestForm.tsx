@@ -51,10 +51,11 @@ const money = (v: number) => new Intl.NumberFormat('ru-RU').format(v).replace(/\
 const cap = (text: string) => (text ? text[0].toLocaleUpperCase('ru') + text.slice(1) : text);
 
 // A strip of equal parts (Airbnb «Type of place»): the chosen part is dark. `multi`: several parts may be chosen.
-function Segments({ name, options, on, onPress, multi = false, disabled }: { name: string; options: [string, string, string?][]; on: (id: string) => boolean; onPress: (id: string) => void; multi?: boolean; disabled?: boolean }) {
-  return <View style={f.seg} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={name}>{options.map(([id, title, sub], at) => {
-    const chosen = on(id);
-    return <Pressable key={id} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={sub ? title + ', ' + sub : title} accessibilityState={{ checked: chosen, disabled }} disabled={disabled} onPress={() => onPress(id)} style={({ pressed }) => [f.segPart, at > 0 && f.segLine, chosen && f.segOn, pressed && h.dim]}>
+// `empty` (4th of an option): nothing is found with it, so it is not offered; a chosen one can still be taken off.
+function Segments({ name, options, on, onPress, multi = false, disabled }: { name: string; options: [string, string, string?, boolean?][]; on: (id: string) => boolean; onPress: (id: string) => void; multi?: boolean; disabled?: boolean }) {
+  return <View style={f.seg} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={name}>{options.map(([id, title, sub, empty], at) => {
+    const chosen = on(id), off = disabled || (!!empty && !chosen);
+    return <Pressable key={id} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={sub ? title + ', ' + sub : title} accessibilityState={{ checked: chosen, disabled: off }} disabled={off} onPress={() => onPress(id)} style={({ pressed }) => [f.segPart, at > 0 && f.segLine, chosen && f.segOn, !!empty && !chosen && f.segEmpty, pressed && h.dim]}>
       <Text numberOfLines={1} style={[f.segText, chosen && f.segTextOn]}>{title}</Text>
       {!!sub && <Text numberOfLines={1} style={[f.segSub, chosen && f.segSubOn]}>{sub}</Text>}
     </Pressable>;
@@ -198,7 +199,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
         <Pressable accessibilityRole="button" disabled={busy} onPress={onNearMe} style={({ pressed }) => [f.link, { alignSelf: 'flex-end' }, (pressed || busy) && h.dim]}><Text style={f.linkText}>{t('Рядом со мной')}</Text></Pressable>
       )}</>,
     kind: <><View style={f.picks}>{shownKinds.map(([id, title]) => <Pick key={id} title={title} on={draft.kinds.includes(id)} onPress={() => toggleKind(id)} disabled={busy} />)}</View>{kindList.length > SHORT_KINDS + 1 && more(allKindsShown, setAllKindsShown, kindList.length, t('Все типы'))}</>,
-    class: <><Segments name={t('Класс жилья')} multi options={STAY_CLASS_LIST.map(([id, title]) => [id, title, count ? '· ' + (count.classes[id] || 0) : undefined])} on={id => !!draft.classes?.includes(id)} onPress={toggleClass} disabled={busy} /><Text style={f.hint}>{classNote || t('Можно выбрать несколько. Класс жилья предлагает ИИ, владелец подтверждает.')}</Text></>,
+    class: <><Segments name={t('Класс жилья')} multi options={STAY_CLASS_LIST.map(([id, title]) => [id, title, count ? '· ' + (count.classes[id] || 0) : undefined, !!count && !count.classes[id]])} on={id => !!draft.classes?.includes(id)} onPress={toggleClass} disabled={busy} /><Text style={f.hint}>{classNote || t('Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.')}</Text></>,
     rooms: null,
     wishes: <><View style={f.picks}>{shownWishes.map(([id, title]) => <Pick key={id} title={title} icon={wishIcons[id]} on={draft.features.includes(id)} onPress={() => toggleWish(id)} disabled={busy} />)}</View>{wishList.length > SHORT_WISHES + 1 && more(allWishesShown, setAllWishesShown, wishList.length, venue ? t('Показать все') : t('Все удобства и правила'))}</>,
     priority: <Segments name={t('Что важнее')} options={[['balanced', t('Баланс')], ['cheaper', t('Дешевле')], ['closer', t('Ближе')]]} on={id => draft.priority === id} onPress={id => onChange({ ...draft, priority: id as GuestDraft['priority'] })} disabled={busy} />
@@ -265,6 +266,7 @@ const f = StyleSheet.create({
   segPart: { flex: 1, minHeight: T.control.field, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   segLine: { borderLeftWidth: 1, borderLeftColor: C.line },
   segOn: { backgroundColor: C.ink },
+  segEmpty: { opacity: 0.4 },
   segText: { ...type.label, color: C.inkSoft },
   segTextOn: { color: C.surface, fontWeight: '600' },
   segSub: { fontSize: 11, lineHeight: 14, color: C.muted },

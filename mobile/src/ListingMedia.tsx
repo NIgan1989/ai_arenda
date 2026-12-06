@@ -8,10 +8,16 @@ import {request,ApiError} from './api';
 import {C,s} from './styles';
 // Photos already fetched, so a card, its page and the full screen viewer share one download. Kept small: a few dozen.
 const shown=new Map<string,string>(),coming=new Map<string,Promise<string>>();
+let publicFirst=false;
 export function loadMedia(id:string,avatar=false):Promise<string>{
  const ready=shown.get(id);if(ready)return Promise.resolve(ready);
  const wait=coming.get(id);if(wait)return wait;
- const p=request('/api/media/'+id).catch(error=>{if(avatar||!(error instanceof ApiError)||![401,403].includes(error.status))throw error;return request('/api/public/media/'+id);})
+ // Audit 2026-12-06 (15): the photos of others' homes are refused at /api/media (401/403) and then come from the public
+ // address. Once that happened, other photos are asked there first, and the private address is the way back: one
+ // refusal a session instead of one for every photo.
+ const own=()=>request('/api/media/'+id),open=()=>request('/api/public/media/'+id),refused=(error:unknown)=>error instanceof ApiError&&[401,403,404].includes(error.status);
+ const p=(!avatar&&publicFirst?open().catch(error=>{if(!refused(error))throw error;return own();})
+  :own().catch(error=>{if(avatar||!(error instanceof ApiError)||![401,403].includes(error.status))throw error;return open().then(r=>{publicFirst=true;return r;});}))
   .then(r=>{const data=String(r.data||'');if(!data)throw Error('empty');if(shown.size>=40)shown.delete(shown.keys().next().value!);shown.set(id,data);return data;})
   .finally(()=>coming.delete(id));
  coming.set(id,p);return p;

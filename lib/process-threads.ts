@@ -102,7 +102,7 @@ function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, 
   if (t.finished) return finishedLine;
   const s = t.steps[t.current], after = t.steps[t.current + 1];
   let text = s.note || (s.state === 'next' && s.at ? labelAt(s.label, s.at, now) : s.label);
-  if (after) text += ' → ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
+  if (after) text += ' · ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
   return text;
 }
 

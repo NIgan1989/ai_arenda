@@ -23,11 +23,11 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
   if (!step) return null;
   const w = wordsOf(b);
   // The guest transfers the stay and the refundable deposit to the owner directly and says «Я оплатил».
-  if (step.id === 'pay') return (payDue(b, now).left > 0 ? (payDue(b, now).deposit ? t('Переведите владельцу оплату и депозит') : t('Переведите оплату владельцу')) : t('Переведите владельцу депозит, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) + ' → ' + w.arrive + ' ' + threadWhen(b.start, now);
+  if (step.id === 'pay') return (payDue(b, now).left > 0 ? (payDue(b, now).deposit ? t('Переведите владельцу оплату и депозит') : t('Переведите оплату владельцу')) : t('Переведите владельцу депозит, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) + ' · ' + w.arrive + ' ' + threadWhen(b.start, now);
   if (step.id === 'checkin') {
     // The owner confirms the check-in only after the payment, the deposit and the readiness of the home:
     // «Всё готово» is said when all three are there, otherwise the line names what is still waited for.
-    const arrive = ' → ' + w.arrive + ' ' + threadWhen(b.start, now);
+    const arrive = ' · ' + w.arrive + ' ' + threadWhen(b.start, now);
     // Paid at the arrival (lib/prepay.ts): nothing is owed yet, the details open 15 minutes before it.
     if (b.payment_status !== 'owner_verified' && dueNow(b, now).phase === 'prepay') return (prepayOf(b.terms) ? (dueNow(b, now).sum ? t('Владелец проверяет перевод предоплаты') : t('Предоплата получена, остальное при заселении')) : t('Платите на месте: номер Kaspi откроется за 15 минут до {arrive}', { arrive: w.arriveGen })) + arrive;
     if (b.payment_status !== 'owner_verified') return t('Владелец проверяет перевод и подтвердит оплату') + arrive;
@@ -37,6 +37,6 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
     return b.readiness === 'ready' ? t('Всё готово') + arrive : null;
   }
   // Inside: the time of leaving is on the timer of the card, the line says how to leave (guest audit 2026-12-02).
-  if (step.id === 'checkout') return b.terms?.actual_checkin ? t('Когда уйдёте, проведите «{what}»', {what: w.swipeOut}) : w.youInside + ' → ' + w.leave + ' ' + threadWhen(b.end, now);
+  if (step.id === 'checkout') return b.terms?.actual_checkin ? t('Когда уйдёте, проведите «{what}»', {what: w.swipeOut}) : w.youInside + ' · ' + w.leave + ' ' + threadWhen(b.end, now);
   return t('{done}. Оцените его, это помогает другим гостям.',{done:w.done});
 }
