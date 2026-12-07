@@ -30,7 +30,7 @@ export async function cleanerStats(db:D1Database,candidates:Row[],propertyId:str
  const [done,missed,offers]=await Promise.all([
   rows(db,`SELECT assigned_to id,COUNT(*) n,SUM(property_id=?) here FROM cleaning_jobs WHERE status='completed' AND assigned_to IN (${marks}) GROUP BY assigned_to`,propertyId,...ids),
   // A no-show the administrator cancelled in the answer to an objection does not count here either (lib/reliability.ts).
-  rows(db,`SELECT x.user_id id,COUNT(*) n FROM notifications x WHERE x.dedupe LIKE 'cleaner:no-show:%' AND x.user_id IN (${marks}) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs j WHERE x.dedupe LIKE 'cleaner:no-show:'||j.id||':%' AND NOT ${notVoided('no_show','x.user_id','cleaner','j.id')}) GROUP BY x.user_id`,...ids),
+  rows(db,`SELECT x.user_id id,COUNT(*) n FROM notifications x WHERE x.dedupe LIKE 'cleaner:no-show:%' AND x.user_id IN (${marks}) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs j WHERE substr(x.dedupe,1,length('cleaner:no-show:'||j.id||':'))='cleaner:no-show:'||j.id||':' AND NOT ${notVoided('no_show','x.user_id','cleaner','j.id')}) GROUP BY x.user_id`,...ids),
   rows(db,`SELECT worker_id id,SUM(status='accepted') accepted,SUM(status IN ('declined','expired')) refused FROM cleaning_offers WHERE worker_id IN (${marks}) AND created_at>? GROUP BY worker_id`,...ids,t-180*86400)
  ]);
  const by=(list:Row[])=>new Map(list.map(r=>[r.id,r]));

@@ -110,7 +110,7 @@ import {getHere,startHere} from './src/here';
 import {startLang,useLang} from './src/lang';
 import {nearestCity} from './src/here-rules';
 import {refundLeft,FREE_DAILY,FREE_HOURLY} from '../lib/cancellation';
-import {Photo} from './src/ListingMedia';
+import {Photo,preferPublicMedia} from './src/ListingMedia';
 
 // What cancelling costs, in the words of the confirmation: the server counts it by the guest offer (lib/cancellation.ts).
 // A transfer the guest reported («Я оплатил») and the owner has not checked yet is money too: it is never «Оплаты не было»
@@ -207,7 +207,8 @@ const rv=StyleSheet.create({
   agree:{...type.caption,color:C.muted,marginTop:8}
 });
 // «+7 701 ••• 45 67»: the number the password goes with, as the concept shows where the code was sent.
-function maskedPhone(d:string){return d.length<10?d:'+'+d.slice(0,d.length-10)+' '+d.slice(-10,-7)+' ••• '+d.slice(-4,-2)+' '+d.slice(-2);}
+// Ten digits typed without the country code are a Kazakh number: «+7 701 ••• 12 08» (tester 2026-12-07, Q-038).
+function maskedPhone(d:string){return d.length<10?d:'+'+(d.length===10?'7':d.slice(0,d.length-10))+' '+d.slice(-10,-7)+' ••• '+d.slice(-4,-2)+' '+d.slice(-2);}
 const au=StyleSheet.create({
   box:{gap:12,marginTop:8},
   ask:{...type.subtitle,color:C.ink,fontWeight:'600'},
@@ -221,11 +222,13 @@ const au=StyleSheet.create({
 });
 // The phone's own passkey sheet opens by itself once a launch, when this phone already signed in with it.
 let passkeyAsked=false;
-function Auth({onSubmit,busy,titled=true}:{titled?:boolean;onSubmit:(mode:string,phone:string,password:string,name?:string,city?:string,recovery?:string)=>Promise<void>;busy:boolean}){
+function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:string)=>void;onSubmit:(mode:string,phone:string,password:string,name?:string,city?:string,recovery?:string)=>Promise<void>;busy:boolean}){
   const [mode,setMode]=useState('login'),[phone,setPhone]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[city,setCity]=useState(''),[recovery,setRecovery]=useState(''),[error,setError]=useState('');
   // «Забыли пароль?»: first the number, then the code that came in Telegram or that the administrator dictated, and a new password.
   const [codeSent,setCodeSent]=useState(''),[sending,setSending]=useState(false);
   const [accepted,setAccepted]=useState(false);const legal=(path:string)=>void Linking.openURL(API_URL+path+'?from=app').catch(()=>setError(t('Не удалось открыть документ.')));
+  // The entry screen names the step over the form: «Регистрация» instead of «Вход по номеру» (Q-037).
+  useEffect(()=>{onMode?.(mode);},[mode]);
   const go=(next:string)=>{setError('');setPassword('');setRecovery('');setCodeSent('');setMode(next);};
   const askCode=async()=>{if(sending)return;setError('');setSending(true);try{const r=await request('/auth/reset-request',{phone});setRecovery('');setCodeSent(String(r.message||t('Код отправлен.')));}catch(e){setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):(e as Error).message);}finally{setSending(false);}};
   const forgot=mode==='forgot',waiting=forgot&&!codeSent,locked=busy||sending;
@@ -249,17 +252,19 @@ function Auth({onSubmit,busy,titled=true}:{titled?:boolean;onSubmit:(mode:string
       <Text style={au.sent}>{maskedPhone(digits)}{' · '}<Text accessibilityRole="link" style={s.inlineLink} onPress={locked?undefined:()=>{setPassword('');setError('');setStep('phone');}}>{t('Изменить номер')}</Text></Text>
       <TextInput accessibilityLabel={t('Пароль')} style={au.big} placeholder={t('От 10 символов')} placeholderTextColor={C.lineStrong} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" maxLength={128} editable={!locked} autoFocus returnKeyType="go" onSubmitEditing={()=>{if(password&&!locked)login();}}/>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+      {/* A new person types a number and any password: the error alone does not say an account is needed (Q-034). */}
+      {!!error&&<Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>}
       <Button title={t('Войти')} disabled={locked||!password} onPress={login}/>
       <Pressable accessibilityRole="button" disabled={locked} onPress={()=>go('forgot')} style={au.link}><Text style={au.linkText}>{t('Забыли пароль?')}</Text></Pressable>
     </>}
     <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Создать новый аккаунт')}</Text></Pressable>
   </View>;
-  const title=mode==='register'?t('Один аккаунт для всех устройств'):forgot?t('Новый пароль'):t('С возвращением');
+  const title=mode==='register'?t('Регистрация'):forgot?t('Новый пароль'):t('С возвращением');
   // A new password goes the way sign-in goes: one question, large fields, the other ways as plain links.
   const plain=forgot,field=plain?au.big:s.field,link=(title:string,onPress:()=>void)=>plain?<Pressable accessibilityRole="button" disabled={locked} onPress={onPress} style={au.link}><Text style={au.linkText}>{title}</Text></Pressable>:<Button secondary title={title} disabled={locked} onPress={onPress}/>;
   return <View style={plain?au.box:s.card}>
-    {(titled||mode!=='login')&&<Text style={plain?au.ask:s.cardTitle}>{title}</Text>}
-    <Text style={s.meta}>{forgot?(codeSent||t('Укажите номер, на который зарегистрирован аккаунт. Мы пришлём код для смены пароля.')):t('Номер телефона и пароль те же, что на сайте. Брони и чаты общие.')}</Text>
+    {(titled||(mode!=='login'&&mode!=='register'))&&<Text style={plain?au.ask:s.cardTitle}>{title}</Text>}
+    <Text style={s.meta}>{forgot?(codeSent||t('Укажите номер, на который зарегистрирован аккаунт. Мы пришлём код для смены пароля.')):mode==='register'?t('Имя, город, номер и пароль — и можно бронировать.'):t('Номер телефона и пароль те же, что на сайте. Брони и чаты общие.')}</Text>
     {mode==='register'&&<><Text style={s.fieldLabel}>{t('Имя')}</Text><TextInput accessibilityLabel={t('Имя')} style={s.field} value={name} onChangeText={setName} maxLength={100} editable={!locked}/>{locked?<><Text style={s.fieldLabel}>{t('Город')}</Text><TextInput accessibilityLabel={t('Город')} style={s.field} value={city} maxLength={80} editable={false}/></>:<AddressField kind="city" label={t('Город')} value={city} onChange={setCity} max={80} placeholder={t('Например, Алматы')} labelStyle={s.fieldLabel} inputStyle={s.field}/>}</>}
     <Text style={s.fieldLabel}>{t('Номер телефона')}</Text><TextInput accessibilityLabel={t('Номер телефона')} style={field} placeholder="+7 777 123 45 67" placeholderTextColor={C.muted} value={phone} onChangeText={v=>{setPhone(v);if(codeSent)setCodeSent('');}} keyboardType="phone-pad" autoComplete="tel" maxLength={30} editable={!locked}/>
     {forgot&&!!codeSent&&<><Text style={s.fieldLabel}>{t('Код из сообщения')}</Text><TextInput accessibilityLabel={t('Код из сообщения')} style={field} placeholder={t('6 цифр')} placeholderTextColor={C.muted} value={recovery} onChangeText={v=>setRecovery(v.replace(/\D/g,'').slice(0,6))} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} editable={!locked}/></>}
@@ -292,7 +297,7 @@ function Chat(){
   const [retrying,setRetrying]=useState(false),[opening,setOpening]=useState(false);
   // Without an account the map, the search and the cards are open (the visitor map below). signIn: the sign-in screen is
   // shown, with why it was asked for; afterSignIn: what the person was doing, done for them once they are in.
-  const [signIn,setSignIn]=useState<string|null>(null);
+  const [signIn,setSignIn]=useState<string|null>(null),[authMode,setAuthMode]=useState('login');
   const afterSignIn=useRef<{kind:'book';property:Row;stay:MapStay}|{kind:'open';intent:string;stay?:MapStay}|{kind:'ask';text:string}|null>(null);
   const [selectedRole,setSelectedRole]=useState<Role|null>(null),[pageId,setPageId]=useState('map'),[chatsActive,setChatsActive]=useState(false),[chatInitial,setChatInitial]=useState<NativeChatInitial|null>(null),[mapTarget,setMapTarget]=useState<MapTarget|null>(null),[mapSeq,setMapSeq]=useState(0),[erasureResult,setErasureResult]=useState<Row|null>(null);
   // A long page is shown a dozen records at a time (the catalogue holds hundreds of flats); the catalogue starts with the person's own city.
@@ -507,6 +512,8 @@ function Chat(){
   // An account is in: the sign-in screen is not needed any more; what the visitor was doing goes on as the guest.
   useEffect(()=>{if(data.user)setSignIn(null);},[!!data.user]);
   // Telegram messages and the AI administrator's answers come in the language of the app (lib/user-language.ts).
+  // A guest and a visitor mostly see others' homes: their photos come from the public address first (Q-017).
+  useEffect(()=>{preferPublicMedia(!data.user||selectedRole==='guest');},[!!data.user,selectedRole]);
   const appLang=useLang();
   useEffect(()=>{if(userId)void request('/api/language',{lang:appLang}).catch(()=>undefined);},[userId,appLang]);
   useEffect(()=>{
@@ -1113,7 +1120,7 @@ function Chat(){
     {offline}{!!linkError&&<Text accessibilityRole="alert" style={s.error}>{linkError}</Text>}<View style={s.stage}><MapHome key="visitor" role="guest" accountId="" data={data} menu={<SignInButton busy={busy} onPress={()=>askSignIn('',null)}/>} onChanged={async()=>{}} onOpenPage={()=>askSignIn(tr('Войдите, чтобы открыть этот раздел.'),null)} onOpenProcess={()=>askSignIn('',null)} onAsk={text=>askSignIn(tr('Войдите, и ИИ-администратор ответит на ваш вопрос.'),{kind:'ask',text})} onIntent={(intent,stay)=>intent.startsWith('favorite:')?askSignIn(tr('Войдите, чтобы сохранять жильё в избранное.'),null):askSignIn(intent.startsWith('home-cleaning')?tr('Уборку своего жилья заказывает владелец: войдите по номеру телефона и выберите роль «Владелец».'):tr('Войдите, чтобы открыть объявление целиком. Даты и гости сохранятся.'),{kind:'open',intent,stay})} onBook={(property,stay)=>askSignIn(tr('Чтобы забронировать «{v}», войдите по номеру телефона. Даты и гости сохранятся.',{v:String(property.title||tr('жильё'))}),{kind:'book',property,stay})}/></View>
   <KeyboardBar/></KeyboardAvoidingView></SafeAreaView></ActivityClockProvider>;
   const legalDue=data.user&&((data as Row).legal as LegalState|undefined)?.missing?.length?(data as Row).legal as LegalState:null;
-  if(!selectedRole)return <RoleEntry reason={signIn||undefined} onBack={!data.user&&signIn!==null?()=>{afterSignIn.current=null;setSignIn(null);}:undefined} start={joinRole} onStarted={()=>setJoinRole(null)} banner={offline} notice={linkError} ready={ready&&!opening} profile={data.profile} user={data.user} busy={busy} auth={<Auth titled={false} busy={busy} onSubmit={(mode,phone,password,name,city,recovery)=>authenticate(mode,phone,password,'entry','workspace',name,city,recovery)}/>} onChoose={chooseRole} onSave={async(body,role)=>{await request('/api/profile',body);await chooseRole(role);}} onLogout={()=>void logout()}/>;
+  if(!selectedRole)return <RoleEntry authMode={authMode} reason={signIn||undefined} onBack={!data.user&&signIn!==null?()=>{afterSignIn.current=null;setSignIn(null);}:undefined} start={joinRole} onStarted={()=>setJoinRole(null)} banner={offline} notice={linkError} ready={ready&&!opening} profile={data.profile} user={data.user} busy={busy} auth={<Auth titled={false} onMode={setAuthMode} busy={busy} onSubmit={(mode,phone,password,name,city,recovery)=>authenticate(mode,phone,password,'entry','workspace',name,city,recovery)}/>} onChoose={chooseRole} onSave={async(body,role)=>{await request('/api/profile',body);await chooseRole(role);}} onLogout={()=>void logout()}/>;
   return <DealFootContext.Provider value={footing}><ActivityClockProvider serverTime={data.serverTime}><SafeAreaView style={s.screen} edges={['top','bottom']}><KeyboardAvoidingView style={[s.shell,desk&&s.deskShell]} behavior={pageId==='chats'?undefined:'padding'}>
     <ConfirmSheet ask={ask} busy={busy} onConfirm={a=>perform(a.path,a.body,a.id,a.after,false,true)} onClose={()=>{setAsk(null);freed();}}/>
     <PopSheet visible={!!step} bare title={step?.title||''} onClose={closeStep} onBack={step?.block==='job-form'&&step.payload?.pick&&!step.done?()=>pop(tr('Новая уборка'),'job-pick',{}):undefined}>{!!step&&(step.done?<View accessibilityLiveRegion="polite" style={s.stepDone}><Text style={s.stepTick}>✓</Text><Text style={[s.text,{flex:1}]}>{step.done}</Text></View>:<>{(!!step.error||!!step.info)&&<Text accessibilityRole="alert" style={[step.error?s.error:s.meta,s.stepLine]}>{step.error||step.info}</Text>}{block({id:step.id,sender:'assistant',text:'',block:step.block,payload:step.payload})}</>)}</PopSheet>

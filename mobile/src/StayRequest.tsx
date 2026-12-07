@@ -197,7 +197,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   <PopSheet visible={sheet==='how'} title={tr('Как проходит бронь')} onClose={()=>setSheet('')}>{stayQuestions(property).slice(0,4).map(item=><View key={item.q} style={p.how}><Text style={p.howQ}>{item.q}</Text><Text style={p.fact}>{item.a}</Text></View>)}</PopSheet>
   <PopSheet visible={sheet==='price'&&!!quote} title={tr('Цена')} onClose={()=>setSheet('')}>{!!quote&&<>
    <Text style={p.span}>{recordSpan(span.start,span.end)}</Text>
-   <View style={p.sum}><Text style={p.amount}>{money(quote.amount)}</Text>{hall?(perGuest>0&&<Text style={p.sumNote}>{tr('{price} за гостя × {n}.',{price:money(perGuest),n:Math.max(guests,least)})}</Text>):<Text style={p.sumNote}>{quote.periods} × {money(quote.price)} · {tr(quote.unitLabel)}</Text>}</View>
+   <View style={p.sum}><Text style={p.amount}>{money(quote.amount)}</Text>{hall?(perGuest>0&&<Text style={p.sumNote}>{tr('{price} за гостя × {n}.',{price:money(perGuest),n:Math.max(guests,least)})}</Text>):<Text style={p.sumNote}>{quote.unitLabel==='начатый час'?tr('{n} ч × {price}',{n:quote.periods,price:money(quote.price)}):quote.periods+' × '+money(quote.price)+' · '+tr(quote.unitLabel)}</Text>}</View>
    {Number(quote.beds)>1&&<Text style={p.fact}>{bedsLine(type,Number(quote.beds),money(Math.round(quote.amount/Number(quote.beds))))}</Text>}
    {!!quote.window&&<Text style={p.fact}>{windowBadge(quote.window)}{' · '+tr('обычно {price}/час',{price:money(quote.window.regular)})}</Text>}
    {!!quote.repeat&&<Text style={p.fact}>{tr('Скидка постоянного гостя −{n}%',{n:quote.repeat.percent})}{' · '+tr('без неё {price}',{price:money(quote.repeat.regular*quote.periods)})}</Text>}

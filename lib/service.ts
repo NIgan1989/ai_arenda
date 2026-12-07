@@ -605,7 +605,7 @@ export class RentalService {
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN p.address ELSE NULL END address,
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN o.contact ELSE NULL END owner_contact,
         (SELECT COUNT(*) FROM payment_receipts r WHERE r.job_id=j.id) receipts,
-        CASE WHEN j.status='submitted' THEN EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.owner_id AND n.dedupe LIKE '%administrator-review-issue:'||j.id||':'||j.version) ELSE 0 END review_issue,
+        CASE WHEN j.status='submitted' THEN EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.owner_id AND n.dedupe='owner:administrator-review-issue:'||j.id||':'||j.version) ELSE 0 END review_issue,
         CASE WHEN j.owner_id=? AND j.assigned_to IS NOT NULL THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=j.assigned_to AND d.phone<>'') ELSE NULL END cleaner_pay_row
         FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN profiles o ON o.id=j.owner_id
         WHERE (j.owner_id=? OR j.assigned_to=? OR (j.status='open' AND j.end>?)) AND (p.demo_owner IS NULL OR p.demo_owner=?) ORDER BY j.start`, this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,now(),this.userId),
@@ -910,7 +910,7 @@ export class RentalService {
     // One guest does not hold the same time in two homes without paying: the first request is paid or cancelled first.
     // `replacing`: the booking the guest was not let in to (lib/checkin-guarantee.ts); it is cancelled right after this one.
     const held=await this.one("SELECT p.title FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? AND b.property_id<>? AND b.id<>? AND b.start<? AND b.end>? AND ((b.status='requested' AND b.expires_at>?) OR (b.status='confirmed' AND b.payment_status<>'owner_verified')) LIMIT 1",this.userId,p.id,options.replacing||'',end,start,now());
-    if(held)throw new DomainError('На это время у вас уже есть неоплаченная бронь: «'+held.title+'». Оплатите или отмените её, затем оформляйте новую бронь.',409);
+    if(held)throw new DomainError('На это время у вас уже есть бронь «'+held.title+'». Чтобы взять другое жильё, сначала отмените её в «Мои брони».',409);
     const policyNow=await this.one('SELECT * FROM property_policies WHERE property_id=?',p.id),mandated=!!policyNow?.auto_confirm&&mandateActive(policyNow)&&policyNow.version===checked.policy.version;
     // «Подтверждать запись сразу» of a car place (lib/bay-plan.ts): only free times are offered, so a booking needs no answer.
     const instant=isAuto(checked.kind)&&!mandated&&!!(await autoPlan(this.db,p.id))?.instant;

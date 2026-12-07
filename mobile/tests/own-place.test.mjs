@@ -89,3 +89,12 @@ test('the home with its cleanings: on acceptance, waiting for a cleaning, not ma
   assert.equal(homeState('p1', 'inspection', 'Требует проверки', [], now), 'Не отмечено готовым');
   assert.equal(homeState('p1', 'ready', 'Готово к заселению', [j({status: 'cancelled'})], now), 'Готово к заселению');
 });
+
+test('a home not marked ready with guests arriving within 6 hours (Q-019)', async () => {
+  const {unreadyArrival} = await loadPure('mobile/src/own-place.ts', 'lib/prepay.ts', 'lib/checkin-window.ts');
+  const places = [{id: 'p1', display_status: {code: 'inspection'}}, {id: 'p2', display_status: {code: 'ready'}}];
+  const soon = [{property_id: 'p1', status: 'confirmed', start: now + 2 * h, end: now + 26 * h}, {property_id: 'p2', status: 'confirmed', start: now + h, end: now + 5 * h}];
+  assert.equal(unreadyArrival(places, soon, now)?.property.id, 'p1');
+  assert.equal(unreadyArrival(places, [{...soon[0], start: now + 8 * h}], now), null);
+  assert.equal(unreadyArrival(places, [{...soon[0], terms: {actual_checkin: now}}], now), null);
+});

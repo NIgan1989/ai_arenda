@@ -16,7 +16,8 @@ export type VoidKind='dispute'|'guest_cancel'|'owner_cancel'|'no_show'|'revision
 export const notVoided=(kind:VoidKind,user:string,role:Role,entity:string)=>`NOT EXISTS(SELECT 1 FROM reliability_objections vo,json_each(vo.voided) vv WHERE vo.user_id=${user} AND vo.role='${role}' AND vo.voided<>'[]' AND json_extract(vv.value,'$.kind')='${kind}' AND json_extract(vv.value,'$.id')=${entity})`;
 // A returned report belongs to the one who sent it: the notice «Доработайте уборку» went to that person (audit 2026-11-22),
 // not to whoever holds the job now. The same for a no-show.
-const jobMark=(prefix:string)=>`x.dedupe LIKE 'cleaner:${prefix}:'||j.id||':%'`;
+// D1 ограничивает шаблон LIKE 50 байтами: id уборки в шаблоне его превышает, поэтому сравниваем начало строки.
+const jobMark=(prefix:string)=>`substr(x.dedupe,1,length('cleaner:${prefix}:'||j.id||':'))='cleaner:${prefix}:'||j.id||':'`;
 
 export function guestReliability(s:{completed:number;disputes:number;cancels:number;phone:boolean}):Reliability{
  const facts=[s.completed?plural(s.completed,'проживание','проживания','проживаний'):'',s.disputes?'споров при выезде: '+s.disputes:'',s.cancels?'отмен после подтверждения: '+s.cancels:'',s.phone?'телефон подтверждён':''].filter(Boolean);

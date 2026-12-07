@@ -195,7 +195,7 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
   await service.query("UPDATE administrator_tasks SET status='resolved',resolved_at=?,updated_at=? WHERE owner_id=? AND status='open' AND seen_run<>? AND EXISTS(SELECT 1 FROM administrator_runs WHERE id=? AND token=?)",t,t,ownerId,token,key,token).run();
   // A task that is done takes its reminders out of the list (owner audit 2026-12-04, 4: «Рассчитаться с исполнителем»
   // stayed after the payment): unread ones go to the archive (read=2, lib/notice-feed.ts), nothing is deleted.
-  for(const c of closing)await service.query("UPDATE notifications SET read=2 WHERE read=0 AND dedupe LIKE ? AND EXISTS(SELECT 1 FROM administrator_tasks WHERE id=? AND status='resolved')",'%:administrator:'+c.id+':%',c.id).run();
+  for(const c of closing)await service.query("UPDATE notifications SET read=2 WHERE read=0 AND instr(dedupe,?)>0 AND EXISTS(SELECT 1 FROM administrator_tasks WHERE id=? AND status='resolved')",':administrator:'+c.id+':',c.id).run();
   const persisted=await service.all("SELECT * FROM administrator_tasks WHERE owner_id=? AND status='open'",ownerId);
   for(const task of persisted){
    const settings=data.settings[task.user_id+':'+task.role]||defaultAssistantSettings;

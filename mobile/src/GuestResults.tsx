@@ -389,8 +389,8 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
         style={[r.carousel, float && r.carouselFloat]}
         contentContainerStyle={r.carouselContent}
       >{list.map((flat, i) => (
-          <Pressable
-            key={flat.id}
+          // The heart is a button of its own: it lies over the card, not inside its button (tester 2026-12-07, Q-017).
+          <View key={flat.id} style={{ width: card }}><Pressable
             accessibilityRole="button"
             accessibilityLabel={t('Открыть: {title}',{title:(held[flat.id] ? held[flat.id] + '. ' : flat.match?.best ? (quiet ? t('Подходит лучше других. ') : t('Лучший выбор для вас. ')) : '') + flat.title + ', ' + money(flat.estimate.amount)})}
             onPress={() => {
@@ -403,7 +403,7 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
             }}
             disabled={busy}
             style={({ pressed }) => [r.card, { width: card }, pressed && r.cardPressed]}
-          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.heartOnPhoto}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View>{heldWhen[flat.id] ? <Text numberOfLines={2} style={h.note}>{heldWhen[flat.id]}</Text> : <><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{freeTag(draft)}</Text></View></>}</View></View></Pressable>
+          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View>{heldWhen[flat.id] ? <Text numberOfLines={2} style={h.note}>{heldWhen[flat.id]}</Text> : <><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{freeTag(draft)}</Text></View></>}</View></View></Pressable>{!!mine && !!onFavorite && <View style={[r.heartOnPhoto, r.heartOnCard]}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}</View>
         ))}</ScrollView>{list.length > 1 && !float && (
         <View style={r.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: Math.min(DOTS, list.length) }, (_, i) => {
             // More cards than dots: the dots follow the card in view like a window over the strip.
@@ -433,6 +433,7 @@ const r = StyleSheet.create({
   bestOnPhoto: { position: 'absolute', left: 8, top: 8 },
   bestTag: { ...type.caption, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: T.radius.full, overflow: 'hidden', backgroundColor: C.surface, color: C.ink, fontWeight: '600' },
   heartOnPhoto: { position: 'absolute', right: 4, top: 4 },
+  heartOnCard: { right: 12, top: 12 },
   cardBody: { flex: 1, minWidth: 0, gap: 2, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 4 },
   rating: { ...type.caption, color: C.ink, fontWeight: '600' },
   cardPrice: { ...type.subtitle, color: C.ink, fontWeight: '600' },

@@ -9,6 +9,8 @@ import {C,s} from './styles';
 // Photos already fetched, so a card, its page and the full screen viewer share one download. Kept small: a few dozen.
 const shown=new Map<string,string>(),coming=new Map<string,Promise<string>>();
 let publicFirst=false;
+// The guest and the visitor see others' homes: their photos are asked at the public address first (Q-017).
+export function preferPublicMedia(on:boolean){publicFirst=on;}
 export function loadMedia(id:string,avatar=false):Promise<string>{
  const ready=shown.get(id);if(ready)return Promise.resolve(ready);
  const wait=coming.get(id);if(wait)return wait;

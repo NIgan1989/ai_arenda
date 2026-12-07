@@ -626,6 +626,7 @@ export const SERVER:Words={
  'Готовность жилья подтверждена.{v}':['Баспананың дайындығы расталды.{v}','The home is confirmed ready.{v}'],
  'Состояние жилья сохранено.':['Баспана күйі сақталды.','The home\'s state is saved.'],
  'Этот объект временно не принимает новые брони. Выберите другой.':['Бұл нысан уақытша жаңа броньдарды қабылдамайды. Басқасын таңдаңыз.','This place is not taking new bookings for now. Choose another one.'],
+ 'На это время у вас уже есть бронь «{title}». Чтобы взять другое жильё, сначала отмените её в «Мои брони».':['Бұл уақытқа сізде «{title}» броні бар. Басқа тұрғын үй алу үшін алдымен оны «Брондарым» бөлімінде болдырмаңыз.','You already have the booking «{title}» for this time. To take another place, first cancel it in «My bookings».'],
  'На это время у вас уже есть неоплаченная бронь: «{title}». Оплатите или отмените её, затем оформляйте новую бронь.':['Бұл уақытқа сізде төленбеген бронь бар: «{title}». Оны төлеңіз немесе болдырмаңыз, содан кейін жаңа бронь жасаңыз.','You already have an unpaid booking for this time: “{title}”. Pay or cancel it, then make a new booking.'],
  'Предложено изменение брони. Проверьте время и стоимость.':['Броньды өзгерту ұсынылды. Уақыты мен құнын тексеріңіз.','A booking change was proposed. Check the time and price.'],
  'Изменение брони согласовано. Проверьте новое время и остаток к оплате.':['Броньды өзгерту келісілді. Жаңа уақыт пен қалған төлемді тексеріңіз.','The booking change is agreed. Check the new time and the balance due.'],
