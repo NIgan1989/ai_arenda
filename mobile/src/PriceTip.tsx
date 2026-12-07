@@ -117,12 +117,14 @@ type Decision='accept'|'reject'|'deposit';
 // The facts of a card come from the server with Russian labels: a fact is found by that label.
 const fact=(card:Approval,label:string)=>card.facts.find(([l])=>l===label)?.[1]||'';
 const riskTone={low:[C.successSoft,C.success],medium:[C.warningSoft,C.warning],high:[C.dangerSoft,C.danger]} as const;
+// «8 дек., 13:00–16:00» on one day, «8 дек., 14:00 – 9 дек., 12:00» across days; no arrows (Q-039).
+export function spanText(a:string,b:string){const i=a.lastIndexOf(', '),j=b.lastIndexOf(', ');return i>0&&j>0&&a.slice(0,i)===b.slice(0,j)?a+'–'+b.slice(j+2):a+' – '+b;}
 function BookingTipBody({card,busy,onDecide}:{card:Approval;busy:boolean;onDecide:(action:Decision)=>void}){
  const r=card.risk!,[bg,fg]=riskTone[r.level];
  const btn=(label:string,action:Decision,primary:boolean)=><Pressable key={action} accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={()=>onDecide(action)} style={({pressed})=>[primary?t.accept:[t.reject,{flex:1}],(busy||pressed)&&t.dim]}><Text numberOfLines={1} style={primary?t.acceptText:t.rejectText}>{label}</Text></Pressable>;
  return <View>
   <View style={t.priceRow}><Text style={t.to}>{fact(card,'Проживание')}</Text><Text numberOfLines={1} style={[t.unit,{flexShrink:1}]}>{tServer(card.from)}</Text><ReliabilityBadge value={card.reliability} compact/></View>
-  <View style={[t.when,{marginTop:4}]}><Text style={t.whenIcon}>◷</Text><Text numberOfLines={1} style={t.whenText}>{fact(card,'Заезд')+' → '+fact(card,'Выезд')}</Text></View>
+  <View style={[t.when,{marginTop:4}]}><Text style={t.whenIcon}>◷</Text><Text numberOfLines={1} style={t.whenText}>{spanText(String(fact(card,'Заезд')),String(fact(card,'Выезд')))}</Text></View>
   <View accessibilityLabel={r.label} style={[t.risk,{backgroundColor:bg,borderColor:r.level==='medium'?C.warningLine:bg}]}>
    <View style={t.riskHead}><View style={[t.riskDot,{backgroundColor:fg}]}/><Text style={t.riskTitle}>{r.label}</Text>{r.held&&<Text style={t.small}>{tr('автоподтверждение остановлено')}</Text>}</View>
    <Text style={t.riskLine}>{r.reasons.map(tServer).join(' · ')}</Text>

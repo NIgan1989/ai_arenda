@@ -18,7 +18,7 @@ test('a guest does not hold the same time in two homes without paying',async()=>
   f.db.raw.prepare('UPDATE properties SET published=1 WHERE id=?').run(second);
   const ask=key=>f.guest.createBooking({propertyId:second,start:iso(now()+3600),end:iso(now()+10800),guests:1,billingMode:'hourly',requestKey:key,acceptTerms:true});
   // The fixture's stay is confirmed and unpaid at the same time.
-  await assert.rejects(ask('twin'),e=>e.status===409&&/неоплаченная бронь: «Test apartment»/.test(e.message));
+  await assert.rejects(ask('twin'),e=>e.status===409&&/уже есть бронь «Test apartment». Чтобы взять другое жильё, сначала отмените её/.test(e.message));
   await f.owner.bookingAction(f.booking,{action:'paid'});
   assert.ok((await ask('twin-paid')).id,'a paid stay does not stop the guest from booking another home');
  }finally{f.db.close();}

@@ -26,7 +26,7 @@ export function keysWords(method: unknown): string {
 export const keysWhen = () => t('Инструкция «Как заселиться» с ключами откроется в карточке брони, когда владелец подтвердит оплату.');
 
 /** The deposit in one sentence everywhere: it goes with the payment by Kaspi and comes back within 3 working days (terms 3.4). */
-export const depositWords = (sum: number) => t('Депозит {sum} переводите владельцу вместе с оплатой. Он вернёт его в течение 3 рабочих дней после выезда, если нет ущерба.', {sum: tenge(sum)});
+export const depositWords = (sum: number) => t('Депозит {sum} переводите владельцу вместе с оплатой. Депозит вернётся в течение 3 рабочих дней после выезда, если нет ущерба.', {sum: tenge(sum)});
 
 export type PathStep = {id: 'request' | 'pay' | 'checkin'; title: string; note: string; state: 'done' | 'now' | 'next'};
 
