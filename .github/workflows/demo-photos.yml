@@ -2,18 +2,12 @@ name: Photos of the test listings
 # Gives the test listings of the live base (ids a10e0000-0000-4000-8001-…) real photos of their kind:
 # scripts/demo-photos/seed-demo-photos.mjs with the list in scripts/demo-photos/photos.json (CC0 photos, authors kept there).
 # First the test places of the kinds that had none (scripts/demo-venues/seed-demo-venues.mjs), then the photos.
-# Runs after a merge into main that changes the list or the script, and by hand. Other branches never write.
+# Runs only by hand. Other branches never write.
 # Needs CLOUDFLARE_API_TOKEN (the one publishing uses: D1 Edit and Workers R2 Storage: Edit).
+# 2026-12-07: the test accounts and listings were deleted from the live base at the owner's request,
+# so this no longer runs on merges; only by hand, and it needs the test owners to exist again.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - scripts/demo-photos/photos.json
-      - scripts/demo-photos/seed-demo-photos.mjs
-      - .github/workflows/demo-photos.yml
-      - scripts/demo-venues/demo-venues.sql
-      - scripts/demo-venues/seed-demo-venues.mjs
 permissions:
   contents: read
 concurrency:
