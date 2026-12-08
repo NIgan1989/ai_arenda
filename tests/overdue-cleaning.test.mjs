@@ -58,8 +58,12 @@ test('the owner and the cleaner get a way out of an overdue cleaning',async()=>{
 test('the cleaner can give an overdue task back; the owner cannot cancel started work, only close or pass it on',async()=>{
  const f=await fixture();try{
   late(f,'in_progress',now()-60);
+  f.db.raw.prepare("INSERT OR IGNORE INTO applications(id,job_id,user_id,status,created_at) VALUES ('own-answer',?,'cleaner','accepted',?)").run(f.job.id,now()-9000);
   assert.match((await f.cleaner.jobAction(f.job.id,{action:'release'})).message,/отказались/);
   assert.equal(job(f).status,'open');
+  // Q-040: own refusal is 'released', not the owner's «no», and the same job is not taken back by a new response.
+  const own=f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id);
+  assert.equal(own.status,'released');await assert.rejects(f.cleaner.jobAction(f.job.id,{action:'apply'}),e=>e.status===409&&/отказались/.test(e.message));
   // Audit of 2026-11-22: a cancel of started work left the performer without the report and the pay.
   late(f,'in_progress',now()-60);
   await assert.rejects(f.owner.jobAction(f.job.id,{action:'cancel',reason:'Сделали сами'}),e=>e.status===409&&/уже начата/.test(e.message));

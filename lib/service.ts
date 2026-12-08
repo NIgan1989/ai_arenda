@@ -62,7 +62,7 @@ import {ownerForecasts,decideForecast} from './load-forecast';
 import {ownerListingTips,decideListingTip} from './listing-quality';
 import {ownerCleaningTips,decideCleaningTip} from './cleaning-price';
 import {releaseStatements,releaseWindow} from './overdue-cleaning';
-import {lateUntil,LATE_OPENS,noShowOpensAt} from './late-arrival';
+import {lateUntil,LATE_OPENS,noShowOpensAt,NO_SHOW_AFTER} from './late-arrival';
 import {closeNoShow} from './stay-watch';
 import {reportNotLetIn,BLOCKED_TEXT} from './account-restrictions';
 import {guaranteeReason,GUARANTEE_WAIT} from './guarantee-text';
@@ -519,7 +519,7 @@ export class RentalService {
       const window=await releaseWindow(this.db,j,t);if(!window)throw new DomainError('До следующего заезда меньше получаса: нового исполнителя не найти. Продлите срок или закройте уборку.',409);
       // The owner takes a started cleaning away: the part already done is not lost, an issue with both sides records it.
       const started=owner&&j.status==='in_progress',issue=started?await this.issueWrite(j,'job','Начатая уборка передана другому исполнителю. Договоритесь об оплате сделанной части: исполнитель описывает, что успел, владелец отмечает, сколько перевёл.'):null;
-      const r=await this.db.batch([...releaseStatements(this.db,j,window,t),
+      const r=await this.db.batch([...releaseStatements(this.db,j,window,t,owner?'rejected':'released'),
         ...(issue?[issue.statement]:[]),
         this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец передал уборку «'+title+'» другому исполнителю.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':''):'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.','released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
         this.audit(j.id,owner?'job.reassign_requested':'job.released_by_cleaner')]);
@@ -1174,6 +1174,8 @@ export class RentalService {
       // A transfer the guest reported is checked first (Codex, PR #348): only then is it known how much goes back.
       if(terms?.payment_reported_at||terms?.deposit_reported_at)throw new DomainError('Сначала проверьте перевод гостя: «Деньги получены» или «Перевод не пришёл».',409);
       const from=noShowOpensAt({start:b.start,arrival_eta:terms?.arrival_eta,billing_mode:terms?.billing_mode});
+      // The offer (5.11) lets the owner mark a no-show up to 48 hours after the stay's end (Q-062).
+      if(now()>Number(b.end)+NO_SHOW_AFTER)throw new DomainError('Отметить неявку можно в течение 48 часов после окончания брони.',409);
       if(now()<from)throw new DomainError('Отметить неявку можно с '+new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(from*1000))+'.',409);
       if(!await closeNoShow(this.db,bookingId,now(),this.userId,false))throw new DomainError('Эту бронь уже нельзя отметить как неявку.',409);
       return {message:'Неявка отмечена, бронь закрыта.'};
@@ -1232,7 +1234,7 @@ export class RentalService {
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:checkout-shift:'||id||':'||version,0,? FROM cleaning_jobs WHERE ${keepCleaner}`,id()+':','Гость освободил «'+b.title+'» позже плана. Уборка остаётся за вами и начинается сейчас. Если не успеваете, откажитесь в карточке задания.',t,...keepArgs),
         this.query(`UPDATE cleaning_jobs SET end=?+(end-start),start=? WHERE ${keepCleaner}`,t,t,...keepArgs),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,'cleaner:checkout-reschedule:'||id||':'||version,0,? FROM cleaning_jobs WHERE booking_id=? AND status='assigned' AND start<? AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",id(),'ИИ-администратор: гость освободил жильё позже начала уборки. Прежнее назначение снято; проверьте новое время и откликнитесь заново.',t,bookingId,t-60,bookingId),
-        this.query("UPDATE applications SET status='rejected' WHERE job_id IN(SELECT id FROM cleaning_jobs WHERE booking_id=? AND status IN ('open','assigned') AND start<?) AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",bookingId,t-60,bookingId),
+        this.query("UPDATE applications SET status='rejected' WHERE status<>'released' AND job_id IN(SELECT id FROM cleaning_jobs WHERE booking_id=? AND status IN ('open','assigned') AND start<?) AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",bookingId,t-60,bookingId),
         this.query("UPDATE cleaning_jobs SET start=?,end=?,assigned_to=NULL,status='open' WHERE booking_id=? AND status IN ('open','assigned') AND start<? AND EXISTS(SELECT 1 FROM booking_terms bt JOIN bookings b ON b.id=bt.booking_id WHERE b.id=? AND b.status='completed' AND bt.actual_checkout IS NULL)",again.start,again.end,bookingId,t-60,bookingId),
         this.query('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=? AND actual_checkout IS NULL AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status=\'completed\')',t,bookingId,bookingId),this.audit(bookingId,'booking.checkout_confirmed')]);
       if(!result[0].meta.changes)throw new DomainError('Выезд уже обрабатывается. Обновите данные.',409);if(!byGuest)await this.notify(b.guest_id,this.execution?venueOr(b,'Выезд подтверждён. Спасибо, что выбрали нас.',wordsOf(b).leaveOk+'. Спасибо, что выбрали нас.'):venueOr(b,'Владелец подтвердил освобождение жилья. Проживание завершено.','Владелец подтвердил '+wordsOf(b).leaveLow+'. '+wordsOf(b).done+'.'),'checkout-confirmed:'+bookingId,'guest').run();
@@ -1464,7 +1466,7 @@ export class RentalService {
       statements.push(this.query(`UPDATE cleaning_jobs SET start=?,end=? WHERE id=? AND status='assigned' AND assigned_to=? AND ${gate}`,w.start,w.end,job.id,job.assigned_to,changeId),
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE ${gate}`,id(),job.assigned_to,'Гость изменил даты: уборка «'+(b.title||'жильё')+'» теперь с '+at(w.start)+' до '+at(w.end)+'. Вы остаётесь назначены. Если время не подходит, откажитесь в карточке задания.','cleaner:reschedule:'+changeId,0,now(),changeId));
     }else if(job&&movesCleaning){
-      statements.push(this.query(`UPDATE cleaning_jobs SET start=?,end=?,assigned_to=NULL,status='open' WHERE id=? AND status IN ('open','assigned') AND ${gate}`,c.end,c.occupied_until,job.id,changeId),this.query(`UPDATE applications SET status='rejected' WHERE job_id=? AND ${gate}`,job.id,changeId));
+      statements.push(this.query(`UPDATE cleaning_jobs SET start=?,end=?,assigned_to=NULL,status='open' WHERE id=? AND status IN ('open','assigned') AND ${gate}`,c.end,c.occupied_until,job.id,changeId),this.query(`UPDATE applications SET status='rejected' WHERE job_id=? AND status<>'released' AND ${gate}`,job.id,changeId));
       if(job.assigned_to)statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE ${gate}`,id(),job.assigned_to,'Время уборки изменилось и совпало с другой вашей уборкой. Назначение снято: проверьте новое время и откликнитесь повторно.','cleaner:reschedule:'+changeId,0,now(),changeId));
     }
     statements.push(
@@ -1519,14 +1521,16 @@ export class RentalService {
       await this.requireRole('cleaner');
       if((await this.profile())?.work_status==='away')throw new DomainError('В профиле выключен приём заданий. Включите его перед откликом.',409);
       if(j.status!=='open'||j.end<=now()) throw new DomainError('Задание уже недоступно.',409);
-      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status='rejected'",id(),this.userId,now(),jobId,now(),this.userId),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
+      // Gave this job up once (Q-040): it is not taken back by a new response.
+      if(await this.one("SELECT 1 FROM applications WHERE job_id=? AND user_id=? AND status='released'",jobId,this.userId))throw new DomainError('Вы отказались от этого задания. Посмотрите другие уборки в «Найти задания».',409);
+      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn')",id(),this.userId,now(),jobId,now(),this.userId),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
-      return {message:'Отклик отправлен. Назначение появится после подтверждения заказчиком.'};
+      return {message:'Отклик отправлен. Назначение появится после подтверждения владельцем.'};
     }
     // Changed their mind before the owner answered: the application is taken back, nothing counts against the cleaner.
     if(body.action==='withdraw'){
       const r=await this.db.batch([
-        this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND user_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",jobId,this.userId,jobId),
+        this.query("UPDATE applications SET status='withdrawn' WHERE job_id=? AND user_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",jobId,this.userId,jobId),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",id(),j.owner_id,'Исполнитель отозвал отклик на уборку «'+j.title+'». Остальные отклики на месте.','owner:application-withdrawn:'+jobId+':'+this.userId+':'+now(),now()),
         this.audit(jobId,'job.application_withdrawn')]);
       if(!r[0].meta.changes)throw new DomainError(j.assigned_to===this.userId?'Вас уже назначили. Если не сможете прийти, откажитесь от задания.':'Отклик уже рассмотрен или отозван.',409);
@@ -1550,7 +1554,7 @@ export class RentalService {
       const results=await this.db.batch([
         this.query("UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND end>? AND version=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND EXISTS(SELECT 1 FROM applications WHERE id=? AND job_id=cleaning_jobs.id AND user_id=? AND status='pending')"+mandateGate,a.user_id,jobId,now(),j.version,a.user_id,a.id,a.user_id,...(this.execution?[this.execution.policyVersion,now()]:[])),
         this.query('INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0',auditId,this.execution?'system:rental-policy':this.userId,jobId,auditAction,now()),
-        this.query("UPDATE applications SET status=CASE WHEN user_id=(SELECT assigned_to FROM cleaning_jobs WHERE id=?) THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,jobId,auditId),
+        this.query("UPDATE applications SET status=CASE WHEN user_id=(SELECT assigned_to FROM cleaning_jobs WHERE id=?) THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status<>'released' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,jobId,auditId),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),(j.booking_id?'Вас назначили на уборку «'+j.title+'». Адрес и чат с владельцем в задании.':'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.'),'cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
       ]);
       if(!results[0].meta.changes) throw new DomainError('Исполнитель уже назначен или задание истекло.',409);
@@ -1708,7 +1712,7 @@ export class RentalService {
       const r=await this.query("UPDATE cleaning_jobs SET rating=?,rating_note=?,rated_at=? WHERE id=? AND status='completed' AND rating IS NULL",rating,note,now(),jobId).run();
       if(!r.meta.changes)throw new DomainError('Вы уже оценили эту уборку.',409);
       await this.db.batch([this.notify(j.assigned_to,'Заказчик оценил уборку «'+(j.title||'жильё')+'»: '+'★'.repeat(rating)+'☆'.repeat(5-rating)+(note?' «'+note+'»':''),'rated:'+jobId,'cleaner'),this.audit(jobId,'job.rated:'+rating)]);
-      return {message:'Спасибо за оценку! Её увидят следующие заказчики.'};
+      return {message:'Спасибо за оценку! Её увидят другие владельцы.'};
     }
     // Damage found at the acceptance or within two days after it: the photos are already saved (operations/evidence,
     // phase damage), the complaint opens an issue both the performer and the AI administrator see.

@@ -28,7 +28,8 @@ test('a cleaner takes an application back before the owner answers, and can appl
  const f=await fixture();try{
   await f.cleaner.jobAction(f.job.id,{action:'apply'});
   assert.match((await f.cleaner.jobAction(f.job.id,{action:'withdraw'})).message,/отозван/);
-  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id).status,'rejected');
+  // Own withdrawal is not the owner's «no» (Q-071).
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id).status,'withdrawn');
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:application-withdrawn:%'").get().n,1);
   await assert.rejects(f.cleaner.jobAction(f.job.id,{action:'withdraw'}),e=>e.status===409);
   await f.cleaner.jobAction(f.job.id,{action:'apply'});

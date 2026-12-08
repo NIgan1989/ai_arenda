@@ -3,6 +3,7 @@
 // owner to pay), «Прошлые» (done and settled), «Отменённые» (cancelled, nothing owed).
 // Performer («Мои задания»): ahead (taken or applied for), done, cancelled (or the response was turned down).
 // A cleaning the owner still has to pay for (the fee after acceptance, a late-cancellation fee) stays «Сейчас».
+import {isLiveApplication} from './application-status';
 import {L} from './i18n';
 type Row=Record<string,any>;
 export type OwnerJobTab='now'|'past'|'cancelled';
@@ -22,7 +23,7 @@ export function cleanerJobTab(j:Row,userId:string,application?:Row):CleanerJobTa
   return 'ahead';
  }
  // Only applied: waiting for the owner while the cleaning is open; otherwise it went to someone else or was cancelled.
- if(application&&application.status!=='rejected'&&j.status==='open')return 'ahead';
+ if(application&&isLiveApplication(application.status)&&j.status==='open')return 'ahead';
  return 'cancelled';
 }
 export function tabCounts<T extends string>(tabs:{id:T}[],items:Row[],tabOf:(item:Row)=>T):Record<T,number>{

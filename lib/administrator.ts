@@ -57,7 +57,10 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   }
   if(!terms.actual_checkout){
    if(terms.checkout_reported_at)add(b,'booking','checkout-reported',owner,'owner',home('Проверить сообщение о выезде','Проверить сообщение '+w.ofLeave),home(subject+' · гость сообщил о выезде; подтвердите освобождение после проверки',subject+' · гость сообщил '+w.ofLeave+'; подтвердите после проверки'),terms.checkout_reported_at+900,t>=terms.checkout_reported_at+900?3:2);
-   bookingTask(b,'checkout',home(b.end<=t?'Просрочен выезд':'Подготовиться к выезду',b.end<=t?'Время брони вышло':'Скоро '+w.leaveLow),home(subject+' · отметьте, когда гость уедет',subject+' · '+w.leaveLow+' подтверждается отдельно'),b.end,undefined,b.end<=t);
+   // The guest never came (Q-062): over the time of the stay the task is «Гость не заселился» with the owner's «Гость не
+   // приехал», not «Просрочен выезд» about someone who was never inside.
+   if(b.end<=t&&!terms.actual_checkin&&!terms.checkin_reported_at)bookingTask(b,'checkout','Гость не заселился',subject+' · отметьте «Гость не приехал» в брони',b.end,['owner','guest'],true);
+   else bookingTask(b,'checkout',home(b.end<=t?'Просрочен выезд':'Подготовиться к выезду',b.end<=t?'Время брони вышло':'Скоро '+w.leaveLow),home(subject+' · отметьте, когда гость уедет',subject+' · '+w.leaveLow+' подтверждается отдельно'),b.end,undefined,b.end<=t);
   }
   // Own staff cleans this property: no cleaning task for executors is expected.
   if(!Number(p?.own_staff)&&!data.jobs.some((j:Row)=>j.booking_id===b.id&&j.status!=='cancelled'))add(b,'booking','missing-cleaning',owner,'owner','Запланировать уборку после выезда',subject+' · связанного задания нет; проверьте стоимость и создайте уборку',b.end,2);

@@ -33,10 +33,11 @@ export async function releaseWindow(db:D1Database,job:Row,at:number){
  return end-from>=1800?{start:from,end}:null;
 }
 // The reserve returns (trigger), the previous cleaner's response is closed so the job leaves their list.
-export function releaseStatements(db:D1Database,job:Row,window:{start:number;end:number},at:number){
+// `closed` is how the previous cleaner's response ends: 'released' when they gave the job up themselves (Q-040).
+export function releaseStatements(db:D1Database,job:Row,window:{start:number;end:number},at:number,closed:'rejected'|'released'='rejected'){
  return [
   q(db,"UPDATE cleaning_jobs SET status='open',assigned_to=NULL,started_at=NULL,start=?,end=?,overdue_step=0 WHERE id=? AND version=? AND status IN ('assigned','in_progress')",window.start,window.end,job.id,job.version),
-  q(db,"UPDATE applications SET status='rejected' WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",job.id,job.assigned_to,job.id),
+  q(db,"UPDATE applications SET status=? WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",closed,job.id,job.assigned_to,job.id),
   q(db,"UPDATE property_operations SET readiness='awaiting_cleaning',version=version+1,updated_at=? WHERE property_id=? AND readiness='cleaning' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND status IN ('in_progress','submitted'))",at,job.property_id,job.id,job.property_id)
  ];
 }

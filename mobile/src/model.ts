@@ -9,6 +9,11 @@ export const empty={user:null,profile:null,properties:[],ownProperties:[],bookin
 export const money=(n:number)=>new Intl.NumberFormat('ru-RU').format(n)+' ₸';
 // The date in the language of the app (25 нояб., 25 қар., 25 Nov), always in Kazakhstan time.
 export const date=(n:number)=>dateText(new Date(n*1000),{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+// A span without an arrow (Q-010/Q-039/Q-053): «8 дек., 09:35–11:35» on one day, «8 дек., 14:00 – 9 дек., 12:00» across days.
+export const dateSpan=(start:number,end:number)=>{
+ const day=(n:number)=>dateText(new Date(n*1000),{timeZone:'Asia/Almaty',day:'numeric',month:'short'}),hm=(n:number)=>dateText(new Date(n*1000),{timeZone:'Asia/Almaty',hour:'2-digit',minute:'2-digit'});
+ return day(start)===day(end)?day(start)+', '+hm(start)+'–'+hm(end):date(start)+' – '+date(end);
+};
 export const labels:Row=L({requested:'Ожидает владельца',confirmed:'Подтверждено',cancelled:'Отменено',expired:'Срок заявки истёк',open:'Открыта',assigned:'Исполнитель назначен',in_progress:'В работе',submitted:'На проверке',completed:'Завершено',pending:'Отклик отправлен',accepted:'Вы назначены',rejected:'Выбран другой исполнитель'});
 let sequence=0;
 export const uid=()=>Date.now().toString(36)+'-'+(++sequence)+'-'+Math.random().toString(36).slice(2,10);

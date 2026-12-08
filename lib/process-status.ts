@@ -4,7 +4,7 @@ import {missedStay} from './guest-trips';
 type Row=Record<string,any>;
 export function processStatus(kind:string,item:Row,role:string,userId:string,application?:Row){
  if(kind==='property')return {label:item.display_status?.label?t(item.display_status.label):t('Ожидает проверки'),tone:['ready','good'].includes(item.display_status?.tone)?'success':item.display_status?.tone==='danger'?'danger':item.display_status?.tone==='warning'?'warning':'neutral',bucket:'active'};
- if(kind==='job'&&role==='cleaner'&&item.assigned_to!==userId&&application){if(application.status==='pending')return {label:t('Отклик отправлен'),tone:'warning',bucket:'waiting'};if(application.status==='rejected')return {label:t('Отклик отклонён'),tone:'neutral',bucket:'done'};}
+ if(kind==='job'&&role==='cleaner'&&item.assigned_to!==userId&&application){if(application.status==='pending')return {label:t('Отклик отправлен'),tone:'warning',bucket:'waiting'};if(application.status==='rejected')return {label:t('Отклик отклонён'),tone:'neutral',bucket:'done'};if(application.status==='withdrawn')return {label:t('Отклик отозван'),tone:'neutral',bucket:'done'};if(application.status==='released')return {label:t('Вы отказались'),tone:'neutral',bucket:'done'};}
  // An overdue cleaning reads as such already in the list, before the card is opened.
  if(kind==='job'&&['assigned','in_progress'].includes(item.status)&&item.assigned_to&&Number(item.end)<=Date.now()/1000)return {label:t('Уборка просрочена'),tone:'danger',bucket:'active'};
  if(kind==='job'&&role==='owner'&&item.status==='open'&&!item.assigned_to&&Number(item.end)<=Date.now()/1000)return {label:t('Срок прошёл · нет исполнителя'),tone:'danger',bucket:'active'};
