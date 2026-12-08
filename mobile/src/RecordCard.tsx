@@ -1,5 +1,6 @@
 import {t,tServer} from '../../lib/i18n';
 import {jobPayNote} from '../../lib/regular-cleaner-text';
+import {timeLeft} from './time-left';
 import {wordsOf} from '../../lib/stay-words';
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,StyleSheet,Platform,LayoutAnimation,UIManager} from 'react-native';
@@ -147,7 +148,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   return <View style={r.card}>
    <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} accessibilityHint={t('Открыть подробности')} onPress={flip} style={({pressed})=>[r.askHead,pressed&&r.pressed]}>
     <View style={r.grow}><Text style={r.askCaption}>{t('Новая заявка')}</Text><Text accessibilityRole="header" numberOfLines={2} style={r.askWho}>{(item.guest_name||t('Гость'))+', '+guests+' '+(guests===1?t('гость'):guests<5?t('гостя'):t('гостей'))}</Text>{!!card.reliability?.label&&<Text style={r.rowWhen}>{card.reliability.label}</Text>}</View>
-    <View accessible accessibilityLabel={t('Осталось {v}',{v:mm+':'+ss})} style={r.ring}><View style={[r.ringArc,{borderTopColor:share>0?C.accent:'transparent',borderRightColor:share>0.25?C.accent:'transparent',borderBottomColor:share>0.5?C.accent:'transparent',borderLeftColor:share>0.75?C.accent:'transparent'}]}/><Text style={r.ringText}>{mm}:{ss}</Text></View>
+    <View accessible accessibilityLabel={t('Осталось {v}',{v:timeLeft(left)})} style={r.ring}><View style={[r.ringArc,{borderTopColor:share>0?C.accent:'transparent',borderRightColor:share>0.25?C.accent:'transparent',borderBottomColor:share>0.5?C.accent:'transparent',borderLeftColor:share>0.75?C.accent:'transparent'}]}/><Text numberOfLines={1} style={r.ringText}>{timeLeft(left)}</Text></View>
     {dots(more,true)}
    </Pressable>
    <View style={r.askRow}><Text style={r.askKey}>{t('Когда')}</Text><Text style={r.askValue}>{recordSpan(item.start,item.end)}</Text></View>

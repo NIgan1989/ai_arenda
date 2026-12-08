@@ -8,6 +8,7 @@ import {PopRow,PopSheet,SheetPane} from './src/PopSheet';
 import {LegalAccept,type LegalState} from './src/LegalAccept';
 import {JobPhotos,JobPhotoPair,JobRating,DamageClaim} from './src/JobPhotos';
 import {groupRecords,recordGroupLabels,recordGroup} from '../lib/record-groups';
+import {isLiveApplication} from '../lib/application-status';
 import {receiptMemo,guestMemo} from '../lib/payout-words';
 import {bookingTab,bookingTabs,ownerRequestTab,ownerRequestTabs} from '../lib/booking-filters';
 import {historyOf,pruneHistory,splitAt} from '../lib/conversation-history';
@@ -21,7 +22,7 @@ import {checkinOpen} from '../lib/checkin-window';
 import {CheckinGuarantee,OwnerGuarantee,guaranteeChoices} from './src/CheckinGuarantee';
 import {bedsLine,isAuto,isHourlyVenue,kindCategory,kindLabel} from '../lib/listings';
 import {servicesOf} from '../lib/venue-services';
-import {lateOpen,lateNote,lateLabel,noShowOpensAt} from '../lib/late-arrival';
+import {lateOpen,lateNote,lateLabel,noShowOpensAt,NO_SHOW_AFTER} from '../lib/late-arrival';
 // How often the background refresh of the app also brings the catalogue of places (see load).
 const CATALOG_EVERY=5*60*1000;
 // The stay as «Задерживаюсь на час» reads it (lib/late-arrival.ts).
@@ -52,7 +53,7 @@ import {RoleIntroHost,useFirstIntro} from './src/RoleIntro';
 import {PaidStartHost,paidStartNotice,usePaidStart} from './src/PaidStart';
 import { passkeyAvailable,readPasskeyNote } from './src/passkey';
 import { API_URL,ApiError,StaleSessionError,getSessionGeneration,isOffline,onLegalRequired,onServerReach,request,restoreLastRole,restoreSession,saveLastRole,saveSession,setWorkspaceRole } from './src/api';
-import { baseQuestions,cleanerQuestions,date,empty,labels,money,parseDate,propertyQuestions,uid,type Flow,type Message,type Question,type Role,type Row } from './src/model';
+import { baseQuestions,cleanerQuestions,date,dateSpan,empty,labels,money,parseDate,propertyQuestions,uid,type Flow,type Message,type Question,type Role,type Row } from './src/model';
 import { C,s,type } from './src/styles';
 import { T } from './src/tokens';
 import {ActivityClockProvider,ActivityTimer} from './src/ActivityTimer';
@@ -85,7 +86,7 @@ import {MapAccountButton,RolePlate,RoleSheet,hideRolePlate,showRolePlate} from '
 import {useFavorites} from './src/Favorites';
 import {parseStayLink,shareStay} from './src/ShareStay';
 import {readInviteLink} from '../lib/invite-text';
-import {MapHome,type MapStay} from './src/MapHome';
+import {MapHome,searchedStay,type MapStay} from './src/MapHome';
 import {useDesk} from './src/desk';
 import {stayISO,occasionTitle} from './src/ai-request';
 import {banquetWhen} from '../lib/map-search-request';
@@ -222,8 +223,11 @@ const au=StyleSheet.create({
 });
 // The phone's own passkey sheet opens by itself once a launch, when this phone already signed in with it.
 let passkeyAsked=false;
+// The number typed on «Вход по номеру» goes on to «Регистрация» (Q-061): the form above may be drawn anew when the
+// title changes, so the number lives outside it until the app closes.
+let typedPhone='';
 function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:string)=>void;onSubmit:(mode:string,phone:string,password:string,name?:string,city?:string,recovery?:string)=>Promise<void>;busy:boolean}){
-  const [mode,setMode]=useState('login'),[phone,setPhone]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[city,setCity]=useState(''),[recovery,setRecovery]=useState(''),[error,setError]=useState('');
+  const [mode,setMode]=useState('login'),[phone,setPhoneState]=useState(()=>typedPhone),setPhone=(v:string)=>{typedPhone=v;setPhoneState(v);},[password,setPassword]=useState(''),[name,setName]=useState(''),[city,setCity]=useState(''),[recovery,setRecovery]=useState(''),[error,setError]=useState('');
   // «Забыли пароль?»: first the number, then the code that came in Telegram or that the administrator dictated, and a new password.
   const [codeSent,setCodeSent]=useState(''),[sending,setSending]=useState(false);
   const [accepted,setAccepted]=useState(false);const legal=(path:string)=>void Linking.openURL(API_URL+path+'?from=app').catch(()=>setError(t('Не удалось открыть документ.')));
@@ -788,7 +792,7 @@ function Chat(){
   function flashSay(text:string,error=false){clearTimeout(flashTimer.current);setFlash({text,error});flashTimer.current=setTimeout(()=>setFlash(null),error?6000:3000);}
   // An action of a booking or a cleaning is confirmed on a sheet over its card (ConfirmSheet), not in the chat:
   // no «Подтвердите действие» from the administrator, no scrolling to a card under the deal (2026-11-26).
-  function confirm(path:string,body:Row,title:string,after?:string,note?:string){const id=path.split('/')[1],item=(path.startsWith('bookings/')?data.bookings:data.jobs).find((v:Row)=>v.id===id);setAsk({id:uid(),path,body:{...body,expectedVersion:path.startsWith('bookings/')?item?.terms?.version:item?.version},title,note,subject:item?.title,dates:item?date(item.start)+' → '+date(item.end):'',amount:item?.amount??item?.fee,after});}
+  function confirm(path:string,body:Row,title:string,after?:string,note?:string){const id=path.split('/')[1],item=(path.startsWith('bookings/')?data.bookings:data.jobs).find((v:Row)=>v.id===id);setAsk({id:uid(),path,body:{...body,expectedVersion:path.startsWith('bookings/')?item?.terms?.version:item?.version},title,note,subject:item?.title,dates:item?dateSpan(Number(item.start),Number(item.end)):'',amount:item?.amount??item?.fee,after});}
   function review(m:Message){
     const f=m.payload!.flow as Flow;
     if(f.kind==='booking')return <><BookingReview flow={f} photo={m.payload!.photo} busy={busy} done={m.done} result={m.result} onConfirm={quote=>perform(f.endpoint,{...f.answers,...f.extra,expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true},m.id,f.after)} onEdit={()=>editBooking(m,f)}/>{!!m.payload!.back&&!m.done&&!dealOpen&&<Button title={tr('Назад к вариантам')} secondary disabled={busy} onPress={backToMap}/>}</>;
@@ -900,7 +904,7 @@ function Chat(){
      return <PropertyEdit key={property.id} property={property} step={payload.step} onOpenHall={async id=>{finish(m.id,tr('Изменения сохранены'));await load();say('','property-editor',{id},true);}} call={(path,body)=>request('/api/operations/'+path,body,undefined,undefined,'owner')} onClose={()=>closeEdit(m)} onReview={body=>request('/api/operations/reviews/request',body,undefined,undefined,'owner')} onRemove={async()=>{const r=await request('/api/listings/'+property.id+'/remove',{},undefined,undefined,'owner');finish(m.id,r?.message||tr('Жильё удалено'));const state=await load();if(pageId==='properties'){if(state)catalog(state,'owner');}else{say(r?.message||tr('Жильё удалено'));backToMap();}}} onSave={async body=>{await request('/api/listings/'+property.id,body);const state=await load();return state?.ownProperties?.find((p:Row)=>p.id===property.id);}}/>;}
     // The owner's own objects are short cards («Моё жильё»); the page's own list carries «Добавить жильё» on top.
     if(m.block==='properties'&&payload.mode==='owner')return <OwnProperties properties={payload.ids.map((id:string)=>data.ownProperties.find((p:Row)=>p.id===id)).filter(Boolean)} bookings={data.bookings} busy={busy} onAdd={m.id==='page-properties'?()=>run('property'):undefined} onHome={m.id==='page-properties'?()=>openMapIntent('home-cleaning'):undefined} onEdit={id=>say('','property-editor',{id},true)} onSettings={id=>say(tr('Правила и готовность жилья.'),'property-settings',{id},true)} onCleaning={id=>run('job:'+id)} onMap={id=>onMap('property',id)} onResend={async p=>{const r=await request('/api/operations/reviews/request',{propertyId:p.id,reference:(p.published?'Проверка нового адреса':'Показать гостям после проверки')+': «'+p.title+'»'},undefined,undefined,'owner');await load();return r;}}/>;
-    if(m.block==='properties')return <View>{payload.ids.map((id:string)=>{const p=[...data.properties,...data.ownProperties].find((p:Row)=>p.id===id);if(!p)return null;const stay:MapStay|undefined=payload.mode==='guest'?payload.stay:undefined;return <PropertyListing key={id} bar={m===placeMsg} property={p} host={stay?.host} owner={payload.mode==='owner'} chooseTitle={stay?tr('Забронировать'):payload.mode==='job'?tr('Убрать здесь'):undefined} onChoose={()=>stay?bookFromMap(p,stay):run((payload.mode==='owner'||payload.mode==='job'?'job:':'book:')+id)} onEdit={()=>say('','property-editor',{id},true)} onSettings={()=>say(tr('Полномочия и готовность жилья.'),'property-settings',{id},true)} onMap={onMap('property',id)} {...(payload.mode==='guest'&&selectedRole==='guest'&&!p.demo_owner?{favorite:favorites.mine.favorites.includes(id),onFavorite:()=>void favorites.toggle(id).then(text=>{if(text)say(text);})}:{})}{...(payload.mode==='guest'&&!p.demo_owner&&Number(p.published)!==0?{onShare:()=>void shareStay(p,API_URL,stay)}:{})}/>;})}{!payload.ids.length&&<Button title={payload.mode==='guest'?tr('Посмотреть учебный пример'):tr('Добавить жильё')} secondary disabled={busy} onPress={()=>send(payload.mode==='guest'?tr('Покажи учебный пример'):tr('Хочу сдать жильё'))}/>}</View>;
+    if(m.block==='properties')return <View>{payload.ids.map((id:string)=>{const p=[...data.properties,...data.ownProperties].find((p:Row)=>p.id===id);if(!p)return null;const stay:MapStay|undefined=payload.mode==='guest'?payload.stay||(selectedRole==='guest'&&!p.demo_owner?searchedStay(userId,p):undefined):undefined;return <PropertyListing key={id} bar={m===placeMsg} property={p} host={stay?.host} owner={payload.mode==='owner'} chooseTitle={stay?tr('Забронировать'):payload.mode==='job'?tr('Убрать здесь'):undefined} onChoose={()=>stay?bookFromMap(p,stay):run((payload.mode==='owner'||payload.mode==='job'?'job:':'book:')+id)} onEdit={()=>say('','property-editor',{id},true)} onSettings={()=>say(tr('Полномочия и готовность жилья.'),'property-settings',{id},true)} onMap={onMap('property',id)} {...(payload.mode==='guest'&&selectedRole==='guest'&&!p.demo_owner?{favorite:favorites.mine.favorites.includes(id),onFavorite:()=>void favorites.toggle(id).then(text=>{if(text)say(text);})}:{})}{...(payload.mode==='guest'&&!p.demo_owner&&Number(p.published)!==0?{onShare:()=>void shareStay(p,API_URL,stay)}:{})}/>;})}{!payload.ids.length&&<Button title={payload.mode==='guest'?tr('Посмотреть учебный пример'):tr('Добавить жильё')} secondary disabled={busy} onPress={()=>send(payload.mode==='guest'?tr('Покажи учебный пример'):tr('Хочу сдать жильё'))}/>}</View>;
     if(m.block==='bookings')return <View>{payload.role==='owner'&&m.id==='page-bookings'&&tabNow==='new'&&<OwnerResponses autopilot={(job,apps)=>autopilotPick(data,job,apps,data.serverTime||Date.now()/1000)} rows={ownerResponses(data,userId||'',data.serverTime||Date.now()/1000)} approvals={data.approvals||[]} busy={busy} onDecide={body=>perform('approvals',body,uid())} onOpen={id=>openDeal('job',id)}/>}{payload.role==='owner'&&m.id==='page-bookings'&&tabNow==='new'&&payload.ids.length>0&&ownerResponses(data,userId||'',data.serverTime||Date.now()/1000).length>0&&<Text accessibilityRole="header" style={s.groupTitle}>{tr('Заявки гостей')}</Text>}{(m.id==='page-bookings'&&tabNow==='archive'?byMonth:byTime)(payload.ids,data.bookings).map(({id,title}:{id:string;title:string})=>{
       const b=data.bookings.find((b:Row)=>b.id===id);if(!b)return null;const owner=b.owner_id===userId&&payload.role==='owner';
       const expired=b.status==='expired',confirmed=b.status==='confirmed',started=b.start<=data.serverTime,rest=Math.max(0,b.amount-(b.terms?.paid_amount||0)),owed=payDue(b,data.serverTime||Date.now()/1000),left=owed.left,depositDue=owed.deposit,missed=!owner&&missedStay(b,data.serverTime||Date.now()/1000),due=missed?0:owed.sum,guests=Number(b.guests)||1,closed=['cancelled','expired','completed'].includes(b.status),returned=(Number(b.terms?.refunded_amount)||0)+(Number(b.terms?.deposit_returned_amount)||0),moneyMoved=(Number(b.terms?.paid_amount)||0)+returned+(Number(b.terms?.deposit_received_amount)||0)>0||!!b.terms?.payment_reported_at||!!b.terms?.deposit_reported_at||Number(b.receipts)>0,toldSum=(b.terms?.payment_reported_at?Number(b.terms.payment_reported_amount)||0:0)+(b.terms?.deposit_reported_at?Number(b.terms.deposit_reported_amount)||0:0);
@@ -941,7 +945,7 @@ function Chat(){
           // by itself when the owner confirms the money or the readiness (lib/service.ts arrivalByGuestWord).
           owner&&confirmed&&checkinOpen(b.start,data.serverTime,b.terms?.early_checkin_at)&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&{title:tr('Подтвердить {arriveAcc}',{arriveAcc:wordsOf(b).arriveAcc}),kind:b.payment_status==='owner_verified'&&b.terms?.deposit_status!=='pending'?'main':'side',swipe:tr('Проведите: {what}',{what:wordsOf(b).guestIn.toLowerCase()}),onSwipe:()=>swiped('bookings/'+id,{action:'checkin'},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'checkin'},tr('Подтверждаю: {what}',{what:wordsOf(b).guestIn.toLowerCase()}),'owner-bookings')},
           // «Гость не приехал» (2026-12-02): the AI never releases a prepaid stay, the owner marks the no-show once the guest was asked.
-          owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&!b.terms?.payment_reported_at&&!b.terms?.deposit_reported_at&&b.end>data.serverTime&&data.serverTime>=noShowOpensAt({start:b.start,arrival_eta:b.terms?.arrival_eta,billing_mode:b.terms?.billing_mode})&&{title:tr('Гость не приехал'),kind:'side',onPress:()=>confirm('bookings/'+id,{action:'no_show'},tr('Отметить неявку'),'owner-bookings',cancelLine(b.no_show_terms,true,b.terms)+'.')},
+          owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&!b.terms?.payment_reported_at&&!b.terms?.deposit_reported_at&&b.end+NO_SHOW_AFTER>data.serverTime&&data.serverTime>=noShowOpensAt({start:b.start,arrival_eta:b.terms?.arrival_eta,billing_mode:b.terms?.billing_mode})&&{title:tr('Гость не приехал'),kind:'side',onPress:()=>confirm('bookings/'+id,{action:'no_show'},tr('Отметить неявку'),'owner-bookings',cancelLine(b.no_show_terms,true,b.terms)+'.')},
           owner&&confirmed&&started&&!!b.terms?.actual_checkin&&{title:tr('Подтвердить {leaveLow}',{leaveLow:wordsOf(b).leaveLow}),kind:'main',swipe:tr('Проведите: {what}',{what:wordsOf(b).swipeGuestOut}),onSwipe:()=>swiped('bookings/'+id,{action:'checkout'},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'checkout'},tr('Подтверждаю: {swipeGuestOut}, объект свободен',{swipeGuestOut:wordsOf(b).swipeGuestOut}),'owner-bookings')},
           // «Я оплатил»: the guest has transferred the stay and the deposit to the owner; the owner checks the bank and confirms.
           !owner&&confirmed&&due>0&&!owed.reported&&!b.owner_pay&&{title:tr('Спросить в чате'),kind:'main',onPress:()=>{setChatInitial({kind:'booking',entityId:id,channel:'stay'});setPageId('chats');}},
@@ -981,7 +985,7 @@ function Chat(){
     })}</View>;
     if(m.block==='jobs')return <View>{byTime(payload.ids,data.jobs).map(({id,title}:{id:string;title:string})=>{
       const j=data.jobs.find((j:Row)=>j.id===id);if(!j)return null;const owner=j.owner_id===userId&&payload.role==='owner',assigned=j.assigned_to===userId&&!owner;
-      const applied=data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId&&a.status!=='rejected');
+      const applied=data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
       const application=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId);
       const home=j.booking_id===null&&!!homeOrderOf(j.description),hired=!!j.assigned_to&&j.assigned_to!==j.owner_id,lateDue=j.status==='cancelled'&&j.cancel_fee>0?Math.max(0,j.cancel_fee-(j.settlement_paid||0)):0,gotSum=j.status==='cancelled'?Number(j.cancel_fee)||0:Number(j.fee)||0,stars=(n:number)=>'★'.repeat(n)+'☆'.repeat(5-n);
       const clock=data.serverTime||Date.now()/1000,running=j.status==='in_progress',reported=['submitted','completed'].includes(j.status),canClaim=owner&&hired&&(j.status==='submitted'||j.status==='completed'&&(j.completed_at||0)>=clock-HOME_DAMAGE_WINDOW),thread=owner?cleaningThread(j,data,clock):assigned?jobThread(j,data,clock):null;
@@ -1149,6 +1153,8 @@ function reportItems(job?:Row){const order=homeOrderOf(job?.description);if(orde
 function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProblem,onOther,onOwner}:{items?:string[];jobId?:string;job?:Row;photos?:boolean;busy:boolean;onSubmit:(body:Row)=>void;onProblem?:(issue:string)=>void;onOther?:()=>void;onOwner?:()=>void}){
   const [asking,setAsking]=useState(false);
   const [checks,setChecks]=useState(()=>items.map(()=>false)),[report,setReport]=useState(''),[before,setBefore]=useState(0),[after,setAfter]=useState(0),need=photos&&!!jobId&&(!before||!after);
+  // Room heads only for the room list; an owner's own list has no rooms (Q-051: «Спальня» over «Вынести мусор»).
+  const byRoom=items.every(l=>!!roomOf(l));
   const done=checks.filter(Boolean).length,left=items.length-done,ready=!left&&!need;
   const rise=useRef(new Animated.Value(0)).current;
   useEffect(()=>{if(ready)Animated.spring(rise,{toValue:1,friction:7,tension:90,useNativeDriver:true}).start();else rise.setValue(0);},[ready]);
@@ -1163,7 +1169,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
     </View>
     {/* The photos before come first (cleaner audit 2026-12-02: they stood under the list, asked for after the cleaning). */}
     {photos&&!!jobId&&<View style={{gap:8}}>{!before&&<Text style={s.meta}>{tr('Сначала снимите комнаты до уборки.')}</Text>}<JobPhotoPair jobId={jobId} role="cleaner" only="before" disabled={busy} onBefore={setBefore}/></View>}
-    <View>{items.map((label,i)=>{const last=left===1&&!checks[i],room=roomOf(label),head=!!room&&room!==roomOf(items[i-1]||'');return <React.Fragment key={label}>{head&&<Text accessibilityRole="header" style={[s.meta,{marginTop:i?12:0,fontWeight:'600'}]}>{tr(room)}</Text>}<Pressable accessibilityRole="checkbox" accessibilityLabel={tr(label)} accessibilityState={{checked:checks[i],disabled:busy}} disabled={busy} onPress={()=>setChecks(prev=>prev.map((v,k)=>k===i?!v:v))} style={({pressed})=>[{minHeight:48,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},pressed&&{opacity:.7}]}>
+    <View>{items.map((label,i)=>{const last=left===1&&!checks[i],room=byRoom?roomOf(label):'',head=!!room&&room!==roomOf(items[i-1]||'');return <React.Fragment key={label}>{head&&<Text accessibilityRole="header" style={[s.meta,{marginTop:i?12:0,fontWeight:'600'}]}>{tr(room)}</Text>}<Pressable accessibilityRole="checkbox" accessibilityLabel={tr(label)} accessibilityState={{checked:checks[i],disabled:busy}} disabled={busy} onPress={()=>setChecks(prev=>prev.map((v,k)=>k===i?!v:v))} style={({pressed})=>[{minHeight:48,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},pressed&&{opacity:.7}]}>
       <View style={{width:24,height:24,borderRadius:8,borderWidth:2,alignItems:'center',justifyContent:'center',borderColor:checks[i]?C.success:last?C.accent:C.lineStrong,backgroundColor:checks[i]?C.success:C.surface}}>{checks[i]&&<Text style={{color:C.surface,fontSize:14,fontWeight:'600',lineHeight:20}}>✓</Text>}</View>
       <Text style={[s.text,{flex:1},checks[i]&&{color:C.muted,textDecorationLine:'line-through'}]}>{tr(label)}</Text>{last&&<Text style={[s.meta,{color:C.accent,fontWeight:'600'}]}>{tr('Отметить')}</Text>}
     </Pressable></React.Fragment>;})}</View>

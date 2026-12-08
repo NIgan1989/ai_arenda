@@ -105,7 +105,7 @@ export function JobRating({busy,onSubmit}:{busy:boolean;onSubmit:(rating:number,
   <View accessibilityRole="radiogroup" accessibilityLabel={t('Оценка исполнителя')} style={p.stars}>
    {[1,2,3,4,5].map(n=><Pressable key={n} accessibilityRole="radio" accessibilityLabel={t('{n} из 5',{n})} accessibilityState={{checked:rating===n,disabled:busy}} disabled={busy} onPress={()=>setRating(n)} hitSlop={4} style={p.star}><Text style={[p.starText,{color:n<=rating?C.accent:C.lineStrong}]}>★</Text></Pressable>)}
   </View>
-  <Text style={s.meta}>{t('{word}. Оценку увидят следующие заказчики.',{word:t(words[rating])})}</Text>
+  <Text style={s.meta}>{t('{word}. Оценку увидят другие владельцы.',{word:t(words[rating])})}</Text>
   <TextInput accessibilityLabel={t('Отзыв для исполнителя')} placeholder={t('Что понравилось или что улучшить (необязательно)')} placeholderTextColor={C.muted} value={note} onChangeText={setNote} maxLength={1000} multiline style={s.field} editable={!busy}/>
  </SheetPane>;
 }

@@ -195,6 +195,8 @@ export const NOTICES:Words={
  'Проверить сообщение о выезде':['Шығу туралы хабарды тексеру','Check the check-out report'],
  'гость сообщил о выезде; подтвердите освобождение после проверки':['қонақ шыққанын хабарлады; тексергеннен кейін босағанын растаңыз','the guest reported check-out; confirm the place is free after checking'],
  'Просрочен выезд':['Шығу кешікті','Check-out is overdue'],
+ 'Гость не заселился':['Қонақ кірмеді','The guest did not check in'],
+ 'отметьте «Гость не приехал» в брони':['броньда «Қонақ келмеді» деп белгілеңіз','mark "Guest did not come" in the booking'],
  'Подготовиться к выезду':['Шығуға дайындалу','Get ready to check out'],
  'отметьте, когда гость уедет':['қонақ кеткенде белгілеңіз','mark it when the guest leaves'],
  'Запланировать уборку после выезда':['Шығудан кейін тазалауды жоспарлау','Plan a cleaning after check-out'],

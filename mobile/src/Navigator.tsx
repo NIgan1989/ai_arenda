@@ -87,7 +87,8 @@ export function useTrip(role:'cleaner'|'guest',skew:number){
   }catch(e){lastMode=prev;live.current.mode=prev;setModeState(prev);setStatus('driving');setError(fail(e));}
  }
  async function finish(done:boolean){stopWatch();await stopSharing();if(done){setStatus('arrived');setRoute(null);}else{setStatus('idle');setTrip(null);setRoute(null);}}
- function close(){setStatus('idle');setTrip(null);setRoute(null);setHere(null);}
+ // Closing the trip ends it everywhere (Q-041): the phone stops watching and the owner stops seeing «в пути».
+ function close(){stopWatch();void stopSharing();setStatus('idle');setTrip(null);setRoute(null);setHere(null);}
  useEffect(()=>()=>{stopWatch();void stopSharing();},[]);
  const state:NavState|null=route&&here?navState(route,here.point):null;
  return {trip,route,here,status,error,state,rerouted,mode,setMode,start,stop:()=>finish(false),close,clearError:()=>setError('')};

@@ -25,6 +25,6 @@ export function cleanerMoneyLine(_m:Row){return '';}
 // Under the cleaning's sum: who pays.
 export function jobPayNote(item:Row){
  if(item.payment_received_at)return t('оплата получена');
- if(item.settled_at)return t('заказчик отметил оплату');
- return t('заказчик платит напрямую после приёмки');
+ if(item.settled_at)return t('владелец отметил оплату');
+ return t('владелец платит напрямую после приёмки');
 }

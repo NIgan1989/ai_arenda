@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { canReapply } from './application-status';
 
 type Row = Record<string, any>;
 
@@ -9,7 +10,7 @@ export type JobStep = { id: JobStepId; label: string };
 // The card of the job, the map of the site and the map of the app all offer this one step as their main button.
 export function cleanerStep(job: Row | null | undefined, application: Row | undefined, userId: string): JobStep | null {
   if (!job) return null;
-  if (job.status === 'open') return !application || application.status === 'rejected' ? { id: 'apply', label: t('Откликнуться') } : null;
+  if (job.status === 'open') return !application || canReapply(application.status) ? { id: 'apply', label: t('Откликнуться') } : null;
   if (job.assigned_to !== userId) return null;
   if (job.status === 'assigned') return job.checkout_confirmed ? { id: 'start', label: t('Начать уборку') } : null;
   return job.status === 'in_progress' ? { id: 'report', label: t('Сдать отчёт') } : null;

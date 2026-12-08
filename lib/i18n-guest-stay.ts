@@ -54,6 +54,7 @@ export const GUEST_STAY:Words={
  'Ваша заявка':['Сіздің өтініміңіз','Your request'],
  'ответ владельца через {n} мин':['иесінің жауабы {n} минуттан кейін','owner answers in {n} min'],
  'оплатите':['төлеңіз','pay'],
+ 'перевод на проверке':['аударым тексерілуде','transfer being checked'],
  'Маршрут не построился: {why} Адрес: {address}':['Бағыт құрылмады: {why} Мекенжай: {address}','The route was not built: {why} Address: {address}'],
  'Маршрут не построился.':['Бағыт құрылмады.','The route was not built.'],
 };

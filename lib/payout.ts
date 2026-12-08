@@ -74,7 +74,8 @@ export async function savePayout(service:RentalService,body:Row,role:'owner'|'cl
  if(!row?.phone){
   await q(db,'INSERT INTO payout_details(user_id,phone,recipient,link,version,updated_at) VALUES (?,?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone,recipient=excluded.recipient,link=excluded.link,version=version+1,updated_at=excluded.updated_at',user,phone,recipient,link,at).run();
   await auditOf(db,user,{action:'payout.set'},at).run();
-  return {message:'Реквизиты сохранены. Их увидит только тот, кто платит вам по подтверждённой брони или принятой уборке.',payout:next,pending:null};
+  // Each role is told who sees them (Q-054, Q-065): a cleaner has no bookings, an owner is not paid for cleanings.
+  return {message:role==='cleaner'?'Реквизиты сохранены. Их увидит только владелец, который платит вам за принятую уборку.':'Реквизиты сохранены. Их увидит только гость с подтверждённой бронью.',payout:next,pending:null};
  }
  if(same(next,row)){
   if(row.pending_until)await q(db,'UPDATE payout_details SET pending_phone=NULL,pending_recipient=NULL,pending_link=NULL,pending_role=NULL,pending_until=NULL,version=version+1,updated_at=? WHERE user_id=?',at,user).run();

@@ -12,6 +12,8 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  }
  if(!application)return null;
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
+ if(application.status==='released')return {title:t('Вы отказались от задания'),text:t('Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'info'};
+ if(application.status==='withdrawn')return {title:t('Вы отозвали отклик'),text:t('Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'info'};
  if(application.status==='rejected')return {title:t('Отклик отклонён'),text:t('Владелец отклонил отклик. Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'warning'};
  if(admission==='none'||admission==='expired')return {title:t('Нужна проверка анкеты'),text:t('Владелец сможет назначить вас только после проверки анкеты администратором платформы. Отправьте её на проверку.'),tone:'warning',action:'request-review'};
  if(admission==='pending')return {title:t('Отклик у владельца, анкета на проверке'),text:t('Администратор платформы проверяет вашу анкету. После проверки владелец сможет вас назначить, мы пришлём уведомление.'),tone:'info'};

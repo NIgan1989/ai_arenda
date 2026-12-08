@@ -24,6 +24,7 @@ import {LineRow,PopSheet,SheetPane,useInSheet} from './PopSheet';
 // a tariff switch, a strip of days, a row of times and "how many" steppers. Nothing is typed as a date.
 const words=(day:number,options:Intl.DateTimeFormatOptions)=>dateText(new Date((day+18000)*1000),{timeZone:'UTC',...options});
 const guestsWord=(n:number)=>n+' '+forms(n,'гость','гостя','гостей');
+// After «до» the word is always genitive (Q-060): «до 1 гостя», «до 2 гостей».
 const modeTitle:Record<StayMode,string>=L({daily:'Сутки',hourly:'Часы',nightly:'Ночь'});
 const long=(minutes:number)=>minutes<60?tr('{minutes} мин',{minutes}):tr('{h} ч',{h:String(minutes/60).replace('.',',')});
 export const cleaningTasks=/* i18n */['Сменить бельё и полотенца','Убрать санузел и кухню','Помыть полы','Вынести мусор','Пополнить расходники'];
@@ -147,7 +148,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  const perGuest=Number(quote?.policy?.extra_guest_price)||0,guestStep=hall&&cap>=40?5:1;
  const dayWord=(day:number)=>day===stayDay(now)?tr('сегодня'):day===stayDay(now)+86400?tr('завтра'):words(day,{day:'numeric',month:'long'});
  return <View style={p.card}>
-  <View style={p.head}><Text accessibilityRole="header" style={p.title}>{property.title}</Text><Text style={p.note}>{[property.city,property.district].filter(Boolean).join(', ')}{property.capacity&&!isAuto(type)?' · '+tr('до {guests}',{guests:guestsWord(cap)}):''}</Text></View>
+  <View style={p.head}><Text accessibilityRole="header" style={p.title}>{property.title}</Text><Text style={p.note}>{[property.city,property.district].filter(Boolean).join(', ')}{property.capacity&&!isAuto(type)?' · '+tr('до {guests}',{guests:cap+' '+forms(cap,'гостя','гостей','гостей')}):''}</Text></View>
   {risky&&<LineRow dot={C.warning} title={bath?tr('Место не проверено'):tr('Жильё не проверено')} onPress={()=>setSheet('risk')}/>}
   {hall?<>
    <LineRow title={tr('Когда')} value={dayWord(when.day)+(picked?', '+sessionLine(picked):'')} disabled={busy} onPress={()=>setSheet('when')}/>

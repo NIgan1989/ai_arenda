@@ -15,6 +15,8 @@ export function arrivalDue(b:{start:number;arrival_eta?:number|null}){return Mat
 // fifteen minutes after the arrival of an hourly stay and an hour after a daily one (lib/stay-watch.ts ARRIVAL_ASK).
 export const NO_SHOW_MARK={hourly:900,daily:3600};
 export function noShowOpensAt(b:{start:number;arrival_eta?:number|null;billing_mode?:string|null}){return arrivalDue(b)+(b.billing_mode==='hourly'?NO_SHOW_MARK.hourly:NO_SHOW_MARK.daily);}
+// The owner may mark a no-show up to 48 hours after the stay's end (offer 5.11, Q-062).
+export const NO_SHOW_AFTER=48*3600;
 
 // The next arrival time a guest who is running late may give, or null when there is nothing left to move.
 export function lateUntil(b:Stay,now:number){
