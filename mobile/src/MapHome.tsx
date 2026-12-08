@@ -70,7 +70,7 @@ import {GuestMode} from './GuestMode';
 import {ArrivalStrip} from './ArrivalStrip';
 import {arrivalOf,cardWords,countsAt,homeAt,pinWords,shiftDraft} from './arrival';
 import {PriceTip,isAdviceTip,isRequestTip} from './PriceTip';
-import {isVenue,kindCategory,kindLabel} from '../../lib/listings';
+import {isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel} from '../../lib/listings';
 import {guestPin,guestTrips} from '../../lib/guest-trips';
 import type {HubTab} from '../../lib/property-hub';
 import {cleanerLine,cleanerStep} from '../../lib/job-steps';
@@ -114,7 +114,11 @@ const tariffOf=(draft:GuestDraft,property:Row):MapStay['mode']=>draft.mode==='ni
 export function searchedStay(accountId:string,property:Row):MapStay|undefined{
  const kept=guestSearches.get(accountId);if(!kept||Date.now()-kept.foundAt>SEARCH_KEEP)return undefined;
  const d=kept.draft;if(!d?.start||!d?.end||Date.parse(d.end.slice(0,16)+':00+05:00')<=Date.now())return undefined;
- return {mode:tariffOf(d,property),start:d.start,end:d.end,guests:d.guests,...(d.occasion?{occasion:d.occasion}:{})};
+ // Only a tariff this place takes (Codex, PR #359): a bath or a hall is never booked on a day search, a home by the hour
+ // only with its own hourly price; otherwise the card asks for dates as before.
+ const type=String(property.details?.type||property.type||''),mode=tariffOf(d,property);
+ if(isHourlyVenue(type)?mode!=='hourly':isBanquet(type)||(mode==='hourly'&&!(Number(property.policy?.hourly_price)>0))||(mode==='nightly'&&!(Number(property.policy?.nightly_price)>0)))return undefined;
+ return {mode,start:d.start,end:d.end,guests:d.guests,...(d.occasion?{occasion:d.occasion}:{})};
 }
 const pointOf=(item:Row):MapPoint|null=>validPoint([item.location?.longitude,item.location?.latitude]);
 // The guest's point, rounded as a picked one is: owners never get it, the search gets it to about a kilometre.
