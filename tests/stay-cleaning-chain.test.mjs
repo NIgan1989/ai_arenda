@@ -60,8 +60,11 @@ test('a guest who leaves a day early: the searched cleaning moves up, an assigne
   const t=now();
   f.db.raw.prepare('UPDATE bookings SET start=?,"end"=?,occupied_until=? WHERE id=?').run(t-7200,t+86400,t+86400+5400,f.booking);
   f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to=NULL,status='open',start=?,end=? WHERE id=?").run(t+86400,t+86400+5400,f.job.id);
+  f.db.raw.prepare("INSERT INTO applications VALUES ('app-early',?,'cleaner','pending',?)").run(f.job.id,t-600);
   await f.owner.bookingAction(f.booking,{action:'checkout'});
   const j=job(f);assert.equal(j.status,'open');
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE id='app-early'").get().status,'rejected','an answer for the old time is asked again');
+  assert.match(note(f,'cleaner','cleaner:checkout-early-moved:%').body,/откликнитесь снова/);
   assert.ok(j.start>=t-5&&j.start<t+86400-900,'the cleaning moved up to the checkout (or the next morning at night)');assert.equal(j.end-j.start,f.db.raw.prepare('SELECT cleaning_minutes FROM properties WHERE id=?').get(f.property).cleaning_minutes*60);
  }finally{f.db.close();}
  const g=await fixture();try{

@@ -138,10 +138,10 @@ export async function updateOperatorTicket(service:RentalService,role:Role,body:
  ];
  if(action==='resolve'||action==='reopen')statements.push(q(service.db,"UPDATE administrator_issues SET status=?,resolution=?,resolved_at=?,version=version+1 WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM operator_history WHERE id=?)",action==='resolve'?'resolved':'open',action==='resolve'?note:'',resolved,issueId,issue.version,eventId));
  statements.push(q(service.db,'INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)',uuid(),service.userId,issueId,JSON.stringify({action:'operator.'+action,eventId}),at,eventId));
- // The participants read the administrator's own words, and the notice opens the booking or the cleaning (Q-096,
+ // The participants read the administrator's own words (a participant's note is said as theirs, Codex PR #360), and the notice opens the booking or the cleaning (Q-096,
  // 2026-12-09); taking the issue in or letting it go is the operators' own step and tells nobody (Q-107).
  if((visibility==='participants'||action==='resolve'||action==='reopen')&&action!=='claim'&&action!=='release'){
-  const said=note.trim().replace(/[.!\s]+$/,''),text=action==='resolve'?'Обращение закрыто. Решение администратора: «{v}».':action==='reopen'?'Администратор снова открыл обращение: «{v}».':'Ответ администратора по обращению: «{v}».';
+  const said=note.trim().replace(/[.!\s]+$/,''),text=action==='resolve'?'Обращение закрыто. Решение администратора: «{v}».':action==='reopen'?'Администратор снова открыл обращение: «{v}».':platformAdmin?'Ответ администратора по обращению: «{v}».':'Другая сторона дополнила обращение: «{v}».';
   const recipients=new Map([[issue.owner_id+':owner',{id:issue.owner_id,role:'owner'}],[issue.opened_by+':'+issue.opened_role,{id:issue.opened_by,role:issue.opened_role}],[issue.other_user+':'+issue.other_role,{id:issue.other_user,role:issue.other_role}]]);
   for(const recipient of recipients.values())if(recipient.id&&recipient.id!==service.userId)statements.push(q(service.db,'INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)',uuid(),recipient.id,text.replace('{v}',said),recipient.role+':operator:'+issue.entity_id+':'+eventId,0,at,eventId));
  }
