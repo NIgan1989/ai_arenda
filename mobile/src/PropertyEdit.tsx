@@ -139,8 +139,8 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
      <EditCount title={t('Спальных мест')} value={d.beds} min={1} max={50} onChange={n=>setD({beds:n})}/>
      <EditCount title={t('Санузлы')} value={d.bathrooms} min={1} max={20} onChange={n=>setD({bathrooms:n})}/>
      <EditNumber title={t('Площадь')} unit={t('м²')} value={d.area} max={2000} onChange={n=>setD({area:n})}/>
-     <EditNumber title={t('Этаж')} value={d.floor} max={100} onChange={n=>setD({floor:n})}/>
-     <EditNumber title={t('Этажей в доме')} value={d.floors} max={100} onChange={n=>setD({floors:n})}/>
+     <EditNumber title={t('Этаж')} value={d.floor??0} max={100} onChange={n=>setD({floor:n})}/>
+     <EditNumber title={t('Этажей в доме')} value={d.floors??0} max={100} onChange={n=>setD({floors:n})}/>
     </>}
     <EditSwitch icon="users" title={t('Свой персонал')} line={draft.ownStaff?t('Уборки делают ваши люди'):t('Исполнителя подберёт сервис')} value={draft.ownStaff} onChange={v=>set({ownStaff:v})} last/>
    </View>}
@@ -241,7 +241,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   </EditSheet>;
  }
 
- const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:{dot:editDot.ok,text:t('Гости видят на карте')})
+ const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:unmapped?{dot:editDot.missing,text:t('Не на карте: поставьте метку в «Адрес»')}:{dot:editDot.ok,text:t('Гости видят на карте')})
   :sent?{dot:editDot.wait,text:t('На проверке у администратора')}:{dot:editDot.off,text:t('Скрыто от гостей')};
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[

@@ -31,7 +31,8 @@ export function AddressPin({propertyId,city,district,address,place='',call,onCho
   const timer=setTimeout(async()=>{
    try{const next=await call('map/spot',{propertyId,city,district,address,...(place?{place}:{})}) as Spot;if(!live)return;
     setSpot(next);setFailed(false);setMoved(false);setRound(n=>n+1);
-    report.current({point:next.found?[next.longitude,next.latitude]:null,moved:false,saved:!!next.saved});}
+    // Not found (Q-024): the pin in the middle of the map is the owner's choice when he saves without moving it.
+    report.current(next.found?{point:[next.longitude,next.latitude],moved:false,saved:!!next.saved}:{point:[next.longitude,next.latitude],moved:true,saved:false});}
    catch{if(live)setFailed(true);}
    finally{if(live)setAnswered(asked);}
   },round?1200:0);
@@ -43,13 +44,13 @@ export function AddressPin({propertyId,city,district,address,place='',call,onCho
   // The map of the old address can still report while the new one is looked up: that is not the owner's choice.
   if(!spot||looking)return;const away=geoDistance(c,[spot.longitude,spot.latitude])>4;
   if(away!==moved)setMoved(away);
-  report.current(away?{point:[Number(c[0].toFixed(6)),Number(c[1].toFixed(6))],moved:true,saved:false}:{point:spot.found?[spot.longitude,spot.latitude]:null,moved:false,saved:spot.saved});
+  report.current(away||!spot.found?{point:[Number(c[0].toFixed(6)),Number(c[1].toFixed(6))],moved:true,saved:false}:{point:[spot.longitude,spot.latitude],moved:false,saved:spot.saved});
  };
  // One grey line: what the service is doing or what to do; a small dot when the house was not found or the map failed.
  const warn=failed||(!looking&&!moved&&!!spot&&!spot.found);
  const note=failed?t('Карта не ответила. Адрес сохранится, метку поставим по нему.')
   :looking?t('Ищем дом по адресу…')
-  :warn?t('Не нашёл дом по адресу. Передвиньте карту так, чтобы метка стояла на вашем доме.')
+  :warn?t('Дом по адресу не найден. Поставьте метку на дом и сохраните.')
   :t('Двигайте карту, чтобы метка встала на дом');
  return <View style={a.box}>
   <View style={a.map}>

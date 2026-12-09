@@ -28,6 +28,7 @@ on:
       - 'docs/TESTFLIGHT.md'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: testflight-${{ github.ref }}
   cancel-in-progress: false
@@ -45,6 +46,8 @@ jobs:
           fetch-depth: 200
       - name: Look for app changes in the last 24 hours
         id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -52,7 +55,16 @@ jobs:
           fi
           count=$(git log --first-parent --since='24 hours ago' --oneline -- mobile lib | wc -l)
           echo "Commits touching the app in 24 hours: $count" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$count" -gt 0 ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
+          if [ "$count" -eq 0 ]; then echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # The cron often starts hours late, so the same commit may already have been built by hand or by the evening
+          # before (2026-12-09: cfb06b0 built twice). A commit whose «build» job already succeeded is not built again.
+          built=0
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/testflight.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=20" --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id"); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=50" --jq '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length')
+            built=$((built + n))
+          done
+          echo "Earlier successful builds of this commit: $built" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$built" -gt 0 ]; then echo "build=false" >> "$GITHUB_OUTPUT"; else echo "build=true" >> "$GITHUB_OUTPUT"; fi
 
   check:
     needs: changes

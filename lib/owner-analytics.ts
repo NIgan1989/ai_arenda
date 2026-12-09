@@ -12,6 +12,11 @@ export const ANALYTICS_PERIODS:{id:AnalyticsPeriod;label:string;days:number}[]=[
 export const DAY=86400;
 const KZ=18000,MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 const SOLD=['confirmed','completed'],LOST=['cancelled','expired','rejected'];
+// A confirmed stay that ended with no check-in and no money is a no-show, not an income (Q-064): «Вы заработали 3 500 ₸»
+// counted a guest who never came. The rows carry payment_status, paid_amount and actual_checkin from the loader.
+let NOW=0;
+const noShow=(b:Row)=>b.status==='confirmed'&&n(b.end)<=NOW&&!b.actual_checkin&&b.payment_status!=='owner_verified'&&!n(b.paid_amount);
+const isSold=(b:Row)=>SOLD.includes(b.status)&&!noShow(b);
 export const analyticsPeriod=(value:unknown):AnalyticsPeriod=>ANALYTICS_PERIODS.some(p=>p.id===value)?value as AnalyticsPeriod:'month';
 
 export type AnalyticsInput={
@@ -35,7 +40,7 @@ const cleaningCost=(j:Row,owner:string)=>j.assigned_to===owner?0:j.status==='com
 
 function money(input:AnalyticsInput,from:number,to:number,place?:string):Money{
  const m=zero(),inside=(t:unknown)=>n(t)>=from&&n(t)<to,mine=(r:Row)=>!place||r.property_id===place;
- for(const b of input.bookings)if(mine(b)&&SOLD.includes(b.status)&&inside(b.start))m.revenue+=n(b.amount);
+ for(const b of input.bookings)if(mine(b)&&isSold(b)&&inside(b.start))m.revenue+=n(b.amount);
  for(const j of input.jobs)if(mine(j)&&inside(j.start))m.cleaning+=cleaningCost(j,input.owner);
  for(const c of input.commissions)if(mine(c)&&inside(c.at))m.commission+=n(c.amount);
  if(!place)for(const p of input.plans)if(inside(p.period_start))m.autopilot+=n(p.amount);
@@ -46,12 +51,13 @@ function money(input:AnalyticsInput,from:number,to:number,place?:string):Money{
 function occupancy(input:AnalyticsInput,from:number,to:number,place?:string):number|null{
  let open=0,busy=0;
  for(const p of input.places){if(place&&p.id!==place)continue;const a=Math.max(from,n(p.created_at)),z=Math.min(to,p.archived_at?n(p.archived_at):to);if(z>a)open+=z-a;}
- for(const b of input.bookings){if(place&&b.property_id!==place)continue;if(!SOLD.includes(b.status))continue;const a=Math.max(from,n(b.start)),z=Math.min(to,n(b.end));if(z>a)busy+=z-a;}
+ for(const b of input.bookings){if(place&&b.property_id!==place)continue;if(!isSold(b))continue;const a=Math.max(from,n(b.start)),z=Math.min(to,n(b.end));if(z>a)busy+=z-a;}
  return open>0?Math.min(1,busy/open):null;
 }
 const count=(v:number)=>new Intl.NumberFormat('ru-RU').format(Math.round(v)).replace(/\s/g,' '),tenge=(v:number)=>count(v)+' ₸';
 
 export function buildOwnerAnalytics(all:AnalyticsInput,period:AnalyticsPeriod){
+ NOW=all.now;
  // «Мой дом» (a private address for home cleaning, type «home») is not a rental: neither its time nor its cleaning bills are business.
  const home=new Set(all.places.filter(p=>p.type==='home').map(p=>p.id)),rent=(list:Row[])=>list.filter(r=>!home.has(r.property_id));
  const input:AnalyticsInput={...all,places:all.places.filter(p=>!home.has(p.id)),bookings:rent(all.bookings),jobs:rent(all.jobs),commissions:rent(all.commissions),expenses:rent(all.expenses),reviews:rent(all.reviews),views:rent(all.views)};
@@ -60,11 +66,11 @@ export function buildOwnerAnalytics(all:AnalyticsInput,period:AnalyticsPeriod){
  const inPeriod=(b:Row)=>n(b.created_at)>=from&&n(b.created_at)<=to;
  // Booked and not begun yet: the money already waiting ahead.
  const upcoming=input.bookings.filter(b=>b.status==='confirmed'&&n(b.start)>to);
- const requests=input.bookings.filter(inPeriod),sold=input.bookings.filter(b=>SOLD.includes(b.status)&&n(b.start)>=from&&n(b.start)<to);
+ const requests=input.bookings.filter(inPeriod),sold=input.bookings.filter(b=>isSold(b)&&n(b.start)>=from&&n(b.start)<to);
  const lost=requests.filter(b=>LOST.includes(b.status)),cancelled=requests.filter(b=>b.status==='cancelled');
  const stayTime=sold.reduce((s,b)=>s+Math.max(0,n(b.end)-n(b.start)),0),nights=Math.round(stayTime/DAY);
  // A guest who stayed before this period and came back in it.
- const earlier=new Set(input.bookings.filter(b=>SOLD.includes(b.status)&&n(b.start)<from).map(b=>b.guest_id));
+ const earlier=new Set(input.bookings.filter(b=>isSold(b)&&n(b.start)<from).map(b=>b.guest_id));
  const repeat=new Set(sold.filter(b=>earlier.has(b.guest_id)).map(b=>b.guest_id)).size,guests=new Set(sold.map(b=>b.guest_id)).size;
  const reviews=input.reviews.filter(r=>n(r.created_at)>=from&&n(r.created_at)<to),rating=reviews.length?Math.round(reviews.reduce((s,r)=>s+n(r.rating),0)/reviews.length*10)/10:null;
  // «Показы» are kept for 30 days (property-views.ts): the year shows the last month only and says so.
