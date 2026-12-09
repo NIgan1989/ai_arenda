@@ -13,7 +13,7 @@ export type JobPlaceView = {
   where: string;
   /** «2 этаж из 9»: said next to the area of the city, so the size tiles stay in one row. */
   floor: string;
-  /** Short line for a list row or the map: «Квартира · 1 комната · 45 м²». */
+  /** Short line for a list row or the map: «Апартаменты · 1 комната · 45 м²». */
   summary: string;
   facts: PlaceFact[];
   /** Things on site that matter for cleaning: washer, iron, linen… */

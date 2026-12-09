@@ -92,3 +92,8 @@ test('у гостя бронь идёт той же нитью: его шаги 
  assert.equal(threadsSummary('guest',t),'Ваши брони: 2 · ждут вас: 2');
  assert.equal(threadsSummary('guest',[]),'Броней сейчас нет');
 });
+
+test('Q-028: оплаченная бронь до заезда — «Заезд в 14:00 · ждём гостя», без «Проживание 14:00»',()=>{
+ const [b]=ownerThreads({...owner,bookings:[owner.bookings[1]],jobs:[],aiJournal:[]},now);
+ assert.equal(b.line,'Заезд в 14:00 · ждём гостя');
+});

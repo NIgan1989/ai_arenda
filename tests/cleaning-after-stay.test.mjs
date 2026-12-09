@@ -39,7 +39,7 @@ test('the owner hears that cancelling the cleaning after a stay leaves nobody to
   await f.owner.bookingAction(f.booking,{action:'checkin'});
   await f.owner.bookingAction(f.booking,{action:'checkout'});
   const n=f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe=?").get('owner:no-cleaning-after:'+f.booking);
-  assert.match(n.body,/уборки после него нет/);
+  assert.match(n.body,/уборки нет. Закажите уборку или отметьте готовность/);
   assert.notEqual(noticeIn('en',n.body),n.body);
  }finally{f.db.close();}
 });
@@ -80,7 +80,7 @@ test('the home not ready before an arrival: the guest is not let in, the owner d
   f.db.raw.prepare("UPDATE cleaning_jobs SET status='cancelled' WHERE id='before'").run();
   f.db.raw.prepare("UPDATE bookings SET start=?,payment_status='owner_verified' WHERE id=?").run(now()-60,f.booking);
   f.db.raw.prepare("UPDATE booking_terms SET deposit_status='owner_verified' WHERE booking_id=?").run(f.booking);
-  await assert.rejects(f.owner.bookingAction(f.booking,{action:'checkin'}),/не готово/);
+  await assert.rejects(f.owner.bookingAction(f.booking,{action:'checkin'}),/ждёт уборки/);
   assert.equal(readiness(f),'awaiting_cleaning');
  }finally{f.db.close();}
 });

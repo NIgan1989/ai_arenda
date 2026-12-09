@@ -30,6 +30,7 @@ import {placePrepay} from './prepay-db';
 import {requireEvidence} from './evidence';
 import {hash as operationHash} from './operation-core';
 import {assertCalendarAvailable} from './external-calendar';
+import {gapError} from './cleaning-gap';
 import {cancellationTerms} from './cancellation';
 import {assertPilotAllowed,cleanerAdmission,readPilotPolicy,pilotPropertyVisibleSql} from './pilot-governance';
 import {mapCities} from './map-location';
@@ -1189,7 +1190,12 @@ export class RentalService {
       // Under execution the mandate and the guest's report are checked again inside the write.
       const checkinGate=this.execution?" AND t.checkin_reported_at IS NOT NULL AND EXISTS(SELECT 1 FROM property_policies pp WHERE pp.property_id=b.property_id AND pp.version=? AND pp.auto_confirm=1 AND pp.auto_assign=1 AND (pp.mandate_until=0 OR pp.mandate_until>?))":'';
       const result=await this.db.batch([this.query("UPDATE property_operations SET readiness='occupied',active_booking_id=?,version=version+1,updated_at=? WHERE property_id=? AND readiness='ready' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=? AND b.status='confirmed' AND MIN(b.start-"+CHECKIN_LEAD_SECONDS+",COALESCE(t.early_checkin_at,b.start))<=? AND b.end>? AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' AND t.actual_checkout IS NULL"+checkinGate+")",bookingId,now(),b.property_id,bookingId,now(),now(),...(this.execution?[this.execution.policyVersion,now()]:[])),this.query('UPDATE booking_terms SET actual_checkin=?,version=version+1 WHERE booking_id=? AND actual_checkin IS NULL AND EXISTS(SELECT 1 FROM property_operations WHERE property_id=? AND active_booking_id=?)',now(),bookingId,b.property_id,bookingId),this.audit(bookingId,'booking.checkin_requested')]);
-      if(!result[0].meta.changes)throw new DomainError(venueOr(b,'Жильё не готово или в нём ещё проживает другой гость.','Объект не готов или в нём ещё другие гости.'),409);return {message:venueOr(b,'Фактическое заселение подтверждено.',wordsOf(b).arriveOk+'.')};
+      if(!result[0].meta.changes){
+        // Q-088: the reason by name: a cleaning to finish, or another guest inside.
+        const state=await this.one('SELECT readiness,active_booking_id FROM property_operations WHERE property_id=?',b.property_id);
+        if(state?.active_booking_id&&state.active_booking_id!==bookingId)throw new DomainError(venueOr(b,'В жилье ещё другой гость: сначала отметьте его выезд.','В объекте ещё другие гости: сначала отметьте их уход.'),409);
+        if(['awaiting_cleaning','cleaning','inspection'].includes(state?.readiness))throw new DomainError(venueOr(b,'Жильё ждёт уборки. Закажите уборку или отметьте, что жильё убрано и готово.','Объект ждёт уборки. Закажите уборку или отметьте, что объект готов.'),409);
+        throw new DomainError(venueOr(b,'Жильё не готово или в нём ещё проживает другой гость.','Объект не готов или в нём ещё другие гости.'),409);}return {message:venueOr(b,'Фактическое заселение подтверждено.',wordsOf(b).arriveOk+'.')};
     }
     if(body.action==='dispute_checkout'){
       if(!owner)throw new DomainError('Освобождение жилья проверяет владелец.',403);
@@ -1227,7 +1233,7 @@ export class RentalService {
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:own-staff-clean:'||?,0,? FROM properties WHERE id=? AND own_staff=1 AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'». Когда ваш персонал уберёт, нажмите «Жильё готово», и следующего гостя можно будет заселить.',quickTurn?wordsOf(b).guestOut+' из «'+b.title+'». Место снова открыто для броней: перерыв на уборку вашим персоналом уже заложен между бронями.':wordsOf(b).guestOut+' из «'+b.title+'». Когда ваш персонал уберёт, нажмите «'+wordsOf(b).ready+'», и можно будет принимать следующих гостей.'),bookingId,t,b.property_id,bookingId),
         // Nobody cleans after this guest (the owner cancelled the cleaning, or none was ordered) and no own staff: the
         // owner hears it at once, since the next guest is let in only when the home is marked ready (28.11, Торайгырова 64).
-        this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:no-cleaning-after:'||?,0,? FROM properties WHERE id=? AND own_staff=0 AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted')) AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'», а уборки после него нет. Уберите сами и нажмите «Жильё готово» или создайте уборку: пока жильё не готово, следующего гостя не заселить.',wordsOf(b).guestOut+' из «'+b.title+'», а уборки после этого нет. Уберите сами и нажмите «'+wordsOf(b).ready+'» или создайте уборку.'),bookingId,t,b.property_id,b.property_id,bookingId),
+        this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:no-cleaning-after:'||?,0,? FROM properties WHERE id=? AND own_staff=0 AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted')) AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'», уборки нет. Закажите уборку или отметьте готовность: до этого следующего гостя не заселить.',wordsOf(b).guestOut+' из «'+b.title+'», а уборки после этого нет. Уберите сами и нажмите «'+wordsOf(b).ready+'» или создайте уборку.'),bookingId,t,b.property_id,b.property_id,bookingId),
         // The guest left after the cleaning's planned start: the assigned cleaner keeps the job and it simply moves to now,
         // with the same length. Only when the new time clashes with the cleaner's other work or the next stay is the
         // assignment released below, as before.
@@ -1494,6 +1500,9 @@ export class RentalService {
     const previous=await this.one("SELECT * FROM operation_receipts WHERE user_id=? AND kind='create_job' AND request_key=?",this.userId,requestKey);if(previous){if(previous.payload_hash!==digest)throw new DomainError('Ключ задания уже использован с другими условиями.',409);return JSON.parse(previous.result);}
     const {start,end}=interval(body.start,body.end), jobId=id(),result={id:jobId,message:'Задание опубликовано. Исполнители могут откликаться.'};
     await assertCalendarAvailable(this.db,p.id,start,end);
+    // Q-087: say which stay takes the time and until when the place is free, instead of the database's «booking_overlap».
+    const stay=await this.one("SELECT start,occupied_until FROM bookings WHERE property_id=? AND (status='confirmed' OR (status='requested' AND expires_at>unixepoch())) AND start<? AND occupied_until>? ORDER BY start LIMIT 1",p.id,end,start);
+    if(stay)throw new DomainError(gapError(Number(stay.start),Number(stay.occupied_until),start),409);
     if(await this.one("SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted') AND start<? AND end>?",p.id,end,start))throw new DomainError('У жилья уже есть уборка на это время.',409);
     await this.db.batch([this.query('INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,start,end,fee,description,status,assigned_to,checklist,report,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',jobId,p.id,this.userId,null,start,end,fee,description,'open',null,'[]','',now()),this.audit(jobId,'job.created'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'create_job',requestKey,digest,JSON.stringify(result),now())]);
     return result;

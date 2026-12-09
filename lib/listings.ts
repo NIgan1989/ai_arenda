@@ -5,7 +5,7 @@ import {bayInput} from './bay-plan';
 type Row=Record<string,any>;
 // Kinds of housing. The service is not only about flats: a hostel, a hotel or an apart-hotel has its own staff,
 // so for them the AI administrator does not look for executors (own_staff, see staffedTypes).
-export const propertyTypes:Record<string,string>=L({apartment:'Квартира',studio:'Студия',room:'Комната',house:'Дом',guesthouse:'Гостевой дом',hostel:'Хостел',hotel:'Гостиница',aparthotel:'Апарт-отель',resort:'База отдыха',banya:'Баня',sauna:'Сауна',banquet:'Банкетный зал',cafe:'Кафе',
+export const propertyTypes:Record<string,string>=L({apartment:'Апартаменты',studio:'Студия',room:'Комната',house:'Дом',guesthouse:'Гостевой дом',hostel:'Хостел',hotel:'Гостиница',aparthotel:'Апарт-отель',resort:'База отдыха',banya:'Баня',sauna:'Сауна',banquet:'Банкетный зал',cafe:'Кафе',
  // «Досуг», «Спорт», «Авто» (2026-11-28): places taken whole for a few hours, by the hour, with their own staff.
  loft:'Лофт',photostudio:'Фотостудия',meeting:'Конференц-зал',karaoke_room:'Караоке-кабинка',playroom:'Детская комната',gazebo:'Беседка, юрта',quest:'Квест',
  field:'Футбольное поле',court:'Корт',sporthall:'Спортзал',billiard:'Бильярд',gameclub:'Игровой клуб',
@@ -92,14 +92,14 @@ export function listingInput(b:Row){
  if(!Array.isArray(b.photos)||b.photos.length>8||b.photos.some((v:unknown)=>typeof v!=='string'||v.length>100)||new Set(b.photos).size!==b.photos.length)throw new DomainError('Можно добавить до 8 разных фотографий.');
  if(typeof b.published!=='boolean')throw new DomainError('Выберите видимость объявления.');
  const p={title:required(b.title,'Название',120),city:required(b.city,'Город',80),district:required(b.district,'Район',120),address:required(b.address,'Точный адрес',300),description:required(b.description,'Описание',2500),price:number(b.price,'Цена за сутки',100,10000000),rooms:number(b.rooms,'Комнаты',1,20),capacity:number(b.capacity,'Гости',1,maxGuests(details.type)),cleaningMinutes:number(b.cleaningMinutes,'Время уборки',0,1440),ownStaff:(typeof b.ownStaff==='boolean'?b.ownStaff:defaultOwnStaff(details.type))?1:0};
- const d={type:details.type,area:isVenue(details.type)&&!Number(details.area)?0:number(details.area,'Площадь',5,2000),beds:number(details.beds,'Спальные места',1,maxGuests(details.type)),bathrooms:number(details.bathrooms,'Санузлы',1,20),floor:number(details.floor,'Этаж',0,100),floors:number(details.floors,'Этажей в доме',1,100),checkinMethod:details.checkinMethod,amenities:[...new Set<string>(details.amenities)],pets:details.pets===true,smoking:details.smoking===true,parties:details.parties===true,
+ const d={type:details.type,area:!Number(details.area)?0:number(details.area,'Площадь',5,2000),beds:number(details.beds,'Спальные места',1,maxGuests(details.type)),bathrooms:number(details.bathrooms,'Санузлы',1,20),...(details.floor==null||details.floor===''?{}:{floor:number(details.floor,'Этаж',0,100)}),...(details.floors==null||details.floors===''?{}:{floors:number(details.floors,'Этажей в доме',1,100)}),checkinMethod:details.checkinMethod,amenities:[...new Set<string>(details.amenities)],pets:details.pets===true,smoking:details.smoking===true,parties:details.parties===true,
   // The menu of a banquet hall, as the owner writes it; other kinds keep none.
   ...(isBanquet(details.type)&&typeof details.menu==='string'&&details.menu.trim()?{menu:details.menu.trim().slice(0,1500)}:{}),
   // «Авто»: the services the place sells, each with its own minutes and price (lib/venue-services.ts).
   ...(isAuto(details.type)&&details.services!==undefined?{services:servicesInput(details.type,details.services)}:{}),
   // «Запись и живая очередь» (lib/bay-plan.ts): the boxes that take bookings, the wait for a late car, self-service.
   ...(isAuto(details.type)?bayInput(details):{})};
- if(d.floor>d.floors)throw new DomainError('Этаж не может быть выше этажности дома.');
+ if(d.floor!=null&&d.floors!=null&&d.floor>d.floors)throw new DomainError('Этаж не может быть выше этажности дома.');
  // A home needs half an hour at least to be cleaned; a place taken by the hour may be ready at once: a car bay is free
  // for the next car, a loft is tidied by its own staff in a quarter of an hour (simulation of 2026-11-28).
  if(!isHourlyVenue(d.type)&&p.cleaningMinutes<30)throw new DomainError('Время уборки: от 30 минут.');

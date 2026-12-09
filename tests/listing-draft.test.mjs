@@ -32,6 +32,8 @@ test('the draft becomes a body the listing validator accepts, and the public tex
  assert.equal(value.details.floor,4);assert.equal(body.rental.hourlyPrice,2500);assert.ok(body.rental.houseRules.includes('Курение в помещении запрещено'));
  const bare=draftListingBody(answerDraft(answerDraft(answerDraft(emptyDraft('Павлодар'),'address','Ленина 5'),'district','Центр'),'price','9000'),[],false);
  assert.equal(listingInput(bare).published,0);assert.ok(bare.description.length>=80);
+ // Q-022: what the owner did not say is not invented: no area, no floor, no «квартира» in the text.
+ const bv=listingInput(bare);assert.equal(bv.details.area,0);assert.equal(bv.details.floor,undefined);assert.equal(bv.details.floors,undefined);assert.ok(!/квартир/i.test(bare.description));
 });
 test('the owner\'s own title and text win over the generated ones',()=>{
  const {draft}=read(DRAFT_EXAMPLE),d={...draft,title:'Вид на Иртыш',description:'Свой текст'};
@@ -72,7 +74,7 @@ test('the model fills what the rules missed, checked: unknown kinds, amenities a
  const {mergeModelDraft,cleanModelListing}=lib;
  const r=read('сдаю квартирку возле гагарина парка, двушка, цена 14 тыщ, есть вайфай');
  const m=mergeModelDraft(r.draft,r.found,{type:'castle',rooms:2,capacity:4,area:999999,address:'Кутузова 10',district:'Район Центр',price:14000,amenities:['wifi','spaceship','steam'],pets:null,checkinTime:'14:00',checkoutTime:'25:00',name:null});
- assert.equal(m.draft.type,'apartment');assert.equal(m.draft.rooms,2);assert.equal(m.draft.capacity,4);assert.equal(m.draft.area,35);
+ assert.equal(m.draft.type,'apartment');assert.equal(m.draft.rooms,2);assert.equal(m.draft.capacity,4);assert.equal(m.draft.area,0);
  assert.equal(m.draft.address,'Кутузова 10');assert.equal(m.draft.price,14000);assert.ok(m.draft.amenities.includes('wifi')&&!m.draft.amenities.includes('steam'));
  assert.ok(m.found.includes('address')&&m.found.includes('price'));assert.equal(m.draft.checkoutTime,'12:00');
  assert.equal(m.draft.district,'Центр');assert.deepEqual(draftQuestions(m.draft),[]);
@@ -86,7 +88,7 @@ test('what the rules read stays theirs, the model does not overwrite it',()=>{
 test('the model\'s counts agree with what the save checks: guests from rooms get beds, limits of the kind hold',()=>{
  const {mergeModelDraft}=lib;
  const m=mergeModelDraft(emptyDraft('Павлодар'),[],{type:'apartment',rooms:3,area:3000,district:'Центр',address:'Кутузова 10',price:15000});
- assert.equal(m.draft.capacity,6);assert.equal(m.draft.beds,6);assert.equal(m.draft.area,35);
+ assert.equal(m.draft.capacity,6);assert.equal(m.draft.beds,6);assert.equal(m.draft.area,0);
  const big=mergeModelDraft(emptyDraft('Павлодар'),[],{type:'house',capacity:300});assert.ok(big.draft.capacity<=50&&big.draft.beds<=50);
  assert.doesNotThrow(()=>listingInput(draftListingBody(m.draft,[],false)));
 });

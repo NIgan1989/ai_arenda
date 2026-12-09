@@ -103,7 +103,8 @@ function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, 
   if (t.finished) return finishedLine;
   const s = t.steps[t.current], after = t.steps[t.current + 1];
   let text = s.note || (s.state === 'next' && s.at ? labelAt(s.label, s.at, now) : s.label);
-  if (after) text += ' · ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
+  // A step that begins at the same moment adds nothing: «Заезд в 10:02 · Проживание 10:02» (Q-028).
+  if (after && !(after.at && s.at && after.at === s.at)) text += ' · ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
   return text;
 }
 
@@ -131,7 +132,7 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : tr('Заявка ждёт вашего ответа') },
     { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,
-      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : labelAt(w.arrive, b.start, now) },
+      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : over ? labelAt(w.arrive, b.start, now) : labelAt(w.arrive, b.start, now) + ' · ' + tr('ждём гостя') },
     { key: 'stay', label: w.stay, by: 'guest', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined,
       note: w.guestInside },
     { key: 'checkout', label: w.leave, by: did('ИИ подтвердил выезд') ? 'ai' : 'guest', at: b.end,
