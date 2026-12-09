@@ -1133,6 +1133,7 @@ export const OWNER:Words={
  'Не получилось отправить. Попробуйте ещё раз.':['Жіберу мүмкін болмады. Қайталап көріңіз.','Could not send it. Please try again.'],
  'Отправить на проверку снова':['Қайта тексеруге жіберу','Send for review again'],
  'Проверка не пройдена':['Тексеруден өтпеді','Review not passed'],
+ 'Не прошло проверку':['Тексеруден өтпеді','Did not pass the review'],
  'Поставьте адрес на карту':['Мекенжайды картаға қойыңыз','Put the address on the map'],
  'Администратор не одобрил: {why}':['Әкімші мақұлдамады: {why}','The administrator did not approve: {why}'],
  'Администратор не одобрил объявление.':['Әкімші хабарландыруды мақұлдамады.','The administrator did not approve the listing.'],

@@ -36,13 +36,13 @@ test('after checkout the owner hands the home over once: issues need a photo or 
   await assert.rejects(saveHandover(f.owner,{bookingId:f.booking,verdict:'issues',issues:['rude']}),/Неизвестное/);
   await assert.rejects(saveHandover(f.owner,{bookingId:f.booking,verdict:'issues',issues:['smoking']}),/Добавьте фото или коротко опишите/);
   await saveStayPhoto(f.owner,'owner',{bookingId:f.booking,data:photo});
-  const r=await saveHandover(f.owner,{bookingId:f.booking,verdict:'issues',issues:['smoking','damage'],note:'Прожжён диван'});assert.match(r.message,/переданы гостю/);
+  const r=await saveHandover(f.owner,{bookingId:f.booking,verdict:'issues',issues:['smoking','damage'],note:'Прожжён диван.'});assert.match(r.message,/переданы гостю/);
   await assert.rejects(saveHandover(f.owner,{bookingId:f.booking,verdict:'ok'}),/уже отмечена/);
   await assert.rejects(saveStayPhoto(f.owner,'owner',{bookingId:f.booking,data:photo}),/пока приёмка не отмечена/);
   assert.match(note(f,'guest','guest:handover:'+f.booking),/владелец отметил: курение, поломка или порча\. «Прожжён диван»\. Если не согласны, нажмите «Есть проблема»/);
   assert.equal(f.db.raw.prepare('SELECT read FROM notifications WHERE user_id=? AND dedupe=?').get('owner','owner:handover-ask:'+f.booking).read,1);
   const seen=(await f.guest.roleState('guest',{catalog:false})).bookings.find(b=>b.id===f.booking);
-  assert.deepEqual(seen.handover.issues,['smoking','damage']);assert.equal(seen.handover_photos,1);assert.equal(seen.handover.note,'Прожжён диван');assert.equal(handoverState(seen,now()),'done');
+  assert.deepEqual(seen.handover.issues,['smoking','damage']);assert.equal(seen.handover_photos,1);assert.equal(seen.handover.note,'Прожжён диван.');assert.equal(handoverState(seen,now()),'done');
  }finally{f.db.close();}
 });
 

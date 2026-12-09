@@ -125,8 +125,8 @@ export function guestPin(b: Row, now: number, paymentMode?: string): { label: st
   const step = guestStep(b, now, paymentMode);
   if (step?.id === 'pay') return { label: tr('Оплатить'), tone: 'pending' };
   if (step?.id === 'checkin') return { label: wordsOf(b).canIn, tone: 'booked' };
-  if (b.terms?.actual_checkin || b.terms?.checkin_reported_at) return { label: tr('Вы здесь до {v}',{v:clock(b.end)}), tone: 'booking' };
-  // Not today: the day too («Заезд 6 дек. 19:17»), the pin of a stay two days ahead must not read as tonight's.
+  // Not today: the day too («Заезд 6 дек. 19:17», «Вы здесь до 10 дек. 12:00»), a pin must not read as tonight's (Q-112).
   const day = (at: number) => dateText(at * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
+  if (b.terms?.actual_checkin || b.terms?.checkin_reported_at) return { label: tr('Вы здесь до {v}',{v:(day(b.end) === day(now) ? '' : day(b.end) + ' ') + clock(b.end)}), tone: 'booking' };
   return { label: wordsOf(b).arrive + ' ' + (day(b.start) === day(now) ? '' : day(b.start) + ' ') + clock(b.start), tone: 'booking' };
 }

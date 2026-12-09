@@ -95,7 +95,18 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
   <View style={h.grow}><Text numberOfLines={1} style={h.eventTitle}>{title}</Text><Text numberOfLines={2} style={h.note}>{note}</Text></View><Text style={f.arrow}>›</Text>
  </Pressable>;
  const home=isHome(flat.details?.type);
+ // A refused check stays on the object itself (Q-075, 2026-12-09): the administrator's reason and the way to send it again,
+ // not only in the list of objects that the menu no longer opens.
+ const refused=flat.review_refused!=null;
+ async function resend(){
+  if(busy)return;setBusy(true);setSaid(null);
+  try{const v=await request('/api/operations/reviews/request',{propertyId:flat.id,reference:(flat.published?'Проверка нового адреса':'Показать гостям после проверки')+': «'+flat.title+'»'},undefined,undefined,'owner');setSaid({text:v?.message||tr('Отправлено на проверку. Мы напишем, когда администратор посмотрит.'),error:false});await onChanged();}
+  catch(error){setSaid({text:error instanceof Error?error.message:tr('Не получилось отправить. Попробуйте ещё раз.'),error:true});}
+  finally{setBusy(false);}
+ }
+ const refusal=refused?<View style={f.refused}><Text style={f.refusedTitle}>{tr('Проверка не пройдена')}</Text><Text style={h.note}>{flat.review_refused?tr('Администратор не одобрил: {why}',{why:String(flat.review_refused)}):tr('Администратор не одобрил объявление.')} {tr('Исправьте и отправьте на проверку снова.')}</Text>{!said&&<Action title={tr('Отправить на проверку снова')} onPress={()=>void resend()}/>}{!!said&&<Text accessibilityLiveRegion="polite" style={[h.note,said.error&&{color:C.danger}]}>{said.text}</Text>}</View>:null;
  if(home||tab==='today')return <View style={f.panel}>
+  {refusal}
   {view.waiting.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Ждут ответа')}</Text>{view.waiting.map(e=>entry(e,e.kind==='job'?tr('Уборка {when}',{when:words(e.start)}):stayWords(flat.details?.type).arrive+' '+words(e.start)))}</>}
   <Text accessibilityRole="header" style={f.heading}>{tr('Сегодня')}</Text>
   {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}
@@ -149,7 +160,7 @@ const f=StyleSheet.create({
  tab:{flexGrow:1,flexShrink:1,minHeight:H.touch,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,borderRadius:R.md,paddingHorizontal:8},tabOn:{backgroundColor:C.surface},
  tabText:{...type.label,color:C.inkSoft,fontWeight:'500'},tabTextOn:{color:C.ink,fontWeight:'600'},
  count:{minWidth:16,height:16,borderRadius:R.full,paddingHorizontal:4,backgroundColor:C.danger,alignItems:'center',justifyContent:'center'},countText:{...type.caption,color:C.onAccent,fontWeight:'600'},
- panel:{gap:8},heading:{...type.label,color:C.muted,fontWeight:'600',marginTop:4},
+ panel:{gap:8},refused:{gap:8,padding:12,borderRadius:T.radius.md,backgroundColor:C.dangerSoft,borderWidth:StyleSheet.hairlineWidth,borderColor:C.danger},refusedTitle:{...type.label,color:C.danger,fontWeight:'700'},heading:{...type.label,color:C.muted,fontWeight:'600',marginTop:4},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:H.field,paddingVertical:8,paddingHorizontal:12,borderRadius:R.lg,backgroundColor:C.surfaceAlt},arrow:{...type.title,color:C.muted},
  facts:{borderWidth:1,borderColor:C.line,borderRadius:R.lg,backgroundColor:C.surface},fact:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingVertical:12,paddingHorizontal:16},factLine:{borderTopWidth:1,borderTopColor:C.line},factValue:{...type.label,color:C.ink,fontWeight:'600',textAlign:'right',flexShrink:1},
  advice:{gap:8,padding:16,borderWidth:1,borderColor:C.line,borderRadius:R.lg,backgroundColor: C.surfaceAlt},adviceTitle:{...type.label,color:C.ink,fontWeight:'600'},

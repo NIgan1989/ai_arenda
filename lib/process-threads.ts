@@ -1,3 +1,4 @@
+import { homeOrderOf } from './home-cleaning';
 import {L,forms,t as tr} from './i18n';
 // «Нити» автопилота: каждая бронь, уборка и задание — нить шагов от начала до конца и шаг, на котором дело сейчас.
 // Блок «Автопилот» в шторке карты показывает их при входе, чтобы было видно, как дела идут без человека.
@@ -217,7 +218,8 @@ export function jobThread(j: Row, data: Row, now: number): ProcessThread {
   const got = paid && (!!j.payment_received_at || !!j.guarantee || !Number(j.fee));
   const took = did('Автопилот взял уборку');
   // After guests the one who pays is the owner; «заказчик» only for a home order (cleaner audit 2026-12-02: three words for one person).
-  const home = j.booking_id === null && j.owner_id !== userId;
+  // A cleaning the owner ordered for an object without a booking is still the owner's (Q-126, 2026-12-09).
+  const home = j.booking_id === null && j.owner_id !== userId && !!homeOrderOf(j.description);
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'apply', label: tr('Отклик'), by: took ? 'ai' : 'you', at: application?.created_at, note: application || isMine ? (took ? tr('Автопилот откликнулся за вас') : tr('Отклик отправлен')) : tr('Можно откликнуться') },
     { key: 'assigned', label: tr('Назначено'), by: 'owner', note: isMine ? tr('Вас назначили') : tr('Ждём решения владельца') },
