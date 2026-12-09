@@ -43,14 +43,16 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
     assert.doesNotMatch(text, /title=\{t\('(Надёжность|Что сделал ИИ|Тариф и автопилот)'\)\}[^\n]*onPress=\{\(\)=>go/, 'no separate rows for what the three rows hold');
     // The owner's autopilot is its own screen (journal and rules in tabs), the performer's journal lives in its plan screen.
     assert.match(text, /view==='autopilot'&&\(owner\|\|worker\)&&<ScreenGuard [^\n]*owner\?<OwnerAutopilot [^\n]*journal=\{journal\}[^\n]*:<NativeAutopilotPlan [^\n]*journal=\{journal\}/);
-    assert.match(text, /active!=='guest'&&<Row icon="shanyrak" tint=\{ink\} title=\{t\('Автопилот'\)\}/);
+    // The owner's map is the feed of things to do (OwnerFeed.tsx, 2026-12-09): the autopilot is a row of the feed and the bell
+    // left the plate, so the owner's menu has «Уведомления» in the place where the cleaner's has «Автопилот».
+    assert.match(text, /active!=='guest'&&\(active==='owner'\?<Row icon="bell" tint=\{ink\} title=\{t\('Уведомления'\)\}[^\n]*?:<Row icon="shanyrak" tint=\{ink\} title=\{t\('Автопилот'\)\}/);
     const pilot = read('mobile/src/OwnerAutopilot.tsx');
     assert.match(pilot, /<AiJournal [^\n]*icons\/><\/Group>:<NativeDecisionRules /);
     // The profile opens with the reliability card: the score, its word and up to three facts.
     assert.match(text, /view==='profile'&&<>\s*<View accessible accessibilityLabel=\{[^\n]*scoreText,trustLabel/);
     assert.match(text, /view==='settings'&&[\s\S]*title=\{t\('Данные и безопасность'\)\} onPress=\{\(\)=>go\('safety'\)\}\/>\{join\.map/);
-    assert.match(text, /'properties'\]:\['jobs'\]/, "the owner's objects and the cleaner's search for jobs live on the map");
-    assert.doesNotMatch(text, /title=\{t\('Уведомления'\)\}/, 'no row for the notices in the menu: the bell is on the map');
+    assert.match(text, /'properties','bookings','cleaning','calendar'\]:\['jobs'\]/, "the owner's objects, bookings, cleanings and calendar and the cleaner's search for jobs live on the map");
+    assert.equal(text.match(/title=\{t\('Уведомления'\)\}/g)?.length, 1, 'the only row for the notices is the owner\'s: the others have the bell on the map');
     // A page of the menu gives its name and «‹» to the sheet's own head (one head per sheet); without that head it draws its own.
   assert.match(text, /\{!onHead&&!!view&&view!=='notices'&&/);
   assert.match(read('mobile/App.tsx'), /<AccountControl onHead=\{setMenuHead\}/);
@@ -65,6 +67,6 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
   }
   assert.match(read('mobile/src/WorkspaceNavigation.tsx'), /Чаты, непрочитанных: /);
   assert.match(read('mobile/App.tsx'), /<MapChatsButton busy=\{busy\} unread=\{unread\}/);
-  assert.match(read('mobile/App.tsx'), /chats=\{<><MapNoticesButton busy=\{busy\} unread=\{newNotices\} onPress=\{\(\)=>\{setMenuStart\('notices'\);openPage\('account'\);\}\}\/><MapChatsButton /);
+  assert.match(read('mobile/App.tsx'), /chats=\{<>[^\n]*?\{selectedRole!=='owner'&&<MapNoticesButton busy=\{busy\} unread=\{newNotices\} onPress=\{\(\)=>\{setMenuStart\('notices'\);openPage\('account'\);\}\}\/>\}<MapChatsButton /);
   assert.match(read('mobile/src/WorkspaceNavigation.tsx'), /Уведомления, новых: /);
 });
