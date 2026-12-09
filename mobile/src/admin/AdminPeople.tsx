@@ -35,8 +35,13 @@ function Pages({page,total,limit,onPage}:{page:number;total:number;limit:number;
  </View>;
 }
 
+// The search, the tab and the page of «Люди» outlive a visit to a person (Q-108, 2026-12-09): after blocking someone the
+// administrator comes back to the same list, not to the first page of everyone.
+type PeopleRole=''|'guest'|'owner'|'cleaner'|'blocked';
+const kept:{role:PeopleRole;search:string;page:number}={role:'',search:'',page:0};
 export function Users({go}:Nav){
- const [role,setRole]=useState<''|'guest'|'owner'|'cleaner'|'blocked'>(''),[search,setSearch]=useState(''),[page,setPage]=useState(0);
+ const [role,setRoleNow]=useState<PeopleRole>(kept.role),[search,setSearchNow]=useState(kept.search),[page,setPageNow]=useState(kept.page);
+ const setRole=(v:PeopleRole)=>{kept.role=v;setRoleNow(v);},setSearch=(v:string)=>{kept.search=v;setSearchNow(v);},setPage=(v:number)=>{kept.page=v;setPageNow(v);};
  const blocked=role==='blocked';
  const d=useAdmin(blocked?null:'users?'+new URLSearchParams({role,search,page:String(page)}).toString()),r=useAdmin('restrictions');
  const held:Row[]=r.data?.restrictions||[],heldIds=new Set(held.map(x=>x.user_id));

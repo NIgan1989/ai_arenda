@@ -8,7 +8,7 @@ import {PopRow,PopSheet,SheetPane} from './src/PopSheet';
 import {LegalAccept,type LegalState} from './src/LegalAccept';
 import {JobPhotos,JobPhotoPair,JobRating,DamageClaim} from './src/JobPhotos';
 import {groupRecords,recordGroupLabels,recordGroup} from '../lib/record-groups';
-import {isLiveApplication} from '../lib/application-status';
+import {isLiveApplication,canReapply} from '../lib/application-status';
 import {receiptMemo,guestMemo} from '../lib/payout-words';
 import {bookingTab,bookingTabs,ownerRequestTab,ownerRequestTabs} from '../lib/booking-filters';
 import {historyOf,pruneHistory,splitAt} from '../lib/conversation-history';
@@ -343,7 +343,7 @@ function Chat(){
   function raiseIssue(kind:'job'|'booking',entityId:string,role:Role){
     const endpoint=(kind==='job'?'jobs/':'bookings/')+entityId;
     const open=(data.administrator?.issues||[]).find((i:Row)=>i.status==='open'&&i.entity_kind===kind&&i.entity_id===entityId&&i.opened_by===userId);
-    const lead=open?tr('Обращение уже открыто: «{v}». ИИ-администратор следит за ответом. Что добавить?',{v:String(open.description).slice(0,200)}):kind==='job'?tr('Что произошло? Сообщение получит другой участник задания.'):tr('Что произошло? Сообщение получит другая сторона бронирования.');
+    const lead=open?tr('Обращение уже открыто: «{v}». ИИ-администратор следит за ответом. Что добавить?',{v:String(open.description).slice(0,200)}):kind==='job'?tr('Что произошло? Сообщение увидят другой участник задания и администратор сервиса.'):tr('Что произошло? Сообщение увидят другая сторона брони и администратор сервиса.');
     setActor(role);pop(tr('Есть проблема'),'issue',{endpoint,lead,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});
   }
   // A booking, a cleaning or a task opened from the map, the calendar or a link: the sheet shows that one card and what
@@ -1017,7 +1017,7 @@ function Chat(){
           // Nowhere to pay yet: the way to say it is one tap away (cleaner audit 2026-12-02: «Меню, «Настройки»…» as text).
           assigned&&!owner&&j.status==='completed'&&!j.settled_at&&j.fee>0&&!data.payout&&{title:tr('Указать Kaspi'),kind:'main',onPress:()=>{dropSheets();setMenuStart('payout');openPage('account');}},
           assigned&&j.status==='completed'&&!j.settled_at&&!j.guarantee&&j.fee>(j.settlement_paid||0)&&{title:tr('Не получил оплату'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'issue',issue:'Исполнитель не получил оплату '+money(j.fee-(j.settlement_paid||0))+' за уборку.'},tr('Сообщить, что оплата за уборку не пришла'),'my-jobs',tr('Владелец и администратор сервиса получат сообщение.'))},
-          !owner&&j.status==='open'&&!applied&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
+          !owner&&j.status==='open'&&!applied&&(!application||canReapply(application.status))&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
           !owner&&j.status==='open'&&application?.status==='pending'&&{title:tr('Отозвать отклик'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'withdraw'},tr('Отозвать отклик на эту уборку'),'jobs')},
           // After guests the performer never decides that the guest left (2026-11-28): the owner or the owner's autopilot
           // confirms the checkout and the performer gets «Можно начинать». At the door the performer only says what they see.

@@ -55,6 +55,25 @@ test('a late checkout still releases the cleaner when the new time clashes with 
  }finally{f.db.close();}
 });
 
+test('a guest who leaves a day early: the searched cleaning moves up, an assigned cleaner keeps the time and hears it (Q-110)',async()=>{
+ const f=await fixture();try{
+  const t=now();
+  f.db.raw.prepare('UPDATE bookings SET start=?,"end"=?,occupied_until=? WHERE id=?').run(t-7200,t+86400,t+86400+5400,f.booking);
+  f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to=NULL,status='open',start=?,end=? WHERE id=?").run(t+86400,t+86400+5400,f.job.id);
+  await f.owner.bookingAction(f.booking,{action:'checkout'});
+  const j=job(f);assert.equal(j.status,'open');
+  assert.ok(j.start>=t-5&&j.start<t+86400-900,'the cleaning moved up to the checkout (or the next morning at night)');assert.equal(j.end-j.start,f.db.raw.prepare('SELECT cleaning_minutes FROM properties WHERE id=?').get(f.property).cleaning_minutes*60);
+ }finally{f.db.close();}
+ const g=await fixture();try{
+  const t=now();
+  g.db.raw.prepare('UPDATE bookings SET start=?,"end"=?,occupied_until=? WHERE id=?').run(t-7200,t+86400,t+86400+5400,g.booking);
+  g.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to='cleaner',status='assigned',start=?,end=? WHERE id=?").run(t+86400,t+86400+5400,g.job.id);
+  await g.owner.bookingAction(g.booking,{action:'checkout'});
+  const j=job(g);assert.equal(j.status,'assigned');assert.equal(j.start,t+86400);
+  assert.match(note(g,'cleaner','cleaner:checkout-early:%').body,/уже освободил/);
+ }finally{g.db.close();}
+});
+
 test('the cleaner at the door only says what they see; the owner confirms the checkout and the cleaner hears «Можно начинать»',async()=>{
  const f=await fixture();try{
   endedStay(f,300);

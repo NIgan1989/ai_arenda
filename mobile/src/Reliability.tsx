@@ -9,7 +9,7 @@ const F=T.font,R=T.radius;
 export const LABELS=/* i18n */['Новый участник','Надёжность отличная','Надёжность хорошая','Есть замечания'];
 // The facts come from the server in Russian too (lib/reliability.ts); tLine finds them here with {n} for the number.
 export const FACTS=/* i18n */['{n} проживание','{n} проживания','{n} проживаний','споров при выезде: {n}','отмен после подтверждения: {n}','телефон подтверждён',
- '{n} уборка','{n} уборки','{n} уборок','оценка заказчиков {n}','срывов: {n}','возвратов на доработку: {n}','без срывов',
+ '{n} уборка','{n} уборки','{n} уборок','средняя оценка {n}','срывов: {n}','возвратов на доработку: {n}','без срывов',
  'отвечает на {n}% заявок','{n} завершённая бронь','{n} завершённые брони','{n} завершённых броней','отмен владельцем: {n}','оценка гостей {n}'];
 // The reliability rating: a score out of five with what it is made of.
 export function ReliabilityBadge({value,title,compact=false,subtleAttention=false}:{value?:Reliability|null;title?:string;compact?:boolean;subtleAttention?:boolean}){

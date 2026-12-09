@@ -95,7 +95,7 @@ export const SERVER:Words={
  'Выберите тип сообщения.':['Хабарлама түрін таңдаңыз.','Choose the type of message.'],
  'Жалоба уже зарегистрирована.':['Шағым тіркелген.','The complaint is already registered.'],
  'Слишком много жалоб. Повторите позже.':['Шағым тым көп. Кейінірек қайталаңыз.','Too many complaints. Try again later.'],
- 'Жалоба зарегистрирована. Оператор сможет рассмотреть её в очереди безопасности.':['Шағым тіркелді. Оператор оны қауіпсіздік кезегінде қарайды.','The complaint is registered. An operator will review it in the safety queue.'],
+ 'Жалоба отправлена администратору. Ответ придёт в уведомления.':['Шағым әкімшіге жіберілді. Жауап хабарламаларға келеді.','The complaint went to the administrator. The answer will come to your notifications.'],
  'Подтвердите завершение выбранных сеансов.':['Таңдалған сеанстарды аяқтауды растаңыз.','Confirm ending the chosen sessions.'],
  'Выберите сеанс.':['Сеансты таңдаңыз.','Choose a session.'],
  'Сеанс уже завершён или недоступен.':['Сеанс аяқталған немесе қолжетімсіз.','The session is already ended or not available.'],

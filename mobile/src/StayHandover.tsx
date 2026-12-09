@@ -90,7 +90,8 @@ export function handoverLine(h:Handover|null|undefined,silent:boolean,guest=fals
  const w=stayWords(kind),venue=w!==stayWords(),head=guest?t('Владелец {afterLeave}',{afterLeave:w.afterLeave}):venue?t('После гостей'):t('Жильё после гостя');
  if(!h)return silent?t('{head}: без замечаний.',{head}):'';
  if(h.verdict==='ok')return t('{head}: всё хорошо.',{head});
- const what=h.issues.map(code=>handoverIssueText(code,venue)).join(', ').toLowerCase()+(h.note?'. «'+h.note+'»':'')+'.';
+ // «…порча. «Разбит плафон». Не согласны…»: the person's own full stop is not doubled after the quote (Q-114).
+ const what=h.issues.map(code=>handoverIssueText(code,venue)).join(', ').toLowerCase()+(h.note?'. «'+h.note.replace(/\.+$/,'')+'»':'')+'.';
  return guest?t('Владелец отметил {afterLeave}: {what} Не согласны — «Есть проблема» в «Ещё».',{afterLeave:w.afterLeave,what}):head+': '+what;
 }
 

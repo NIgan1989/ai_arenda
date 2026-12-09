@@ -4,7 +4,7 @@ import {View,Text,Switch,Share,Pressable} from 'react-native';
 import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {C} from '../styles';
-import {useAdmin,Said,Loading,Tabs,Line,Sum,Big,Note,Title,Empty,Link,Bottom,TextSheet,FormSheet,money,day,when,percent,monthName,today,type Row,type Field} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,Sum,Big,Note,Title,Empty,Link,Bottom,TextSheet,FormSheet,money,day,when,percent,monthName,monthIn,today,type Row,type Field} from './kit';
 import type {Go} from './AdminHub';
 
 // Деньги: «Доход и балансы», «Бухгалтерия», «Финансист» (board mobbin/admin). One big number on top of each page,
@@ -79,14 +79,14 @@ export function Accounting(_:Nav){
   <Big label={t('К уплате в бюджет')} value={money(tot.due)} red={tot.overdue>0} note={tot.overdue?t('Просрочено {v}',{v:money(tot.overdue)}):tot.next?t('Ближайший срок {v}',{v:day(Date.parse(tot.next.due+'T00:00:00Z')/1000)}):t('Сроков пока нет')}/>
   <Group title={t('Налоги и взносы')}>{obl.length?obl.map(o=><Line key={o.key} icon="file" dot={o.status==='overdue'?'red':o.status==='paid'?'grey':undefined} title={o.name} note={t('{a} · срок {b}',{a:o.period,b:o.due})+(o.form?' · '+o.form:'')} value={o.status==='paid'?t('оплачено'):money(o.left)} onPress={o.left>0?()=>setPaying(o):undefined}/>):<Line title={t('Начислений пока нет')} note={t('Появятся с первой выручкой или зарплатой')}/>}</Group>
   <Group title={t('Для бухгалтера')}>
-   <Line icon="send" title={t('Выгрузка для 1С')} note={t('Продажи, поступления и платежи за {v}',{v:monthName(x.now)})} onPress={()=>void exportCsv()}/>
+   <Line icon="send" title={t('Выгрузка для 1С')} note={t('Продажи, поступления и платежи за {v}',{v:monthIn(x.now)})} onPress={()=>void exportCsv()}/>
    <Line icon="check" title={t('Сверка с выпиской Kaspi Pay')} note={t('Вставьте выписку, сервис найдёт расхождения')} onPress={()=>setPasting(true)}/>
   </Group>
   {!!result&&<Group title={t('Сверка · {v}',{v:monthName(result.month)})}><Line title={t('Совпало')} value={String(result.matched)}/><Line dot={result.bankOnly?.length?'red':undefined} title={t('Есть только в банке')} value={String(result.bankOnly?.length||0)}/><Line dot={result.serviceOnly?.length?'red':undefined} title={t('Есть только в сервисе')} value={String(result.serviceOnly?.length||0)}/></Group>}
   <Group title={t('Год')}><Line title={t('Прибыль {v}',{v:x.profit?.year||''})} value={money(x.profit?.profit)}/><Line title={t('КПН')} value={money(x.profit?.cit)}/><Line title={t('Порог НДС')} note={x.vat?.registered?t('Плательщик НДС'):t('Выручка за год {v}',{v:money(x.vat?.yearRevenue)})} value={Math.round((x.vat?.share||0)*100)+'%'} dot={(x.vat?.share||0)>=.8?'red':undefined}/></Group>
   <Group title={t('Оплачено')}>{paid.length?paid.slice(0,20).map(p=><Line key={p.id||p.bank_ref+p.tax} title={p.name||p.tax} note={[p.period,p.paid_on||p.month,p.bank_ref].filter(Boolean).join(' · ')} value={money(p.amount)}/>):<Empty text={t('Платежей пока нет')}/>}</Group>
   <FormSheet visible={!!paying&&!payment} title={paying?.name||''} note={t('Осталось {v}',{v:money(paying?.left||0)})} fields={[{key:'amount',label:t('Сумма, ₸'),numeric:true},{key:'bankRef',label:t('Номер платёжки')},{key:'paidOn',label:t('Дата, ГГГГ-ММ-ДД')}]} initial={{amount:String(paying?.left||''),bankRef:'',paidOn:today()}} button={t('Дальше')} onClose={()=>setPaying(null)} onSubmit={v=>setPayment(v)}/>
-  <TextSheet visible={pasting} title={t('Выписка Kaspi Pay')} note={t('Вставьте строки выписки за {v} (CSV).',{v:monthName(x.now)})} placeholder={t('Дата;Сумма;Назначение…')} button={t('Сверить')} busy={d.busy} onClose={()=>setPasting(false)} onSubmit={async v=>{setPasting(false);const r=await d.save('accounting/reconcile',{month:x.now,statement:v},false);if(r)setResult(r);}}/>
+  <TextSheet visible={pasting} title={t('Выписка Kaspi Pay')} note={t('Вставьте строки выписки за {v} (CSV).',{v:monthIn(x.now)})} placeholder={t('Дата;Сумма;Назначение…')} button={t('Сверить')} busy={d.busy} onClose={()=>setPasting(false)} onSubmit={async v=>{setPasting(false);const r=await d.save('accounting/reconcile',{month:x.now,statement:v},false);if(r)setResult(r);}}/>
   <Said error={d.error} note={d.note}/>
  </View>;
 }
