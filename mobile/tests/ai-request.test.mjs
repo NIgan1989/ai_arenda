@@ -221,7 +221,7 @@ test('rooms and the type of home are read, shown and sent, never dropped', () =>
   assert.deepEqual(parse('студия на 3 часа').draft.kinds, ['studio']);
   // "Квартира" is how guests say "жильё": it narrows nothing.
   assert.deepEqual(parse('квартира на сутки').draft.kinds, []);
-  assert.equal(homeWords({kinds: ['studio', 'apartment'], rooms: '3+'}), 'студия или квартира, от 3 комн.');
+  assert.equal(homeWords({kinds: ['studio', 'apartment'], rooms: '3+'}), 'студия или апартаменты, от 3 комн.');
 });
 
 test('the types of home are the ones owners choose from', async () => {

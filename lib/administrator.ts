@@ -63,7 +63,8 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
    else bookingTask(b,'checkout',home(b.end<=t?'Просрочен выезд':'Подготовиться к выезду',b.end<=t?'Время брони вышло':'Скоро '+w.leaveLow),home(subject+' · отметьте, когда гость уедет',subject+' · '+w.leaveLow+' подтверждается отдельно'),b.end,undefined,b.end<=t);
   }
   // Own staff cleans this property: no cleaning task for executors is expected.
-  if(!Number(p?.own_staff)&&!data.jobs.some((j:Row)=>j.booking_id===b.id&&j.status!=='cancelled'))add(b,'booking','missing-cleaning',owner,'owner','Запланировать уборку после выезда',subject+' · связанного задания нет; проверьте стоимость и создайте уборку',b.end,2);
+  // Once the guest is out the place's own «ждёт уборки» task speaks for it (Q-089): one notice, not two about one home.
+  if(!Number(p?.own_staff)&&!terms.actual_checkout&&!data.jobs.some((j:Row)=>j.booking_id===b.id&&j.status!=='cancelled'))add(b,'booking','missing-cleaning',owner,'owner','Запланировать уборку после выезда',subject+' · связанного задания нет; проверьте стоимость и создайте уборку',b.end,2);
  }
  for(const j of data.jobs||[]){
   const subject=properties.get(j.property_id)?.title||'Жильё',base=data.bookings.find((b:Row)=>b.id===j.booking_id);
@@ -95,7 +96,7 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
  // would ever make it ready again, so the owner is told what to do.
  for(const p of data.properties||[]){
   if(p.readiness!=='awaiting_cleaning'||(data.jobs||[]).some((j:Row)=>j.property_id===p.id&&['open','assigned','in_progress','submitted'].includes(j.status)))continue;
-  add({id:p.id,property_id:p.id},'property','not-ready',owner,'owner','Отметить жильё готовым',(p.title||'Жильё')+' · ждёт уборки, а задания на уборку нет. Создайте уборку или нажмите «Жильё готово» в правилах жилья',t,2);
+  add({id:p.id,property_id:p.id},'property','not-ready',owner,'owner','Жильё ждёт уборки',(p.title||'Жильё')+' · гость выехал, уборки нет. Закажите уборку или отметьте готовность в карточке брони',t,2);
  }
  for(const issue of data.issues||[]){
   if(issue.status!=='open')continue;

@@ -70,7 +70,7 @@ export type ChipId = 'now' | 'night' | 'daily' | 'hourly' | 'weekend' | 'evening
 // Types of home a guest can ask for, as lib/listings.ts names them (propertyTypes). Kept here so this file stays
 // free of server code; mobile/tests/ai-request.test.mjs checks that the two lists match.
 export const HOME_KINDS: Record<string, string> = L({
-  apartment: 'Квартира', studio: 'Студия', room: 'Комната', house: 'Дом',
+  apartment: 'Апартаменты', studio: 'Студия', room: 'Комната', house: 'Дом',
   guesthouse: 'Гостевой дом', hostel: 'Хостел', hotel: 'Гостиница', aparthotel: 'Апарт-отель', resort: 'База отдыха',
   banya: 'Баня', sauna: 'Сауна',
   banquet: 'Банкетный зал', cafe: 'Кафе',

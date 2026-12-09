@@ -9,7 +9,7 @@ test('money: revenue from sold stays, costs from cleanings, commission, plan and
  const {buildOwnerAnalytics}=await load('owner-analytics'),t=now(),i=base(t);
  i.bookings=[
   {id:'1',property_id:'a',guest_id:'g1',start:t-5*DAY,end:t-3*DAY,amount:30000,status:'completed',created_at:t-9*DAY},
-  {id:'2',property_id:'a',guest_id:'g2',start:t-2*DAY,end:t-1*DAY,amount:15000,status:'confirmed',created_at:t-4*DAY},
+  {id:'2',property_id:'a',guest_id:'g2',start:t-2*DAY,end:t-1*DAY,amount:15000,status:'confirmed',created_at:t-4*DAY,payment_status:'owner_verified'},
   {id:'3',property_id:'b',guest_id:'g3',start:t-2*DAY,end:t-1*DAY,amount:99000,status:'cancelled',created_at:t-4*DAY},
   {id:'4',property_id:'b',guest_id:'g1',start:t-40*DAY,end:t-39*DAY,amount:20000,status:'completed',created_at:t-45*DAY},
  ];
@@ -30,6 +30,15 @@ test('money: revenue from sold stays, costs from cleanings, commission, plan and
  assert.equal(r.places[0].id,'a');assert.equal(r.places[0].revenue,45000);
  assert.equal(r.trend.length,6);assert.equal(r.trend.reduce((s,m)=>s+m.revenue,0)>=45000,true);
  assert.ok(r.advice.length>=1&&r.advice.length<=3);
+});
+
+test('Q-064: a confirmed stay with no money and no check-in after its end is not income',async()=>{
+ const {buildOwnerAnalytics}=await load('owner-analytics'),t=now(),i=base(t);
+ i.bookings=[
+  {id:'n',property_id:'a',guest_id:'g1',start:t-2*DAY,end:t-DAY,amount:3500,status:'confirmed',created_at:t-3*DAY},
+  {id:'p',property_id:'a',guest_id:'g2',start:t-DAY,end:t+DAY,amount:10250,status:'confirmed',created_at:t-3*DAY,actual_checkin:t-DAY},
+ ];
+ const r=buildOwnerAnalytics(i,'month');assert.equal(r.money.revenue,10250);assert.equal(r.stays.sold,1);
 });
 
 test('advice speaks plainly when there is nothing yet',async()=>{

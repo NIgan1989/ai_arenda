@@ -57,7 +57,7 @@ export function placeWords(p:Row):PlaceWords{
  const bed=type==='hostel'&&Number(p.capacity)<=1;
  return {kind:bed?(name||t('Хостел'))+'\n'+t('Место в общем номере · цена за одного гостя'):(name||t('Жильё'))+t(' · {rooms} комн.',{rooms:p.rooms})+area+'\n'+t('До {capacity} гостей',{capacity:p.capacity})+(beds?' · '+beds+' '+forms(beds,'спальное место','спальных места','спальных мест'):''),
   terms:[t('Заезд: {from} · выезд: {to}',{from:clock(policy.checkin_minutes??840),to:clock(policy.checkout_minutes??720)}),how||t('Способ заезда уточняется'),
-   ...(d.floor!==undefined||d.bathrooms?[[d.floor!==undefined?t('Этаж {floor} из {floors}',{floor:d.floor,floors:d.floors}):'',d.bathrooms?t('санузлы: {bathrooms}',{bathrooms:d.bathrooms}):''].filter(Boolean).join(' · ')]:[])],
+   ...(d.floor!=null||d.bathrooms?[[d.floor!=null?(d.floors?t('Этаж {floor} из {floors}',{floor:d.floor,floors:d.floors}):t('Этаж {floor}',{floor:d.floor})):'',d.bathrooms?t('санузлы: {bathrooms}',{bathrooms:d.bathrooms}):''].filter(Boolean).join(' · ')]:[])],
   // One price a unit and its word (guest audit 2026-12-02: «11 750 ₸ за 1 сутки» on the card, «12 000 ₸ / ночь» here, nothing said which is which).
   extra:[...(deposit?[deposit]:[]),...(!bed&&Number(p.price)>0?[t('{price} / сутки',{price:money(p.price)})]:[]),...(policy.hourly_price?[t('{price} / ч · от {min} ч',{price:money(policy.hourly_price),min:policy.min_hours})]:[]),...(policy.nightly_price?[t('{price} / ночь, тариф «На ночь»',{price:money(policy.nightly_price)})]:[])],
   rulesTitle:t('Правила проживания'),// Strict house rules without the word «вечеринки» (the owner's rule for every text).
