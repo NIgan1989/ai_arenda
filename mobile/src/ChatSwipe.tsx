@@ -65,7 +65,7 @@ function SwipeIcon({icon}:{icon:SwipeAction['icon']}){
  const c=C.onAccent,l=2;
  if(icon==='check')return <View style={s.icon}><View style={{position:'absolute',left:7,top:2,width:9,height:16,borderRightWidth:2.5,borderBottomWidth:2.5,borderColor:c,transform:[{rotate:'45deg'}]}}/></View>;
  if(icon==='cross')return <View style={s.icon}><View style={{position:'absolute',left:2,top:11,width:20,height:l,borderRadius:l,backgroundColor:c,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:2,top:11,width:20,height:l,borderRadius:l,backgroundColor:c,transform:[{rotate:'-45deg'}]}}/></View>;
- if(icon==='chat')return <View style={s.icon}><View style={{position:'absolute',left:2,top:3,width:20,height:15,borderWidth:l,borderColor:c,borderRadius:5}}/><View style={{position:'absolute',left:6,top:15,width:7,height:7,borderLeftWidth:l,borderBottomWidth:l,borderColor:c,transform:[{skewY:'-40deg'}]}}/></View>;
+ if(icon==='chat')return <View style={s.icon}><View style={{position:'absolute',left:2,top:3,width:20,height:15,borderWidth:l,borderColor:c,borderRadius:4}}/><View style={{position:'absolute',left:6,top:15,width:7,height:7,borderLeftWidth:l,borderBottomWidth:l,borderColor:c,transform:[{skewY:'-40deg'}]}}/></View>;
  if(icon==='share')return <ShareIcon color={c} size={24}/>;
  // An eye: a square with two round corners turned by 45° is the almond of the lids, the pupil a dot in it.
  if(icon==='eye')return <View style={s.icon}><View style={{position:'absolute',left:4.5,top:4.5,width:15,height:15,borderWidth:l,borderColor:c,borderTopLeftRadius:16,borderBottomRightRadius:16,transform:[{rotate:'45deg'}]}}/><View style={{position:'absolute',left:8.5,top:8.5,width:7,height:7,borderRadius:4,backgroundColor:c}}/></View>;
