@@ -38,7 +38,8 @@ type Props={
 
 // The head of the owner's flat in the sheet of the map: its name, the most pressing thing about it and the four tabs.
 // It stays visible while the sheet is folded; a tap on a tab unfolds the sheet on that tab.
-export function FlatHubHead({flat,data,now,tab,open,onTab,onBack,onOpen}:Pick<Props,'flat'|'data'|'now'|'tab'|'onTab'|'onBack'|'onOpen'>&{open:boolean}){
+// list: the card is one list of rows (the owner's feed, 2026-12-09): no tabs under the head.
+export function FlatHubHead({flat,data,now,tab,open,onTab,onBack,onOpen,list=false}:Pick<Props,'flat'|'data'|'now'|'tab'|'onTab'|'onBack'|'onOpen'>&{open:boolean;list?:boolean}){
  const entries=calendarEntries(data,'owner',flat.id,now),waiting=hubToday(entries,now).waiting.length,late=hubLate(entries,now);
  // The step that waits for the owner at this place is the button of the head, the same words as the tag on its pin.
  const act=ownerPinAct(ownerThreads(data,now),data,flat.id,now),deal=ownerDeal(data,flat.id,now);
@@ -52,7 +53,7 @@ export function FlatHubHead({flat,data,now,tab,open,onTab,onBack,onOpen}:Pick<Pr
   {!!act&&<Action title={act.label} onPress={()=>onOpen(act.kind,act.id)}/>}
   {!!deal&&<DealLine deal={deal} now={now} onOpen={onOpen} history={open}/>}
   {/* A private home that is only cleaned has nothing to rent: no calendar, price or listing, so no tabs. */}
-  {!isHome(flat.details?.type)&&<View accessibilityRole="tablist" style={f.tabs}>{HUB_TABS.map(([id,label])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:open&&tab===id}} accessibilityLabel={id==='today'&&waiting?tr('{label}, ждут ответа: {n}',{label,n:waiting}):label} onPress={()=>onTab(id)} style={[f.tab,open&&tab===id&&f.tabOn]}>
+  {!list&&!isHome(flat.details?.type)&&<View accessibilityRole="tablist" style={f.tabs}>{HUB_TABS.map(([id,label])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:open&&tab===id}} accessibilityLabel={id==='today'&&waiting?tr('{label}, ждут ответа: {n}',{label,n:waiting}):label} onPress={()=>onTab(id)} style={[f.tab,open&&tab===id&&f.tabOn]}>
    <Text numberOfLines={1} style={[f.tabText,open&&tab===id&&f.tabTextOn]}>{label}</Text>{id==='today'&&waiting>0&&<View style={f.count}><Text style={f.countText}>{waiting}</Text></View>}
   </Pressable>)}</View>}
  </View>;
@@ -78,7 +79,8 @@ function HomeRepeat({flat,data,now,onChanged}:Pick<Props,'flat'|'data'|'now'|'on
    :<Text style={h.note}>{!every?(last?tr('ИИ-администратор сам закажет следующую уборку: те же условия, цена и время.'):tr('Сначала закажите первую уборку: повтор возьмёт её условия.')):ahead?tr('Следующая уборка {v} уже заказана.',{v:at(next)}):tr(next-now>REPEAT_AHEAD?'Следующая уборка {when}. Заказ появится сам за три дня.':'Следующая уборка {when}. Заказ появится в течение часа.',{when:at(next)})}</Text>}
  </View>;
 }
-export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'onTab'|'onBack'>){
+// list: in the card that is one list the empty day is not said twice (the head already says «Сегодня свободно»).
+export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:Omit<Props,'onTab'|'onBack'>&{list?:boolean}){
  const today=dayStart(now),view=hubToday(calendarEntries(data,'owner',flat.id,now),now),policy=flat.policy||{};
  const [busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean}|null>(null);
  const card=((data.approvals||[]) as Approval[]).find(c=>c.canDecide&&(c.kind==='price'&&c.price?.propertyId===flat.id||c.kind==='window'&&c.window?.propertyId===flat.id));
@@ -108,8 +110,8 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged}:Omit<Props,'
  if(home||tab==='today')return <View style={f.panel}>
   {refusal}
   {view.waiting.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Ждут ответа')}</Text>{view.waiting.map(e=>entry(e,e.kind==='job'?tr('Уборка {when}',{when:words(e.start)}):stayWords(flat.details?.type).arrive+' '+words(e.start)))}</>}
-  <Text accessibilityRole="header" style={f.heading}>{tr('Сегодня')}</Text>
-  {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}
+  {(!list||view.today.length>0)&&<Text accessibilityRole="header" style={f.heading}>{tr('Сегодня')}</Text>}
+  {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):!list&&<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}
   {view.next.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Дальше')}</Text>{view.next.map(e=>entry(e,words(e.start)+' · '+dayLine(e,dayStart(e.start))))}</>}
   {home?<><Action title={tr('Заказать уборку')} onPress={()=>onEdit('job')}/><Text style={h.note}>{[flat.address,tr('адрес видит только назначенный исполнитель')].filter(Boolean).join(' · ')}</Text><HomeRepeat flat={flat} data={data} now={now} onChanged={onChanged}/>{row(tr('Постоянный исполнитель'),flat.regular_cleaner_name||tr('Закрепите своего: заказы приходят сначала к нему'),()=>onEdit('cleaner'))}</>
   :!Number(flat.own_staff)&&<Action secondary title={tr('Заказать уборку')} onPress={()=>onEdit('job')}/>}

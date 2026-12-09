@@ -7,11 +7,10 @@ import {h} from './SheetParts';
 import {C,type} from './styles';
 import {T} from './tokens';
 
-// The owner's top plate (concept «Владелец: все экраны плашки», 2026-11-30), built as the guest's: round buttons of one
-// size and the main words between them. The avatar (drawn by the screen over the first slot) opens the menu, the next
-// button the guests' requests with how many wait, the words the owner's places, then the calendar and the
-// cleanings. What opens drops under the plate. Requests live only under their button: the sheet below is the autopilot's.
-export type OwnerDrop=''|'requests'|'places'|'calendar'|'actions';
+// The owner's top plate («Лента дел», 2026-12-09): the avatar (drawn by the screen over the first slot) opens the menu,
+// the words the owner's places, the last button the chats. Requests, the calendar and the cleanings are rows of the feed
+// in the sheet, so nothing of them is repeated here. The places drop under the plate.
+export type OwnerDrop=''|'places';
 const backIcon=require('../assets/ui/chevron.png');
 
 function Round({icon,on,count=0,label,onPress,tone,switched,busy=false}:{icon:MenuIcon;on:boolean;count?:number;label:string;onPress:()=>void;tone?:string;switched?:boolean;busy?:boolean}){
@@ -20,17 +19,15 @@ function Round({icon,on,count=0,label,onPress,tone,switched,busy=false}:{icon:Me
  </Pressable>;
 }
 
-export function OwnerPlate({inset,title,line,alert=false,caret=true,waiting=0,drop,onDrop,children}:{inset:number;title:string;line:string;alert?:boolean;caret?:boolean;waiting?:number;drop:OwnerDrop;onDrop:(drop:OwnerDrop)=>void;children?:ReactNode}){
+export function OwnerPlate({inset,title,line,alert=false,caret=true,drop,onDrop,right,children}:{inset:number;title:string;line:string;alert?:boolean;caret?:boolean;drop:OwnerDrop;onDrop:(drop:OwnerDrop)=>void;right?:ReactNode;children?:ReactNode}){
  const {height}=useWindowDimensions(),toggle=(d:OwnerDrop)=>onDrop(drop===d?'':d);
  return <>{!!drop&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>onDrop('')} style={StyleSheet.absoluteFill}/>}<View style={h.capRow}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
    <View style={{width:inset}}/>
-   <Round icon="bookings" on={drop==='requests'} count={waiting} label={waiting?tr('Заявки, ждут ответа: {n}',{n:waiting}):tr('Заявки')} onPress={()=>toggle('requests')}/>
    <Pressable accessibilityRole="button" accessibilityLabel={title+'. '+line} accessibilityState={{expanded:drop==='places'}} onPress={()=>toggle('places')} style={({pressed})=>[h.grow,h.capWords,o.mid,pressed&&h.dim]}>
     <View style={[h.capCity,o.fit]}><Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capTitle,{flexShrink:1}]}>{title}</Text>{caret&&<Image source={backIcon} style={[h.capChevron,drop==='places'&&{transform:[{rotate:'-90deg'}]}]} accessibilityIgnoresInvertColors/>}</View>
     {!!line&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line.charAt(0).toLocaleUpperCase('ru')+line.slice(1)}</Text>}
    </Pressable>
-   <Round icon="calendar" on={drop==='calendar'} label={tr('Календарь')} onPress={()=>toggle('calendar')}/>
-   <Round icon="brush" on={drop==='actions'} label={tr('Уборки')} onPress={()=>toggle('actions')}/>
+   {!!right&&<View style={o.chats}>{right}</View>}
   </View></View>
   {!!drop&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
 }
@@ -83,7 +80,7 @@ const R=T.radius;
 const o=StyleSheet.create({
  badge:{position:'absolute',top:-4,right:-4,minWidth:16,height:16,borderRadius:R.full,paddingHorizontal:4,backgroundColor:C.danger,alignItems:'center',justifyContent:'center'},
  badgeText:{fontSize:T.font.caption[0],lineHeight:16,fontWeight:'600',color:C.onAccent},
- alert:{color:C.warning,fontWeight:'600'},mid:{minWidth:0},fit:{maxWidth:'100%'},
+ alert:{color:C.warning,fontWeight:'600'},chats:{width:44,height:44,alignItems:'center',justifyContent:'center'},mid:{minWidth:0},fit:{maxWidth:'100%'},
  body:{paddingHorizontal:16,paddingVertical:8},clip:{overflow:'hidden'},pull:{marginTop:-1,gap:4},
  row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:56,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  rowMain:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:12,minHeight:56},
