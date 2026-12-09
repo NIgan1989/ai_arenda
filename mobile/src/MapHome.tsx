@@ -743,7 +743,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   const b=t.kind==='booking'?(data.bookings||[]).find((x:Row)=>x.id===t.id):null,due=b&&b.status==='confirmed'?payDue(b,clock).sum:0;
   needs.push({key:t.kind+':'+t.id,badge:t.kind==='job'?'✓':'!',tone:'wait',title:tr(t.tag)+' · '+t.title,line:t.line,onPress:()=>onOpenProcess(t.kind,t.id),
    main:due>0&&onAct?{label:tr('Деньги получены'),said:tr('Получено от гостя: {sum}',{sum:money(due)}),run:async()=>{await onAct('bookings/'+t.id,{action:'received'});}}:undefined,rare:chat(t.kind,t.id)});}
- const tips=cards.filter((c:Row)=>c.kind==='price'&&c.canDecide).length;
+ const tips=cards.filter((c:Row)=>isAdviceTip(c as any)).length;
  const todayRows:FeedItem[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
   return {key:t.kind+':'+t.id,badge:t.finished?'✓':timeLabel(whenOf(t),base),tone:t.finished?'ok':ai?'ai':'calm',title:(t.finished?tr('Готово'):step?.label||tr(t.tag))+' · '+t.title,line:t.line,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
  const ahead=threads.filter(t=>!t.finished&&dayOf(whenOf(t))>today&&dayOf(whenOf(t))<=today+7),arrivals=ahead.filter(t=>t.kind==='booking').length;
