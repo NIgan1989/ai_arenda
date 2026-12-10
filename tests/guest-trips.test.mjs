@@ -75,5 +75,7 @@ test('the guest\'s own booking on the map says the next thing to do',async()=>{
  assert.equal(guestPin(booking('b',paid),now,'test').tone,'booking');
  assert.match(guestPin(booking('b',paid),now,'test').label,/^Заезд (\d+ \S+ )?\d\d:\d\d$/);
  assert.deepEqual(guestPin(booking('b',{...paid,start:now-hour}),now,'test'),{label:'Можно заселяться',tone:'booked'});
- assert.match(guestPin(booking('b',{start:now-hour,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d\d:\d\d$/);
+ assert.match(guestPin(booking('b',{start:now-hour,end:now+hour,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d\d:\d\d$/);
+ // Q-112: leaving another day, the pin names the day.
+ assert.match(guestPin(booking('b',{start:now-hour,end:now+2*86400,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d+ \S+ \d\d:\d\d$/);
 });

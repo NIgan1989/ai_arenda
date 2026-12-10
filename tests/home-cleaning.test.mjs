@@ -180,7 +180,7 @@ test('the customer rates the performer once after the acceptance, and the next c
  await assert.rejects(f.guest.jobAction(made.id,{action:'rate',rating:1}),/уже оценили/);
  assert.deepEqual((({rating,rating_note})=>({rating,rating_note}))(row(f,made.id)),{rating:4,rating_note:'Аккуратно'});
  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='cleaner' AND dedupe LIKE '%rated:%'").get().body,/★★★★☆ «Аккуратно»/);
- assert.ok((await reliabilityFor(f.db,'cleaner',['cleaner'])).get('cleaner').facts.includes('оценка заказчиков 4,0'));
+ assert.ok((await reliabilityFor(f.db,'cleaner',['cleaner'])).get('cleaner').facts.includes('средняя оценка 4,0'));
 });
 
 test('a complaint about damage needs a photo, reaches the performer and opens an issue',async()=>{

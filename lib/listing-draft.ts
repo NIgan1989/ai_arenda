@@ -31,7 +31,7 @@ export type DraftQuestion={key:'address'|'district'|'price';label:string;questio
 // The usual company of a place when the owner did not say: a court or a billiard table takes four, a quest six.
 const TEAM:Record<string,number>={court:4,billiard:4,quest:6,gameclub:10,field:14,sporthall:20};
 export function emptyDraft(city=''):ListingDraft{
- return {type:'apartment',rooms:1,capacity:2,beds:2,bathrooms:1,area:35,floor:1,floors:5,city,district:'',address:'',
+ return {type:'apartment',rooms:1,capacity:2,beds:2,bathrooms:1,area:0,floor:1,floors:5,city,district:'',address:'',
   price:0,hourlyPrice:0,minHours:2,nightlyPrice:0,deposit:0,cleaningFee:0,amenities:[],pets:false,smoking:false,parties:false,
   checkinMethod:'meet',checkinTime:'14:00',checkoutTime:'12:00',cleaningMinutes:90,ownStaff:false,title:'',description:'',houseRules:'',known:city?['city']:[]};
 }
@@ -211,7 +211,7 @@ const plural=(n:number,one:string,few:string,many:string)=>{const a=Math.abs(n)%
 const VENUE_NAMES:Record<string,string>={loft:'Лофт',photostudio:'Фотостудия',meeting:'Конференц-зал',karaoke_room:'Караоке-кабинка',playroom:'Детская комната',gazebo:'Беседка, юрта',quest:'Квест',field:'Футбольное поле',court:'Корт',sporthall:'Спортзал',billiard:'Бильярд',gameclub:'Игровой клуб',carwash:'Автомойка',tires:'Шиномонтаж',carservice:'Автосервис',detailing:'Детейлинг'};
 export function draftKind(d:ListingDraft){
  switch(d.type){
-  case 'apartment':return d.rooms+'-комнатная квартира';
+  case 'apartment':return d.rooms+'-комнатное жильё';
   case 'studio':return 'Студия';
   case 'room':return 'Комната';
   case 'house':return d.rooms>1?'Дом, '+d.rooms+' комн.':'Дом';
@@ -274,13 +274,15 @@ function venueCleaning(d:ListingDraft,type:string){
  if(!d.ownStaff)return 30;
  return isAuto(type)?0:15;
 }
+// The floor only when the owner said it (Q-022): a made-up «1 этаж из 5» is shown to guests and cleaners.
+const floorOf=(d:ListingDraft)=>d.known.includes('floor')?{floor:d.floor,floors:Math.max(d.floors,d.floor,1)}:d.known.includes('floors')?{floors:Math.max(d.floors,1)}:{};
 export function draftListingBody(d:ListingDraft,photos:string[],published:boolean):Row{
  const type=propertyTypes[d.type]?d.type:'apartment',method=checkinMethods[d.checkinMethod]?d.checkinMethod:'meet';
  // A banquet hall: the price of the slot is the least party at the price per guest (lib/listing-edit.ts banquetPrice).
  const hall=isBanquet(type),least=hall?Math.max(1,Math.min(d.capacity,d.leastGuests||Math.min(d.capacity,30))):0;
  if(hall)return {title:draftTitle(d),city:d.city.trim(),district:d.district.trim(),address:d.address.trim(),description:draftDescription(d),price:Math.max(100,d.price*least),rooms:d.rooms,capacity:d.capacity,cleaningMinutes:d.cleaningMinutes,ownStaff:!!d.ownStaff,
   photos,published,expectedVersion:0,policyVersion:0,
-  details:{type,area:d.area,beds:d.capacity,bathrooms:d.bathrooms,floor:d.floor,floors:Math.max(d.floors,d.floor,1),checkinMethod:method,amenities:d.amenities.filter(a=>amenities[a]),pets:false,smoking:d.smoking,parties:true},
+  details:{type,area:d.known.includes('area')?d.area:0,beds:d.capacity,bathrooms:d.bathrooms,...floorOf(d),checkinMethod:method,amenities:d.amenities.filter(a=>amenities[a]),pets:false,smoking:d.smoking,parties:true},
   rental:{hourlyPrice:0,minHours:d.minHours,nightlyPrice:0,checkinTime:'12:00',checkoutTime:'00:00',deposit:d.deposit,houseRules:draftRules(d),includedGuests:least,extraGuestPrice:d.price}};
  // A bath is taken by the hour. The day price the service needs is twelve hours, as in the editor (PropertyEdit).
  if(isHourlyVenue(type))return {title:draftTitle(d),city:d.city.trim(),district:d.district.trim(),address:d.address.trim(),description:draftDescription(d),price:d.price>=100?d.price:Math.max(100,d.hourlyPrice*12),rooms:d.rooms,capacity:d.capacity,cleaningMinutes:venueCleaning(d,type),ownStaff:!!d.ownStaff,
@@ -289,7 +291,7 @@ export function draftListingBody(d:ListingDraft,photos:string[],published:boolea
   rental:{hourlyPrice:d.hourlyPrice,minHours:isAuto(type)?1:Math.max(1,d.minHours),nightlyPrice:0,checkinTime:d.checkinTime,checkoutTime:d.checkoutTime,deposit:d.deposit,houseRules:draftRules(d),includedGuests:d.extraGuestPrice?Math.min(d.capacity,d.includedGuests||0):0,extraGuestPrice:d.includedGuests?d.extraGuestPrice||0:0,prepMinutes:d.prepMinutes||0}};
  return {title:draftTitle(d),city:d.city.trim(),district:d.district.trim(),address:d.address.trim(),description:draftDescription(d),price:d.price,rooms:d.rooms,capacity:d.capacity,cleaningMinutes:d.cleaningMinutes,ownStaff:!!d.ownStaff,
   photos,published,expectedVersion:0,policyVersion:0,
-  details:{type,area:d.area,beds:Math.max(d.beds,d.capacity),bathrooms:d.bathrooms,floor:d.floor,floors:Math.max(d.floors,d.floor,1),checkinMethod:method,amenities:d.amenities.filter(a=>amenities[a]),pets:d.pets,smoking:d.smoking,parties:d.parties},
+  details:{type,area:d.known.includes('area')?d.area:0,beds:Math.max(d.beds,d.capacity),bathrooms:d.bathrooms,...floorOf(d),checkinMethod:method,amenities:d.amenities.filter(a=>amenities[a]),pets:d.pets,smoking:d.smoking,parties:d.parties},
   rental:{hourlyPrice:d.hourlyPrice,minHours:d.minHours,nightlyPrice:d.nightlyPrice,checkinTime:d.checkinTime,checkoutTime:d.checkoutTime,deposit:d.deposit,houseRules:draftRules(d)}};
 }
 

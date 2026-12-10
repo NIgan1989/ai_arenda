@@ -11,7 +11,7 @@ export const MAX_FAVORITES=50;
 /** Ids of the guest's favourites (newest first) and of the homes of the guest's finished stays (latest first). */
 export async function guestFavorites(db:D1Database,userId:string):Promise<{favorites:string[];stayed:string[]}>{
  // One query for both lists: the state and the start of a search have a budget of database queries.
- const visible=pilotPropertyVisibleSql('p'),shown=`p.published=1 AND p.archived_at IS NULL AND ${visible}`;
+ const visible=pilotPropertyVisibleSql('p',userId),shown=`p.published=1 AND p.archived_at IS NULL AND ${visible}`;
  const found=await rows(db,`SELECT * FROM (SELECT 'favorite' kind,f.property_id id,f.created_at at FROM guest_favorites f JOIN properties p ON p.id=f.property_id WHERE f.guest_id=? AND ${shown}
   UNION ALL SELECT 'stayed' kind,b.property_id id,MAX(b.end) at FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? AND b.status='completed' AND p.demo_owner IS NULL AND ${shown} GROUP BY b.property_id) ORDER BY kind,at DESC,id`,userId,userId);
  const of=(kind:string)=>found.filter(r=>r.kind===kind).map(r=>String(r.id));

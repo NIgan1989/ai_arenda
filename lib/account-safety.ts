@@ -61,5 +61,5 @@ export async function safetyAction(s:RentalService,role:Role,action:string,b:Row
  }else throw new DomainError('Выберите тип сообщения.');
  const previous=await one(s.db,'SELECT id FROM content_reports WHERE user_id=? AND role=? AND target_kind=? AND target_id=? AND room_id=?',s.userId,role,kind,target,roomId);if(previous)return {id:previous.id,message:'Жалоба уже зарегистрирована.'};
  const count=await one(s.db,'SELECT COUNT(*) n FROM content_reports WHERE user_id=? AND created_at>?',s.userId,epoch()-3600);if(count!.n>=20)throw new DomainError('Слишком много жалоб. Повторите позже.',429);
- const id=uuid();await q(s.db,'INSERT OR IGNORE INTO content_reports(id,user_id,role,target_kind,target_id,room_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?)',id,s.userId,role,kind,target,roomId,reason,epoch()).run();return {message:'Жалоба зарегистрирована. Оператор сможет рассмотреть её в очереди безопасности.'};
+ const id=uuid();await q(s.db,'INSERT OR IGNORE INTO content_reports(id,user_id,role,target_kind,target_id,room_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?)',id,s.userId,role,kind,target,roomId,reason,epoch()).run();return {message:'Жалоба отправлена администратору. Ответ придёт в уведомления.'};
 }

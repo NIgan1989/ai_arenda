@@ -4,6 +4,7 @@ import type {Words} from './i18n-words';
 
 export const GUEST:Words={
  'Квартира':['Пәтер','Flat'],
+ 'Апартаменты':['Пәтер','Apartment'],
  'Студия':['Студия','Studio'],
  'Комната':['Бөлме','Room'],
  'Дом':['Үй','House'],
@@ -229,6 +230,7 @@ export const GUEST:Words={
  'Метка стоит на доме. Если чуть мимо, передвиньте карту.':['Белгі үйдің үстінде тұр. Сәл қате болса, картаны жылжытыңыз.','The pin is on the building. If it is slightly off, move the map.'],
  'Нашёл дом по адресу. Проверьте метку и сохраните.':['Үйді мекенжай бойынша таптым. Белгіні тексеріп, сақтаңыз.','Found the building by its address. Check the pin and save.'],
  'Не нашёл дом по адресу. Передвиньте карту так, чтобы метка стояла на вашем доме.':['Үйді мекенжай бойынша таппадым. Белгі үйіңіздің үстінде тұратындай картаны жылжытыңыз.','Could not find the building by its address. Move the map so that the pin is on your building.'],
+ 'Дом по адресу не найден. Поставьте метку на дом и сохраните.':['Мекенжай бойынша үй табылмады. Белгіні үйге қойып, сақтаңыз.','House not found by the address. Put the pin on the house and save.'],
  'Метка на карте':['Картадағы белгі','Pin on the map'],
  'Слушаю…':['Тыңдап тұрмын…','Listening…'],
  'Слушаем…':['Тыңдап тұрмын…','Listening…'],
@@ -762,6 +764,7 @@ export const GUEST:Words={
  'Заезд: {from} · выезд: {to}':['Кіру: {from} · шығу: {to}','Check-in: {from} · check-out: {to}'],
  'Способ заезда уточняется':['Кіру тәсілі нақтыланады','The way of check-in is being confirmed'],
  'Этаж {floor} из {floors}':['{floors} қабаттың {floor}-қабаты','Floor {floor} of {floors}'],
+ 'Этаж {floor}':['{floor}-қабат','Floor {floor}'],
  'санузлы: {bathrooms}':['санторап: {bathrooms}','bathrooms: {bathrooms}'],
  '{price} / ч · от {min} ч':['{price} / сағ · {min} сағаттан бастап','{price} / h · from {min} h'],
  '{price} / ночь':['{price} / түн','{price} / night'],

@@ -122,6 +122,7 @@
 -- migration 0118_doc_checks.sql sha256:4c6ba864df5bd9550a8d896cde2caa39a0036edeac2bd81f88b6a6c9909a0712
 -- migration 0119_chat_listing.sql sha256:6d87684d005722b5582746e2620e0aaf2be796449ffe5f832f18926a78bd15b9
 -- migration 0120_public_reviews.sql sha256:d3e6ebe4b7cb2992e36f5e821891510ad7852ec054e4316a8732beb89e5ff762
+-- migration 0121_synthetic_users.sql sha256:ed90e6733af271f895ca9ad10572eb2efa35c8c3901c43aeca62e27e2e474df9
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -1219,7 +1220,7 @@ CREATE TABLE platform_billing (
  version INTEGER NOT NULL DEFAULT 1,
  updated_by TEXT,
  updated_at INTEGER NOT NULL DEFAULT 0
-, ai_rate_bp INTEGER NOT NULL DEFAULT 1000 CHECK(ai_rate_bp BETWEEN 0 AND 3000), cleaning_rate_bp INTEGER NOT NULL DEFAULT 1000 CHECK(cleaning_rate_bp BETWEEN 0 AND 3000), pair_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(pair_rate_bp BETWEEN 0 AND 3000), pair_month_cap INTEGER NOT NULL DEFAULT 2000 CHECK(pair_month_cap>=0), plan_charge INTEGER NOT NULL DEFAULT 0 CHECK(plan_charge IN (0,1)), plan_owner_price INTEGER NOT NULL DEFAULT 4900 CHECK(plan_owner_price BETWEEN 0 AND 1000000), plan_cleaner_price INTEGER NOT NULL DEFAULT 1900 CHECK(plan_cleaner_price BETWEEN 0 AND 1000000), plan_trial_days INTEGER NOT NULL DEFAULT 14 CHECK(plan_trial_days BETWEEN 0 AND 90), plan_grace_days INTEGER NOT NULL DEFAULT 3 CHECK(plan_grace_days BETWEEN 0 AND 30), test_payments INTEGER NOT NULL DEFAULT 1 CHECK(test_payments IN (0,1)), charges_stopped_at INTEGER, charges_stopped_by TEXT, charge_confirm_above INTEGER NOT NULL DEFAULT 100000 CHECK(charge_confirm_above>0), charge_daily_limit INTEGER NOT NULL DEFAULT 5000000 CHECK(charge_daily_limit>0), ai_booking_fee INTEGER NOT NULL DEFAULT 490 CHECK(ai_booking_fee BETWEEN 0 AND 100000), ai_month_cap INTEGER NOT NULL DEFAULT 4900 CHECK(ai_month_cap BETWEEN 0 AND 1000000), cleaner_job_fee INTEGER NOT NULL DEFAULT 250 CHECK(cleaner_job_fee BETWEEN 0 AND 100000), cleaner_free_jobs INTEGER NOT NULL DEFAULT 5 CHECK(cleaner_free_jobs BETWEEN 0 AND 1000), cleaner_month_cap INTEGER NOT NULL DEFAULT 6000 CHECK(cleaner_month_cap BETWEEN 0 AND 1000000), hall_small_upto INTEGER NOT NULL DEFAULT 100 CHECK(hall_small_upto BETWEEN 1 AND 100000), hall_mid_upto INTEGER NOT NULL DEFAULT 300 CHECK(hall_mid_upto BETWEEN 1 AND 100000), hall_fee_small INTEGER NOT NULL DEFAULT 9900 CHECK(hall_fee_small BETWEEN 0 AND 10000000), hall_fee_mid INTEGER NOT NULL DEFAULT 19900 CHECK(hall_fee_mid BETWEEN 0 AND 10000000), hall_fee_large INTEGER NOT NULL DEFAULT 29900 CHECK(hall_fee_large BETWEEN 0 AND 10000000), home_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(home_rate_bp BETWEEN 0 AND 3000), home_min_fee INTEGER NOT NULL DEFAULT 300 CHECK(home_min_fee BETWEEN 0 AND 100000), cleaner_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(cleaner_rate_bp BETWEEN 0 AND 3000), free_days INTEGER NOT NULL DEFAULT 14 CHECK(free_days BETWEEN 0 AND 90));
+, ai_rate_bp INTEGER NOT NULL DEFAULT 1000 CHECK(ai_rate_bp BETWEEN 0 AND 3000), cleaning_rate_bp INTEGER NOT NULL DEFAULT 1000 CHECK(cleaning_rate_bp BETWEEN 0 AND 3000), pair_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(pair_rate_bp BETWEEN 0 AND 3000), pair_month_cap INTEGER NOT NULL DEFAULT 2000 CHECK(pair_month_cap>=0), plan_charge INTEGER NOT NULL DEFAULT 0 CHECK(plan_charge IN (0,1)), plan_owner_price INTEGER NOT NULL DEFAULT 4900 CHECK(plan_owner_price BETWEEN 0 AND 1000000), plan_cleaner_price INTEGER NOT NULL DEFAULT 1900 CHECK(plan_cleaner_price BETWEEN 0 AND 1000000), plan_trial_days INTEGER NOT NULL DEFAULT 14 CHECK(plan_trial_days BETWEEN 0 AND 90), plan_grace_days INTEGER NOT NULL DEFAULT 3 CHECK(plan_grace_days BETWEEN 0 AND 30), test_payments INTEGER NOT NULL DEFAULT 1 CHECK(test_payments IN (0,1)), charges_stopped_at INTEGER, charges_stopped_by TEXT, charge_confirm_above INTEGER NOT NULL DEFAULT 100000 CHECK(charge_confirm_above>0), charge_daily_limit INTEGER NOT NULL DEFAULT 5000000 CHECK(charge_daily_limit>0), ai_booking_fee INTEGER NOT NULL DEFAULT 490 CHECK(ai_booking_fee BETWEEN 0 AND 100000), ai_month_cap INTEGER NOT NULL DEFAULT 4900 CHECK(ai_month_cap BETWEEN 0 AND 1000000), cleaner_job_fee INTEGER NOT NULL DEFAULT 250 CHECK(cleaner_job_fee BETWEEN 0 AND 100000), cleaner_free_jobs INTEGER NOT NULL DEFAULT 5 CHECK(cleaner_free_jobs BETWEEN 0 AND 1000), cleaner_month_cap INTEGER NOT NULL DEFAULT 6000 CHECK(cleaner_month_cap BETWEEN 0 AND 1000000), hall_small_upto INTEGER NOT NULL DEFAULT 100 CHECK(hall_small_upto BETWEEN 1 AND 100000), hall_mid_upto INTEGER NOT NULL DEFAULT 300 CHECK(hall_mid_upto BETWEEN 1 AND 100000), hall_fee_small INTEGER NOT NULL DEFAULT 9900 CHECK(hall_fee_small BETWEEN 0 AND 10000000), hall_fee_mid INTEGER NOT NULL DEFAULT 19900 CHECK(hall_fee_mid BETWEEN 0 AND 10000000), hall_fee_large INTEGER NOT NULL DEFAULT 29900 CHECK(hall_fee_large BETWEEN 0 AND 10000000), home_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(home_rate_bp BETWEEN 0 AND 3000), home_min_fee INTEGER NOT NULL DEFAULT 300 CHECK(home_min_fee BETWEEN 0 AND 100000), cleaner_rate_bp INTEGER NOT NULL DEFAULT 500 CHECK(cleaner_rate_bp BETWEEN 0 AND 3000), free_days INTEGER NOT NULL DEFAULT 14 CHECK(free_days BETWEEN 0 AND 90), free_until_users INTEGER NOT NULL DEFAULT 50000);
 
 -- table platform_commissions
 CREATE TABLE platform_commissions (
@@ -1279,7 +1280,7 @@ CREATE TABLE `profiles` (
 	`experience` text DEFAULT '' NOT NULL,
 	`availability` text DEFAULT '' NOT NULL,
 	`created_at` integer NOT NULL
-);
+, synthetic INTEGER NOT NULL DEFAULT 0);
 
 -- table properties
 CREATE TABLE `properties` (
@@ -1890,6 +1891,9 @@ CREATE INDEX price_suggestions_property ON price_suggestions(property_id,created
 
 -- index profiles_city
 CREATE INDEX profiles_city ON profiles(city);
+
+-- index profiles_synthetic
+CREATE INDEX profiles_synthetic ON profiles(synthetic);
 
 -- index properties_city
 CREATE INDEX properties_city ON properties(city,published);
@@ -2609,6 +2613,7 @@ END;
 CREATE TRIGGER cleaning_completed_money AFTER UPDATE OF status ON cleaning_jobs
 WHEN NEW.status='completed' AND OLD.status<>'completed' AND NEW.assigned_to IS NOT NULL
  AND EXISTS(SELECT 1 FROM properties WHERE id=NEW.property_id AND demo_owner IS NULL)
+ AND COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.owner_id),0)=0
 BEGIN
  INSERT OR IGNORE INTO cleaning_commissions(job_id,owner_id,cleaner_id,property_id,fee,rate_bp,amount,pair,mode,created_at)
  SELECT NEW.id,NEW.owner_id,NEW.assigned_to,NEW.property_id,NEW.fee,x.rate,
@@ -2618,13 +2623,14 @@ BEGIN
  FROM (SELECT y.*,CASE WHEN y.fresh=1 THEN 0 ELSE MIN(NEW.fee,MAX(y.least,(NEW.fee*y.rate+5000)/10000)) END raw FROM (
   SELECT CASE WHEN p.home=1 THEN s.home_rate_bp WHEN p.pair=1 THEN s.pair_rate_bp ELSE s.cleaning_rate_bp END rate,CASE WHEN p.home=1 THEN s.home_min_fee ELSE 0 END least,s.pair_month_cap cap,p.pair,
    CASE WHEN s.enabled=1 AND s.starts_at<=CAST(strftime('%s','now') AS INTEGER) THEN 'charged' ELSE 'shadow' END mode,
-   CASE WHEN s.enabled=1 AND MAX(s.starts_at,COALESCE((SELECT MIN(created_at) FROM properties WHERE owner_id=NEW.owner_id AND demo_owner IS NULL),0))+s.free_days*86400>CAST(strftime('%s','now') AS INTEGER) THEN 1 ELSE 0 END fresh
+   CASE WHEN s.enabled=1 AND (COALESCE((SELECT free_until_users FROM platform_billing WHERE id='global'),0)>(SELECT COUNT(*) FROM profiles WHERE synthetic=0)) THEN 1 WHEN s.enabled=1 AND MAX(s.starts_at,COALESCE((SELECT MIN(created_at) FROM properties WHERE owner_id=NEW.owner_id AND demo_owner IS NULL),0))+s.free_days*86400>CAST(strftime('%s','now') AS INTEGER) THEN 1 ELSE 0 END fresh
   FROM platform_billing s,(SELECT EXISTS(SELECT 1 FROM regular_cleaners WHERE property_id=NEW.property_id AND cleaner_id=NEW.assigned_to) pair,
    EXISTS(SELECT 1 FROM property_details WHERE property_id=NEW.property_id AND json_extract(details,'$.type')='home') home) p WHERE s.id='global') y) x
  WHERE NEW.fee>0;
  INSERT OR IGNORE INTO service_fees(id,user_id,role,kind,ref_id,property_id,amount,mode,created_at)
  SELECT lower(hex(randomblob(16))),NEW.assigned_to,'cleaner','cleaning',NEW.id,NEW.property_id,MIN(NEW.fee,(NEW.fee*x.rate+5000)/10000),x.mode,CAST(strftime('%s','now') AS INTEGER)
  FROM (SELECT s.cleaner_rate_bp rate,CASE WHEN s.plan_charge=0 THEN 'shadow'
+   WHEN (COALESCE((SELECT free_until_users FROM platform_billing WHERE id='global'),0)>(SELECT COUNT(*) FROM profiles WHERE synthetic=0)) THEN 'free'
    WHEN COALESCE((SELECT MIN(f.created_at) FROM service_fees f WHERE f.user_id=NEW.assigned_to AND f.kind='cleaning' AND f.mode<>'shadow'),CAST(strftime('%s','now') AS INTEGER))+s.free_days*86400>CAST(strftime('%s','now') AS INTEGER) THEN 'free'
    ELSE 'charged' END mode FROM platform_billing s WHERE s.id='global') x
  WHERE x.rate>0 AND NEW.fee>0
@@ -2855,3 +2861,33 @@ CREATE TRIGGER review_reject_stale_approval BEFORE UPDATE OF status ON participa
  OR NOT EXISTS(SELECT 1 FROM properties WHERE id=NEW.property_id AND owner_id=NEW.user_id)
  THEN RAISE(ABORT,'pilot_review_stale') END;
 END;
+
+-- trigger synthetic_application_world
+CREATE TRIGGER synthetic_application_world BEFORE INSERT ON applications
+WHEN COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.user_id),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=(SELECT owner_id FROM cleaning_jobs WHERE id=NEW.job_id)),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;
+
+-- trigger synthetic_assignment_world
+CREATE TRIGGER synthetic_assignment_world BEFORE UPDATE OF assigned_to ON cleaning_jobs
+WHEN NEW.assigned_to IS NOT NULL AND COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.assigned_to),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.owner_id),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;
+
+-- trigger synthetic_assignment_world_insert
+CREATE TRIGGER synthetic_assignment_world_insert BEFORE INSERT ON cleaning_jobs
+WHEN NEW.assigned_to IS NOT NULL AND COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.assigned_to),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.owner_id),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;
+
+-- trigger synthetic_booking_world
+CREATE TRIGGER synthetic_booking_world BEFORE INSERT ON bookings
+WHEN COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.guest_id),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=(SELECT owner_id FROM properties WHERE id=NEW.property_id)),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;
+
+-- trigger synthetic_regular_world
+CREATE TRIGGER synthetic_regular_world BEFORE INSERT ON regular_cleaners
+WHEN COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.cleaner_id),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.owner_id),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;
+
+-- trigger synthetic_staff_world
+CREATE TRIGGER synthetic_staff_world BEFORE INSERT ON property_staff
+WHEN COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.staff_id),0)<>COALESCE((SELECT synthetic FROM profiles WHERE id=NEW.owner_id),0)
+BEGIN SELECT RAISE(ABORT,'synthetic_world'); END;

@@ -25,7 +25,7 @@ export function guestReliability(s:{completed:number;disputes:number;cancels:num
 }
 export function cleanerReliability(s:{completed:number;noShows:number;returned:number;rating?:number|null}):Reliability{
  // The customers' rating is shown as a fact; the score itself stays on what the service saw (done, missed, returned).
- const facts=[s.completed?plural(s.completed,'уборка','уборки','уборок'):'',s.rating?'оценка заказчиков '+s.rating.toFixed(1).replace('.',','):'',s.noShows?'срывов: '+s.noShows:'',s.returned?'возвратов на доработку: '+s.returned:''].filter(Boolean);
+ const facts=[s.completed?plural(s.completed,'уборка','уборки','уборок'):'',s.rating?'средняя оценка '+s.rating.toFixed(1).replace('.',','):'',s.noShows?'срывов: '+s.noShows:'',s.returned?'возвратов на доработку: '+s.returned:''].filter(Boolean);
  if(s.completed&&!s.noShows&&!s.returned)facts.push('без срывов');
  return reliabilityScore(s.completed,s.noShows*2+s.returned,facts);
 }

@@ -17,6 +17,8 @@ export const day=(at:number)=>at?new Date(at*1000).toLocaleDateString('ru-RU',{t
 export const span=(sec:number)=>{const m=Math.max(1,Math.round(Math.abs(sec)/60));return m<60?m+' мин':m<1440?Math.round(m/60)+' ч':Math.round(m/1440)+' дн';};
 export const percent=(bp:number)=>String((bp||0)/100).replace('.',',')+'%';
 export const monthName=(m:string,long=true)=>{const [y,mm]=String(m).split('-').map(Number);if(!y||!mm)return m;return new Date(Date.UTC(y,mm-1,15)).toLocaleDateString('ru-RU',long?{month:'long',year:'numeric',timeZone:'UTC'}:{month:'long',timeZone:'UTC'}).replace(/^./,c=>c.toUpperCase()).replace(' г.','');};
+// The month inside a phrase, «за декабрь 2026» (Q-109, 2026-12-09); monthName is a title.
+export const monthIn=(m:string)=>{const v=monthName(m);return v===m?m:v.charAt(0).toLowerCase()+v.slice(1);};
 export const roleName:Row={guest:'Гость',owner:'Владелец',cleaner:'Исполнитель'};
 export const upper=(v:string)=>String(v||'').replace(/^./,c=>c.toUpperCase());
 export const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);

@@ -59,6 +59,11 @@ test('homes of different owners sharing a photo go to the administrator',async()
   photos(second,[fresh,copy]);
   const twins=await photoTwins(f.db,second);
   assert.equal(twins.length,1);assert.equal(twins[0].propertyId,f.property);assert.equal(twins[0].photoId,copy);
+  // Test participants («Оживление») reuse free photos on purpose: never compared, in either direction.
+  const who=R.prepare('SELECT owner_id FROM properties WHERE id=?').get(second).owner_id;
+  R.prepare('UPDATE profiles SET synthetic=1 WHERE id=?').run(who);
+  assert.deepEqual(await photoTwins(f.db,second),[]);assert.deepEqual(await photoTwins(f.db,f.property),[]);
+  R.prepare('UPDATE profiles SET synthetic=0 WHERE id=?').run(who);
   // The AI check of the home waits for a person with the reason.
   const {flatChecks}=await load('admin-autocheck');
   assert.equal(flatChecks({description:'x'.repeat(100),title:'t',photos:5,mapped:true,price:1,comparable:[],duplicateAddress:false,rejectedBefore:0,openComplaints:0,twins:'Фото повторяют'}).find(c=>c.key==='photo-twins').state,'risk');

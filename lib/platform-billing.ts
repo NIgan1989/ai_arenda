@@ -4,6 +4,7 @@ import {epoch,uuid,q,one,rows,type Row} from './operation-core';
 import {underAutopilot} from './autopilot';
 import {stayedSql} from './stay-result';
 import {availableSql,cleanerPayouts} from './regular-cleaner';
+import {launchFreeSql,realSql} from './synthetic';
 
 // Platform revenue model: the owner pays a commission for every booking confirmed
 // through the service. While billing is off (or before its start date) every
@@ -41,9 +42,10 @@ export async function sweepHallMonths(db:D1Database,at=epoch()){
    (SELECT COUNT(*) FROM platform_commissions c WHERE c.property_id=p.id AND ${startOf}>=? AND ${startOf}<? AND ${held}) bookings,
    (SELECT MAX(c.capacity) FROM platform_commissions c WHERE c.property_id=p.id AND ${startOf}>=? AND ${startOf}<? AND ${held}) month_capacity,
    EXISTS(SELECT 1 FROM platform_commissions c WHERE c.property_id=p.id AND ${startOf}<? AND ${held}) before,
-   (SELECT COALESCE(SUM(MAX(0,MIN(ib.starts_at+ib.days*86400,?)-MAX(ib.starts_at,?))),0) FROM invite_bonuses ib WHERE ib.user_id=p.owner_id AND ib.role='owner' AND ib.starts_at IS NOT NULL) invited
+   (SELECT COALESCE(SUM(MAX(0,MIN(ib.starts_at+ib.days*86400,?)-MAX(ib.starts_at,?))),0) FROM invite_bonuses ib WHERE ib.user_id=p.owner_id AND ib.role='owner' AND ib.starts_at IS NOT NULL) invited,
+   CASE WHEN ${launchFreeSql()} THEN 1 ELSE 0 END launch_free,s.free_until_users launch_until
   FROM properties p JOIN property_details d ON d.property_id=p.id JOIN platform_billing s ON s.id='global'
-  WHERE p.demo_owner IS NULL AND json_extract(d.details,'$.type') IN ${HALL_TYPES}
+  WHERE p.demo_owner IS NULL AND ${realSql('p.owner_id')} AND json_extract(d.details,'$.type') IN ${HALL_TYPES}
    AND NOT EXISTS(SELECT 1 FROM service_fees f WHERE f.kind='hall_month' AND f.ref_id=p.id||':'||?)`,month.end,month.start,month.end,month.start,month.end,month.start,month.end,month.start,month.name);
  let written=0;
  for(const h of halls){
@@ -51,11 +53,11 @@ export async function sweepHallMonths(db:D1Database,at=epoch()){
   // The capacity the hall had when this month's bookings were confirmed, not a later edit of the card (audit 2026-11-22).
   // Invite days take their share of the month off the fee; a month they cover whole is free.
   const full=hallMonthFee(Number(h.month_capacity??h.capacity)||0,h as unknown as HallTariff),left=Math.max(0,1-Math.min(Number(h.invited)||0,month.end-month.start)/(month.end-month.start));
-  const invited=!!h.active&&!!h.before&&left<1,fee=invited&&left>0?Math.round(full*left):full,mode=!h.active?'shadow':h.before&&left>0?'charged':'free';
+  const invited=!!h.active&&!!h.before&&left<1,fee=invited&&left>0?Math.round(full*left):full,mode=!h.active?'shadow':h.before&&left>0&&!Number(h.launch_free)?'charged':'free';
   const r=await q(db,"INSERT OR IGNORE INTO service_fees(id,user_id,role,kind,ref_id,property_id,amount,mode,created_at) VALUES (?,?,'owner','hall_month',?,?,?,?,?)",uuid(),h.owner_id,h.id+':'+month.name,h.id,fee,mode,month.end).run();
   if(!r.meta.changes)continue;written++;
   if(mode!=='shadow')await q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),h.owner_id,
-   mode==='free'?(invited?`«${h.title}»: месяц без платы по приглашению (броней через приложение: ${h.bookings}).`:`«${h.title}»: первый месяц с бронями через приложение бесплатный (броней: ${h.bookings}).`):`«${h.title}»: за месяц броней через приложение ${h.bookings}, плата за месяц ${new Intl.NumberFormat('ru-RU').format(fee)} ₸${invited?' (дни без комиссии по приглашению учтены)':''}. Спишется в понедельник вместе с остальными услугами.`,
+   mode==='free'?(Number(h.launch_free)?`«${h.title}»: месяц бесплатный, пока в сервисе меньше ${new Intl.NumberFormat('ru-RU').format(Number(h.launch_until)||50000)} участников (броней через приложение: ${h.bookings}).`:invited?`«${h.title}»: месяц без платы по приглашению (броней через приложение: ${h.bookings}).`:`«${h.title}»: первый месяц с бронями через приложение бесплатный (броней: ${h.bookings}).`):`«${h.title}»: за месяц броней через приложение ${h.bookings}, плата за месяц ${new Intl.NumberFormat('ru-RU').format(fee)} ₸${invited?' (дни без комиссии по приглашению учтены)':''}. Спишется в понедельник вместе с остальными услугами.`,
    'owner:hall-month:'+h.id+':'+month.name,at).run();
  }
  return written;
@@ -72,7 +74,7 @@ export const allInclusiveSql=(user:string,role:'owner'|'cleaner')=>`EXISTS(SELEC
 // «Месяц без комиссии» by an invite (lib/invites.ts, migration 0106): the days of a bonus once it started, or the first
 // booking of the one who came by a code, which starts their days. The moment is read once (n.t), so `at` stays one bind.
 export const inviteFreeSql=(owner:string,at:string)=>`EXISTS(SELECT 1 FROM invite_bonuses ib WHERE ib.user_id=${owner} AND ib.role='owner' AND (${at} BETWEEN ib.starts_at AND ib.starts_at+ib.days*86400-1 OR (ib.starts_at IS NULL AND ib.source_id=ib.user_id)))`;
-export const freshSql=(owner:string,at:string)=>`(SELECT CASE WHEN MAX(s2.starts_at,COALESCE((SELECT MIN(created_at) FROM properties WHERE owner_id=${owner} AND demo_owner IS NULL),0))+s2.free_days*86400>n.t OR ${inviteFreeSql(owner,'n.t')} THEN 1 ELSE 0 END FROM platform_billing s2,(SELECT ${at} t) n WHERE s2.id='global')`;
+export const freshSql=(owner:string,at:string)=>`(SELECT CASE WHEN MAX(s2.starts_at,COALESCE((SELECT MIN(created_at) FROM properties WHERE owner_id=${owner} AND demo_owner IS NULL),0))+s2.free_days*86400>n.t OR ${inviteFreeSql(owner,'n.t')} OR ${launchFreeSql()} THEN 1 ELSE 0 END FROM platform_billing s2,(SELECT ${at} t) n WHERE s2.id='global')`;
 export function accrueCommission(db:D1Database,bookingId:string,auditId:string,at:number){
  // A hall pays by the month (sweepHallMonths), so its booking is written with 0 ₸: it still counts for the month.
  const fee="CASE WHEN x.included=1 OR x.hall=1 THEN 0 ELSE MIN(x.amount,MAX(x.min_fee,CASE WHEN x.max_fee>0 THEN MIN(x.max_fee,(x.amount*x.rate+5000)/10000) ELSE (x.amount*x.rate+5000)/10000 END)) END";
@@ -83,7 +85,7 @@ export function accrueCommission(db:D1Database,bookingId:string,auditId:string,a
   SELECT x.id,x.owner_id,x.property_id,x.amount,x.rate,${fee},CASE WHEN x.enabled=1 AND x.starts_at<=? THEN CASE WHEN ${used}<x.free_bookings OR x.fresh=1 THEN 'free' ELSE 'charged' END ELSE 'shadow' END,x.version,?,x.managed,x.capacity
   FROM (SELECT z.*,CASE WHEN ${allInclusiveSql('z.owner_id','owner')} THEN 1 ELSE 0 END included,CASE WHEN ${allInclusiveSql('z.owner_id','owner')} THEN 0 ELSE z.rate_bp END rate FROM (SELECT b.id,p.owner_id,b.property_id,b.amount,p.capacity,s.min_fee,s.max_fee,s.enabled,s.starts_at,s.free_bookings,s.version,${freshSql('p.owner_id','?')} fresh,CASE WHEN ${hall} THEN 0 ELSE s.rate_bp END rate_bp,CASE WHEN ${hall} THEN 1 ELSE 0 END hall,s.ai_rate_bp,CASE WHEN ${underAutopilot('b.property_id')} THEN 1 ELSE 0 END managed
    FROM bookings b JOIN properties p ON p.id=b.property_id JOIN platform_billing s ON s.id='global'
-   WHERE b.id=? AND b.status='confirmed' AND p.demo_owner IS NULL AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)) z) x`,at,at,at,at,bookingId,auditId);
+   WHERE b.id=? AND b.status='confirmed' AND p.demo_owner IS NULL AND ${realSql('p.owner_id')} AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)) z) x`,at,at,at,at,bookingId,auditId);
 }
 
 /** A change of the stay the guest and the owner agreed (decideBookingChange): the commission follows the new price, at the
@@ -110,9 +112,9 @@ export function accrueAiBookingFee(db:D1Database,bookingId:string,auditId:string
  const used=`COALESCE((SELECT SUM(f.amount) FROM service_fees f WHERE f.kind='ai_booking' AND f.property_id=x.property_id AND f.mode=x.mode AND f.created_at>=${month} AND (SELECT status FROM bookings WHERE id=f.ref_id) IN ('confirmed','completed')),0)`;
  return q(db,`INSERT OR IGNORE INTO service_fees(id,user_id,role,kind,ref_id,property_id,amount,mode,created_at)
   SELECT ?,x.owner_id,'owner','ai_booking',x.id,x.property_id,CASE WHEN x.cap>0 THEN MIN(x.fee,MAX(0,x.cap-${used})) ELSE x.fee END,x.mode,?
-  FROM (SELECT b.id,p.owner_id,b.property_id,s.ai_booking_fee fee,s.ai_month_cap cap,CASE WHEN s.plan_charge=1 THEN 'charged' ELSE 'shadow' END mode
+  FROM (SELECT b.id,p.owner_id,b.property_id,s.ai_booking_fee fee,s.ai_month_cap cap,CASE WHEN s.plan_charge=0 THEN 'shadow' WHEN ${launchFreeSql()} THEN 'free' ELSE 'charged' END mode
    FROM bookings b JOIN properties p ON p.id=b.property_id JOIN platform_billing s ON s.id='global'
-   WHERE b.id=? AND b.status='confirmed' AND p.demo_owner IS NULL AND s.ai_booking_fee>0 AND ${underAutopilot('b.property_id')}
+   WHERE b.id=? AND b.status='confirmed' AND p.demo_owner IS NULL AND ${realSql('p.owner_id')} AND s.ai_booking_fee>0 AND ${underAutopilot('b.property_id')}
     AND NOT ${allInclusiveSql('p.owner_id','owner')} AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)) x`,uuid(),at,at,bookingId,at,auditId);
 }
 

@@ -3,6 +3,7 @@ import {DomainError,required,number,type Role} from './domain';
 import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,hash,type Row,type OperationConfig} from './operation-core';
 import {requestParticipantReview} from './participant-security';
+import {sameWorldSql} from './synthetic';
 
 export async function readPilotPolicy(db:D1Database){return (await one(db,"SELECT require_owner_review,require_cleaner_review,require_phone,ai_review,version,updated_at FROM pilot_policy WHERE id='global'"))!;}
 export async function pilotPolicy(service:RentalService){return readPilotPolicy(service.db);}
@@ -64,9 +65,11 @@ export async function assertPilotAllowed(service:RentalService,capability:'publi
  }
 }
 // Trusted SQL fragment for catalogue queries; caller supplies a static table alias.
-export function pilotPropertyVisibleSql(alias='p'){
+// With `viewer` (the user id, '' for a visitor) only the places of the viewer's world are listed: test participants see
+// only test places, real people only real ones (lib/synthetic.ts, 2026-12-10).
+export function pilotPropertyVisibleSql(alias='p',viewer?:string){
  if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(alias))throw new Error('Invalid table alias');
- return `(NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=${alias}.owner_id) AND (${alias}.demo_owner IS NOT NULL OR ((COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_reviewed=1)) AND (COALESCE((SELECT require_phone FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_phone_verified=1)))))`;
+ return `(${viewer===undefined?'':sameWorldSql(alias+'.owner_id',viewer)+' AND '}NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=${alias}.owner_id) AND (${alias}.demo_owner IS NOT NULL OR ((COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_reviewed=1)) AND (COALESCE((SELECT require_phone FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_phone_verified=1)))))`;
 }
 export async function savePilotPolicy(service:RentalService,body:Row,platformAdmin:boolean,sms=true){
  if(!platformAdmin)throw new DomainError('Правила допуска меняет администратор платформы.',403);
@@ -138,9 +141,12 @@ export async function updateOperatorTicket(service:RentalService,role:Role,body:
  ];
  if(action==='resolve'||action==='reopen')statements.push(q(service.db,"UPDATE administrator_issues SET status=?,resolution=?,resolved_at=?,version=version+1 WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM operator_history WHERE id=?)",action==='resolve'?'resolved':'open',action==='resolve'?note:'',resolved,issueId,issue.version,eventId));
  statements.push(q(service.db,'INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)',uuid(),service.userId,issueId,JSON.stringify({action:'operator.'+action,eventId}),at,eventId));
- if(visibility==='participants'||action==='resolve'||action==='reopen'){
+ // The participants read the administrator's own words (a participant's note is said as theirs, Codex PR #360), and the notice opens the booking or the cleaning (Q-096,
+ // 2026-12-09); taking the issue in or letting it go is the operators' own step and tells nobody (Q-107).
+ if((visibility==='participants'||action==='resolve'||action==='reopen')&&action!=='claim'&&action!=='release'){
+  const said=note.trim().replace(/[.!\s]+$/,''),text=action==='resolve'?'Обращение закрыто. Решение администратора: «{v}».':action==='reopen'?'Администратор снова открыл обращение: «{v}».':platformAdmin?'Ответ администратора по обращению: «{v}».':'Другая сторона дополнила обращение: «{v}».';
   const recipients=new Map([[issue.owner_id+':owner',{id:issue.owner_id,role:'owner'}],[issue.opened_by+':'+issue.opened_role,{id:issue.opened_by,role:issue.opened_role}],[issue.other_user+':'+issue.other_role,{id:issue.other_user,role:issue.other_role}]]);
-  for(const recipient of recipients.values())if(recipient.id&&recipient.id!==service.userId)statements.push(q(service.db,'INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)',uuid(),recipient.id,action==='resolve'?'Оператор записал решение по вашему обращению. Откройте историю разбора.':'По вашему обращению появилась новая запись. Откройте историю разбора.',recipient.role+':operator:'+eventId,0,at,eventId));
+  for(const recipient of recipients.values())if(recipient.id&&recipient.id!==service.userId)statements.push(q(service.db,'INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)',uuid(),recipient.id,text.replace('{v}',said),recipient.role+':operator:'+issue.entity_id+':'+eventId,0,at,eventId));
  }
  statements.push(q(service.db,"INSERT INTO operation_receipts SELECT ?,'operator_ticket',?,?,?,? WHERE EXISTS(SELECT 1 FROM operator_history WHERE id=?)",service.userId,key,digest,JSON.stringify(result),at,eventId));
  const results=await service.db.batch(statements);if(!results[0].meta.changes)throw new DomainError('Обращение уже изменилось. Обновите страницу.',409);
