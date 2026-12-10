@@ -66,7 +66,6 @@ import {KindDrop} from './KindDrop';
 import {narrowed as narrowFlats,rotateEquals,foundLine} from './guest-helpers';
 import {AgainRow,Heart,useFavorites} from './Favorites';
 import {favouredFirst,markOf} from './favorites';
-import {GuestMode} from './GuestMode';
 import {ArrivalStrip} from './ArrivalStrip';
 import {arrivalOf,cardWords,countsAt,homeAt,pinWords,shiftDraft} from './arrival';
 import {PriceTip,isAdviceTip,isRequestTip} from './PriceTip';
@@ -605,10 +604,13 @@ function AskLine({role,text,onText,onSend}:{role:Role;text:string;onText:(v:stri
 }
 // «Автопилот · 4 действия сегодня ›»: what the AI did alone today, from the journal of the menu (/api/account); a tap
 // opens that journal. Read when the sheet opens and once a minute after.
-function AutopilotLine({role,onOpen}:{role:'owner'|'cleaner';onOpen:()=>void}){
+function AutopilotLine({role,who='',onOpen}:{role:'owner'|'cleaner';who?:string;onOpen:()=>void}){
  const [today,setToday]=useState<number|null>(null),[last,setLast]=useState('');
  usePoll(async()=>{try{const a:Row=await request('/api/account',undefined,undefined,undefined,role);const list:Row[]=Array.isArray(a?.aiJournal)?a.aiJournal:[];setToday(journalToday(list as {at:number}[],Number(a?.serverTime)||Date.now()/1000));setLast(String(list[0]?.text||''));}catch{/* The line stays without its number. */}},60000,true);
- const value=today===null?'':today?plural(today,'{n} действие сегодня','{n} действия сегодня','{n} действий сегодня').replace('{n}',String(today)):last?tr('сегодня пока ничего'):'';
+ // The owner's row also says who answers guests («отвечает ИИ») instead of the day's count, which the screen itself shows: the choice itself is the first block of
+ // the autopilot's screen (OwnerAutopilot.tsx), so it has one entry and no row of its own (2026-12-10).
+ const did=today===null?'':today?plural(today,'{n} действие сегодня','{n} действия сегодня','{n} действий сегодня').replace('{n}',String(today)):last?tr('сегодня пока ничего'):'';
+ const value=who||did;
  return <IconRow icon="shanyrak" title={role==='owner'?tr('Автопилот'):tr('Что сделал ИИ')} value={value} label={tr('Автопилот: что сделал ИИ')+(value?'. '+value:'')} onPress={onOpen}/>;
 }
 // «1 в работе · 1 ищем»: the owner's cleanings as one line; «нет текущих» when all are in the past.
@@ -641,7 +643,7 @@ const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
 type OwnerPlateData={title:string;line:string;caret:boolean;places:PickPlace[];selected:string;onPick:(id:string)=>void;chats?:ReactNode};
 function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,onAsk,onIntent,onChanged,onOpenProcess,onOpenPage,onEdit,onChat,onAct,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:OwnerPlateData;setTop?:(bar:ReactNode|null)=>void}){
- const [asked,setAsked]=useState(''),[tab,setTab]=useState<HubTab>('today'),[quick,setQuick]=useState(false),[drop,setDrop]=useState<OwnerDrop>('');
+ const [asked,setAsked]=useState(''),[tab,setTab]=useState<HubTab>('today'),[drop,setDrop]=useState<OwnerDrop>('');
  // «Лента дел» (2026-12-09): the row pulled aside, the request opened under its row, the part of the object's card that is open.
  const [fed,setFed]=useState(''),[shown,setShown]=useState(''),[hub,setHub]=useState<HubTab|''>(''),deferred=useDeferred();
  const [inbox,setInbox]=useState<Row|null>(null),[error,setError]=useState(''),[working,setWorking]=useState(false),[skew,setSkew]=useState(0);
@@ -773,9 +775,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
    <IconRow icon="bookings" title={tr('Брони')} value={booked?tr('впереди: {n}',{n:booked}):tr('архив')} onPress={()=>onOpenPage('bookings')}/>
    {flats.length>0&&<IconRow icon="brush" title={tr('Уборки')} value={cleaning} onPress={()=>onOpenPage('cleaning')}/>}
    {tips>0&&<PriceTip inline role="owner" cards={cards} pick={isAdviceTip} onChanged={onChanged} onEdit={onEdit}/>}
-   {flats.length>0&&<AutopilotLine role="owner" onOpen={()=>onOpenPage('account:autopilot')}/>}
-   {!!inbox&&<IconRow icon="shanyrak" title={tr('Кто отвечает гостям')} value={quickAuto?tr('Автопилот · {n}',{n:quickAuto}):quickOn?tr('Вы'):tr('Выключено')} label={tr('Кто отвечает гостям')+': '+(quickOn?tr('Включены: {found}',{found:quickOn+' '+plural(quickOn,'объект','объекта','объектов')}):tr('Выключены'))} onPress={()=>setQuick(v=>!v)}/>}
-   {quick&&!!inbox&&<View style={h.card}><Text style={h.note}>{tr('Автопилот отвечает гостям и заказывает уборку. Оплату проверяете вы.')}</Text>{!!saved&&<Text accessibilityLiveRegion="polite" style={h.note}>{saved}</Text>}{(inbox.preferences||[]).map((p:Row)=><GuestMode key={p.id} flat={p} busy={working} onChange={body=>act('preference',body)}/>)}{!inbox.preferences.length&&<Text style={h.note}>{tr('Включить можно после добавления жилья.')}</Text>}</View>}
+   {flats.length>0&&<AutopilotLine role="owner" who={!inbox?'':quickAuto?tr('отвечает ИИ'):quickOn?tr('отвечаете вы'):tr('ответы выключены')} onOpen={()=>onOpenPage('account:autopilot')}/>}
    {flats.length>0&&<AutopilotHandoff role="owner" accountId={accountId} stamp={flats.map(p=>p.id+':'+(p.policy?.version??'')+':'+(p.policy?.cleaning_fee??'')+':'+(p.policy?.auto_confirm??'')).join('|')} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={id=>{if(id)onEdit?.(id,'prices');}}/>}
   </View>}{ask}</View>;
 }
