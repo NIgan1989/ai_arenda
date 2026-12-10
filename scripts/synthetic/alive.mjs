@@ -27,9 +27,10 @@ export const passwordOf=(seed,phone)=>'Tq'+createHmac('sha256',seed).update('syn
 const nameOf=(day,role,n)=>{const k=day*31+n*7+{owner:0,cleaner:11,guest:23}[role],first=pick(FIRST,k),last=pick(LAST,k*3+1);
  return first+' '+(/[ая]$/.test(first)&&/(ов|ев|ин)$/.test(last)?last+'а':last);};
 
-/** Объявление владельца: одно и то же при каждом ходе (вид и адрес выводятся из номера). */
-function listingFor(owner){
- const n=Number(owner.phone.slice(-6)),k=pick(KINDS,n);
+/** Объявление владельца № j (0…4): одно и то же при каждом ходе (вид и адрес выводятся из номера и j). */
+export const OBJECTS_PER_OWNER=5;
+function listingFor(owner,j=0){
+ const base=Number(owner.phone.slice(-6)),n=base+j*37,k=pick(KINDS,base+j);
  return {title:k.title,city:'Павлодар',district:pick(DISTRICTS,n),address:pick(STREETS,n)+', '+(10+n%140),description:k.text,price:k.price,rooms:k.rooms,capacity:k.capacity,cleaningMinutes:90,
   details:{type:k.type,area:k.area,beds:k.capacity,bathrooms:1,floor:1+n%9,floors:9,checkinMethod:'meet',amenities:['wifi','kitchen','washer']},
   rental:{hourlyPrice:k.hourly,minHours:2,nightlyPrice:Math.round(k.price*0.8),checkinTime:'14:00',checkoutTime:'12:00',deposit:5000,houseRules:'Не курить. Тишина после 23:00. Питомцы по согласованию.'}};
@@ -38,7 +39,7 @@ function listingFor(owner){
  * Один ход оживления. `api` — адрес сервиса, `seed` — секрет для паролей, `db.query(sql,params)` — запрос к базе
  * (боевая D1 через API Cloudflare или база стенда), `plan` — сколько новых участников зарегистрировать.
  */
-export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:0},keepDays=14,now=()=>Date.now()/1000,log=()=>{}}){
+export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,now=()=>Date.now()/1000,log=()=>{}}){
  const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[]};
  const note=(who,what,ok,detail='')=>{const row={who,what,ok,detail:String(detail).slice(0,300)};report.steps.push(row);if(!ok)report.deviations.push(row);log((ok?'✓ ':'✗ ')+who+': '+what+(detail?' — '+row.detail:''));};
  async function call(account,path,body,role){
@@ -59,9 +60,12 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
  }
 
  // 1. Новые участники: регистрация → пометка → профиль роли → условия.
+ // Вход и регистрация с одного адреса: не больше 60 за 15 минут (lib/native-auth.ts), поэтому ход укладывается в maxAuth.
+ let auth=0;
  const today=dayIndex(now()),accounts=[];
  for(const role of ['owner','cleaner','guest'])for(let n=1;n<=(plan[role]||0);n++){
   const phone=phoneOf(today,role,n),name=nameOf(today,role,n),password=passwordOf(seed,phone),label=role+' '+phone;
+  auth++;
   const r=await call(null,'/api/mobile/auth/register',{phone,name,password,city:'Павлодар',accept:true});
   if(r.status!==201&&r.status!==200){note(label,'регистрация',false,r.status+' '+(r.data?.error||''));continue;}
   const account={token:r.data.token,id:r.data.user.id,phone,name,role,label,fresh:true};
@@ -74,10 +78,20 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
   accounts.push(account);
  }
  // 2. Участники прошлых дней входят снова (пароль из секрета). Список — из базы: только помеченные, за keepDays дней.
- const known=await db.query("SELECT p.id,a.phone,p.name,p.roles FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at",[Math.floor(now()-keepDays*DAY)]);
+ // Сначала те, у кого есть дело (заявки, брони, уборки, владельцу не хватает объектов), остальные по кругу.
+ const known=await db.query(`SELECT p.id,a.phone,p.name,p.roles,
+   (SELECT COUNT(*) FROM bookings b WHERE b.status IN ('requested','confirmed') AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('open','assigned','in_progress','submitted') AND (j.owner_id=p.id OR j.assigned_to=p.id))
+  +(CASE WHEN substr(a.phone,9,1)='1' AND (SELECT COUNT(*) FROM properties x WHERE x.owner_id=p.id AND x.published=1)<${OBJECTS_PER_OWNER} THEN 1 ELSE 0 END) busy
+  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at`,[Math.floor(now()-keepDays*DAY)]);
+ const slot=Math.floor(now()/3600),turn=id=>createHmac('sha256','turn').update(id+':'+slot).digest().readUInt32BE(0);
+ known.sort((a,b)=>(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
+ let skipped=0;
  for(const k of known){
   if(accounts.some(a=>a.id===k.id))continue;
   const role={1:'owner',2:'cleaner',3:'guest'}[String(k.phone).charAt(8)];if(!role)continue;
+  if(auth>=maxAuth){skipped++;continue;}
+  auth++;
   const r=await call(null,'/api/mobile/auth/login',{phone:k.phone,password:passwordOf(seed,k.phone)});
   if(r.status!==200){note(role+' '+k.phone,'вход',false,r.status+' '+(r.data?.error||''));continue;}
   if(r.data.user.id!==k.id||!await synthetic(k.id)){note(role+' '+k.phone,'вход',false,'нет пометки «тестовый»: участник пропущен');continue;}
@@ -90,11 +104,14 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
  for(const owner of of('owner')){
   await accept(owner,'owner');
   let s=await state(owner,'owner');
-  if(!(s.ownProperties||[]).length){
-   const media=photo?await step(owner,'фото объекта','/api/media',{kind:'property',data:photo},'owner'):null;
-   await step(owner,'добавить объект','/api/listings',{...listingFor(owner),photos:media?.id?[media.id]:[],published:false,expectedVersion:0,policyVersion:0},'owner');
-   s=await state(owner,'owner');
+  // До пяти объектов у владельца: каждый со своим видом, адресом и фото.
+  const missing=[...Array(OBJECTS_PER_OWNER).keys()].filter(j=>!(s.ownProperties||[]).some(p=>p.address===listingFor(owner,j).address));
+  for(const j of missing.slice(0,Math.max(0,OBJECTS_PER_OWNER-(s.ownProperties||[]).length))){
+   const pic=photos.length?photos[j%photos.length]:null;
+   const media=pic?await step(owner,'фото объекта '+(j+1),'/api/media',{kind:'property',data:pic},'owner'):null;
+   await step(owner,'добавить объект '+(j+1),'/api/listings',{...listingFor(owner,j),photos:media?.id?[media.id]:[],published:false,expectedVersion:0,policyVersion:0},'owner');
   }
+  if(missing.length)s=await state(owner,'owner');
   for(const p of s.ownProperties||[]){
    // Объект показан и свободен, но не отмечен готовым (первый показ): владелец осматривает и отмечает «Готово».
    const op=p.operation;
@@ -109,7 +126,8 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
    if(photo&&!p.review_requested)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
    await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
    const photos=(Array.isArray(p.photos)?p.photos:Array.isArray(p.details?.photos)?p.details.photos:[]).map(x=>typeof x==='string'?x:x?.id).filter(Boolean);
-   const form={...listingFor(owner),photos,published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
+   const j=Math.max(0,[...Array(OBJECTS_PER_OWNER).keys()].find(j=>listingFor(owner,j).address===p.address)??0);
+   const form={...listingFor(owner,j),photos,published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
    await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
   }
   for(const b of (s.bookings||[]).filter(b=>b.owner_id===owner.id||(s.ownProperties||[]).some(p=>p.id===b.property_id))){
@@ -174,6 +192,7 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
  }
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;
+ report.waiting=skipped;
  return report;
 }
 
