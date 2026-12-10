@@ -128,7 +128,8 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
   await accept(cleaner,'cleaner');
   if(cleaner.fresh&&photo){await step(cleaner,'удостоверение','/api/operations/identity/save',{data:photo},'cleaner');await step(cleaner,'заявка на проверку исполнителя','/api/operations/reviews/request',{reference:'Удостоверение приложено'},'cleaner');}
   const s=await state(cleaner,'cleaner');
-  for(const j of (s.jobs||[]).slice(0,6)){
+  // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
+  for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
    const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
    if(j.status==='open'&&!applied)await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner');
    else if(mine&&j.status==='assigned'&&j.start-now()<1800&&j.end>now()){
@@ -160,6 +161,16 @@ export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:
   const place=pick(list,Number(guest.phone.slice(-4))),local=Math.floor((now()+ZONE)/DAY)*DAY-ZONE,start=local+DAY+14*3600,end=local+2*DAY+12*3600;
   const body={propertyId:place.id,start:new Date(start*1000).toISOString(),end:new Date(end*1000).toISOString(),billingMode:'daily',guests:1+Number(guest.phone.slice(-1))%2,requestKey:randomUUID(),acceptTerms:true};
   if(await step(guest,'цена','/api/quote',body,'guest'))await step(guest,'заявка на бронь','/api/bookings',body,'guest');
+ }
+ // 6. Владелец отвечает в пределах 15 минут на заявки и отклики, пришедшие в этом же ходе (Codex, PR #364): иначе
+ // между ходами по расписанию заявка истекает.
+ for(const owner of of('owner')){
+  const s=await state(owner,'owner'),own=new Set((s.ownProperties||[]).map(p=>p.id));
+  for(const b of (s.bookings||[]).filter(b=>own.has(b.property_id)&&b.status==='requested'))await step(owner,'принять заявку','/api/bookings/'+b.id,{action:'confirm'},'owner');
+  for(const j of (s.jobs||[]).filter(j=>j.owner_id===owner.id&&j.status==='open')){
+   const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
+   if(app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
+  }
  }
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;
