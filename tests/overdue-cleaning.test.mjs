@@ -214,3 +214,14 @@ test('a cleaning without a stay on a home closed for works starts instead of a d
   assert.equal(f.db.raw.prepare('SELECT readiness FROM property_operations WHERE property_id=?').get(f.property).readiness,'cleaning');
  }finally{f.db.close();}
 });
+test('a cleaner taken off a job is not offered it again by dispatch, and an old offer cannot bring them back (Q-179)',async()=>{
+ const f=await fixture();try{
+  const {decideOffer}=await load('dispatch');
+  f.db.raw.prepare("UPDATE cleaning_jobs SET status='open',assigned_to=NULL,booking_id=NULL,start=?,end=? WHERE id=?").run(now()+3600,now()+7200,f.job.id);
+  const v=job(f).version;
+  f.db.raw.prepare("INSERT OR REPLACE INTO applications(id,job_id,user_id,status,created_at) VALUES('app-gone',?,'cleaner','removed',?)").run(f.job.id,now());
+  f.db.raw.prepare("INSERT INTO cleaning_offers(id,job_id,worker_id,job_version,start,end,fee,status,expires_at,created_at) VALUES('offer-gone',?,'cleaner',?,?,?,?,'offered',?,?)").run(f.job.id,v,now()+3600,now()+7200,job(f).fee,now()+600,now());
+  await assert.rejects(decideOffer(f.cleaner,{id:'offer-gone',action:'accept'}),e=>e.status===409);
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE id='app-gone'").get().status,'removed');
+ }finally{f.db.close();}
+});

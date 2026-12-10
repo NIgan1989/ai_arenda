@@ -1683,7 +1683,9 @@ export class RentalService {
       // A report sent in time and returned after the window is not late (Q-180): the rework gets its own hour, up to the
       // next confirmed arrival, and the overdue steps start over.
       const t=now(),next=await this.one("SELECT start FROM bookings WHERE property_id=? AND status='confirmed' AND start>? AND (? IS NULL OR id<>?) ORDER BY start LIMIT 1",j.property_id,Number(j.end),j.booking_id,j.booking_id);
-      const end=Math.max(Number(j.end),Math.min(t+3600,next?Number(next.start):Infinity));
+      // …and not into the cleaner's next cleaning (cleaner_assignment_guard).
+      const busy=j.assigned_to?await this.one("SELECT MIN(start) start FROM cleaning_jobs WHERE assigned_to=? AND id<>? AND status IN ('assigned','in_progress','submitted') AND start>=?",j.assigned_to,jobId,Number(j.end)):null;
+      const end=Math.max(Number(j.end),Math.min(t+3600,next?Number(next.start):Infinity,busy?.start?Number(busy.start):Infinity));
       const r=await this.query("UPDATE cleaning_jobs SET status='in_progress',end=?,overdue_step=0 WHERE id=? AND status='submitted' AND version=?",end,jobId,j.version).run();
       if(!r.meta.changes)throw new DomainError('Отчёт уже рассмотрен. Обновите карточку.',409);
       const until=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(end*1000));

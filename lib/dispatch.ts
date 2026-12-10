@@ -36,6 +36,7 @@ export async function decideOffer(service:RentalService,body:Row){
  if(offer.status==='accepted'&&body.action==='accept')return {message:'Ваше согласие уже сохранено.'};
  if(offer.status!=='offered'||offer.expires_at<=epoch()||offer.job_status!=='open'||offer.current_version!==offer.job_version)throw new DomainError('Время предложения истекло или условия изменились.',409);
  if(!['accept','decline'].includes(body.action))throw new DomainError('Выберите ответ на предложение.');
+ if(body.action==='accept'&&await one(service.db,"SELECT 1 FROM applications WHERE job_id=? AND user_id=? AND status IN ('released','removed')",offer.job_id,service.userId))throw new DomainError('Вы больше не можете взять эту уборку: вы отказались от неё или вас сняли.',409);
  if(body.action==='decline'){await service.db.batch([q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id),answered(service.db,offer.id)]);return {message:'Отказ сохранён. Предложение перейдёт следующему исполнителю.'};}
  const job=await one(service.db,'SELECT property_id FROM cleaning_jobs WHERE id=?',offer.job_id);
  let regular=!!await one(service.db,'SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=?',job?.property_id,service.userId);
@@ -43,7 +44,7 @@ export async function decideOffer(service:RentalService,body:Row){
  const at=epoch(),auditId=uuid(),result=await service.db.batch([
   q(service.db,"UPDATE cleaning_offers SET status='accepted',decided_at=? WHERE id=? AND worker_id=? AND status='offered' AND expires_at>? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND start=? AND end=? AND fee=?) AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?)",at,offer.id,service.userId,at,offer.job_id,offer.job_version,offer.start,offer.end,offer.fee,service.userId,service.userId,offer.end,offer.start),
   q(service.db,"INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0",auditId,service.userId,offer.job_id,JSON.stringify({action:'cleaning.offer_accepted',offerId:offer.id,replacementAllowed:!!offer.replacement_allowed}),at),
-  q(service.db,"INSERT INTO applications SELECT ?,job_id,worker_id,'pending',? FROM cleaning_offers WHERE id=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?) ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at",uuid(),at,offer.id,auditId),
+  q(service.db,"INSERT INTO applications SELECT ?,job_id,worker_id,'pending',? FROM cleaning_offers WHERE id=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?) ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status NOT IN ('released','removed')",uuid(),at,offer.id,auditId),
   // A regular cleaner's «yes» is the assignment: the owner chose her in advance.
   ...(regular?[
    q(service.db,"UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND version=? AND EXISTS(SELECT 1 FROM regular_cleaners WHERE property_id=cleaning_jobs.property_id AND cleaner_id=?) AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",service.userId,offer.job_id,offer.job_version,service.userId,auditId),
@@ -106,6 +107,9 @@ export async function coordinateDispatch(service:RentalService){
   let worker:{id:string;name?:string;reasons:string[]}|undefined,auto=false;
   // At night the regular cleaner is asked only when her own autopilot hours take the cleaning; otherwise others who work at night.
   if(regular&&quiet&&!await autopilotFits(db,job.regular_id,job,at))regular=null;
+  // Who gave this cleaning up or was taken off it (Q-040, Q-179) is not offered it again.
+  const gone=new Set((await rows(db,"SELECT user_id FROM applications WHERE job_id=? AND status IN ('released','removed')",job.id)).map(r=>String(r.user_id)));
+  if(regular&&gone.has(String(job.regular_id)))regular=null;
   // An agreement or a response waiting for its owner holds that time too (cleaner audit 2026-12-04: after a «yes» at
   // 08:53 the same person got offers at 09:00), so overlapping cleanings go to someone else.
   // One question at a time (cleaner audit 2026-12-02: seven offers came at once with one deadline and six burnt out
@@ -115,6 +119,7 @@ export async function coordinateDispatch(service:RentalService){
   if(regular){worker={id:job.regular_id,name:job.regular_name,reasons:['ваш постоянный исполнитель']};auto=await autopilotFits(db,job.regular_id,job,at);}
   else{
    const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
+   for(let k=candidates.length-1;k>=0;k--)if(gone.has(String(candidates[k].id)))candidates.splice(k,1);
    // Cleaners on the «Автопилот» plan whose rules fit this cleaning get it first; among them, as among
    // everyone else, the most reliable one and the one who knows this flat comes first.
    const fitting:Row[]=[];for(const c of candidates)if(await autopilotFits(db,c.id,job,at))fitting.push(c);
