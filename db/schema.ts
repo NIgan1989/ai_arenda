@@ -21,6 +21,8 @@ export const profiles = sqliteTable('profiles', {
   city: text('city').notNull().default('Павлодар'), roles: text('roles').notNull().default('["guest"]'),
   districts: text('districts').notNull().default(''), experience: text('experience').notNull().default(''),
   availability: text('availability').notNull().default(''), createdAt: integer('created_at').notNull(),
+  // Тестовый участник «Оживления» (миграция 0121, lib/synthetic.ts): ставит только workflow synthetic-users.yml.
+  synthetic: integer('synthetic').notNull().default(0),
 });
 export const properties = sqliteTable('properties', {
   id: text('id').primaryKey(), ownerId: text('owner_id').notNull(), demoOwner: text('demo_owner'),

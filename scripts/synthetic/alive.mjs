@@ -1,0 +1,176 @@
+// «Оживление» (решение Дулата 2026-12-10, lib/synthetic.ts): тестовые участники всех ролей живут в боевом сервисе и
+// проходят те же дела, что люди, через тот же API, что и приложение. Каждый ход — следующий шаг каждого дела:
+// гость ищет и бронирует, владелец отвечает, исполнитель откликается и убирает. Всё, что сервис не дал сделать,
+// попадает в отчёт как отклонение: его разбирает цифровой сотрудник «Оживление» и ставит в очередь.
+//
+// Безопасность: участник действует, только если в базе у него profiles.synthetic=1 (проверка перед каждым ходом);
+// пометка ставится сразу после регистрации, до любого другого действия. Номера +7 799… не выдаются операторам
+// Казахстана, по ним не уходят SMS. Настоящих людей тестовые не видят (триггеры миграции 0121 и фильтры каталога).
+import {createHmac,randomUUID} from 'node:crypto';
+
+const DAY=86400,ZONE=5*3600,EPOCH=Date.UTC(2026,11,1)/1000-ZONE; // 1 декабря 2026, Алматы
+const FIRST=['Айгерим','Дана','Ерлан','Нурлан','Асель','Мадина','Арман','Жанар','Санжар','Алия','Тимур','Камила','Бауыржан','Динара','Ильяс','Гульнара','Руслан','Сабина','Олжас','Елена','Сергей','Ольга','Дмитрий','Наталья','Максат','Айдана','Даурен','Карина','Азамат','Светлана'];
+const LAST=['Ахметов','Садыков','Жумабаев','Ким','Исаев','Нурпеисов','Иванов','Касымов','Белов','Оспанов','Токтаров','Смагулов','Петров','Абенов','Мусин','Ли','Сериков','Беков','Кузнецов','Ержанов'];
+const STREETS=['ул. Торайгырова','ул. Ак. Сатпаева','ул. Естая','ул. Кутузова','ул. Ломова','ул. 1 Мая','ул. Камзина','ул. Толстого','ул. Гагарина','ул. Луначарского','ул. Чокина','пр. Назарбаева'];
+const DISTRICTS=['Центр','Усольский','Ленинский','Химгородок','Сев.-Восток','Зелёный клин'];
+const KINDS=[
+ {type:'studio',rooms:1,capacity:2,price:12000,hourly:2500,area:30,title:'Студия',text:'Светлая студия с новым ремонтом: двуспальная кровать, кухня-ниша, душевая кабина. Рядом остановка и магазины.'},
+ {type:'apartment',rooms:1,capacity:3,price:14000,hourly:3000,area:38,title:'1-комнатная',text:'Уютная однокомнатная: диван и кровать, полностью оборудованная кухня, стиральная машина, Wi‑Fi. Тихий двор, парковка у подъезда.'},
+ {type:'apartment',rooms:2,capacity:4,price:19000,hourly:3500,area:54,title:'2-комнатная',text:'Просторная двухкомнатная для семьи: две отдельные комнаты, кухня, балкон, детская кроватка по запросу. Пять минут до набережной.'},
+];
+const pick=(list,n)=>list[((n%list.length)+list.length)%list.length];
+const pad=(v,n)=>String(v).padStart(n,'0');
+export const dayIndex=(at=Date.now()/1000)=>Math.floor((at-EPOCH)/DAY);
+/** Номер тестового участника: +7 799 ДДД Р ННН (день с 1.12.2026, роль 1 владелец / 2 исполнитель / 3 гость, номер). */
+export const phoneOf=(day,role,n)=>'+7799'+pad(day%1000,3)+{owner:1,cleaner:2,guest:3}[role]+pad(n,3);
+export const passwordOf=(seed,phone)=>'Tq'+createHmac('sha256',seed).update('synthetic:'+phone).digest('base64url').slice(0,22)+'7!';
+const nameOf=(day,role,n)=>{const k=day*31+n*7+{owner:0,cleaner:11,guest:23}[role],first=pick(FIRST,k),last=pick(LAST,k*3+1);
+ return first+' '+(/[ая]$/.test(first)&&/(ов|ев|ин)$/.test(last)?last+'а':last);};
+
+/** Объявление владельца: одно и то же при каждом ходе (вид и адрес выводятся из номера). */
+function listingFor(owner){
+ const n=Number(owner.phone.slice(-6)),k=pick(KINDS,n);
+ return {title:k.title,city:'Павлодар',district:pick(DISTRICTS,n),address:pick(STREETS,n)+', '+(10+n%140),description:k.text,price:k.price,rooms:k.rooms,capacity:k.capacity,cleaningMinutes:90,
+  details:{type:k.type,area:k.area,beds:k.capacity,bathrooms:1,floor:1+n%9,floors:9,checkinMethod:'meet',amenities:['wifi','kitchen','washer']},
+  rental:{hourlyPrice:k.hourly,minHours:2,nightlyPrice:Math.round(k.price*0.8),checkinTime:'14:00',checkoutTime:'12:00',deposit:5000,houseRules:'Не курить. Тишина после 23:00. Питомцы по согласованию.'}};
+}
+/**
+ * Один ход оживления. `api` — адрес сервиса, `seed` — секрет для паролей, `db.query(sql,params)` — запрос к базе
+ * (боевая D1 через API Cloudflare или база стенда), `plan` — сколько новых участников зарегистрировать.
+ */
+export async function runAlive({api,seed,db,photo,plan={owner:0,cleaner:0,guest:0},keepDays=14,now=()=>Date.now()/1000,log=()=>{}}){
+ const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[]};
+ const note=(who,what,ok,detail='')=>{const row={who,what,ok,detail:String(detail).slice(0,300)};report.steps.push(row);if(!ok)report.deviations.push(row);log((ok?'✓ ':'✗ ')+who+': '+what+(detail?' — '+row.detail:''));};
+ async function call(account,path,body,role){
+  const res=await fetch(api+path,{method:body===undefined?'GET':'POST',headers:{...(account?.token?{Authorization:'Bearer '+account.token}:{}),...(role?{'X-Workspace-Role':role}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
+  let data=null;try{data=await res.json();}catch{data=null;}
+  return {status:res.status,data};
+ }
+ // A step: the answer or null; any refusal of the service is a deviation for the report.
+ async function step(account,what,path,body,role){
+  try{const r=await call(account,path,body,role);const ok=r.status>=200&&r.status<300;note(account?.label||'—',what,ok,ok?'':r.status+' '+(r.data?.error||''));return ok?r.data||{}:null;}
+  catch(e){note(account?.label||'—',what,false,e.message);return null;}
+ }
+ const synthetic=async id=>!!(await db.query('SELECT synthetic FROM profiles WHERE id=?',[id]))[0]?.synthetic;
+ async function mark(id){await db.query('UPDATE profiles SET synthetic=1 WHERE id=?',[id]);return synthetic(id);}
+ async function accept(account,role){
+  const legal=(await call(account,'/api/legal',undefined,role)).data?.legal;
+  if(legal?.missing?.length)await step(account,'принять условия ('+role+')','/api/legal/accept',{documents:legal.missing,edition:legal.edition},role);
+ }
+
+ // 1. Новые участники: регистрация → пометка → профиль роли → условия.
+ const today=dayIndex(now()),accounts=[];
+ for(const role of ['owner','cleaner','guest'])for(let n=1;n<=(plan[role]||0);n++){
+  const phone=phoneOf(today,role,n),name=nameOf(today,role,n),password=passwordOf(seed,phone),label=role+' '+phone;
+  const r=await call(null,'/api/mobile/auth/register',{phone,name,password,city:'Павлодар',accept:true});
+  if(r.status!==201&&r.status!==200){note(label,'регистрация',false,r.status+' '+(r.data?.error||''));continue;}
+  const account={token:r.data.token,id:r.data.user.id,phone,name,role,label,fresh:true};
+  // Пометка до любого другого шага: без неё участник больше ничего не делает.
+  if(!await mark(account.id)){note(label,'пометка «тестовый»',false,'не поставлена, участник остановлен');continue;}
+  note(label,'регистрация и пометка',true);report.registered.push({id:account.id,role,phone});
+  const profile={name,contact:phone,city:'Павлодар',roles:role==='guest'?['guest']:['guest',role],districts:pick(DISTRICTS,n)+', '+pick(DISTRICTS,n+2),experience:role==='cleaner'?'Убираю квартиры посуточно больше года, есть свой инвентарь.':'',availability:role==='cleaner'?'Ежедневно с 9:00 до 21:00':''};
+  await step(account,'профиль','/api/profile',profile,'guest');
+  await accept(account,role);
+  accounts.push(account);
+ }
+ // 2. Участники прошлых дней входят снова (пароль из секрета). Список — из базы: только помеченные, за keepDays дней.
+ const known=await db.query("SELECT p.id,a.phone,p.name,p.roles FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at",[Math.floor(now()-keepDays*DAY)]);
+ for(const k of known){
+  if(accounts.some(a=>a.id===k.id))continue;
+  const role={1:'owner',2:'cleaner',3:'guest'}[String(k.phone).charAt(8)];if(!role)continue;
+  const r=await call(null,'/api/mobile/auth/login',{phone:k.phone,password:passwordOf(seed,k.phone)});
+  if(r.status!==200){note(role+' '+k.phone,'вход',false,r.status+' '+(r.data?.error||''));continue;}
+  if(r.data.user.id!==k.id||!await synthetic(k.id)){note(role+' '+k.phone,'вход',false,'нет пометки «тестовый»: участник пропущен');continue;}
+  accounts.push({token:r.data.token,id:k.id,phone:k.phone,name:k.name,role,label:role+' '+k.phone});
+ }
+ const of=role=>accounts.filter(a=>a.role===role);
+ const state=async(a,role)=>(await call(a,'/api/state',undefined,role)).data||{};
+
+ // 3. Владельцы: объект (черновик → проверка → показ), ответы на заявки, оплата, выезд, уборка, приёмка.
+ for(const owner of of('owner')){
+  await accept(owner,'owner');
+  let s=await state(owner,'owner');
+  if(!(s.ownProperties||[]).length){
+   const media=photo?await step(owner,'фото объекта','/api/media',{kind:'property',data:photo},'owner'):null;
+   await step(owner,'добавить объект','/api/listings',{...listingFor(owner),photos:media?.id?[media.id]:[],published:false,expectedVersion:0,policyVersion:0},'owner');
+   s=await state(owner,'owner');
+  }
+  for(const p of s.ownProperties||[]){
+   // Объект показан и свободен, но не отмечен готовым (первый показ): владелец осматривает и отмечает «Готово».
+   const op=p.operation;
+   if(Number(p.published)&&op&&!op.active_booking_id&&op.readiness==='inspection'&&!(s.jobs||[]).some(j=>j.property_id===p.id&&j.status!=='completed'&&j.status!=='cancelled'))await step(owner,'отметить «готово к заселению»','/api/properties/'+p.id+'/readiness',{readiness:'ready',expectedVersion:op.version,inspected:true,note:'Осмотрено, всё на месте.'},'owner');
+   // После выезда жильё ждёт уборки: владелец заказывает её, если сервис не заказал сам.
+   if(op?.readiness==='awaiting_cleaning'&&!(s.jobs||[]).some(j=>j.property_id===p.id&&['open','assigned','in_progress','submitted'].includes(j.status))){
+    const from=Math.ceil((now()+1800)/900)*900;
+    await step(owner,'заказать уборку','/api/jobs',{propertyId:p.id,start:new Date(from*1000).toISOString(),end:new Date((from+6*3600)*1000).toISOString(),fee:4000,description:'Уборка после гостя: бельё, полы, санузел, кухня.',requestKey:randomUUID()},'owner');
+   }
+   if(Number(p.published))continue;
+   // Показ: сначала документ права и заявка на проверку, затем сохранение с «показывать».
+   if(photo&&!p.review_requested)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
+   await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
+   const photos=(Array.isArray(p.photos)?p.photos:Array.isArray(p.details?.photos)?p.details.photos:[]).map(x=>typeof x==='string'?x:x?.id).filter(Boolean);
+   const form={...listingFor(owner),photos,published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
+   await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
+  }
+  for(const b of (s.bookings||[]).filter(b=>b.owner_id===owner.id||(s.ownProperties||[]).some(p=>p.id===b.property_id))){
+   if(b.status==='requested')await step(owner,'принять заявку','/api/bookings/'+b.id,{action:'confirm'},'owner');
+   else if(b.status==='confirmed'&&b.payment_status!=='owner_verified'&&(b.terms?.payment_reported_at||b.payment_reported_at))await step(owner,'деньги получены','/api/bookings/'+b.id,{action:'received'},'owner');
+   else if(b.status==='confirmed'&&b.end<now())await step(owner,'гость выехал','/api/bookings/'+b.id,{action:'checkout'},'owner');
+  }
+  for(const j of (s.jobs||[]).filter(j=>j.owner_id===owner.id)){
+   const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
+   if(j.status==='open'&&app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
+   if(j.status==='submitted')await step(owner,'принять уборку','/api/jobs/'+j.id,{action:'approve'},'owner');
+  }
+ }
+ // 4. Исполнители: проверка личности, отклики, уборка с фото «до» и «после».
+ for(const cleaner of of('cleaner')){
+  await accept(cleaner,'cleaner');
+  if(cleaner.fresh&&photo){await step(cleaner,'удостоверение','/api/operations/identity/save',{data:photo},'cleaner');await step(cleaner,'заявка на проверку исполнителя','/api/operations/reviews/request',{reference:'Удостоверение приложено'},'cleaner');}
+  const s=await state(cleaner,'cleaner');
+  for(const j of (s.jobs||[]).slice(0,6)){
+   const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
+   if(j.status==='open'&&!applied)await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner');
+   else if(mine&&j.status==='assigned'&&j.start-now()<1800&&j.end>now()){
+    if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
+     await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');
+     await step(cleaner,'фото после','/api/operations/evidence',{jobId:j.id,phase:'after',data:photo,note:'После уборки'},'cleaner');
+     await step(cleaner,'сдать уборку','/api/jobs/'+j.id,{action:'submit',checklist:[true,true,true,true],report:'Убрано, бельё заменено, мусор вынесен.'},'cleaner');
+    }
+   }
+  }
+ }
+ // 5. Гости: поиск (видят только тестовые объекты), заявка, оплата, заселение, выезд, отзыв.
+ for(const guest of of('guest')){
+  await accept(guest,'guest');
+  const s=await state(guest,'guest'),mine=(s.bookings||[]).filter(b=>b.guest_id===guest.id);
+  for(const b of mine){
+   const t={...b,...(b.terms||{})},open=b.status==='confirmed'&&b.start-now()<900&&b.end>now();
+   if(open&&b.payment_status!=='owner_verified'&&!t.payment_reported_at)await step(guest,'я оплатил','/api/bookings/'+b.id,{action:'report_paid'},'guest');
+   if(open&&!t.checkin_reported_at&&!t.actual_checkin)await step(guest,'я заселился','/api/bookings/'+b.id,{action:'report_checkin'},'guest');
+   if(b.status==='confirmed'&&b.end<now()&&!t.checkout_reported_at&&!t.actual_checkout)await step(guest,'я выехал','/api/bookings/'+b.id,{action:'report_checkout'},'guest');
+   if(b.status==='completed'&&!b.review_rating)await step(guest,'отзыв','/api/operations/review',{bookingId:b.id,rating:4+Number(guest.phone.slice(-1))%2,text:'Чисто, хозяин на связи, заселение без задержек.',public:true},'guest');
+  }
+  if(mine.some(b=>['requested','confirmed'].includes(b.status)))continue;
+  const catalog=(await call(guest,'/api/catalog',undefined,'guest')).data;
+  const list=catalog?.properties||[];
+  if(!list.length){note(guest.label,'поиск жилья',true,'тестовых объектов на карте пока нет');continue;}
+  // Сутки с 14:00 завтра до 12:00 послезавтра (Алматы): у суток длинное окно заселения, ходы по расписанию GitHub
+  // опаздывают на часы, а почасовая бронь успевала бы закончиться между ходами.
+  const place=pick(list,Number(guest.phone.slice(-4))),local=Math.floor((now()+ZONE)/DAY)*DAY-ZONE,start=local+DAY+14*3600,end=local+2*DAY+12*3600;
+  const body={propertyId:place.id,start:new Date(start*1000).toISOString(),end:new Date(end*1000).toISOString(),billingMode:'daily',guests:1+Number(guest.phone.slice(-1))%2,requestKey:randomUUID(),acceptTerms:true};
+  if(await step(guest,'цена','/api/quote',body,'guest'))await step(guest,'заявка на бронь','/api/bookings',body,'guest');
+ }
+ report.finishedAt=new Date().toISOString();
+ report.accounts=accounts.length;
+ return report;
+}
+
+/** Запрос к D1 через API Cloudflare (боевой сервис, workflow synthetic-users.yml). */
+export function cloudflareD1({token,account,database}){
+ return {async query(sql,params=[]){
+  const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${database}/query`,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sql,params})});
+  const data=await r.json();if(!data.success)throw new Error('D1: '+JSON.stringify(data.errors).slice(0,300));
+  return data.result?.[0]?.results||[];
+ }};
+}
