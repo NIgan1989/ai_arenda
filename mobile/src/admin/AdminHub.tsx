@@ -105,7 +105,7 @@ function Home({go}:{go:Go}){
   <Said error={w.error}/>
   <Group title={t('Разделы')}>
    <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+ids.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
-   <Line icon="users" title={t('Участники')} note={t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
+   <Line icon="users" title={t('Участники')} note={c.testUsers?t('Настоящие · ещё {n} тестовых',{n:c.testUsers}):t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
    <Line icon="wallet" title={t('Деньги')} note={wc.charges?t('Списание без ответа банка'):money_?.overdue?t('Просрочен налог'):t('Доход, бухгалтерия, финансист')} value={money_?money(money_.net):undefined} count={(Number(wc.charges)||0)+(money_?.overdue?1:0)} onPress={()=>go({id:'money',title:'Деньги'})}/>
    <Line icon="sliders" title={t('Настройки')} note={t('Правила допуска, состояние, администраторы')} onPress={()=>go({id:'settings',title:'Настройки'})}/>
   </Group>

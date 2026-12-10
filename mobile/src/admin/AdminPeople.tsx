@@ -16,7 +16,7 @@ type Nav={go:Go;back:()=>void};
 const placePrice=(p:Row)=>p.price_line||money(p.price);
 const checkWord=(status:unknown)=>status==='approved'?t('проверено'):status==='pending'?t('ждёт проверки'):status==='rejected'?t('отклонено'):'';
 export function PlaceLine({p,go}:{p:Row;go:Go}){
- return <Line icon="building" dot={p.restriction?'red':p.review_status==='pending'?'ink':!p.published?'grey':undefined} title={p.title} note={[p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
+ return <Line icon="building" dot={p.restriction?'red':p.review_status==='pending'?'ink':!p.published?'grey':undefined} title={p.title} note={[!!Number(p.synthetic)&&t('Тестовый'),p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
 }
 const roles=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>t(roleName[x]||x)).join(', ');
 
@@ -50,7 +50,7 @@ export function Users({go}:Nav){
   <Tabs value={role} onChange={v=>{setRole(v);setPage(0);}} items={[['',t('Все')],['guest',t('Гости')],['owner',t('Владельцы')],['cleaner',t('Исполнители')],['blocked',t('Ограничены'),held.length]]}/>
   {blocked?<Group>{held.length?held.map(x=><Line key={x.user_id} icon="lock" dot="red" title={x.name||t('Участник')} note={x.reason} value={x.kind==='blocked'?t('заблокирован'):t('пауза')} onPress={()=>go({id:'user',title:'Участник',param:{id:x.user_id,name:x.name}})}/>):<Line title={t('Ограничений нет')}/>}</Group>
   :!d.data?<Loading error={d.error}/>:<>
-   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{(d.data.users||[]).length?(d.data.users as Row[]).map(u=><Line key={u.id} icon="user" dot={heldIds.has(u.id)?'red':undefined} title={u.name||t('Участник')} note={[roles(u.roles),u.city].filter(Boolean).join(' · ')} value={u.property_count?t('жильё: {n}',{n:u.property_count}):u.assignment_count?t('уборок: {n}',{n:u.assignment_count}):u.booking_count?t('броней: {n}',{n:u.booking_count}):undefined} onPress={()=>go({id:'user',title:'Участник',param:u})}/>):<Empty text={t('Никого не нашли')}/>}</Group>
+   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{(d.data.users||[]).length?(d.data.users as Row[]).map(u=><Line key={u.id} icon="user" dot={heldIds.has(u.id)?'red':undefined} title={u.name||t('Участник')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),u.city].filter(Boolean).join(' · ')} value={u.property_count?t('жильё: {n}',{n:u.property_count}):u.assignment_count?t('уборок: {n}',{n:u.assignment_count}):u.booking_count?t('броней: {n}',{n:u.booking_count}):undefined} onPress={()=>go({id:'user',title:'Участник',param:u})}/>):<Empty text={t('Никого не нашли')}/>}</Group>
    <Pages page={page} total={d.data.total||0} limit={d.data.limit||25} onPage={setPage}/>
   </>}
  </View>;
@@ -64,7 +64,7 @@ export function User({user:u,go,back}:{user:Row}&Nav){
  const idWaiting=!!ids&&!ids.checked&&(ids.docs||[]).length>0;
  const held=(r.data?.restrictions as Row[]|undefined)?.find(x=>x.user_id===u.id);
  return <View>
-  <Title title={u.name||t('Участник')} note={[roles(u.roles),u.city].filter(Boolean).join(' · ')}/>
+  <Title title={u.name||t('Участник')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),u.city].filter(Boolean).join(' · ')}/>
   {!!held&&<Group><Line icon="lock" dot="red" title={held.kind==='blocked'?t('Заблокирован'):t('На паузе')} note={held.reason} value={day(held.created_at)}/></Group>}
   <Group>
    {!!u.contact&&<Line icon="phone" title={t('Контакт')} value={u.contact}/>}

@@ -6,6 +6,7 @@ import {dueOf,sweepDues,servicePaused} from './service-dues';
 import {declineAssignment} from './dispatch';
 import {autopilotWeek} from './autopilot-week-db';
 import {sweepHallMonths} from './platform-billing';
+import {launchFree} from './synthetic';
 import {TERM_KINDS,SIZE_ANY,placeFits} from './cleaner-terms';
 
 // «Автопилот» and the tariff. Since 2026-11-22 there is one tariff in percent: the owner pays rate_bp (4%) of every
@@ -38,7 +39,9 @@ export type PlanSettings={charge:boolean;ownerCharge:boolean;ownerRate:number;cl
 export async function planSettings(db:D1Database):Promise<PlanSettings>{
  const s=await one(db,"SELECT plan_charge,enabled,starts_at,rate_bp,cleaner_rate_bp,plan_owner_price,plan_cleaner_price,plan_grace_days,ai_booking_fee,ai_month_cap,cleaner_job_fee,cleaner_free_jobs,cleaner_month_cap FROM platform_billing WHERE id='global'");
  // The owner's percent is taken by the booking billing switch (lib/platform-billing.ts), the cleaner's by plan_charge.
- return {charge:!!s?.plan_charge,ownerCharge:!!s?.enabled&&Number(s?.starts_at)<=epoch(),ownerRate:Number(s?.rate_bp??400),cleanerRate:Number(s?.cleaner_rate_bp??500),ownerPrice:Number(s?.plan_owner_price??9900),cleanerPrice:Number(s?.plan_cleaner_price??2900),graceDays:Number(s?.plan_grace_days??3),
+ // «Бесплатно до 50 000 участников» (2026-12-10, lib/synthetic.ts): while it holds, nobody is charged.
+ const free=(await launchFree(db)).on;
+ return {charge:!!s?.plan_charge&&!free,ownerCharge:!!s?.enabled&&Number(s?.starts_at)<=epoch()&&!free,ownerRate:Number(s?.rate_bp??400),cleanerRate:Number(s?.cleaner_rate_bp??500),ownerPrice:Number(s?.plan_owner_price??9900),cleanerPrice:Number(s?.plan_cleaner_price??2900),graceDays:Number(s?.plan_grace_days??3),
   aiBookingFee:Number(s?.ai_booking_fee??0),aiMonthCap:Number(s?.ai_month_cap??0),cleanerJobFee:Number(s?.cleaner_job_fee??0),cleanerFreeJobs:Number(s?.cleaner_free_jobs??0),cleanerMonthCap:Number(s?.cleaner_month_cap??0)};
 }
 export const percentText=(bp:number)=>String(bp/100).replace('.',',')+'%';
@@ -231,6 +234,8 @@ export async function spentFor(db:D1Database,user:string,role:PlanRole,from:numb
 // The owner's days run from the first listing (or from the start of billing if later), the performer's from the first
 // charged cleaning (lib/platform-billing.ts freshSql, migration 0095).
 async function freeStart(db:D1Database,user:string,role:PlanRole){
+ // Until the service has its first 50 000 real participants everything is free: no days to count down.
+ if((await launchFree(db)).on)return {freeDays:0,freeUntil:null,inviteUntil:null};
  const r=await one(db,role==='owner'
   ?"SELECT s.free_days days,s.enabled,MAX(s.starts_at,(SELECT MIN(created_at) FROM properties WHERE owner_id=? AND demo_owner IS NULL)) since FROM platform_billing s WHERE s.id='global'"
   :"SELECT s.free_days days,s.plan_charge enabled,(SELECT MIN(created_at) FROM service_fees WHERE user_id=? AND kind='cleaning' AND mode<>'shadow') since FROM platform_billing s WHERE s.id='global'",user);
@@ -247,6 +252,7 @@ async function freeStart(db:D1Database,user:string,role:PlanRole){
 // while the service takes money: free days are counted only then (freeStart). Each notice is written once (dedupe).
 // The key starts with the role, so the notice goes to push and Telegram too; in the app it opens «Оплата услуг».
 async function sweepPaidStart(db:D1Database,at:number){
+ if((await launchFree(db)).on)return 0;
  const list=await rows(db,`SELECT DISTINCT user_id,role FROM (
   SELECT p.owner_id user_id,'owner' role,MAX(s.starts_at,MIN(p.created_at))+s.free_days*86400 until FROM properties p,platform_billing s WHERE s.id='global' AND s.enabled=1 AND s.free_days>0 AND p.demo_owner IS NULL GROUP BY p.owner_id
   UNION ALL SELECT f.user_id,'cleaner',MIN(f.created_at)+s.free_days*86400 FROM service_fees f,platform_billing s WHERE s.id='global' AND s.plan_charge=1 AND s.free_days>0 AND f.kind='cleaning' AND f.mode<>'shadow' GROUP BY f.user_id
@@ -274,7 +280,7 @@ export async function planState(service:RentalService,role:PlanRole){
   const freeLeft=role==='cleaner'?Math.max(0,s.cleanerFreeJobs-Number((await one(db,"SELECT COUNT(*) n FROM service_fees WHERE user_id=? AND kind='cleaning' AND mode IN ('free','charged')",service.userId))?.n||0)):0;
  const base={plan:plan?{status:plan.status,periodEnd:plan.period_end,graceUntil:plan.grace_until,autoRenew:!!plan.auto_renew,startedAt:plan.started_at,tier:plan.tier,nextTier:plan.next_tier||null}:null,live,tier,
   settings:{charge:role==='owner'?s.ownerCharge:s.charge,rate:role==='owner'?s.ownerRate:s.cleanerRate,ownerRate:s.ownerRate,cleanerRate:s.cleanerRate,price:role==='owner'?s.ownerPrice:s.cleanerPrice,trialDays:0,graceDays:s.graceDays,aiBookingFee:s.aiBookingFee,aiMonthCap:s.aiMonthCap,cleanerJobFee:s.cleanerJobFee,cleanerFreeJobs:s.cleanerFreeJobs,cleanerMonthCap:s.cleanerMonthCap},
-  terms:tierText(s,role),billing:{objects:role==='owner'?units:1,allAmount,spent30,advise:false,freeLeft,...await freeStart(db,service.userId,role)}};
+  terms:tierText(s,role),billing:{objects:role==='owner'?units:1,allAmount,spent30,advise:false,freeLeft,...await freeStart(db,service.userId,role),launchFree:await launchFree(db)}};
  if(role==='owner'){
   // A private home that is only cleaned (lib/home-cleaning.ts) is not rented, so it is not offered to the AI.
   const flats=await rows(db,`SELECT p.id,p.title,p.own_staff,COALESCE(pp.cleaning_fee,0) cleaning_fee,pp.property_id IS NOT NULL has_policy,CASE WHEN ${underAutopilot('p.id')} THEN 1 ELSE 0 END managed FROM properties p LEFT JOIN property_policies pp ON pp.property_id=p.id WHERE p.owner_id=? AND NOT EXISTS(SELECT 1 FROM property_details hd WHERE hd.property_id=p.id AND json_extract(hd.details,'$.type')='home') AND p.archived_at IS NULL AND p.demo_owner IS NULL ORDER BY p.created_at`,at,service.userId);

@@ -1,6 +1,7 @@
 import {DomainError} from './domain';
 import type {RentalService} from './service';
 import {samePhoto} from './photo-print';
+import {isSynthetic,realSql} from './synthetic';
 import {askModelJSON,modelReady} from './ai-json';
 import {aiDataPermission} from './ai-data-permission';
 import type {AIConfig} from './ai';
@@ -27,16 +28,18 @@ const sourceFlag=(source:string):DocFlag=>source==='camera'?{state:'ok',note:'С
 export async function twinFlags(db:D1Database,print:string,ownerId:string,selfId:string):Promise<DocFlag[]>{
  if(!printed(print))return [];
  const flags:DocFlag[]=[];
- const ids=await rows(db,"SELECT d.id,d.user_id,d.print,u.name FROM identity_docs d LEFT JOIN profiles u ON u.id=d.user_id WHERE d.print<>'' AND d.id<>?",selfId);
+ // Test participants («Оживление») reuse a few free photos on purpose: they are never compared, in either direction.
+ if(await isSynthetic(db,ownerId))return [];
+ const ids=await rows(db,`SELECT d.id,d.user_id,d.print,u.name FROM identity_docs d LEFT JOIN profiles u ON u.id=d.user_id WHERE d.print<>'' AND d.id<>? AND ${realSql('d.user_id')}`,selfId);
  const ownTwin=ids.find(d=>d.user_id===ownerId&&samePhoto(print,String(d.print)));
  if(ownTwin)flags.push({state:'risk',note:'Этот снимок повторяет другое фото того же участника'});
  const idTwin=ids.find(d=>d.user_id!==ownerId&&samePhoto(print,String(d.print)));
  if(idTwin)flags.push({state:'risk',note:'Такое же фото уже прислал другой участник: '+(idTwin.name||'без имени')});
- const rights=await rows(db,"SELECT d.id,d.owner_id,d.print,p.title FROM property_right_docs d LEFT JOIN properties p ON p.id=d.property_id WHERE d.print<>'' AND d.id<>? AND d.owner_id<>?",selfId,ownerId);
+ const rights=await rows(db,`SELECT d.id,d.owner_id,d.print,p.title FROM property_right_docs d LEFT JOIN properties p ON p.id=d.property_id WHERE d.print<>'' AND d.id<>? AND d.owner_id<>? AND ${realSql('d.owner_id')}`,selfId,ownerId);
  const rightTwin=rights.find(d=>samePhoto(print,String(d.print)));
  if(rightTwin)flags.push({state:'risk',note:'Такое же фото уже приложено к документам другого владельца («'+(rightTwin.title||'жильё')+'»)'});
  // Listing photos of other participants: a scammer often sends a picture taken from someone's listing.
- const listing=await rows(db,"SELECT m.print FROM media_prints m JOIN media x ON x.id=m.media_id WHERE m.print<>'' AND x.user_id<>? ORDER BY m.created_at DESC LIMIT 5000",ownerId);
+ const listing=await rows(db,`SELECT m.print FROM media_prints m JOIN media x ON x.id=m.media_id WHERE m.print<>'' AND x.user_id<>? AND ${realSql('x.user_id')} ORDER BY m.created_at DESC LIMIT 5000`,ownerId);
  if(listing.some(m=>samePhoto(print,String(m.print))))flags.push({state:'risk',note:'Снимок совпадает с фото из объявления другого участника'});
  return flags;
 }

@@ -1,4 +1,5 @@
 import {epoch,uuid,q,one,rows} from './operation-core';
+import {isSynthetic,realSql} from './synthetic';
 
 // «Фото не повторяют другой объект» (fraud check, step 2, 2026-11-26). A scammer copies the photos of a real home,
 // often of one already in the service, and shows them as his own. Every photo of a home gets a print: the photo shrunk
@@ -22,8 +23,10 @@ export async function photoTwins(db:D1Database,propertyId:string):Promise<PhotoT
  const mine=await rows(db,"SELECT f.value photo,m.print FROM property_details d JOIN properties p ON p.id=d.property_id,json_each(d.photos) f JOIN media_prints m ON m.media_id=f.value WHERE d.property_id=? AND p.demo_owner IS NULL AND m.print<>''",propertyId);
  if(!mine.length)return [];
  const owner=(await one(db,'SELECT owner_id FROM properties WHERE id=?',propertyId))?.owner_id;
+ // Test participants («Оживление») share a few free photos on purpose: they are never compared, in either direction.
+ if(await isSynthetic(db,String(owner||'')))return [];
  // Rooms of one type (lib/room-units.ts) copy their card's photos: they are the same owner's, so they never count.
- const others=await rows(db,"SELECT p.id,p.title,p.owner_id,f.value photo,m.print FROM properties p JOIN property_details d ON d.property_id=p.id,json_each(d.photos) f JOIN media_prints m ON m.media_id=f.value WHERE p.owner_id<>? AND p.demo_owner IS NULL AND m.print<>''",owner);
+ const others=await rows(db,`SELECT p.id,p.title,p.owner_id,f.value photo,m.print FROM properties p JOIN property_details d ON d.property_id=p.id,json_each(d.photos) f JOIN media_prints m ON m.media_id=f.value WHERE p.owner_id<>? AND p.demo_owner IS NULL AND m.print<>'' AND ${realSql('p.owner_id')}`,owner);
  const found:PhotoTwin[]=[];
  for(const m of mine)for(const o of others)if(samePhoto(m.print,o.print)&&!found.some(t=>t.photoId===m.photo&&t.propertyId===o.id))found.push({propertyId:o.id,title:o.title||'жильё',ownerId:o.owner_id,photoId:m.photo,otherPhotoId:o.photo});
  return found;

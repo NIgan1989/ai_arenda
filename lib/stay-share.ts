@@ -9,7 +9,7 @@ export * from './stay-share-text';
 export async function shareCard(db:D1Database,id:string):Promise<ShareCard|null>{
  if(!SHARE_ID.test(id))return null;
  const p=await one(db,`SELECT p.id,p.title,p.city,p.district,p.price,json_extract(d.details,'$.type') type,d.photos,pp.hourly_price FROM properties p LEFT JOIN property_details d ON d.property_id=p.id LEFT JOIN property_policies pp ON pp.property_id=p.id
-  WHERE p.id=? AND p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND ${pilotPropertyVisibleSql('p')}`,id) as Row|null;
+  WHERE p.id=? AND p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND ${pilotPropertyVisibleSql('p','')}`,id) as Row|null;
  if(!p)return null;
  let photos:unknown=[];try{photos=JSON.parse(String(p.photos||'[]'));}catch{/* no photo */}
  const type=String(p.type||''),bath=isHourlyVenue(type),hall=isVenue(type)&&!bath;
