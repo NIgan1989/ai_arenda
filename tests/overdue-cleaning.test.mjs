@@ -38,6 +38,31 @@ test('a cleaning never started is returned to the search by the AI after 30 minu
   assert.ok(f.db.raw.prepare("SELECT 1 FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:overdue-released:%'").get());
  }finally{f.db.close();}
 });
+test('a cleaner the AI took off a job sees why and cannot take the same job again (Q-179)',async()=>{
+ const f=await fixture();try{
+  late(f,'assigned',now()-60);
+  f.db.raw.prepare("INSERT OR REPLACE INTO applications(id,job_id,user_id,status,created_at) VALUES('app-q179',?,'cleaner','accepted',?)").run(f.job.id,now()-9000);
+  await sweepOverdueJobs(f.db,{});
+  f.db.raw.prepare('UPDATE cleaning_jobs SET end=? WHERE id=?').run(now()-1900,f.job.id);
+  assert.equal((await sweepOverdueJobs(f.db,{})).released,1);
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id).status,'removed');
+  await assert.rejects(f.cleaner.jobAction(f.job.id,{action:'apply'}),e=>e.status===409&&/снял вас/.test(e.message));
+  const {cleanerNext}=await load('cleaner-next');
+  const next=cleanerNext({...job(f)},{status:'removed'},'approved','cleaner');
+  assert.match(next.title,/снял вас/);assert.doesNotMatch(next.text,/Владелец отклонил/);
+ }finally{f.db.close();}
+});
+test('a report returned for rework after the window gets a new hour and is not overdue (Q-180)',async()=>{
+ const f=await fixture();try{
+  late(f,'in_progress',now()-700);
+  f.db.raw.prepare("UPDATE cleaning_jobs SET status='submitted',overdue_step=2 WHERE id=?").run(f.job.id);
+  const r=await f.owner.jobAction(f.job.id,{action:'revise',reason:'Пыль на полках'});
+  assert.match(r.message,/доработку до \d\d:\d\d/);
+  const j=job(f);assert.equal(j.status,'in_progress');assert.ok(j.end>=now()+3500);assert.equal(j.overdue_step,0);
+  const swept=await sweepOverdueJobs(f.db,{PLATFORM_ADMIN_IDS:'admin'});
+  assert.equal(swept.reminded+swept.warned+swept.escalated,0);
+ }finally{f.db.close();}
+});
 test('the owner and the cleaner get a way out of an overdue cleaning',async()=>{
  const f=await fixture();try{
   late(f,'in_progress',now()-60);f.db.raw.prepare('UPDATE cleaning_jobs SET overdue_step=2 WHERE id=?').run(f.job.id);
@@ -177,5 +202,15 @@ test('answers to the old time do not count after a repost, and a cleaning closed
   await f.owner.jobAction(f.job.id,{action:'close',confirmed:true});
   const {recordFinance}=await load('finance');
   await assert.rejects(recordFinance(f.owner,{kind:'job_payment',jobId:f.job.id,amount:2000,confirmed:true,note:'Оплата исполнителю',requestKey:'pay'}),/платить некому/);
+ }finally{f.db.close();}
+});
+test('a cleaning without a stay on a home closed for works starts instead of a dead end at the door (Q-123)',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to='cleaner',status='assigned',booking_id=NULL,start=?,end=? WHERE id=?").run(now()-600,now()+3600,f.job.id);
+  f.db.raw.prepare("UPDATE bookings SET status='completed' WHERE id=?").run(f.booking);
+  f.db.raw.prepare("UPDATE property_operations SET readiness='maintenance',active_booking_id=NULL WHERE property_id=?").run(f.property);
+  await f.cleaner.jobAction(f.job.id,{action:'start'});
+  assert.equal(job(f).status,'in_progress');
+  assert.equal(f.db.raw.prepare('SELECT readiness FROM property_operations WHERE property_id=?').get(f.property).readiness,'cleaning');
  }finally{f.db.close();}
 });

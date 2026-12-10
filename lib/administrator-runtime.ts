@@ -51,8 +51,10 @@ async function automaticActions(service:RentalService){
  for(const policy of policies){
   if(!mandateActive(policy))continue;
   const delegated=new RentalService(service.db,service.userId,{propertyId:policy.property_id,policyVersion:policy.version});
+  // A request that came before the autopilot was switched on (Q-173) is decided too when the guest's terms are the same
+  // as the rules now (deposit, house rules): switching the autopilot on raises the rules' version, not the terms.
   if(policy.auto_confirm){
-   const requests=await service.all("SELECT b.id FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>? AND t.policy_version=? AND NOT EXISTS(SELECT 1 FROM booking_risks r WHERE r.booking_id=b.id AND r.level='high') AND NOT ("+UNREADY_SQL+")",policy.property_id,now(),policy.version,now());
+   const requests=await service.all("SELECT b.id FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>? AND (t.policy_version=? OR (COALESCE(t.deposit,0)=COALESCE(?,0) AND COALESCE(t.house_rules,'')=COALESCE(?,''))) AND NOT EXISTS(SELECT 1 FROM booking_risks r WHERE r.booking_id=b.id AND r.level='high') AND NOT ("+UNREADY_SQL+")",policy.property_id,now(),policy.version,policy.deposit,policy.house_rules,now());
    for(const b of requests){try{await delegated.bookingAction(b.id,{action:'confirm',cleaningFee:policy.cleaning_fee});await service.notify(service.userId,'ИИ-администратор подтвердил заявку по вашим правилам. Оплата и депозит проверяются отдельно.','administrator-confirmed:'+b.id,'owner').run();actions++;}catch(error){if(!expectedConflict(error))throw error;}}
   }
   if(policy.auto_assign&&policy.auto_confirm){

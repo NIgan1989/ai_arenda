@@ -205,7 +205,9 @@ async function handle(request:Request, context:{params:Promise<{path:string[]}>}
     const msg=String(error?.message||error);
     if(/property_archived/.test(msg))return json({error:'Жильё удалено владельцем: показать или забронировать её нельзя.'},409);
     if(/account_erased/.test(msg))return json({error:'Аккаунт удалён. Обновите вход.'},410);
-    if(/checkout_required|property_not_vacant/.test(msg))return json({error:'Сначала подтвердите выезд гостя и освобождение жилья.'},409);
+    if(/checkout_required/.test(msg))return json({error:'Сначала подтвердите выезд гостя и освобождение жилья.'},409);
+    // Q-123: a home closed by the owner or still occupied is not «a guest who did not leave».
+    if(/property_not_vacant/.test(msg))return json({error:'Жильё сейчас закрыто или занято. Напишите владельцу в чате задания.'},409);
     if(/property_cleaning_busy/.test(msg))return json({error:'В этом жилье уже выполняется или проверяется другая уборка.'},409);
     if(/booking_overlap|external_calendar_overlap/.test(msg)) return json({error:'Этот интервал уже занят, включая время уборки и внешние календари. Выберите другое время.'},409);
     if(/external_calendar_stale/.test(msg))return json({error:'Актуальность внешнего календаря не подтверждена. Обновите источник перед новым бронированием.'},409);

@@ -12,6 +12,7 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  }
  if(!application)return null;
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
+ if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='released')return {title:t('Вы отказались от задания'),text:t('Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'info'};
  if(application.status==='withdrawn')return {title:t('Вы отозвали отклик'),text:t('Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'info'};
  if(application.status==='rejected')return {title:t('Отклик отклонён'),text:t('Владелец отклонил отклик. Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'warning'};

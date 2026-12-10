@@ -9,6 +9,7 @@ export const DEALS:Words={
  'Кафе, выбранное на карте.':['Картадан таңдалған кафе.','The café chosen on the map.'],
  'Жильё, выбранное на карте.':['Картадан таңдалған баспана.','The place chosen on the map.'],
  'Оплаты не было, возвращать нечего':['Төлем болған жоқ, қайтаратын ештеңе жоқ','There was no payment, nothing to return'],
+ 'Отмена после подтверждения снизит вашу надёжность, её видят владельцы':['Расталғаннан кейінгі бас тарту сенімділігіңізді төмендетеді, оны иелер көреді','Cancelling after confirmation lowers your reliability, owners see it'],
  'Депозит {sum} возвращается полностью':['{sum} депозит толық қайтарылады','The deposit of {sum} is returned in full'],
  'У вас остаётся {kept}, гостю нужно вернуть {back}':['Сізде {kept} қалады, қонаққа {back} қайтару керек','You keep {kept}, the guest must get back {back}'],
  'У вас остаётся {kept}':['Сізде {kept} қалады','You keep {kept}'],

@@ -47,7 +47,7 @@ export async function decideOffer(service:RentalService,body:Row){
   // A regular cleaner's «yes» is the assignment: the owner chose her in advance.
   ...(regular?[
    q(service.db,"UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND version=? AND EXISTS(SELECT 1 FROM regular_cleaners WHERE property_id=cleaning_jobs.property_id AND cleaner_id=?) AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",service.userId,offer.job_id,offer.job_version,service.userId,auditId),
-   q(service.db,"UPDATE applications SET status=CASE WHEN user_id=? THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status<>'released' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND version=?)",service.userId,offer.job_id,offer.job_id,service.userId,offer.job_version+1),
+   q(service.db,"UPDATE applications SET status=CASE WHEN user_id=? THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status NOT IN ('released','removed') AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND version=?)",service.userId,offer.job_id,offer.job_id,service.userId,offer.job_version+1),
    q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,owner_id,'Постоянный исполнитель '||(SELECT name FROM profiles WHERE id=?)||' принял уборку «'||(SELECT title FROM properties WHERE id=cleaning_jobs.property_id)||'» и назначен на неё. Ничего делать не нужно.',?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND version=?",uuid(),service.userId,'owner:regular-assigned:'+offer.job_id+':'+offer.job_version,at,offer.job_id,service.userId,offer.job_version+1)
   ]:[])
  ]);
