@@ -13,7 +13,7 @@ import {GuestPreview} from './GuestPreview';
 import {shareStay} from './ShareStay';
 import {Photo} from './ListingMedia';
 import {date,money,uid,type Role,type Row} from './model';
-import {isLiveApplication} from '../../lib/application-status';
+import {isLiveApplication,leftForGood} from '../../lib/application-status';
 import {windowBadge} from '../../lib/window-badge';
 import {ownerRequestTab} from '../../lib/booking-filters';
 import {dealBadge} from '../../lib/price-deal';
@@ -705,7 +705,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  useEffect(()=>{if(!plate||!setTop)return;setTop(<><OwnerPlate inset={inset} title={plate.title} line={plateLine} alert={waiting>0||!!door||plateLine!==plate.line} caret={plate.caret} drop={drop} onDrop={d=>{setSwiped('');setDrop(d);}} right={plate.chats}>{dropped}</OwnerPlate><GuestPreview property={preview} onClose={()=>setPreview(null)} onShare={preview&&listed(preview)?()=>void shareStay(preview,API_URL):undefined}/></>);},
   [swiped,preview,inset,plate?.title,plate?.line,plateLine,plate?.selected,plate?.chats,plate?.places.map(p=>p.id+p.state).join(),waiting,drop,mapData?.properties?.length]);
  useEffect(()=>()=>setTop?.(null),[]);
- if(flat&&snap===0){const m=placeOf(flat);return <View style={h.block}><HeadSlot onHeight={onHead}><PinRow photo={(m.photos||flat.photos||[])[0]} title={flat.title} line={[ownerFlatLine(flat,m,data.bookings||[],clock,data.jobs||[]),typeof flat.price==='number'?tr('{v} за сутки',{v:money(flat.price)}):''].filter(Boolean).join(' · ')} onOpen={()=>expand(1)}/></HeadSlot></View>;}
+ if(flat&&snap===0){const m=placeOf(flat);return <View style={h.block}><HeadSlot onHeight={onHead}><PinRow photo={(m.photos||flat.photos||[])[0]} title={flat.title} line={[ownerFlatLine(flat,m,data.bookings||[],clock,data.jobs||[]),isVenue(flat.details?.type)?ownerPrice(flat).line:typeof flat.price==='number'?tr('{v} за сутки',{v:money(flat.price)}):''].filter(Boolean).join(' · ')} onOpen={()=>expand(1)}/></HeadSlot></View>;}
  // The card of one object is one list (2026-12-09): what waits and the day first, then «Календарь», «Цена» and
  // «Настройки» as rows that open in place, then how a guest sees it. No tabs, nothing said twice.
  if(flat){const venue=isVenue(flat.details?.type),home=flat.details?.type==='home',parts:[HubTab,MenuIcon,string,string][]=home?[]:[['calendar','calendar',tr('Календарь'),tr('Брони, цены по дням, закрытые дни')],['price','wallet',tr('Цена'),ownerPrice(flat).line||(typeof flat.price==='number'?tr('{v} за сутки',{v:money(flat.price)}):'')],['settings','sliders',tr('Настройки'),tr('Объявление, готовность, автопилот')]];
@@ -815,7 +815,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const go=(j:Row)=>{const point=located.get(j.id);if(!point)return;expand(0);void nav.start({kind:'job',id:j.id,title:j.title,target:point});};
  const applied=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
  // A job the cleaner gave up is not offered, pinned or listed for them again (Q-040, 2026-12-09).
- const gaveUp=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&a.status==='released');
+ const gaveUp=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&leftForGood(a.status));
  const open=jobs.filter(j=>j.status==='open'&&j.end>clock&&j.owner_id!==userId&&!gaveUp(j.id)).sort((a,b)=>a.start-b.start);
  // "Рядом" is the city the map shows (the cleaner's own): the same open jobs as the pins, matched the way the server matches them.
  // Jobs in other cities are one tap away, on the page of all jobs.

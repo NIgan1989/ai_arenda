@@ -9,13 +9,15 @@ const listing=(details={})=>({title:'Автомойка у дома',city:'Па�
 const tomorrow=hour=>{const day=Math.floor((now()+5*3600)/86400)*86400+86400;return day-5*3600+hour*3600;};
 const guestNamed=async(f,id)=>{const {RentalService}=await load('service');const g=new RentalService(f.db,id);await g.saveProfile({name:'Guest '+id,roles:['guest'],city:'Павлодар',contact:'test',districts:'Центр',experience:'Experienced',availability:'By agreement'});return g;};
 
-async function wash(f,details){
+async function wash(f,details,kaspi=true){
  const {SERVICE_STARTERS}=await load('venue-services'),{setRoomCount}=await load('room-units');
  const id=(await f.owner.saveListing(null,listing({services:SERVICE_STARTERS.carwash,...details}))).id;
  f.db.raw.prepare('UPDATE properties SET published=1').run();f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
  // Round the clock, so the load is shown whatever the hour the test runs at.
  f.db.raw.prepare("UPDATE property_policies SET venue_hours='{\"open\":0,\"close\":1440,\"sessions\":[]}' WHERE property_id=?").run(id);
  await setRoomCount(f.owner,{propertyId:id,count:3});
+ // Instant booking needs the owner's Kaspi (Q-156).
+ if(kaspi)f.db.raw.prepare("INSERT OR REPLACE INTO payout_details(user_id,phone,recipient,link,updated_at) VALUES ('owner','+77011234567','Owner O.','',0)").run();
  return id;
 }
 
@@ -36,6 +38,14 @@ test('the plan of a card: bookings in the first boxes, the rest the queue, self-
  assert.deepEqual(bayLines({...load0,booked:0,selfService:true,known:false,stale:true}),['Самообслуживание · 4 поста']);
 });
 
+test('without the owner\'s Kaspi a booking of a wash waits for the owner instead of being confirmed at once (Q-156)',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("DELETE FROM payout_details WHERE user_id='owner'").run();
+  const id=await wash(f,{bookedBays:1},false),start=tomorrow(10);
+  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'no-kaspi',acceptTerms:true});
+  assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(b.id).status,'requested');
+ }finally{f.db.close();}
+});
 test('one box by booking: a second booking at the same time is refused, the booking is confirmed at once',async()=>{
  const f=await fixture();try{
   const id=await wash(f,{bookedBays:1});
@@ -159,5 +169,14 @@ test('the autopilot of a wash asks about the boxes when nobody taps, and about a
   const t=now()-15*60;f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(t,t+1800,t+3600,b.id);
   await bayReminders(f.db);
   assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'bays:late:'||?||'%'").get(b.id).body,/приехала\?/);
+ }finally{f.db.close();}
+});
+
+test('a wash booking does not hold the same time in a home of another kind (Q-161)',async()=>{
+ const f=await fixture();try{
+  const id=await wash(f,{bookedBays:1}),start=tomorrow(10);
+  await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'wash',acceptTerms:true});
+  const stay=await f.guest.createBooking({propertyId:f.property,start:iso(start),end:iso(start+7200),guests:1,billingMode:'hourly',requestKey:'stay-same-time',acceptTerms:true});
+  assert.ok(stay.id);
  }finally{f.db.close();}
 });

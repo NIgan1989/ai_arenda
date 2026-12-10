@@ -34,7 +34,7 @@ export async function releaseWindow(db:D1Database,job:Row,at:number){
 }
 // The reserve returns (trigger), the previous cleaner's response is closed so the job leaves their list.
 // `closed` is how the previous cleaner's response ends: 'released' when they gave the job up themselves (Q-040).
-export function releaseStatements(db:D1Database,job:Row,window:{start:number;end:number},at:number,closed:'rejected'|'released'='rejected'){
+export function releaseStatements(db:D1Database,job:Row,window:{start:number;end:number},at:number,closed:'rejected'|'released'|'removed'='rejected'){
  return [
   q(db,"UPDATE cleaning_jobs SET status='open',assigned_to=NULL,started_at=NULL,start=?,end=?,overdue_step=0 WHERE id=? AND version=? AND status IN ('assigned','in_progress')",window.start,window.end,job.id,job.version),
   q(db,"UPDATE applications SET status=? WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",closed,job.id,job.assigned_to,job.id),
@@ -85,7 +85,7 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
   if(at>=start+LATE_RELEASE&&rule.on){
    const window=await releaseWindow(db,j,at);
    if(window){
-    const r=await db.batch([...releaseStatements(db,j,window,at),
+    const r=await db.batch([...releaseStatements(db,j,window,at,'removed'),
      q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.assigned_to,'ИИ-администратор снял вас с уборки «'+title+'»: вы не начали её и не ответили.','cleaner:late-released:'+j.id+':'+start,at,j.id),
      q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.owner_id,'ИИ-администратор: исполнитель не пришёл на уборку «'+title+'» и не ответил. Я вернул уборку в поиск до '+clockOf(window.end)+'.'+shortWindowNote(window,Number(j.cleaning_minutes)*60),'owner:late-released:'+j.id+':'+start,at,j.id),
      q(db,"INSERT INTO audit_events SELECT ?,'ai-administrator',?,'job.late_start_released',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.id,at,j.id)]);
@@ -93,7 +93,7 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
    }
   }
   const asked=await db.batch([
-   notice(db,j.assigned_to,'ИИ-администратор: уборка «'+title+'» должна была начаться в '+clockOf(start)+'. Вы в пути? На месте нажмите «Начать уборку», если задерживаетесь — «Опаздываю».','cleaner:late-start:'+j.id+':'+start,at),
+   notice(db,j.assigned_to,'ИИ-администратор: уборка «'+title+'» должна была начаться в '+clockOf(start)+'. Вы в пути? На месте нажмите «Начать уборку», если задерживаетесь — «Опаздываю».'+(rule.on?' Если не ответите до '+clockOf(start+LATE_RELEASE)+', уборку передадут другому исполнителю.':''),'cleaner:late-start:'+j.id+':'+start,at),
    notice(db,j.owner_id,'ИИ-администратор: исполнитель ещё не начал уборку «'+title+'». Я спросил, где он.'+(rule.on?' Если не ответит до '+clockOf(start+LATE_RELEASE)+', найду замену.':' Решение о замене за вами: в карточке уборки.'),'owner:late-start:'+j.id+':'+start,at)]);
   if(asked[0].meta.changes)result.reminded++;
  }
@@ -117,7 +117,7 @@ export async function sweepOverdueJobs(db:D1Database,config:OperationConfig&{PLA
    // unless the owner switched this off in «Автопилот: решения и сроки».
    const window=rule.on&&!started&&j.vacant?await releaseWindow(db,j,at):null;
    if(window){
-    const r=await db.batch([...releaseStatements(db,j,window,at),
+    const r=await db.batch([...releaseStatements(db,j,window,at,'removed'),
      q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.assigned_to,'ИИ-администратор снял вас с уборки «'+title+'»: работа не начата в срок.','cleaner:overdue-released:'+j.id+':'+j.end,at,j.id),
      q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.owner_id,'ИИ-администратор: исполнитель не начал уборку «'+title+'» и не ответил. Я вернул уборку в поиск, выберите нового исполнителя из откликов.'+shortWindowNote(window,Number(j.cleaning_minutes)*60),'owner:overdue-released:'+j.id+':'+j.end,at,j.id),
      q(db,"INSERT INTO audit_events SELECT ?,'ai-administrator',?,'job.overdue_released',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.id,at,j.id)]);

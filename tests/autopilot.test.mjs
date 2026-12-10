@@ -160,3 +160,15 @@ test('under autopilot the guest report of arrival confirms the check-in once the
   else assert.equal(checkin(),null,'an owner answering personally confirms it in person');
  }finally{f.db.close();}}
 });
+
+test('a request sent before the autopilot was switched on is decided by the AI when the terms did not change (Q-173)',async()=>{
+ const {checkAdministratorOwner}=await load('administrator-runtime');
+ for(const changed of [false,true]){const f=await fixture();try{
+  const request=(await f.guest.createBooking({propertyId:f.property,start:iso(now()+3*86400),end:iso(now()+4*86400),guests:1,billingMode:'daily',requestKey:'before-autopilot',acceptTerms:true})).id;
+  const version=f.db.raw.prepare('SELECT version FROM property_policies WHERE property_id=?').get(f.property).version;
+  await f.owner.savePolicy(f.property,{...f.policy,expectedVersion:version,autoConfirm:true,...(changed?{deposit:20000}:{})});
+  f.release();await checkAdministratorOwner(f.db,'owner');
+  // A new deposit is a new term for the guest: that request stays with the owner.
+  assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(request).status,changed?'requested':'confirmed');
+ }finally{f.db.close();}}
+});
