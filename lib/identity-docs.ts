@@ -89,9 +89,10 @@ export const IDENTITY_PREFIX='identity/';
 // The hourly sweep of ID photos (lib/private-photos.ts).
 export const sweepIdentityObjects=(db:D1Database,bucket:R2Bucket|undefined,cursor='')=>sweepPrivatePhotos(db,bucket,'identity_docs',IDENTITY_PREFIX,cursor);
 // The administrator's queue: participants whose ID waits for a look, oldest first.
-export const IDENTITY_WAITING="SELECT COUNT(DISTINCT d.user_id) count FROM identity_docs d WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL)";
+// Test participants (lib/synthetic.ts) are not counted in «Ждут вас»: they have their own tab.
+export const IDENTITY_WAITING="SELECT COUNT(DISTINCT d.user_id) count FROM identity_docs d WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=d.user_id AND u.synthetic=1)";
 export async function identityQueue(db:D1Database){
- return rows(db,"SELECT d.user_id,u.name,u.roles,COUNT(*) photos,MIN(d.created_at) since FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) GROUP BY d.user_id ORDER BY since LIMIT 100");
+ return rows(db,"SELECT d.user_id,u.name,u.roles,u.synthetic,COUNT(*) photos,MIN(d.created_at) since FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) GROUP BY d.user_id ORDER BY since LIMIT 300");
 }
 /** The administrator confirms the ID (the photos are deleted) or turns it down (the photos are deleted, the person is told why). */
 export async function decideIdentity(s:RentalService,body:Row,config:OperationConfig={}){

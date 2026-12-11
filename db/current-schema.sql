@@ -123,6 +123,7 @@
 -- migration 0119_chat_listing.sql sha256:6d87684d005722b5582746e2620e0aaf2be796449ffe5f832f18926a78bd15b9
 -- migration 0120_public_reviews.sql sha256:d3e6ebe4b7cb2992e36f5e821891510ad7852ec054e4316a8732beb89e5ff762
 -- migration 0121_synthetic_users.sql sha256:ed90e6733af271f895ca9ad10572eb2efa35c8c3901c43aeca62e27e2e474df9
+-- migration 0122_ai_decides.sql sha256:6706005523e4e356c6ad91f03ebaef0d607a224e6afbeb7a45535e968b37d8ab
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -1199,7 +1200,7 @@ CREATE TABLE pilot_policy (
  require_cleaner_review INTEGER NOT NULL DEFAULT 0 CHECK(require_cleaner_review IN (0,1)),
  require_phone INTEGER NOT NULL DEFAULT 0 CHECK(require_phone IN (0,1)),
  version INTEGER NOT NULL DEFAULT 1, updated_by TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL DEFAULT 0
-, ai_review INTEGER NOT NULL DEFAULT 1 CHECK(ai_review IN (0,1)));
+, ai_review INTEGER NOT NULL DEFAULT 1 CHECK(ai_review IN (0,1)), ai_decides INTEGER NOT NULL DEFAULT 0 CHECK(ai_decides IN (0,1)));
 
 -- table platform_admins
 CREATE TABLE platform_admins (
