@@ -1,6 +1,7 @@
 import {DomainError} from './domain';
 import {LEGAL_EDITION,legalDocument} from './legal-documents';
 import {epoch,q,uuid,type Row} from './operation-core';
+import {launchFree} from './synthetic';
 
 // Which documents a participant has accepted, in which edition, when and from where.
 // Everyone accepts the user agreement and the personal data consent; an owner also accepts the owner offer, a cleaner
@@ -30,7 +31,10 @@ export async function acceptedDocs(db:D1Database,userId:string):Promise<LegalDoc
 // What the app shows: the edition, what the role still has to accept, with titles and pages for the sheet.
 export async function legalState(db:D1Database,userId:string,role:string|null|undefined){
  const accepted=await acceptedDocs(db,userId),missing=legalRequired(role).filter(doc=>!accepted.includes(doc));
- return {edition:LEGAL_EDITION,accepted,missing,documents:missing.map(doc=>{const d=legalDocument(doc);return {id:doc,title:d.title,path:d.path};})};
+ // While the launch period is on (free until N participants, Дулат 2026-12-10) the offer sheet says the service is free
+ // now instead of «плата списывается раз в неделю» (queue Q-208); the offer text itself does not change.
+ const offer=missing.includes('owner')||missing.includes('cleaner'),freeNow=offer?(await launchFree(db).catch(()=>({on:false}))).on:false;
+ return {edition:LEGAL_EDITION,accepted,missing,freeNow,documents:missing.map(doc=>{const d=legalDocument(doc);return {id:doc,title:d.title,path:d.path};})};
 }
 
 // The missing documents of a role, or none. The route answers 428 with them, so the app can show the sheet.
