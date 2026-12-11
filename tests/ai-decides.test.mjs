@@ -81,3 +81,24 @@ test('«Одобрить списком» takes only real requests with every ru
   await assert.rejects(writePlatformAdmin(f.owner,'reviews/approve-all',{scope:'clean',confirmed:true},ADMIN),e=>e.status===403);
  }finally{f.db.close();}
 });
+
+test('the list runs the rules again, and the AI acts only on a look for the same name and photos',async()=>{
+ const f=await fixture();try{
+  await strict(f);readyFlat(f);f.db.raw.prepare('DELETE FROM property_right_docs').run();await request(f);
+  assert.equal(review(f).ai_verdict,'approve');
+  // Edited after the check: contacts in the text.
+  f.db.raw.prepare("UPDATE properties SET description=description||' Пишите в WhatsApp' WHERE id=?").run(f.property);
+  const r=await writePlatformAdmin(f.guest,'reviews/approve-all',{scope:'clean',confirmed:true},ADMIN);
+  assert.equal(r.done,0);assert.equal(r.failed,1);assert.equal(review(f).status,'pending');
+  const {lookCurrent}=await load('ai-decides');
+  const look={profile:'Owner',ids:['a','b'],verdict:'ok',document:'',name:'Owner',nameMatches:true,selfieHoldsDocument:true,signs:[],note:'',at:1};
+  assert.ok(lookCurrent(look,'Owner',['b','a']));assert.ok(!lookCurrent(look,'Другое имя',['a','b']));assert.ok(!lookCurrent(look,'Owner',['a','b','c']));assert.ok(!lookCurrent({...look,profile:undefined},'Owner',['a','b']));
+  // A confirmation for photos the model did not see is refused.
+  identityDoc(f.db,'owner');
+  const {decideIdentity}=await load('identity-docs');
+  await assert.rejects(decideIdentity(f.guest,{userId:'owner',action:'confirm',namesMatch:true,only:['other']},{}),/изменились/);
+  const ids=f.db.raw.prepare("SELECT id FROM identity_docs WHERE user_id='owner' AND checked_at IS NULL").all().map(x=>x.id);
+  await decideIdentity(f.guest,{userId:'owner',action:'confirm',namesMatch:true,only:ids},{});
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM identity_docs WHERE user_id='owner' AND checked_at IS NULL").get().n,0);
+ }finally{f.db.close();}
+});

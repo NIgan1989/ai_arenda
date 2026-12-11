@@ -134,7 +134,7 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
  // Owners and cleaners are approved by the AI only when the administrator chose «ИИ решает сам»; otherwise a person looks.
  if(auto&&verdict==='approve'&&(decides||!['owner','cleaner'].includes(review.role))){
   try{await decideParticipantReview({db,userId:AI_REVIEWER} as unknown as RentalService,{id:reviewId,status:'approved',method:AI_METHOD,notes:'Все правила пройдены: '+checksSummary(checks,['ok']),validUntil:review.role==='cleaner'?new Date((at+CLEANER_VALID)*1000).toISOString():undefined,expectedVersion:review.version},true);
-   if(docs.state==='ok'&&review.property_id)await settleRightsByAi(db,review.property_id,AI_REVIEWER,config);
+   if(docs.state==='ok'&&review.property_id)await settleRightsByAi(db,review.property_id,AI_REVIEWER,config,docs.ids);
    return verdict;}
   catch(e){if(!(e instanceof DomainError))throw e;
    // The request no longer matches the flat (address changed) or was decided meanwhile: never leave it hidden.

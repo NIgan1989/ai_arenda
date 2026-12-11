@@ -30,9 +30,10 @@ export const RIGHT_LIMIT=4;
 export const verifiedPlaceSql=(id='p.id')=>{if(!/^[a-zA-Z][a-zA-Z0-9_]*\.[a-zA-Z_]+$/.test(id))throw new Error('Invalid column');return `(EXISTS(SELECT 1 FROM property_right_docs rd WHERE rd.property_id=COALESCE((SELECT u.lead_id FROM room_units u WHERE u.property_id=${id}),${id}) AND rd.checked_at IS NOT NULL AND rd.address_revision=COALESCE((SELECT b.revision FROM review_property_bindings b WHERE b.property_id=rd.property_id),0)) AND EXISTS(SELECT 1 FROM pilot_property_admissions pa WHERE pa.id=${id} AND pa.owner_reviewed=1))`;};
 // Once a person approved the place the photos are deleted: only the record of the check stays (kind, who, when).
 // The pointer stays until the storage confirmed the delete; the hourly sweep retries a failed one.
-export async function settleRightDocs(db:D1Database,propertyId:string,reviewerId:string,config:OperationConfig={}){
- const keys=(await rows(db,"SELECT object_key FROM property_right_docs WHERE property_id=? AND checked_at IS NULL AND object_key<>''",propertyId)).map(r=>String(r.object_key));
- await q(db,"UPDATE property_right_docs SET data='',ai='',checked_at=?,checked_by=? WHERE property_id=? AND checked_at IS NULL",epoch(),reviewerId,propertyId).run();
+// only: the exact pages the AI looked at («ИИ решает»); the caller checked them just before, only they are settled.
+export async function settleRightDocs(db:D1Database,propertyId:string,reviewerId:string,config:OperationConfig={},only?:string[]){
+ const keys=(await rows(db,"SELECT object_key FROM property_right_docs WHERE property_id=? AND checked_at IS NULL AND object_key<>''"+(only?' AND id IN (SELECT value FROM json_each(?))':''),propertyId,...(only?[JSON.stringify(only)]:[]))).map(r=>String(r.object_key));
+ await q(db,"UPDATE property_right_docs SET data='',ai='',checked_at=?,checked_by=? WHERE property_id=? AND checked_at IS NULL"+(only?' AND id IN (SELECT value FROM json_each(?))':''),epoch(),reviewerId,propertyId,...(only?[JSON.stringify(only)]:[])).run();
  return drop(db,config.BUCKET,keys);
 }
 
@@ -111,6 +112,7 @@ export async function lookRightDocs(s:RentalService,body:Row,config:OperationCon
  const kind=String(docs[0].kind) as RightKind;
  const images=await Promise.all(docs.map(async(d,i)=>({label:'Страница '+(i+1),data:(await readRightDoc(s,String(d.id),config,true)).data})));
  const look=await aiLook(s,config,{ownerId:String(p.owner_id),what:RIGHT_DOCS[kind]+' на жильё по адресу: '+[p.city,p.address].filter(Boolean).join(', ')+'. Сверь адрес в документе с этим адресом и укажи в note, если он другой',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
+ look.ids=docs.map(d=>String(d.id));
  await s.db.batch([q(s.db,'UPDATE property_right_docs SET ai=? WHERE property_id=? AND checked_at IS NULL AND id IN ('+docs.map(()=>'?').join(',')+')',JSON.stringify(look),p.id,...docs.map(d=>d.id)),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.owner_id,'rights.ai_look',epoch())]);
  return {look,checks:lookFlags(look),message:look.verdict==='ok'?'ИИ не нашёл признаков подделки. Решение за вами.':'ИИ нашёл, на что посмотреть.'};
 }

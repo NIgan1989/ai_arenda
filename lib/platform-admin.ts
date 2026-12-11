@@ -20,7 +20,7 @@ import {operationalHealth,retryBackgroundJob} from './background';
 import {aiBudgetState} from './ai-budget';
 import {publicPoint,mapCities} from './map-workspace';
 import {adminLiveMap} from './admin-map';
-import {AI_REVIEWER,sweepReviews} from './admin-autocheck';
+import {AI_REVIEWER,sweepReviews,reviewChecks,verdictOf} from './admin-autocheck';
 import {safetyAction} from './account-safety';
 import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} from './property-rights';
 import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity} from './identity-docs';
@@ -146,9 +146,11 @@ async function approveAll(service:RentalService,body:Row,config:Config){
  const scope=body.scope==='test'?'test':'clean',at=Math.floor(Date.now()/1000);
  const list=await service.all(scope==='test'
   ?"SELECT r.id,r.role,r.version,r.property_id,r.user_id FROM participant_reviews r JOIN profiles u ON u.id=r.user_id WHERE r.status='pending' AND u.synthetic=1 AND r.ai_verdict<>'fix' ORDER BY r.created_at LIMIT 200"
-  :"SELECT r.id,r.role,r.version,r.property_id,r.user_id FROM participant_reviews r JOIN profiles u ON u.id=r.user_id WHERE r.status='pending' AND u.synthetic=0 AND r.ai_verdict='approve' AND r.reference NOT LIKE ? AND NOT EXISTS(SELECT 1 FROM property_right_docs rd WHERE rd.property_id=r.property_id AND rd.checked_at IS NULL) ORDER BY r.created_at LIMIT 200",...(scope==='test'?[]:[RIGHTS_REVIEW+'%']));
+  :"SELECT r.id,r.role,r.version,r.property_id,r.user_id,r.reference FROM participant_reviews r JOIN profiles u ON u.id=r.user_id WHERE r.status='pending' AND u.synthetic=0 AND r.ai_verdict='approve' AND r.reference NOT LIKE ? AND NOT EXISTS(SELECT 1 FROM property_right_docs rd WHERE rd.property_id=r.property_id AND rd.checked_at IS NULL) ORDER BY r.created_at LIMIT 200",...(scope==='test'?[]:[RIGHTS_REVIEW+'%']));
  let done=0,failed=0;
  for(const r of list){
+  // The verdict may be older than the listing (the owner can edit text, photos and price meanwhile): the rules run again.
+  if(scope==='clean'){const checks=await reviewChecks(service.db,r);if(!checks||verdictOf(checks)!=='approve'){failed++;continue;}}
   try{await decideParticipantReview(service,{id:r.id,status:'approved',expectedVersion:r.version,method:scope==='test'?'Администратор: тестовые участники списком':'Администратор: списком, все правила ИИ пройдены',notes:scope==='test'?'Тестовый участник':'Все правила пройдены, одобрено списком',validUntil:r.role==='cleaner'?new Date((at+180*86400)*1000).toISOString():undefined},true);done++;
    if(scope==='test'&&r.property_id)await settleRightDocs(service.db,r.property_id,service.userId,config);}
   catch(e){if(!(e instanceof DomainError))throw e;failed++;}
@@ -156,7 +158,7 @@ async function approveAll(service:RentalService,body:Row,config:Config){
  let ids=0;
  if(scope==='test')for(const u of await service.all("SELECT DISTINCT d.user_id FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE u.synthetic=1 AND d.checked_at IS NULL LIMIT 200")){await decideIdentity(service,{userId:u.user_id,action:'confirm',namesMatch:true},config);ids++;}
  await service.audit(service.userId,'admin.reviews_bulk_'+scope).run();
- return {done,failed,ids,message:(scope==='test'?'Тестовые: одобрено '+done+(ids?', удостоверений '+ids:''):'Одобрено списком: '+done)+(failed?'. Не получилось '+failed+': сведения изменились, откройте их по одной.':'.')};
+ return {done,failed,ids,message:(scope==='test'?'Тестовые: одобрено '+done+(ids?', удостоверений '+ids:''):'Одобрено списком: '+done)+(failed?'. Не одобрено '+failed+': сведения изменились, откройте их по одной.':'.')};
 }
 // A place is approved only after the administrator compared the name on the document of the right to let it with the
 // owner's profile and with the Kaspi recipient guests pay (lib/payout.ts): a stranger's title does not let a home.
