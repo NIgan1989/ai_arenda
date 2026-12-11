@@ -33,19 +33,19 @@ export function Reviews({go,start}:Nav&{start?:string}){
  const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=d.data.aiDecided||[];
  const yours=waitingReviews(d.data),waiting=auto?pending.filter(r=>!r.synthetic&&r.ai_verdict==='fix'):[],ready=yours.filter(clean);
  const allIds:Row[]=ids.data?.queue||[],realIds=allIds.filter(q=>!q.synthetic),testIds=allIds.filter(q=>q.synthetic),test=pending.filter(r=>r.synthetic&&r.ai_verdict!=='fix');
- const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
  const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
  return <View>
   <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['ids',t('Удостоверения'),realIds.length],['waiting',t('Ждут участника'),waiting.length],['test',t('Тестовые'),test.length+testIds.length],['done',t('Решено ИИ'),decided.length]]}/>
   {tab==='yours'&&<>
-   {ready.length>0&&<Group><Line icon="check" title={t('Без замечаний: {n}',{n:ready.length})} note={t('Все правила пройдены, документов на сверку нет. Удостоверения останутся во вкладке «Удостоверения».')}/>
+   {ready.length>0&&<Group><Line icon="check" title={t('Без замечаний: {n}',{n:ready.length})} note={t('Правила пройдены, документов на сверку нет. Удостоверения подтверждаются отдельно.')}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить {n}',{n:ready.length})} disabled={d.busy} onConfirm={()=>void bulk('clean')}/></View></Group>}
    <Group space={ready.length>0}>{yours.length?yours.map(line):<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group></>}
   {tab==='waiting'&&<><Group>{waiting.length?waiting.map(line):<Line title={t('Никто не дорабатывает заявку')}/>}</Group><Note text={t('ИИ уже написал, что добавить, и проверит снова сам, когда всё будет на месте.')}/></>}
   {tab==='ids'&&(!ids.data?<Loading error={ids.error}/>:<><Group>{realIds.length?realIds.map(idLine):<Line title={t('Новых удостоверений нет')}/>}</Group>{mode==='decide'&&realIds.length>0&&<Note text={t('ИИ смотрит удостоверения сам и подтверждает, если ФИО совпадает и сомнений нет. Здесь остаются те, в которых он сомневается.')}/>}</>)}
   {tab==='test'&&<>
-   {(test.length+testIds.length)>0&&<Group><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Это «Оживление», настоящие люди их не видят.',{a:test.length,b:testIds.length})}/>
+   {(test.length+testIds.length)>0&&<Group><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить всех тестовых')} disabled={d.busy} onConfirm={()=>void bulk('test')}/></View></Group>}
    <Group space>{test.length?test.map(line):<Line title={t('Тестовых заявок нет')}/>}{testIds.map(idLine)}</Group></>}
   {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}

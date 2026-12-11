@@ -173,7 +173,7 @@ function Policy(){
  return <View>
   <Group><Line title={t('Кто проверяет заявки')} value={t(modeName[mode])} note={t(modeNote[mode])}/>
    <View style={[a.row,{paddingVertical:10}]}><View style={a.seg}>{modes.map(v=><Pressable key={v} accessibilityRole="radio" accessibilityState={{checked:mode===v}} disabled={r.busy||!r.data} onPress={()=>{if(mode!==v)void r.save('reviews/ai',{mode:v});}} style={[a.segItem,mode===v&&a.segOn]}><Text style={[a.segText,mode===v&&a.segTextOn]}>{t(modeName[v])}</Text></Pressable>)}</View></View></Group>
-  {mode==='decide'&&<Note text={t('ИИ смотрит фото удостоверения и документа о праве и подтверждает их, только если ФИО совпадает с профилем и признаков подделки нет. Фото уходят в ИИ, только если участник это разрешил. Остальное ждёт вас.')}/>}
+  {mode==='decide'&&<Note text={t('ИИ подтверждает удостоверение и документ о праве, только если ФИО совпадает с профилем и признаков подделки нет. Фото уходят в ИИ с согласия участника. Остальное ждёт вас.')}/>}
   <Group space>{rules.map(([f,title,note])=><SwitchLine key={f} title={title} note={note} on={current[f]} disabled={locked||g.busy||!p.version} onChange={()=>void toggle(f)}/>)}</Group>
   {locked&&<Note text={t('Учебный стенд: правила включаются только на рабочем сервисе.')}/>}
   <Note text={t('Изменение действует на новые публикации, брони и назначения.')}/>
