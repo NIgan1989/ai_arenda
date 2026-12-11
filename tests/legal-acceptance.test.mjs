@@ -47,3 +47,13 @@ test('a working role accepts its own offer; a new edition asks again; the person
   assert.deepEqual(await legalMissing(f.db,'owner','owner'),['terms','consent','owner']);
  }finally{f.db.close();}
 });
+
+test('the offer sheet says the service is free while the launch period is on (queue Q-208)',async()=>{
+ const f=await fixture();try{
+  assert.equal((await legalState(f.db,'owner','owner')).freeNow,false);
+  f.db.raw.prepare("UPDATE platform_billing SET free_until_users=50000 WHERE id='global'").run();
+  assert.equal((await legalState(f.db,'owner','owner')).freeNow,true);
+  // A guest has no offer to accept, so the sheet has nothing to say about fees.
+  assert.equal((await legalState(f.db,'guest','guest')).freeNow,false);
+ }finally{f.db.close();}
+});

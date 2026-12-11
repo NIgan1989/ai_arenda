@@ -12,13 +12,15 @@ export function editionText(edition:string){
  const m=/^(\d{1,2}) ([а-яё]+) (\d{4})$/.exec(edition),month=m?MONTHS.indexOf(m[2]):-1;
  return lang()==='ru'||!m||month<0?edition:dateText(new Date(Date.UTC(Number(m[3]),month,Number(m[1]),12)),{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});
 }
-export type LegalState={edition:string;missing:string[];documents:{id:string;title:string;path:string}[]};
+export type LegalState={edition:string;missing:string[];freeNow?:boolean;documents:{id:string;title:string;path:string}[]};
 
 // The one thing an offer changes for the person, so the key terms are seen before the tap.
 const OFFER:Record<string,{title:string;note:string}>=L({
  owner:{title:'Чтобы сдавать жильё',note:'Плата сервису списывается с привязанной карты раз в неделю.'},
  cleaner:{title:'Чтобы брать заказы на уборку',note:'Оплата за уборки приходит напрямую от владельца.'},
 });
+// During the free launch period the owner does not read about card charges first (queue Q-208).
+const FREE_NOW=L({owner:'Сейчас сервис бесплатный. О начале платы предупредим заранее.'}) as Record<string,string>;
 
 // A short card at the bottom, as other services do: one sentence with the documents as links and one button.
 // The documents a role still has to accept come from lib/legal-acceptance.ts; until then the workspace takes no new
@@ -30,7 +32,7 @@ export const isLegalOpen=()=>legalOpen;
 export function LegalAccept({legal,role,onAccepted,onLeave}:{legal:LegalState;role:string;onAccepted:()=>void;onLeave:()=>void}){
  useEffect(()=>{legalOpen=true;return()=>{legalOpen=false;};},[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const offer=legal.missing.find(doc=>doc==='owner'||doc==='cleaner'),about=offer?OFFER[offer]:null;
+ const offer=legal.missing.find(doc=>doc==='owner'||doc==='cleaner'),about=offer?{...OFFER[offer],note:legal.freeNow&&FREE_NOW[offer]||OFFER[offer].note}:null;
  const open=(path:string)=>void Linking.openURL(API_URL+path+'?from=app').catch(()=>setError(t('Не удалось открыть документ.')));
  const accept=async()=>{
   setBusy(true);setError('');

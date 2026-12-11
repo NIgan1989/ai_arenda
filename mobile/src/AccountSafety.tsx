@@ -63,7 +63,7 @@ export function NativeAccountSafety({role,page,go,admin=false,onSignedOut,tint}:
    {!kinds.length&&<View style={a.row}><Text style={a.note}>{t('Других входов нет.')}</Text></View>}
    {kinds.length>0&&<Row icon="logout" title={t('Выйти на всех других устройствах')} danger disabled={busy} onPress={()=>void act('/api/sessions',{action:'others'})}/>}
   </Group>
-  <Text style={a.footnote}>{t('Забыли пароль — нажмите «Забыли пароль?» на экране входа, код придёт в Telegram.')}</Text>{shown}</View>;}
+  <Text style={a.footnote}>{t('Забыли пароль — нажмите «Забыли пароль?» на экране входа: код придёт в Telegram или его продиктует администратор.')}</Text>{shown}</View>;}
  if(page==='ai')return <View>
   <Group><SwitchRow icon="shanyrak" tint={tint} title={t('Разрешить ИИ видеть мои данные')} note={!permission?.decided&&!permission?.allowed?t('Вы ещё не выбрали'):permission?.allowed?t('ИИ отвечает с учётом ваших броней и жилья'):t('ИИ отвечает только по правилам сервиса')} checked={!!permission?.allowed} disabled={busy||!permission} onChange={v=>void choose(v)}/></Group>
   {lead(t('Так ИИ-администратор отвечает точнее: он видит ваш вопрос, несколько последних сообщений и данные вашей роли. Фото, личные чаты и коды от замков он не видит.'))}
