@@ -20,7 +20,8 @@ export const STUCK_CHARGE=900;
 
 export async function adminWaiting(db:D1Database,userId:string,now=epoch()){
  const [reviews,issues,reports,charges,signals,ids]=await Promise.all([
-  one(db,"SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),
+  // Test participants (lib/synthetic.ts) are not counted: they have their own tab and one swipe for all of them.
+  one(db,"SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=participant_reviews.user_id AND u.synthetic=1)"),
   one(db,"SELECT COUNT(*) count FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?)",now,userId),
   one(db,"SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count"),
   one(db,"SELECT COUNT(*) count FROM card_charges WHERE status='unknown' OR (status='started' AND created_at<?)",now-STUCK_CHARGE),

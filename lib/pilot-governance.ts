@@ -5,7 +5,7 @@ import {epoch,uuid,q,one,rows,hash,type Row,type OperationConfig} from './operat
 import {requestParticipantReview} from './participant-security';
 import {sameWorldSql} from './synthetic';
 
-export async function readPilotPolicy(db:D1Database){return (await one(db,"SELECT require_owner_review,require_cleaner_review,require_phone,ai_review,version,updated_at FROM pilot_policy WHERE id='global'"))!;}
+export async function readPilotPolicy(db:D1Database){return (await one(db,"SELECT require_owner_review,require_cleaner_review,require_phone,ai_review,ai_decides,version,updated_at FROM pilot_policy WHERE id='global'"))!;}
 export async function pilotPolicy(service:RentalService){return readPilotPolicy(service.db);}
 function latestReviewSql(role:'owner'|'cleaner'){
  return `SELECT status,valid_until FROM participant_reviews WHERE user_id=? AND role='${role}' AND ${role==='owner'?'property_id=?':'property_id IS NULL'} ORDER BY COALESCE(reviewed_at,created_at) DESC,created_at DESC,rowid DESC LIMIT 1`;

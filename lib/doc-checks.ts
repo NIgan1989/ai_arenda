@@ -52,7 +52,9 @@ export async function docFlags(db:D1Database,doc:Row,ownerId:string):Promise<Doc
 
 // The AI helper of the administrator looks at the photos only when the administrator asks (a direct action):
 // the pictures go to the model provider with storage switched off, and only what it concluded is kept.
-export type AiLook={verdict:'ok'|'doubt'|'fake';document:string;name:string;nameMatches:boolean|null;selfieHoldsDocument:boolean|null;signs:string[];note:string;at:number};
+// profile: the profile name the look compared with; ids: the photos it saw (thread «Разгрузить проверки администратора»:
+// «ИИ решает» acts on a look only while the name and the set of photos are still the same).
+export type AiLook={profile?:string;ids?:string[];verdict:'ok'|'doubt'|'fake';document:string;name:string;nameMatches:boolean|null;selfieHoldsDocument:boolean|null;signs:string[];note:string;at:number};
 const lookSchema={type:'object',additionalProperties:false,required:['verdict','document','name_on_document','name_matches','selfie_holds_document','signs','note'],properties:{
  verdict:{type:'string',enum:['ok','doubt','fake']},
  document:{type:'string',description:'Что на фото: «удостоверение личности РК (лицевая)», «паспорт», «выписка eGov», «договор», «не документ» и т. п.'},
@@ -78,7 +80,7 @@ export async function aiLook(s:RentalService,config:AIConfig,args:{ownerId:strin
  const answer=await askModelJSON(s.db,s.userId,config,{name:'document_look',instructions:lookInstructions,schema:lookSchema,maxTokens:400,timeoutMs:30000,budgetBytes:6000*args.images.length,input:[{role:'user',content}]});
  if(!answer)throw new DomainError('ИИ сейчас не ответил. Проверьте фото сами или попробуйте позже.',503);
  const signs=Array.isArray(answer.signs)?answer.signs.map(String).filter(Boolean).slice(0,6):[];
- return {verdict:['ok','doubt','fake'].includes(answer.verdict)?answer.verdict:'doubt',document:String(answer.document||'').slice(0,120),name:String(answer.name_on_document||'').slice(0,120),
+ return {profile:args.profile,verdict:['ok','doubt','fake'].includes(answer.verdict)?answer.verdict:'doubt',document:String(answer.document||'').slice(0,120),name:String(answer.name_on_document||'').slice(0,120),
   nameMatches:typeof answer.name_matches==='boolean'?answer.name_matches:null,selfieHoldsDocument:typeof answer.selfie_holds_document==='boolean'?answer.selfie_holds_document:null,signs,note:String(answer.note||'').slice(0,400),at:epoch()};
 }
 /** The AI's look as lines for the administrator, the doubtful ones marked. */

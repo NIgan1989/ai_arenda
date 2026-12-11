@@ -7,6 +7,8 @@ import {photoTwins,twinsNote} from './photo-print';
 import {categories,isAuto,isBanquet,isHourlyVenue,isVenue,propertyTypes} from './listings';
 import {ownerPrice} from './place-words';
 import {stayWords} from './stay-words';
+import {reviewPolicy,rightsForAi,settleRightsByAi,sweepIdentities,type Looks} from './ai-decides';
+import type {AIConfig} from './ai';
 export {hasContacts,MIN_PHOTOS};
 
 // The AI administrator's check of a participant review. Every rule is plain and visible to the platform
@@ -114,16 +116,26 @@ const admins=(config:{PLATFORM_ADMIN_IDS?:string})=>typeof config.PLATFORM_ADMIN
 const note=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),user,body,dedupe,at);
 
 // Checks one pending review and acts on it. Safe to repeat: decisions are versioned and notices are deduplicated.
-export async function autoReview(db:D1Database,reviewId:string,config:OperationConfig&{PLATFORM_ADMIN_IDS?:string}={}):Promise<Verdict|null>{
+type ReviewConfig=OperationConfig&AIConfig&{PLATFORM_ADMIN_IDS?:string};
+// looks: how many photo looks the model may still be asked for now. A participant's own request (lib/participant-security.ts)
+// passes none, so nobody waits 30 seconds for the model: a request with a document is then decided by the next sweep.
+export async function autoReview(db:D1Database,reviewId:string,config:ReviewConfig={},looks:Looks={left:0}):Promise<Verdict|null>{
  const review=await one(db,"SELECT r.*,p.title,u.name,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=r.property_id) property_type FROM participant_reviews r LEFT JOIN properties p ON p.id=r.property_id LEFT JOIN profiles u ON u.id=r.user_id WHERE r.id=? AND r.status='pending'",reviewId);
  if(!review)return null;
  const checks=await reviewChecks(db,review);if(!checks)return null;
- const verdict=verdictOf(checks),at=epoch(),policy=await one(db,"SELECT ai_review FROM pilot_policy WHERE id='global'"),auto=!!(policy?.ai_review??1);
+ let verdict=verdictOf(checks);const at=epoch(),{auto,decides}=await reviewPolicy(db);
+ // «ИИ решает сам»: a document attached to the request is looked at by the AI first; a doubtful one goes to a person.
+ const docs=decides&&verdict==='approve'?await rightsForAi(db,review,config,looks):{state:'none' as const,notes:[]};
+ if(docs.state==='later')return null;
+ if(docs.state==='risk'){for(const n of docs.notes)checks.push({key:'rights-ai',label:'Документ о праве',state:'risk',note:n});verdict='escalate';}
+ else if(docs.state==='ok')checks.push({key:'rights-ai',label:'Документ о праве',state:'ok',note:docs.notes.join('; ')});
  await q(db,"UPDATE participant_reviews SET ai_verdict=?,ai_checks=?,ai_checked_at=? WHERE id=? AND status='pending'",verdict,JSON.stringify(checks),at,reviewId).run();
  const what=review.role==='owner'?stayWords(review.property_type).place+' «'+(review.title||'без названия')+'»':'Анкета исполнителя «'+(review.name||'без имени')+'»';
- // Nobody is approved by the AI alone: a person looks at the ID (and, for a place, the proof of the right to let it).
- if(auto&&verdict==='approve'&&!['owner','cleaner'].includes(review.role)){
-  try{await decideParticipantReview({db,userId:AI_REVIEWER} as unknown as RentalService,{id:reviewId,status:'approved',method:AI_METHOD,notes:'Все правила пройдены: '+checksSummary(checks,['ok']),validUntil:review.role==='cleaner'?new Date((at+CLEANER_VALID)*1000).toISOString():undefined,expectedVersion:review.version},true);return verdict;}
+ // Owners and cleaners are approved by the AI only when the administrator chose «ИИ решает сам»; otherwise a person looks.
+ if(auto&&verdict==='approve'&&(decides||!['owner','cleaner'].includes(review.role))){
+  try{await decideParticipantReview({db,userId:AI_REVIEWER} as unknown as RentalService,{id:reviewId,status:'approved',method:AI_METHOD,notes:'Все правила пройдены: '+checksSummary(checks,['ok']),validUntil:review.role==='cleaner'?new Date((at+CLEANER_VALID)*1000).toISOString():undefined,expectedVersion:review.version},true);
+   if(docs.state==='ok'&&review.property_id)await settleRightsByAi(db,review.property_id,AI_REVIEWER,config,docs.ids);
+   return verdict;}
   catch(e){if(!(e instanceof DomainError))throw e;
    // The request no longer matches the flat (address changed) or was decided meanwhile: never leave it hidden.
    checks.push({key:'stale',label:'Заявка',state:'risk',note:e.message});
@@ -148,9 +160,12 @@ export async function autoReview(db:D1Database,reviewId:string,config:OperationC
  return verdict;
 }
 // Scheduler sweep: new requests nobody checked yet and requests waiting on the participant to add something.
-export async function sweepReviews(db:D1Database,config:OperationConfig&{PLATFORM_ADMIN_IDS?:string}={}){
+// With «ИИ решает сам» the sweep also looks at the IDs waiting, at most LOOKS photo sets a run.
+export const LOOKS=4;
+export async function sweepReviews(db:D1Database,config:ReviewConfig={},lookCount=LOOKS){
  const pending=await rows(db,"SELECT id FROM participant_reviews WHERE status='pending' AND role IN ('owner','cleaner') AND (ai_checked_at IS NULL OR (ai_verdict='fix' AND ai_checked_at<? AND created_at>?)) ORDER BY created_at LIMIT 20",epoch()-RECHECK,epoch()-14*86400);
- const result:Record<string,number>={approve:0,fix:0,escalate:0};
- for(const r of pending){const v=await autoReview(db,r.id,config);if(v)result[v]++;}
- return result;
+ const result:Record<string,number>={approve:0,fix:0,escalate:0},looks={left:lookCount};
+ for(const r of pending){const v=await autoReview(db,r.id,config,looks);if(v)result[v]++;}
+ const ids=await sweepIdentities(db,config,looks,AI_REVIEWER);
+ return {...result,ids:ids.confirmed};
 }

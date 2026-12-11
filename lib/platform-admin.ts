@@ -20,7 +20,7 @@ import {operationalHealth,retryBackgroundJob} from './background';
 import {aiBudgetState} from './ai-budget';
 import {publicPoint,mapCities} from './map-workspace';
 import {adminLiveMap} from './admin-map';
-import {AI_REVIEWER,sweepReviews} from './admin-autocheck';
+import {AI_REVIEWER,sweepReviews,reviewChecks,verdictOf} from './admin-autocheck';
 import {safetyAction} from './account-safety';
 import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} from './property-rights';
 import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity} from './identity-docs';
@@ -56,9 +56,9 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const parse=(r:Row)=>{let checks=[],details:Row={};try{checks=JSON.parse(r.ai_checks||'[]');}catch{}try{details=JSON.parse(r.details||'{}');}catch{}
    const {details:_d,hourly_price,extra_guest_price,...rest}=r;
    return {...rest,ai_checks:checks,...(r.property_id?{property_type:details.type||'',price_line:ownerPrice({price:r.price,details,policy:{hourly_price,extra_guest_price}}).line}:{})};};
-  const pendingReviews=(await service.all("SELECT r.*,u.name,u.synthetic,p.title,p.city,p.district,p.address,p.price,(SELECT d.details FROM property_details d WHERE d.property_id=p.id) details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status='pending' ORDER BY CASE r.ai_verdict WHEN 'escalate' THEN 0 WHEN '' THEN 1 WHEN 'approve' THEN 1 ELSE 2 END,r.created_at LIMIT 100")).map(parse);
+  const pendingReviews=(await service.all("SELECT r.*,u.name,u.synthetic,p.title,p.city,p.district,p.address,p.price,(SELECT d.details FROM property_details d WHERE d.property_id=p.id) details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=r.property_id AND rd.checked_at IS NULL) rights_waiting FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status='pending' ORDER BY COALESCE(u.synthetic,0),CASE r.ai_verdict WHEN 'escalate' THEN 0 WHEN '' THEN 1 WHEN 'approve' THEN 1 ELSE 2 END,r.created_at LIMIT 300")).map(parse);
   const aiDecided=(await service.all("SELECT r.id,r.role,r.status,r.reviewed_at,r.valid_until,r.ai_checks,u.name,p.title,p.city FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.reviewer_id=? AND r.reviewed_at>? ORDER BY r.reviewed_at DESC LIMIT 30",AI_REVIEWER,Math.floor(Date.now()/1000)-7*86400)).map(parse);
-  const policy=await service.one("SELECT ai_review,require_owner_review,require_cleaner_review,version FROM pilot_policy WHERE id='global'");
+  const policy=await service.one("SELECT ai_review,ai_decides,require_owner_review,require_cleaner_review,version FROM pilot_policy WHERE id='global'");
   await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,policy};
  }
  if(route==='reports'){
@@ -136,6 +136,30 @@ async function moneySummary(db:D1Database){
   return {month:fin.month,revenue:pl.revenue||0,forecastRevenue:forecast.current?.pl?.revenue||0,net:pl.net||0,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
  }catch{return null;}
 }
+// «Принять всё без замечаний» (thread «Разгрузить проверки администратора», 2026-12-11): one swipe for the list.
+// clean: real requests whose every rule passed and that carry no document of the right (a document needs a look, so it
+// stays). Only the request is approved: an attached ID is not confirmed by the list, it waits in «Удостоверения».
+// test: every request of the test participants (lib/synthetic.ts) the AI did not send back to the participant, with their
+// documents and IDs; they are a closed world, nobody real relies on them.
+async function approveAll(service:RentalService,body:Row,config:Config){
+ if(body.confirmed!==true)throw new DomainError('Подтвердите, что просмотрели список.');
+ const scope=body.scope==='test'?'test':'clean',at=Math.floor(Date.now()/1000);
+ const list=await service.all(scope==='test'
+  ?"SELECT r.id,r.role,r.version,r.property_id,r.user_id FROM participant_reviews r JOIN profiles u ON u.id=r.user_id WHERE r.status='pending' AND u.synthetic=1 AND r.ai_verdict<>'fix' ORDER BY r.created_at LIMIT 200"
+  :"SELECT r.id,r.role,r.version,r.property_id,r.user_id,r.reference FROM participant_reviews r JOIN profiles u ON u.id=r.user_id WHERE r.status='pending' AND u.synthetic=0 AND r.ai_verdict='approve' AND r.reference NOT LIKE ? AND NOT EXISTS(SELECT 1 FROM property_right_docs rd WHERE rd.property_id=r.property_id AND rd.checked_at IS NULL) ORDER BY r.created_at LIMIT 200",...(scope==='test'?[]:[RIGHTS_REVIEW+'%']));
+ let done=0,failed=0;
+ for(const r of list){
+  // The verdict may be older than the listing (the owner can edit text, photos and price meanwhile): the rules run again.
+  if(scope==='clean'){const checks=await reviewChecks(service.db,r);if(!checks||verdictOf(checks)!=='approve'){failed++;continue;}}
+  try{await decideParticipantReview(service,{id:r.id,status:'approved',expectedVersion:r.version,method:scope==='test'?'Администратор: тестовые участники списком':'Администратор: списком, все правила ИИ пройдены',notes:scope==='test'?'Тестовый участник':'Все правила пройдены, одобрено списком',validUntil:r.role==='cleaner'?new Date((at+180*86400)*1000).toISOString():undefined},true);done++;
+   if(scope==='test'&&r.property_id)await settleRightDocs(service.db,r.property_id,service.userId,config);}
+  catch(e){if(!(e instanceof DomainError))throw e;failed++;}
+ }
+ let ids=0;
+ if(scope==='test')for(const u of await service.all("SELECT DISTINCT d.user_id FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE u.synthetic=1 AND d.checked_at IS NULL LIMIT 200")){await decideIdentity(service,{userId:u.user_id,action:'confirm',namesMatch:true},config);ids++;}
+ await service.audit(service.userId,'admin.reviews_bulk_'+scope).run();
+ return {done,failed,ids,message:(scope==='test'?'Тестовые: одобрено '+done+(ids?', удостоверений '+ids:''):'Одобрено списком: '+done)+(failed?'. Не одобрено '+failed+': сведения изменились, откройте их по одной.':'.')};
+}
 // A place is approved only after the administrator compared the name on the document of the right to let it with the
 // owner's profile and with the Kaspi recipient guests pay (lib/payout.ts): a stranger's title does not let a home.
 function namesChecked(body:Row){if(body.namesMatch!==true)throw new DomainError('Отметьте, что ФИО в удостоверении и документах совпадает с профилем и получателем Kaspi.');}
@@ -146,12 +170,17 @@ export async function writePlatformAdmin(service:RentalService,route:string,body
  if(route==='admins/remove')return removeAdmin(service,body,config);
  if(route==='invites/create')return createPartnerCode(service,body);
  if(route==='invites/active')return setPartnerCodeActive(service,body);
+ // «Кто проверяет»: «Я сам» (ai_review=0), «ИИ помогает» (the AI sorts, a person approves) or «ИИ решает» (lib/ai-decides.ts).
  if(route==='reviews/ai'){
-  if(typeof body.enabled!=='boolean')throw new DomainError('Выберите, кто проверяет заявки.');
-  await service.db.batch([service.query("UPDATE pilot_policy SET ai_review=?,version=version+1,updated_by=?,updated_at=unixepoch() WHERE id='global'",body.enabled?1:0,service.userId),service.audit(service.userId,'admin.ai_review_'+(body.enabled?'on':'off')),...(body.enabled?[service.query("UPDATE participant_reviews SET ai_checked_at=NULL WHERE status='pending' AND ai_verdict IN ('approve','fix')")]:[])]);
-  if(body.enabled)await sweepReviews(service.db,config);
-  return {message:body.enabled?'Теперь заявки проверяет ИИ-администратор, спорные приходят вам.':'Теперь все заявки решаете вы. ИИ только показывает свои проверки.'};
+  const mode=typeof body.mode==='string'?body.mode:typeof body.enabled==='boolean'?(body.enabled?'help':'self'):'';
+  if(!['self','help','decide'].includes(mode))throw new DomainError('Выберите, кто проверяет заявки.');
+  const on=mode!=='self',decide=mode==='decide';
+  await service.db.batch([service.query("UPDATE pilot_policy SET ai_review=?,ai_decides=?,version=version+1,updated_by=?,updated_at=unixepoch() WHERE id='global'",on?1:0,decide?1:0,service.userId),service.audit(service.userId,'admin.ai_review_'+mode),...(on?[service.query("UPDATE participant_reviews SET ai_checked_at=NULL WHERE status='pending' AND ai_verdict IN ('approve','fix')")]:[])]);
+  // No photo looks here: the administrator does not wait for the model, the next sweep looks at the documents.
+  if(on)await sweepReviews(service.db,config,0);
+  return {message:decide?'Теперь ИИ-администратор сам одобряет заявки и проверяет документы. Спорное приходит вам.':on?'Теперь заявки проверяет ИИ-администратор, спорные приходят вам.':'Теперь все заявки решаете вы. ИИ только показывает свои проверки.'};
  }
+ if(route==='reviews/approve-all')return approveAll(service,body,config);
  if(route==='properties/approve'){if(body.confirmed!==true)throw new DomainError('Подтвердите, что проверили жильё и владельца.');namesChecked(body);const r=await adminApproveProperty(service,body);await settleRightDocs(service.db,String(body.propertyId),service.userId,config);const owner=await one(service.db,'SELECT owner_id FROM properties WHERE id=?',String(body.propertyId));if(owner)await settleIdentity(service.db,owner.owner_id,service.userId,config);return r;}
  if(route==='identity/decide')return decideIdentity(service,body,config);
  if(route==='identity/ai')return lookIdentity(service,body,config);

@@ -79,9 +79,13 @@ export async function readIdentityDoc(s:RentalService,docId:string,config:Operat
 // After a person checked the ID the photos are deleted; only the record of the check stays.
 // The pointer to a stored photo is cleared only after the storage confirmed the delete: a failed delete leaves the
 // pointer, and the hourly sweep tries again. Returns how many photos are still waiting to be deleted.
-export async function settleIdentity(db:D1Database,userId:string,reviewerId:string,config:OperationConfig={}){
+// only: the exact photos that were looked at («ИИ решает», lib/ai-decides.ts). Nothing is settled if the set changed meanwhile.
+export async function settleIdentity(db:D1Database,userId:string,reviewerId:string,config:OperationConfig={},only?:string[]){
  const keys=(await rows(db,"SELECT object_key FROM identity_docs WHERE user_id=? AND checked_at IS NULL AND object_key<>''",userId)).map(r=>String(r.object_key));
- await q(db,"UPDATE identity_docs SET data='',ai='',checked_at=?,checked_by=? WHERE user_id=? AND checked_at IS NULL",epoch(),reviewerId,userId).run();
+ if(only){const list=JSON.stringify(only);
+  const r=await q(db,"UPDATE identity_docs SET data='',ai='',checked_at=?,checked_by=? WHERE user_id=? AND checked_at IS NULL AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM identity_docs o WHERE o.user_id=? AND o.checked_at IS NULL AND o.id NOT IN (SELECT value FROM json_each(?))) AND (SELECT COUNT(*) FROM identity_docs c WHERE c.user_id=? AND c.checked_at IS NULL)=?",epoch(),reviewerId,userId,list,userId,list,userId,only.length).run();
+  if(!r.meta.changes)throw new DomainError('Фото удостоверения изменились, нужна новая проверка.',409);
+ }else await q(db,"UPDATE identity_docs SET data='',ai='',checked_at=?,checked_by=? WHERE user_id=? AND checked_at IS NULL",epoch(),reviewerId,userId).run();
  return dropObjects(db,config.BUCKET,keys);
 }
 const dropObjects=(db:D1Database,bucket:R2Bucket|undefined,keys:string[])=>dropPrivatePhotos(db,bucket,'identity_docs',keys);
@@ -89,9 +93,10 @@ export const IDENTITY_PREFIX='identity/';
 // The hourly sweep of ID photos (lib/private-photos.ts).
 export const sweepIdentityObjects=(db:D1Database,bucket:R2Bucket|undefined,cursor='')=>sweepPrivatePhotos(db,bucket,'identity_docs',IDENTITY_PREFIX,cursor);
 // The administrator's queue: participants whose ID waits for a look, oldest first.
-export const IDENTITY_WAITING="SELECT COUNT(DISTINCT d.user_id) count FROM identity_docs d WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL)";
+// Test participants (lib/synthetic.ts) are not counted in «Ждут вас»: they have their own tab.
+export const IDENTITY_WAITING="SELECT COUNT(DISTINCT d.user_id) count FROM identity_docs d WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=d.user_id AND u.synthetic=1)";
 export async function identityQueue(db:D1Database){
- return rows(db,"SELECT d.user_id,u.name,u.roles,COUNT(*) photos,MIN(d.created_at) since FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) GROUP BY d.user_id ORDER BY since LIMIT 100");
+ return rows(db,"SELECT d.user_id,u.name,u.roles,u.synthetic,COUNT(*) photos,MIN(d.created_at) since FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) GROUP BY d.user_id ORDER BY since LIMIT 300");
 }
 /** The administrator confirms the ID (the photos are deleted) or turns it down (the photos are deleted, the person is told why). */
 export async function decideIdentity(s:RentalService,body:Row,config:OperationConfig={}){
@@ -102,7 +107,7 @@ export async function decideIdentity(s:RentalService,body:Row,config:OperationCo
  const t=epoch(),role=await participantRole(s.db,userId),note=(text:string,key:string)=>q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),userId,text,role+':'+key,t);
  if(body.action==='confirm'){
   if(body.namesMatch!==true)throw new DomainError('Отметьте, что ФИО и фото в удостоверении совпадают с профилем.');
-  const left=await settleIdentity(s.db,userId,s.userId,config);
+  const left=await settleIdentity(s.db,userId,s.userId,config,Array.isArray(body.only)?body.only.map(String):undefined);
   await s.db.batch([note(left?'Администратор подтвердил вашу личность. Фото удостоверения больше никому не показывается и будет удалено из хранилища в течение часа.':'Администратор подтвердил вашу личность. Фото удостоверения удалено.','identity-checked:'+userId),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,'identity.checked',t)]);
   return {message:left?'Личность подтверждена. Хранилище не ответило, фото удалится автоматически в течение часа.':'Личность подтверждена, фото удалено.'};
  }
@@ -124,6 +129,7 @@ export async function lookIdentity(s:RentalService,body:Row,config:AdminConfig={
  const who=await one(s.db,'SELECT u.name,d.recipient FROM profiles u LEFT JOIN payout_details d ON d.user_id=u.id WHERE u.id=?',userId);
  const images=await Promise.all(docs.map(async d=>({label:SIDES[d.side as Side]||'Фото удостоверения',data:(await readIdentityDoc(s,String(d.id),config,true)).data})));
  const look=await aiLook(s,config,{ownerId:userId,what:'удостоверение личности гражданина Казахстана (или паспорт) и, если есть, селфи человека с этим удостоверением в руке',profile:String(who?.name||''),recipient:String(who?.recipient||''),images});
+ look.ids=docs.map(d=>String(d.id));
  await s.db.batch([q(s.db,'UPDATE identity_docs SET ai=? WHERE user_id=? AND checked_at IS NULL AND id IN ('+docs.map(()=>'?').join(',')+')',JSON.stringify(look),userId,...docs.map(d=>d.id)),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,'identity.ai_look',epoch())]);
  return {look,checks:lookFlags(look),message:look.verdict==='ok'?'ИИ не нашёл признаков подделки. Решение за вами.':'ИИ нашёл, на что посмотреть.'};
 }

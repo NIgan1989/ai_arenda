@@ -37,6 +37,11 @@ export async function verifyPhoneCode(service:RentalService,body:Row){
 }
 // A place is approved by a person who looks at the proof of the right to let it (lib/property-rights.ts).
 const HANDED='Жильё, документ о праве и удостоверение переданы администратору: он сверит их вручную, обычно в течение дня.';
+// With «ИИ решает сам» (lib/ai-decides.ts) a request whose rules all pass is approved at once.
+async function handed(db:D1Database,id:string,role:Role){
+ const done=(await one(db,'SELECT status FROM participant_reviews WHERE id=?',id))?.status==='approved';
+ return done?{message:role==='owner'?'ИИ-администратор проверил заявку: всё в порядке.':'ИИ-администратор проверил анкету: всё в порядке. Владельцы могут назначать вас по откликам.',verdict:'approve' as const}:{message:role==='owner'?HANDED:HANDED_CLEANER,verdict:'escalate' as const};
+}
 const HANDED_CLEANER='Анкета и удостоверение переданы администратору: он сверит их вручную, обычно в течение дня.';
 export async function requestParticipantReview(service:RentalService,role:Role,body:Row,config:OperationConfig&{PLATFORM_ADMIN_IDS?:string}={}){
  if(role==='guest')throw new DomainError('В этой форме проверяются владельцы и исполнители.',403);
@@ -44,12 +49,12 @@ export async function requestParticipantReview(service:RentalService,role:Role,b
  if(propertyId&&!await service.one('SELECT id FROM properties WHERE id=? AND owner_id=?',propertyId,service.userId))throw new DomainError('Жильё недоступно.',403);
  if(propertyId)await placeQuietly(service,propertyId,config);
  const waiting=await one(service.db,"SELECT id FROM participant_reviews WHERE user_id=? AND role=? AND COALESCE(property_id,'')=COALESCE(?,'') AND status='pending' AND (role<>'owner' OR property_revision=COALESCE((SELECT revision FROM review_property_bindings WHERE property_id=participant_reviews.property_id),0))",service.userId,role,propertyId);
- if(waiting){if(await autoReview(service.db,waiting.id,config)==='approve')return {message:role==='owner'?HANDED:HANDED_CLEANER,verdict:'escalate'};return {message:'Заявка уже ожидает проверки.'};}
+ if(waiting){if(await autoReview(service.db,waiting.id,config)==='approve')return handed(service.db,waiting.id,role);return {message:'Заявка уже ожидает проверки.'};}
  const reviewId=uuid(),at=epoch();await q(service.db,'INSERT INTO participant_reviews(id,user_id,role,property_id,reference,created_at) VALUES (?,?,?,?,?,?)',reviewId,service.userId,role,propertyId,reference,at).run();
  // The AI administrator checks the request at once: it approves when every rule passes, tells the participant
  // what to add, or hands the request to the platform administrators with the reasons.
  const verdict=await autoReview(service.db,reviewId,config);
- if(verdict==='approve')return {message:role==='owner'?HANDED:HANDED_CLEANER,verdict:'escalate'};
+ if(verdict==='approve')return handed(service.db,reviewId,role);
  if(verdict==='fix'){const checks=JSON.parse((await one(service.db,'SELECT ai_checks FROM participant_reviews WHERE id=?',reviewId))?.ai_checks||'[]') as Row[];return {message:'Чтобы пройти проверку, осталось: '+checks.filter(c=>c.state==='fix').map(c=>c.note.charAt(0).toLowerCase()+c.note.slice(1)).join('; ')+'.',verdict};}
  return {message:'Заявка на проверку сохранена. Документы и персональные номера в это поле добавлять не нужно.'};
 }

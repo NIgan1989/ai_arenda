@@ -122,7 +122,7 @@ export const accountDeletionColumns:Record<string,string>={
  "participant_reviews": "id,user_id,role,property_id,status,method,reference,reviewer_id,notes,created_at,reviewed_at,valid_until,version,property_revision,ai_verdict,ai_checks,ai_checked_at",
  "payment_intents": "id,booking_id,user_id,kind,amount,currency,status,checkout_url,provider_reference,request_key,created_at,test",
  "phone_verifications": "user_id,phone,code_hash,expires_at,attempts,sent_at,verified_at",
- "pilot_policy": "id,require_owner_review,require_cleaner_review,require_phone,version,updated_by,updated_at,ai_review",
+ "pilot_policy": "id,require_owner_review,require_cleaner_review,require_phone,version,updated_by,updated_at,ai_review,ai_decides",
  "profile_details": "user_id,avatar_id,work_status,version,revision,updated_at",
  "profile_preferences": "user_id,bio,languages,avatar_visibility,show_presence,show_receipts",
  "profiles": "id,name,contact,city,roles,districts,experience,availability,created_at,synthetic",

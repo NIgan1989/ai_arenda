@@ -10,7 +10,7 @@ import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
 import {useAdmin,Said,Loading,Line,Big,State,Note,Title,Link,Bottom,FormSheet,money,day,when,type Row} from './kit';
-import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues} from './AdminWork';
+import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
 import {Revenue,Accounting,Finance,FinanceSettings,Costs} from './AdminMoney';
 
@@ -82,7 +82,7 @@ function Home({go}:{go:Go}){
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
- const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=idq.data?.queue||[];
+ const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=(idq.data?.queue||[]).filter((x:Row)=>!x.synthetic);
  const now=Date.now()/1000;
  const items:{key:string;at:number;line:React.ReactNode}[]=[
   ...signals.map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
@@ -161,17 +161,19 @@ function SettingsGroup({go}:{go:Go}){
  </Group></View>;
 }
 
-// Правила допуска: who checks (the AI or me) and the three rules, one switch each, a line of explanation under it.
+// Правила допуска: who checks («Я сам», «ИИ помогает», «ИИ решает») and the three rules, one switch each.
 function Policy(){
  const g=useAdmin('governance'),r=useAdmin('reviews');
  if(!g.data)return <Loading error={g.error}/>;
- const p=g.data.policy||{},locked=!!g.data.testMode,ai=!!(r.data?.policy?.ai_review??p.ai_review);
+ const p=g.data.policy||{},locked=!!g.data.testMode,mode=reviewMode(r.data?.policy??p);
  const current={requireOwnerReview:!!p.require_owner_review,requireCleanerReview:!!p.require_cleaner_review,requirePhone:!!p.require_phone};
  const toggle=(field:keyof typeof current)=>g.save('governance/policy',{...current,[field]:!current[field],expectedVersion:p.version,confirmed:true});
  const rules:[keyof typeof current,string,string][]=[['requireOwnerReview',t('Проверять жильё до показа'),t('Новое жильё на карте только после проверки')],['requireCleanerReview',t('Проверять исполнителя'),t('Назначить на уборку можно только проверенного')],['requirePhone',t('Подтверждённый номер'),t('Нужен работающий SMS-канал, иначе новые операции остановятся')]];
+ const modes:ReviewMode[]=['self','help','decide'];
  return <View>
-  <Group><Line title={t('Кто проверяет заявки')} value={ai?t('ИИ'):t('Я сам')} note={ai?t('ИИ одобряет по правилам, спорное отдаёт вам'):t('ИИ показывает проверки, решение за вами')}/>
-   <View style={[a.row,{paddingVertical:10}]}><View style={a.seg}>{[[true,t('Проверяет ИИ')],[false,t('Я сам')]].map(([v,l])=><Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{checked:ai===v}} disabled={r.busy} onPress={()=>{if(ai!==v)void r.save('reviews/ai',{enabled:v});}} style={[a.segItem,ai===v&&a.segOn]}><Text style={[a.segText,ai===v&&a.segTextOn]}>{l as string}</Text></Pressable>)}</View></View></Group>
+  <Group><Line title={t('Кто проверяет заявки')} value={t(modeName[mode])} note={t(modeNote[mode])}/>
+   <View style={[a.row,{paddingVertical:10}]}><View style={a.seg}>{modes.map(v=><Pressable key={v} accessibilityRole="radio" accessibilityState={{checked:mode===v}} disabled={r.busy||!r.data} onPress={()=>{if(mode!==v)void r.save('reviews/ai',{mode:v});}} style={[a.segItem,mode===v&&a.segOn]}><Text style={[a.segText,mode===v&&a.segTextOn]}>{t(modeName[v])}</Text></Pressable>)}</View></View></Group>
+  {mode==='decide'&&<Note text={t('ИИ подтверждает удостоверение и документ о праве, только если ФИО совпадает с профилем и признаков подделки нет. Фото уходят в ИИ с согласия участника. Остальное ждёт вас.')}/>}
   <Group space>{rules.map(([f,title,note])=><SwitchLine key={f} title={title} note={note} on={current[f]} disabled={locked||g.busy||!p.version} onChange={()=>void toggle(f)}/>)}</Group>
   {locked&&<Note text={t('Учебный стенд: правила включаются только на рабочем сервисе.')}/>}
   <Note text={t('Изменение действует на новые публикации, брони и назначения.')}/>
