@@ -5,6 +5,7 @@
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,appendFileSync} from 'node:fs';
 import {runAlive,cloudflareD1,dayIndex} from './alive.mjs';
+import {avatars} from './avatars.mjs';
 
 const env=process.env,api=(env.SYNTHETIC_API||'https://ai-arenda.ai-arenda-kz.workers.dev').replace(/\/$/,'');
 if(env.SYNTHETIC_PAUSE==='1'){console.log('Оживление на паузе (SYNTHETIC_PAUSE=1).');process.exit(0);}
@@ -41,7 +42,7 @@ async function interiorPhotos(count=5){
 }
 
 const photos=await interiorPhotos();
-const report=await runAlive({api,seed,db,photo:photos[0],photos,plan,log:line=>console.log(line)});
+const report=await runAlive({api,seed,db,photo:photos[0],photos,avatars,plan,log:line=>console.log(line)});
 report.plan=plan;report.api=api;
 mkdirSync('outputs/synthetic',{recursive:true});
 writeFileSync('outputs/synthetic/report.json',JSON.stringify(report,null,1));
