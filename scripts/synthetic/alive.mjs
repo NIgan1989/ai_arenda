@@ -29,6 +29,8 @@ const nameOf=(day,role,n)=>{const k=day*31+n*7+{owner:0,cleaner:11,guest:23}[rol
 
 /** Объявление владельца № j (0…4): одно и то же при каждом ходе (вид и адрес выводятся из номера и j). */
 export const OBJECTS_PER_OWNER=5;
+/** Фото у объекта: столько же, сколько требует ИИ-проверка админа (lib/listing-rules.ts MIN_PHOTOS). */
+export const PHOTOS_PER_OBJECT=3;
 function listingFor(owner,j=0){
  const base=Number(owner.phone.slice(-6)),n=base+j*37,k=pick(KINDS,base+j);
  return {title:k.title,city:'Павлодар',district:pick(DISTRICTS,n),address:pick(STREETS,n)+', '+(10+n%140),description:k.text,price:k.price,rooms:k.rooms,capacity:k.capacity,cleaningMinutes:90,
@@ -39,7 +41,7 @@ function listingFor(owner,j=0){
  * Один ход оживления. `api` — адрес сервиса, `seed` — секрет для паролей, `db.query(sql,params)` — запрос к базе
  * (боевая D1 через API Cloudflare или база стенда), `plan` — сколько новых участников зарегистрировать.
  */
-export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,now=()=>Date.now()/1000,log=()=>{}}){
+export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatars=[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,now=()=>Date.now()/1000,log=()=>{}}){
  const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[]};
  const note=(who,what,ok,detail='')=>{const row={who,what,ok,detail:String(detail).slice(0,300)};report.steps.push(row);if(!ok)report.deviations.push(row);log((ok?'✓ ':'✗ ')+who+': '+what+(detail?' — '+row.detail:''));};
  async function call(account,path,body,role){
@@ -58,6 +60,23 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={
   const legal=(await call(account,'/api/legal',undefined,role)).data?.legal;
   if(legal?.missing?.length)await step(account,'принять условия ('+role+')','/api/legal/accept',{documents:legal.missing,edition:legal.edition},role);
  }
+
+ // Фото профиля: без него ИИ-проверка админа просит «Добавьте фото профиля» (lib/admin-autocheck.ts). Ставится
+ // один раз, через тот же /api/media и /api/profile/edit, что в приложении. Возвращает true, если фото поставлено сейчас.
+ async function avatar(account,role,profile){
+  if(!avatars.length||!profile||profile.avatar_id)return false;
+  const media=await step(account,'фото профиля','/api/media',{kind:'avatar',data:pick(avatars,Number(account.phone.slice(-3)))},role);
+  if(!media?.id)return false;
+  return !!await step(account,'поставить фото профиля','/api/profile/edit',{name:profile.name,contact:profile.contact,city:profile.city,districts:profile.districts||'',experience:profile.experience||'',availability:profile.availability||'',avatarId:media.id,workStatus:profile.work_status||'available',expectedVersion:profile.profile_version||0},role);
+ }
+ // Фото объекта № j: PHOTOS_PER_OBJECT разных снимков, начиная со своего (снимки по кругу из run.mjs).
+ async function objectPhotos(owner,j,have=0){
+  const ids=[];
+  for(let k=have;k<PHOTOS_PER_OBJECT&&photos.length;k++){const m=await step(owner,'фото объекта '+(j+1)+' № '+(k+1),'/api/media',{kind:'property',data:photos[(j+k)%photos.length]},'owner');if(m?.id)ids.push(m.id);}
+  return ids;
+ }
+ const photoIds=p=>(Array.isArray(p.photos)?p.photos:Array.isArray(p.details?.photos)?p.details.photos:[]).map(x=>typeof x==='string'?x:x?.id).filter(Boolean);
+ const objectNo=(owner,p)=>Math.max(0,[...Array(OBJECTS_PER_OWNER).keys()].find(j=>listingFor(owner,j).address===p.address)??0);
 
  // 1. Новые участники: регистрация → пометка → профиль роли → условия.
  // Вход и регистрация с одного адреса: не больше 60 за 15 минут (lib/native-auth.ts), поэтому ход укладывается в maxAuth.
@@ -107,11 +126,18 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={
   // До пяти объектов у владельца: каждый со своим видом, адресом и фото.
   const missing=[...Array(OBJECTS_PER_OWNER).keys()].filter(j=>!(s.ownProperties||[]).some(p=>p.address===listingFor(owner,j).address));
   for(const j of missing.slice(0,Math.max(0,OBJECTS_PER_OWNER-(s.ownProperties||[]).length))){
-   const pic=photos.length?photos[j%photos.length]:null;
-   const media=pic?await step(owner,'фото объекта '+(j+1),'/api/media',{kind:'property',data:pic},'owner'):null;
-   await step(owner,'добавить объект '+(j+1),'/api/listings',{...listingFor(owner,j),photos:media?.id?[media.id]:[],published:false,expectedVersion:0,policyVersion:0},'owner');
+   await step(owner,'добавить объект '+(j+1),'/api/listings',{...listingFor(owner,j),photos:await objectPhotos(owner,j),published:false,expectedVersion:0,policyVersion:0},'owner');
   }
-  if(missing.length)s=await state(owner,'owner');
+  // Черновики прошлых ходов с одним фото (до 11.12): доснять до PHOTOS_PER_OBJECT и сохранить черновик, чтобы заявка
+  // на проверку ниже увидела все фото.
+  let topped=false;
+  for(const p of (s.ownProperties||[]).filter(p=>!Number(p.published))){
+   const have=photoIds(p);if(have.length>=PHOTOS_PER_OBJECT||!photos.length)continue;
+   const j=objectNo(owner,p),more=await objectPhotos(owner,j,have.length);if(!more.length)continue;
+   if(await step(owner,'дополнить фото объекта '+(j+1),'/api/listings/'+p.id,{...listingFor(owner,j),photos:[...have,...more],published:false,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0},'owner'))topped=true;
+  }
+  if(missing.length||topped)s=await state(owner,'owner');
+  await avatar(owner,'owner',s.profile);
   for(const p of s.ownProperties||[]){
    // Объект показан и свободен, но не отмечен готовым (первый показ): владелец осматривает и отмечает «Готово».
    const op=p.operation;
@@ -125,9 +151,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={
    // Показ: сначала документ права и заявка на проверку, затем сохранение с «показывать».
    if(photo&&!p.review_requested)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
    await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
-   const photos=(Array.isArray(p.photos)?p.photos:Array.isArray(p.details?.photos)?p.details.photos:[]).map(x=>typeof x==='string'?x:x?.id).filter(Boolean);
-   const j=Math.max(0,[...Array(OBJECTS_PER_OWNER).keys()].find(j=>listingFor(owner,j).address===p.address)??0);
-   const form={...listingFor(owner,j),photos,published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
+   const j=objectNo(owner,p);
+   const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
    await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
   }
   for(const b of (s.bookings||[]).filter(b=>b.owner_id===owner.id||(s.ownProperties||[]).some(p=>p.id===b.property_id))){
@@ -144,8 +169,13 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={
  // 4. Исполнители: проверка личности, отклики, уборка с фото «до» и «после».
  for(const cleaner of of('cleaner')){
   await accept(cleaner,'cleaner');
+  let s=await state(cleaner,'cleaner');
+  // Фото профиля до заявки на проверку. Исполнитель прошлых ходов, которому ИИ сказал «добавьте фото профиля»,
+  // подаёт заявку снова: сервис перепроверяет ожидающую заявку (lib/participant-security.ts).
+  const pictured=await avatar(cleaner,'cleaner',s.profile);
   if(cleaner.fresh&&photo){await step(cleaner,'удостоверение','/api/operations/identity/save',{data:photo},'cleaner');await step(cleaner,'заявка на проверку исполнителя','/api/operations/reviews/request',{reference:'Удостоверение приложено'},'cleaner');}
-  const s=await state(cleaner,'cleaner');
+  else if(pictured)await step(cleaner,'повторная проверка исполнителя','/api/operations/reviews/request',{reference:'Удостоверение и фото профиля приложены'},'cleaner');
+  if(pictured)s=await state(cleaner,'cleaner');
   // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
   for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
    const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
@@ -162,7 +192,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],plan={
  // 5. Гости: поиск (видят только тестовые объекты), заявка, оплата, заселение, выезд, отзыв.
  for(const guest of of('guest')){
   await accept(guest,'guest');
-  const s=await state(guest,'guest'),mine=(s.bookings||[]).filter(b=>b.guest_id===guest.id);
+  let s=await state(guest,'guest');
+  if(await avatar(guest,'guest',s.profile))s=await state(guest,'guest');
+  const mine=(s.bookings||[]).filter(b=>b.guest_id===guest.id);
   for(const b of mine){
    const t={...b,...(b.terms||{})},open=b.status==='confirmed'&&b.start-now()<900&&b.end>now();
    if(open&&b.payment_status!=='owner_verified'&&!t.payment_reported_at)await step(guest,'я оплатил','/api/bookings/'+b.id,{action:'report_paid'},'guest');
