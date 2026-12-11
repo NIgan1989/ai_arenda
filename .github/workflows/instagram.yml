@@ -32,22 +32,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Какие посты новые
-        id: posts
+      - name: Публикация новых постов
         env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           INPUT_POST: ${{ github.event.inputs.post }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "$EVENT" = "push" ]; then
             base="$BEFORE"
             if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base=$(git merge-base origin/main HEAD); fi
-            files=$(git diff --diff-filter=A --name-only "$base" HEAD -- 'marketing/instagram/posts/*.json' | tr '\n' ' ')
+            # -z: имена с кириллицей без экранирования, передаются как есть
+            git diff -z --diff-filter=A --name-only "$base" HEAD -- 'marketing/instagram/posts/*.json' \
+              | xargs -0 node scripts/instagram/publish.mjs --check-token
+          elif [ -n "$INPUT_POST" ]; then
+            node scripts/instagram/publish.mjs --check-token "$INPUT_POST"
           else
-            files="$INPUT_POST"
+            node scripts/instagram/publish.mjs --check-token
           fi
-          echo "files=$files" >> "$GITHUB_OUTPUT"
-          echo "Посты: ${files:-нет}"
-      - name: Публикация
-        env:
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-        run: node scripts/instagram/publish.mjs --check-token ${{ steps.posts.outputs.files }}

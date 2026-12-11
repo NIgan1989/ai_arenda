@@ -53,8 +53,9 @@ async function checkToken() {
 async function alreadyPosted(userId, caption) {
   if (!caption) return false;
   const recent = await ig(`/${userId}/media`, { params: { fields: 'caption', limit: '30' } });
-  const key = caption.trim().slice(0, 120);
-  return recent.data?.some((m) => (m.caption || '').trim().slice(0, 120) === key);
+  const norm = (t) => t.replace(/\s+/g, ' ').trim();
+  const key = norm(caption);
+  return recent.data?.some((m) => norm(m.caption || '') === key);
 }
 
 async function waitContainer(id) {
@@ -67,8 +68,13 @@ async function waitContainer(id) {
   throw new Error('Instagram обрабатывает файл дольше 10 минут');
 }
 
-async function publish(file, userId) {
+function load(file) {
   const post = JSON.parse(readFileSync(file, 'utf8'));
+  const when = post.at ? new Date(post.at).getTime() : 0;
+  return { file, post, when: Number.isNaN(when) ? 0 : when };
+}
+
+async function publish({ file, post }, userId) {
   const type = (post.type || 'REELS').toUpperCase();
   if (!post.media) throw new Error(`${file}: нет поля media`);
   if (post.at) {
@@ -99,8 +105,13 @@ async function main() {
   const args = process.argv.slice(2);
   const me = await checkToken();
   let failed = 0;
+  const posts = [];
   for (const f of args.filter((a) => a !== '--check-token')) {
-    try { await publish(f, me.user_id); } catch (e) { failed++; note(`❌ ${e.message}`); }
+    try { posts.push(load(f)); } catch (e) { failed++; note(`❌ ${f}: ${e.message}`); }
+  }
+  posts.sort((a, b) => a.when - b.when); // по времени публикации, чтобы дальний пост не задерживал ближний
+  for (const p of posts) {
+    try { await publish(p, me.user_id); } catch (e) { failed++; note(`❌ ${e.message}`); }
   }
   if (failed) process.exitCode = 1;
 }
