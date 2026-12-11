@@ -1,0 +1,53 @@
+name: Instagram (прямая публикация)
+# Прямая публикация в Instagram @aiqonaq без Metricool (Дулат, 2026-12-11).
+# Как выложить: положить файл marketing/instagram/posts/<дата-тема>.json (и при желании видео в marketing/instagram/media/)
+# в ветку claude/** или marketing/** и запушить — workflow опубликует новые файлы. Повтор с той же подписью пропускается.
+# Раз в неделю проверяет и продлевает токен. Секрет: IG_ACCESS_TOKEN. Пауза: переменная репозитория IG_PAUSE=1.
+on:
+  push:
+    branches: ['claude/**', 'marketing/**']
+    paths: ['marketing/instagram/posts/**']
+  schedule:
+    - cron: '17 3 * * 1'   # понедельник 08:17 Алматы — проверка и продление токена
+  workflow_dispatch:
+    inputs:
+      post:
+        description: 'Путь к json поста (пусто — только проверить токен)'
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: instagram-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: vars.IG_PAUSE != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Какие посты новые
+        id: posts
+        env:
+          BEFORE: ${{ github.event.before }}
+          INPUT_POST: ${{ github.event.inputs.post }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            base="$BEFORE"
+            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base=$(git merge-base origin/main HEAD); fi
+            files=$(git diff --diff-filter=A --name-only "$base" HEAD -- 'marketing/instagram/posts/*.json' | tr '\n' ' ')
+          else
+            files="$INPUT_POST"
+          fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Посты: ${files:-нет}"
+      - name: Публикация
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: node scripts/instagram/publish.mjs --check-token ${{ steps.posts.outputs.files }}
