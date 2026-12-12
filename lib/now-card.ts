@@ -91,7 +91,9 @@ export function autopilotPick(data: Row | null | undefined, job: Row, applicatio
 // What waits for the owner on «Заявки»: guests' requests not answered yet and cleaners' responses. The chip says the number.
 export function ownerWaiting(data: Row | null | undefined, userId: string, now: number) {
   const requests = (data?.bookings || []).filter((b: Row) => b.owner_id === userId && b.status === 'requested' && b.expires_at > now).length;
-  return requests + ownerResponses(data, userId, now).reduce((n, r) => n + r.count, 0);
+  // A guest's proposal to change or extend a stay waits for the owner too (Q-262: it expired unseen).
+  const changes = (data?.bookings || []).filter((b: Row) => b.owner_id === userId && b.status === 'confirmed' && (b.changes || []).some((c: Row) => c.status === 'pending' && c.proposer_role === 'guest' && Number(c.expires_at) > now)).length;
+  return requests + changes + ownerResponses(data, userId, now).reduce((n, r) => n + r.count, 0);
 }
 
 export function nowCard(role: Role, data: Row | null | undefined, nowSeconds: number): NowCard | null {

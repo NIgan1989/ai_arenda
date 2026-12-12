@@ -166,7 +166,7 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
    const other=c.proposer_role==='owner'?c.guest_id:ownerId,title=c.title||'жильё';
    await db.batch([
     service.query("UPDATE booking_changes SET status='expired',decided_at=? WHERE id=? AND status='pending' AND expires_at<=?",t,c.id,t),
-    service.notify(c.proposed_by,'ИИ-администратор: на предложение изменить даты в «'+title+'» не ответили вовремя. Действуют прежние даты. Предложение можно отправить ещё раз.','change-expired:'+c.id,c.proposer_role),
+    service.notify(c.proposed_by,'ИИ-администратор: на предложение изменить даты в «'+title+'» не ответили вовремя. Действуют прежние даты. Если нужно, отправьте предложение заново.','change-expired:'+c.id,c.proposer_role),
     service.notify(other,'ИИ-администратор: предложение изменить даты в «'+title+'» истекло без ответа. Действуют прежние даты.','change-expired:'+c.id,c.proposer_role==='owner'?'guest':'owner')
    ]);
   }

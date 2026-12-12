@@ -76,6 +76,7 @@ import {ownerWindows,decideCalendarWindow,openWindowFor,openWindowsFor,openWindo
 import {languageOf} from './user-language';
 import {cleaningWindow,movedNote} from './night-hours';
 import {venueHours,venueHoursInput,sessionAt,fitsHours,hallTimesText,bathHoursText} from './venue-hours';
+import {changeAsk,changeAnswered} from './change-words';
 
 type Row = Record<string, any>;
 // The number is confirmed by SMS only once an SMS provider is connected (lib/sms.ts smsReady); until then nobody is asked to.
@@ -357,7 +358,7 @@ export class RentalService {
   }
   async listUsers(platformAdmin:boolean,body:Row={}){
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
-    const {role,search,page,limit}=userSearchInput(body),where="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR p.name LIKE ? ESCAPE '\\' OR p.contact LIKE ? ESCAPE '\\')",args=[role,role,search,'%'+search+'%','%'+search+'%'];
+    const {role,search,page,limit}=userSearchInput(body),where="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0)",args=[role,role,search,search,search];
     const total=await this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...args);
     const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...args,limit,page*limit);
     await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,page})).run();
@@ -1445,9 +1446,13 @@ export class RentalService {
     const wait=(await ruleFor(this.db,b.owner_id,'request')).minutes;
     await this.db.batch([
       this.query('INSERT INTO booking_changes(id,booking_id,proposed_by,proposer_role,request_key,base_version,policy_version,start,end,occupied_until,billing_mode,rate,units,discount_percent,amount,reason,expires_at,created_at,guests) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',changeId,bookingId,this.userId,role,key,q.baseVersion,q.policyVersion,q.start,q.end,q.occupiedUntil,q.billingMode,q.rate,q.units,q.discountPercent,q.amount,reason,now()+wait*60,now(),q.guests===Number(b.guests)?null:q.guests),
-      this.notify(role==='owner'?b.guest_id:b.owner_id,venueOr(b,'Предложено изменение проживания. Проверьте даты и стоимость в брони.','Предложено изменение брони. Проверьте время и стоимость.'),'change:'+changeId,role==='owner'?'guest':'owner'),this.audit(bookingId,'booking.change_proposed:'+changeId)
+      // One notice with the place, the time and the money (Q-265); the booking's id in the key holds back the AI
+      // administrator's reminder about the same request for its first 15 minutes (lib/administrator-runtime.ts).
+      ...(q.automatic?[]:[this.notify(role==='owner'?b.guest_id:b.owner_id,changeAsk(b,{start:q.start,end:q.end,amount:q.amount,expires_at:now()+wait*60},role),'change:'+changeId+':'+bookingId,role==='owner'?'guest':'owner')]),this.audit(bookingId,'booking.change_proposed:'+changeId)
     ]);
-    if(q.automatic){try{const result=await new RentalService(this.db,b.owner_id).decideBookingChange(bookingId,changeId,'owner',{action:'accept'},true);return {id:changeId,...result};}catch(error){if(!(error instanceof DomainError))throw error;}}
+    if(q.automatic){try{const result=await new RentalService(this.db,b.owner_id).decideBookingChange(bookingId,changeId,'owner',{action:'accept'},true);return {id:changeId,...result};}catch(error){if(!(error instanceof DomainError))throw error;}
+      // Not accepted by the owner's rules after all: the owner is asked as with any proposal.
+      await this.notify(b.owner_id,changeAsk(b,{start:q.start,end:q.end,amount:q.amount,expires_at:now()+wait*60},role),'change:'+changeId+':'+bookingId,'owner').run();}
     return {id:changeId,message:'Предложение отправлено, ответ ждём '+minutesLabel(wait)+'. Пока вторая сторона не согласилась, действуют прежние даты.'};
   }
   async decideBookingChange(bookingId:string,changeId:string,roleValue:unknown,body:Row,automatic=false){
@@ -1456,7 +1461,7 @@ export class RentalService {
     if(c.proposer_role===role)throw new DomainError('Предложение должна подтвердить другая сторона.',403);
     if(c.status==='accepted'&&body.action==='accept')return {id:changeId,message:'Изменение уже применено.'};
     if(c.status!=='pending'||c.expires_at<=now())throw new DomainError('Предложение уже закрыто или срок истёк.',409);
-    if(body.action==='reject'){const r=await this.query("UPDATE booking_changes SET status='rejected',decided_at=? WHERE id=? AND status='pending' AND expires_at>?",now(),changeId,now()).run();if(!r.meta.changes)throw new DomainError('Предложение уже рассмотрено или срок истёк.',409);await this.db.batch([this.audit(bookingId,'booking.change_rejected:'+changeId),this.notify(c.proposed_by,'Предложение изменить проживание отклонено. Действуют прежние условия.','change-rejected:'+changeId,c.proposer_role)]);return {message:'Предложение отклонено. Прежние условия сохранены.'};}
+    if(body.action==='reject'){const r=await this.query("UPDATE booking_changes SET status='rejected',decided_at=? WHERE id=? AND status='pending' AND expires_at>?",now(),changeId,now()).run();if(!r.meta.changes)throw new DomainError('Предложение уже рассмотрено или срок истёк.',409);await this.db.batch([this.audit(bookingId,'booking.change_rejected:'+changeId),this.notify(c.proposed_by,changeAnswered(b,c,role,false),'change-rejected:'+changeId+':'+bookingId,c.proposer_role)]);return {message:'Предложение отклонено. Прежние условия сохранены.'};}
     if(body.action!=='accept')throw new DomainError('Выберите принятие или отклонение.');
     if(c.base_version!==terms.version||c.policy_version!==policy.version)throw new DomainError('Условия брони или правила владельца изменились. Нужен новый расчёт.',409);
     // Validate as the proposer, so only an owner can originate a discount.
@@ -1491,7 +1496,12 @@ export class RentalService {
       this.query(`UPDATE booking_terms SET payment_reported_at=CASE WHEN ?>amount THEN NULL ELSE payment_reported_at END,amount=?,rate=?,units=?,billing_mode=?,discount_percent=?,version=version+1 WHERE booking_id=? AND ${gate}`,c.amount,c.amount,c.rate,c.units,c.billing_mode,c.discount_percent,bookingId,changeId)
     );
     const result=await this.db.batch(statements);if(!result[0].meta.changes||!result[1].meta.changes)throw new DomainError('Предложение уже изменилось. Обновите данные.',409);
-    await this.db.batch([this.notify(b.guest_id,venueOr(b,'Изменение проживания согласовано. Проверьте новые даты и остаток к оплате.','Изменение брони согласовано. Проверьте новое время и остаток к оплате.'),'change-accepted:'+changeId,'guest'),this.notify(b.owner_id,venueOr(b,'Календарь обновлён по согласованному изменению проживания.','Календарь обновлён по согласованному изменению брони.')+(job&&movesCleaning?(keeps?' Уборка перенесена, исполнитель остаётся тот же.':' Исполнителя уборки нужно согласовать заново.'):''),'change-accepted:'+changeId,'owner')]);
+    // The proposer hears the answer; the one who answered is not told about their own decision (Q-265), except the owner
+    // when the AI accepted for him or the cleaner has to be agreed again.
+    const cleaningNote=job&&movesCleaning?(keeps?' Уборка перенесена, исполнитель остаётся тот же.':' Исполнителя уборки нужно согласовать заново.'):'';
+    const told=[this.notify(c.proposed_by,changeAnswered(b,c,role,true)+(c.proposer_role==='owner'?cleaningNote:''),'change-accepted:'+changeId+':'+bookingId,c.proposer_role)];
+    if(c.proposer_role!=='owner'&&(automatic||cleaningNote))told.push(this.notify(b.owner_id,(automatic?'ИИ-администратор принял по вашим правилам: '+changeAnswered(b,c,'owner',true).replace(/^Владелец согласился: /,''):venueOr(b,'Календарь обновлён.','Календарь обновлён.'))+cleaningNote,'change-accepted:'+changeId+':'+bookingId,'owner'));
+    await this.db.batch(told);
     return {id:changeId,message:automatic?'Продление применено автоматически в пределах полномочий владельца. Доплата учитывается отдельно.':'Изменение согласовано и применено. Проверьте остаток к оплате.'};
   }
   async createJob(body:Row) {

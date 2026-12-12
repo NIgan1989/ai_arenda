@@ -6,6 +6,7 @@ import {feeTipText} from './cleaning-tip-text';
 import {riskAdvice,riskLabel,type BookingRisk} from './booking-risk-text';
 import type {Reliability} from './reliability-text';
 import {amenities} from './listings';
+import {changeFacts,changeTitle} from './change-words';
 // The checklist of a report. Ticks (the usual four points) are counted; the points of a home cleaning are kept by
 // their names as the performer confirmed them, so the customer reads exactly those and nothing is guessed from ticks.
 const points=(j:Record<string,any>):unknown[]=>{try{const v=JSON.parse(j.checklist||'[]');return Array.isArray(v)?v:[];}catch{return [];}};
@@ -44,7 +45,7 @@ export function approvalCards(data:Row,role:Role,userId:string,t:number):Approva
     ...(owner&&b.guest_reliability?{reliability:b.guest_reliability}:{}),...(owner&&b.risk?{risk:{...b.risk,label:riskLabel[b.risk.level as 'low'],advice:riskAdvice(b.risk,terms.deposit||0)},...(b.risk.deposit>0&&!terms.deposit?{depositLabel:'С депозитом '+money(b.risk.deposit)}:{})}:{})});
   }
   for(const c of b.changes||[])if(c.status==='pending'&&c.expires_at>t){
-   cards.push({id:'change:'+c.id,kind:'change',entityId:b.id,revision:JSON.stringify([c.id,c.status,c.base_version,terms.version,c.policy_version,c.start,c.end,c.amount,c.guests,c.expires_at]),title:'Согласование новых условий',subject:b.title,from:c.proposer_role===role?'Вы':c.proposer_role==='owner'?'Владелец':'Гость',to:c.proposer_role!==role?'Вам':'Другой стороне',canDecide:c.proposer_role!==role,expiresAt:c.expires_at,facts:[['Заезд',date(c.start)],['Выезд',date(c.end)],...(c.guests!=null&&Number(c.guests)!==Number(b.guests)?[['Гостей',b.guests+' → '+c.guests] as [string,string]]:[]),['Новая стоимость',money(c.amount)],['Подтверждено оплаты',money(terms.paid_amount||0)],['Депозит',money(terms.deposit||0)]],detail:c.reason,acceptLabel:'Принимаю условия',rejectLabel:'Отклонить'});
+   cards.push({id:'change:'+c.id,kind:'change',entityId:b.id,revision:JSON.stringify([c.id,c.status,c.base_version,terms.version,c.policy_version,c.start,c.end,c.amount,c.guests,c.expires_at]),title:changeTitle(b,c),subject:b.title,from:c.proposer_role===role?'Вы':c.proposer_role==='owner'?'Владелец':'Гость',to:c.proposer_role!==role?'Вам':'Другой стороне',canDecide:c.proposer_role!==role,expiresAt:c.expires_at,facts:[...changeFacts({start:b.start,end:b.end,amount:b.amount,paid:terms.paid_amount},c),...(c.guests!=null&&Number(c.guests)!==Number(b.guests)?[['Гостей',b.guests+' → '+c.guests] as [string,string]]:[]),...(Number(terms.deposit)>0?[['Депозит',money(terms.deposit)] as [string,string]]:[])],detail:c.reason,acceptLabel:'Принимаю условия',rejectLabel:'Отклонить'});
   }
   // A confirmed booking that was cancelled: after its dates the guest is asked once whether they stayed after all.
   // A «yes» is a deal taken out of the service; only the administrator sees it (lib/admin-digest.ts).

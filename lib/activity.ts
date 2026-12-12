@@ -13,6 +13,10 @@ export function activity(kind:'booking'|'job',item:Row,t:number){
  if(['cancelled','expired','requested','open'].includes(item.status))return null;
  const w=wordsOf(kind==='booking'?item:null),deadline=Number(item.end),elapsed=started?Math.max(0,(stopped||t)-started):null;
  const phase=finished?'stopped':!started?'waiting':t>=deadline?'overdue':'running';
+ // A stay past its end with a proposal to extend it still open is not «Просрочено»: the guest asked to stay and waits
+ // for the answer (guest audit 2026-12-12, Q-264). The clock counts to the deadline of the answer.
+ const asking=kind==='booking'&&phase==='overdue'?(item.changes||[]).find((c:Row)=>c.status==='pending'&&Number(c.expires_at)>t&&Number(c.end)>deadline):null;
+ if(asking)return {kind,phase:'running' as const,started:started||null,stopped:null,deadline:Number(asking.expires_at),elapsed,seconds:Number(asking.expires_at)-t,label:tr('Ждём ответ о продлении'),progress:1};
  return {kind,phase,started:started||null,stopped:stopped||null,deadline,elapsed,
   seconds:phase==='stopped'?elapsed:Math.abs(deadline-t),
   label:phase==='stopped'?(kind==='booking'?w.done:item.status==='submitted'?tr('Отчёт на проверке'):tr('Уборка принята')):phase==='waiting'?(kind==='booking'?w.waitArrive:item.status==='in_progress'?tr('Начало не зафиксировано'):tr('Ожидаем начала уборки')):phase==='overdue'?tr('Просрочено'):kind==='booking'?w.untilLeave:tr('До окончания уборки'),
