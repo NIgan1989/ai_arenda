@@ -8,5 +8,7 @@ export function accountSettingsInput(body:Record<string,any>){
 }
 export function userSearchInput(body:Record<string,any>){
  const role=String(body.role||''),search=String(body.search||'').trim();if(role&&!roles.includes(role as any)||search.length>100)throw new DomainError('Проверьте фильтры пользователей.');
- return {role,search:search.replace(/[\\%_]/g,'\\$&'),page:number(body.page??0,'Страница',0,100000),limit:25};
+ // D1 refuses a LIKE pattern over 50 bytes (about 24 Cyrillic letters), so the search is a plain instr() and needs no
+ // escaping (queue Q-251).
+ return {role,search,page:number(body.page??0,'Страница',0,100000),limit:25};
 }

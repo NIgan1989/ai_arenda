@@ -37,6 +37,7 @@ import {cleanerWeek} from './CleanerEarnings';
 import {BlockHead,DarkButton,DayLine,IconRow,NowFrame,PinRow,PlaceRow,QuietButton,SheetTabs,TimeRow,type Dot} from './MainParts';
 import {CleanerOffer} from './CleanerOffer';
 import {recordSpan} from '../../lib/record-span';
+import {changeTitle,lengthDelta,moneyDelta} from '../../lib/change-words';
 import {getHere,locate,openLocationSettings,useHere} from './here';
 import {hereNote,isFresh,nearestCity,type HereAction,type HereNote} from './here-rules';
 import {countdown,mapCities,validPoint,type MapPoint} from './map-math';
@@ -196,10 +197,10 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // «Избранное»: the hearts and the homes of earlier stays; they come first in what the search finds.
  // Without an account a heart asks to sign in (App.tsx), instead of failing on the server.
  // A home the guest already asked for or booked says so on its card, and is not offered as «Лучший выбор» again (guest audit 2026-12-02).
- const heldRows=(data.bookings||[]).filter((b:Row)=>(!data.user?.id||b.guest_id===data.user.id)&&['requested','confirmed'].includes(b.status)&&Number(b.end)>Date.now()/1000);
+ const heldRows=(data.bookings||[]).filter((b:Row)=>(!data.user?.id||b.guest_id===data.user.id)&&['requested','confirmed'].includes(b.status)&&(Number(b.end)>Date.now()/1000||b.status==='confirmed'&&!!b.terms?.actual_checkin&&!b.terms?.actual_checkout));
  const myHeld:Record<string,string>=Object.fromEntries(heldRows.map((b:Row)=>[String(b.property_id),b.status==='requested'?tr('Ваша заявка'):tr('Ваша бронь')]));
  // Audit 2026-12-06 (3): the card of a home with the guest's own booking says that booking, not the price and the selling lines.
- const myHeldWhen:Record<string,string>=Object.fromEntries(heldRows.map((b:Row)=>[String(b.property_id),recordSpan(b.start,b.end)+' · '+money(Number(b.amount)||0)+' · '+(b.status==='requested'?tr('Ждёт ответа владельца'):tr('Бронь подтверждена'))]));
+ const myHeldWhen:Record<string,string>=Object.fromEntries(heldRows.map((b:Row)=>[String(b.property_id),recordSpan(b.start,b.end)+' · '+money(Number(b.amount)||0)+' · '+(b.status==='requested'?tr('Ждёт ответа владельца'):(b.terms?.actual_checkin||b.terms?.checkin_reported_at)?(guestPin(b,serverNow(data))?.label||tr('Бронь подтверждена')):tr('Бронь подтверждена'))]));
  const {mine,toggle}=useFavorites(data,onChanged),heart=(id:string)=>{if(!accountId){onIntent('favorite:'+id);return;}void toggle(id).then(text=>{if(text)setError(text);});};
  // Any change of the conditions makes the shown results stale.
  const change=(next:GuestDraft,own=true)=>{if(next.city!==draft.city){setCity(next.city);if(own)chosenCity.add(accountId);}setDraft(next);setPreview(null);setError('');setHint(null);};
@@ -736,11 +737,17 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   needs.push({key:'ask:'+b.id,badge:'!',tone:'wait',title:tr('Заявка')+' · '+String(b.title||''),line:[recordSpan(Number(b.start),Number(b.end)),b.guest_name,money(Number(b.amount)||0)].filter(Boolean).join(' · '),meta:timeLeft(Number(b.expires_at)-clock),onPress:()=>onOpenProcess('booking',b.id),
    main:swipe?{label:tr('Принять'),said:tr('Заявка принята: {title}',{title:String(b.title||'')}),run:()=>decide(card!,'accept')}:undefined,
    rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>void decide(card,'reject')}]:[])]});}
+ // A guest asks to change or extend a stay (Q-262): the owner answers here within the 15 minutes, a swipe accepts.
+ const changeRows:{b:Row;c:Row}[]=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='confirmed').flatMap((b:Row)=>(b.changes||[]).filter((c:Row)=>c.status==='pending'&&c.proposer_role==='guest'&&Number(c.expires_at)>clock).map((c:Row)=>({b,c})));
+ for(const {b,c} of changeRows){const card=cardOf('change:'+c.id),length=lengthDelta(b as any,c as any),diff=moneyDelta(b as any,c as any);
+  needs.push({key:'change:'+c.id,badge:'?',tone:'wait',title:tr(changeTitle(b as any,c as any))+' · '+String(b.title||''),line:[recordSpan(Number(c.start),Number(c.end))+(length?' ('+length+')':''),diff||money(Number(c.amount)||0)].join(' · '),meta:timeLeft(Number(c.expires_at)-clock),onPress:()=>onOpenProcess('booking',b.id),
+   main:card?{label:tr('Принять'),said:tr('Новые условия приняты: {title}',{title:String(b.title||'')}),run:()=>decide(card,'accept')}:undefined,
+   rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>void decide(card,'reject')}]:[])]});}
  for(const r of replies){const one=r.applications.length===1?r.applications[0]:null,card=one?cardOf('application:'+one.id):undefined,name=one?.worker?.name||one?.name||tr('исполнитель');
   needs.push({key:'reply:'+r.job.id,badge:String(r.count),tone:'wait',title:tr('Отклики на уборку: {n}',{n:r.count}),line:[String(r.job.title||''),timeLabel(Number(r.job.start),clock),money(Number(r.job.fee)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('job',r.job.id),
    main:card?{label:tr('Назначить'),said:tr('Назначен: {name}',{name}),run:()=>decide(card,'accept')}:undefined,rare:chat('job',r.job.id)});}
  for(const t of threads.filter(t=>t.yours)){
-  if(t.kind==='booking'&&(asks.some(b=>b.id===t.id)||door?.id===t.id))continue;
+  if(t.kind==='booking'&&(asks.some(b=>b.id===t.id)||door?.id===t.id||changeRows.some(x=>x.b.id===t.id)))continue;
   if(t.kind==='job'&&replies.some(r=>r.job.id===t.id))continue;
   const b=t.kind==='booking'?(data.bookings||[]).find((x:Row)=>x.id===t.id):null,due=b&&b.status==='confirmed'?payDue(b,clock).sum:0;
   needs.push({key:t.kind+':'+t.id,badge:t.kind==='job'?'✓':'!',tone:'wait',title:tr(t.tag)+' · '+t.title,line:t.line,onPress:()=>onOpenProcess(t.kind,t.id),

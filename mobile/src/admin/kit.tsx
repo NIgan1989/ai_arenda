@@ -26,7 +26,10 @@ export const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,
 /** GET /api/admin/<path> for a page, and POST for its steps: a step reloads the page and says what the server answered. */
 export function useAdmin(path:string|null){
  const [data,setData]=useState<Row|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState(''),seq=useRef(0);
- const load=useCallback(async()=>{if(!path)return;const n=++seq.current;setError('');try{const v=await request('/api/admin/'+path);if(n===seq.current)setData(v);}catch(e){if(n===seq.current)setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}},[path]);
+ // A failed load of another query (a new search, a tab) drops the old list: it used to stay on screen as if it were the
+ // answer (queue Q-251). A failed reload of the same query keeps what is shown.
+ const shown=useRef<string|null>(null);
+ const load=useCallback(async()=>{if(!path)return;const n=++seq.current;setError('');try{const v=await request('/api/admin/'+path);if(n===seq.current){shown.current=path;setData(v);}}catch(e){if(n===seq.current){if(shown.current!==path)setData(null);setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}}},[path]);
  useEffect(()=>{void load();},[load]);
  async function save(route:string,body:Row,reload=true):Promise<Row|undefined>{
   if(busy)return;setBusy(true);setError('');setNote('');

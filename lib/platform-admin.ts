@@ -87,14 +87,14 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='health')return {runtime:await buildRuntimeHealth(service.db,config),queue:await operationalHealth(service,'guest',true),integrations:integrationStatus(config),aiBudget:await aiBudgetState(service,config,true)};
  if(route==='properties'){
   const search=String(params.search||'').trim();if(search.length>100)throw new DomainError('Сократите запрос.');
-  const page=number(params.page||0,'Страница',0,100000),pattern='%'+search.replace(/[\\%_]/g,'\\$&')+'%',owner=String(params.ownerId||'').slice(0,100);
+  const page=number(params.page||0,'Страница',0,100000),pattern=search,owner=String(params.ownerId||'').slice(0,100);
   // The tabs of «Объекты» are counted by the server over the whole base (audit 2026-12-02: a tab used to filter only the
   // page of 25 that was open, so a place waiting for a check out of 900 was never found).
   const last="(SELECT r.status FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)";
   const located='EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id)',held='EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=p.owner_id)';
   const filters:Row={all:'1',waiting:`${last}='pending'`,check:`COALESCE(${last},'')<>'approved'`,nomap:`NOT ${located}`,hidden:`(p.published=0 OR ${held})`};
   const filter=Object.hasOwn(filters,String(params.filter||''))?String(params.filter):'all';
-  const base="p.demo_owner IS NULL AND (p.title LIKE ? ESCAPE '\\' OR p.city LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\')"+(owner?' AND p.owner_id=?':''),args=[pattern,pattern,pattern,...(owner?[owner]:[])];
+  const base="p.demo_owner IS NULL AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(COALESCE(p.city,'')),lower(?))>0 OR instr(lower(COALESCE(o.name,'')),lower(?))>0)"+(owner?' AND p.owner_id=?':''),args=[pattern,pattern,pattern,pattern,...(owner?[owner]:[])];
   const counts=await service.one(`SELECT COUNT(*) total,${Object.entries(filters).filter(([k])=>k!=='all').map(([k,sql])=>`SUM(CASE WHEN ${sql} THEN 1 ELSE 0 END) c_${k}`).join(',')} FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id WHERE ${base}`,...args);
   const where=base+' AND '+filters[filter];
   const items=(await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,o.name owner_name,COALESCE(o.synthetic,0) synthetic,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,d.details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,${located} has_location,${last} review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY CASE WHEN ${last}='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 25 OFFSET ?`,...args,page*25)).map(priced);

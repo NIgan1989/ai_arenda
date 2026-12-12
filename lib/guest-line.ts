@@ -23,6 +23,8 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
   if (!step) return null;
   const w = wordsOf(b);
   // The guest transfers the stay and the refundable deposit to the owner directly and says «Я оплатил».
+  // Inside after an extension (Q-263): the extra money is a side line, the arrival is long past.
+  if (step.id === 'pay' && b.terms?.actual_checkin) return t('Доплата {sum} владельцу', {sum: tenge(payDue(b, now).sum)}) + ' · ' + w.leave + ' ' + threadWhen(b.end, now);
   if (step.id === 'pay') return (payDue(b, now).left > 0 ? (payDue(b, now).deposit ? t('Переведите владельцу оплату и депозит') : t('Переведите оплату владельцу')) : t('Переведите владельцу депозит, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) + ' · ' + w.arrive + ' ' + threadWhen(b.start, now);
   if (step.id === 'checkin') {
     // The owner confirms the check-in only after the payment, the deposit and the readiness of the home:

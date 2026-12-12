@@ -130,11 +130,12 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : tr('Заявка ждёт вашего ответа') },
-    { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
+    // An extension agreed while the guest is inside adds money, but the stay does not go back to «Оплата» (Q-263).
+    { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : inside && !told ? tr('Доплата {sum} · ждём от гостя',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))}) : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,
       note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : over ? labelAt(w.arrive, b.start, now) : labelAt(w.arrive, b.start, now) + ' · ' + tr('ждём гостя') },
     { key: 'stay', label: w.stay, by: 'guest', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined,
-      note: w.guestInside },
+      note: inside && !paid ? w.guestInside + ' · ' + (told ? tr('гость сообщил о доплате · проверьте банк') : tr('доплата {sum}',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))})) : w.guestInside },
     { key: 'checkout', label: w.leave, by: did('ИИ подтвердил выезд') ? 'ai' : 'guest', at: b.end,
       note: out ? (did('ИИ подтвердил выезд') ? w.aiOut : w.leaveOk) : terms.checkout_reported_at ? tr('Гость сообщил {ofLeave} · подтвердите',{ofLeave:w.ofLeave}) : now >= b.end ? tr('Время {leaveGen} прошло · подтвердите {leaveLow}',{leaveGen:w.leaveGen,leaveLow:w.leaveLow}) : labelAt(w.leave, b.end, now) },
   ];
@@ -145,7 +146,7 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
       : owed ? (kept ? tr('Верните гостю остаток депозита {sum} и отметьте возврат',{sum:tenge(owed)}) : tr('Верните гостю депозит {sum} и отметьте возврат',{sum:tenge(owed)}))
         : kept ? (kept < Number(terms.deposit) ? tr('Удержано {sum}, остальное возвращено',{sum:tenge(kept)}) : tr('Удержано {sum}',{sum:tenge(kept)})) : tr('Депозит возвращён') });
   const leaving = out || !!terms.checkout_reported_at || now >= b.end;
-  const done = [confirmed, paid, inside, inside && leaving, out, ...(held ? [out && !owed] : [])];
+  const done = [confirmed, paid || inside, inside, inside && leaving, out, ...(held ? [out && !owed] : [])];
   const t = place(steps, done, i => i === 0 || i === 1 || i === 3 || i === 5 || (i === 2 ? now >= b.start - 15 * 60 : now >= b.end));
   const yours = !t.finished && t.steps[t.current].by === 'you';
   return { id: b.id, kind: 'booking', tag: 'Бронь', title: b.title || tr('Бронь'), propertyId: b.property_id, ...t, yours,
