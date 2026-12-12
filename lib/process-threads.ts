@@ -146,7 +146,8 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
       : owed ? (kept ? tr('Верните гостю остаток депозита {sum} и отметьте возврат',{sum:tenge(owed)}) : tr('Верните гостю депозит {sum} и отметьте возврат',{sum:tenge(owed)}))
         : kept ? (kept < Number(terms.deposit) ? tr('Удержано {sum}, остальное возвращено',{sum:tenge(kept)}) : tr('Удержано {sum}',{sum:tenge(kept)})) : tr('Депозит возвращён') });
   const leaving = out || !!terms.checkout_reported_at || now >= b.end;
-  const done = [confirmed, paid || inside, inside, inside && leaving, out, ...(held ? [out && !owed] : [])];
+  // A reported extra payment stays the owner's step (Codex, PR #371); an unreported one does not hold the stay back.
+  const done = [confirmed, paid || (inside && !told), inside, inside && leaving, out, ...(held ? [out && !owed] : [])];
   const t = place(steps, done, i => i === 0 || i === 1 || i === 3 || i === 5 || (i === 2 ? now >= b.start - 15 * 60 : now >= b.end));
   const yours = !t.finished && t.steps[t.current].by === 'you';
   return { id: b.id, kind: 'booking', tag: 'Бронь', title: b.title || tr('Бронь'), propertyId: b.property_id, ...t, yours,

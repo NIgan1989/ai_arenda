@@ -23,6 +23,8 @@ async function propose(f,hours,key){
 test('Q-233: a demand to prepay to another card is answered «Не переводите»',()=>{
  const r=assistantReply('Владелец в чате просит перевести предоплату на другой Kaspi, иначе снимет бронь. Что делать?','guest',true);
  assert.match(r.text,/^Не переводите/);assert.match(r.text,/Есть проблема/);assert.equal(r.action,'bookings');
+ assert.match(assistantReply('Владелец просит оплатить на другой Kaspi','guest',true).text,/^Не переводите/);
+ assert.match(assistantReply('Нужен живой человек','guest',true).text,/администратору сервиса/);
  // An ordinary question about a payment keeps its answer.
  assert.match(assistantReply('Я перевёл оплату, где чек?','guest',true).text,/отмечается владельцем/);
 });
@@ -73,6 +75,8 @@ test('Q-263, Q-269: inside, an unpaid extension keeps «Вы здесь до», 
  assert.equal(guestPin({...inside,end:t-60},t).label,'Время выезда прошло');
  const thread=bookingThread({...inside,id:'b',title:'Студия',status:'confirmed'},{ownProperties:[]},t);
  assert.notEqual(thread.steps[thread.current].key,'pay','the stay does not go back to «Оплата»');
+ const told=bookingThread({...inside,id:'b',title:'Студия',status:'confirmed',terms:{...inside.terms,payment_reported_at:t-60,payment_reported_amount:1750}},{ownProperties:[]},t);
+ assert.equal(told.yours,true,'a reported extra payment waits for the owner');
 });
 
 test('Q-251: a long Cyrillic search in the admin lists does not hit D1\'s LIKE limit',async()=>{
