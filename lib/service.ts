@@ -52,7 +52,7 @@ import {staffPlaces} from './staff';
 import {baysFor,bookingStarts,cardOf} from './bays';
 import {bayPlan} from './bay-plan';
 import {cleanerOffers} from './dispatch';
-import {ownerClosedDays} from './closed-days';
+import {ownerClosedDays,ownerPlatformBusy} from './closed-days';
 import {homePlaces,homeDeals} from './home-order';
 import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
 import {reportNamesFit} from './cleaning-report';
@@ -189,7 +189,8 @@ export class RentalService {
     if(!['available','away'].includes(body.workStatus))throw new DomainError('Выберите доступность для заданий.');
     const name=required(body.name,'Имя',100),contact=required(body.contact,'Контакт',120),city=required(body.city,'Город',80),districts=String(body.districts||'').trim(),experience=String(body.experience||'').trim(),availability=String(body.availability||'').trim();
     if(districts.length>300||experience.length>1000||availability.length>300)throw new DomainError('Проверьте длину полей анкеты.');
-    if(JSON.parse(p.roles).includes('cleaner')&&(!districts||!experience||!availability))throw new DomainError('Заполните районы, опыт и график исполнителя.');
+    // Q-295: where and when a cleaner works lives in «Условия» on the map now; the form asks only for experience.
+    if(JSON.parse(p.roles).includes('cleaner')&&!experience)throw new DomainError('Укажите опыт уборки.');
     const bio=String(body.bio??p.bio??'').trim(),languages=String(body.languages??p.languages??'').trim(),visibility=body.avatarVisibility??p.avatar_visibility??'participants';
     if(bio.length>500||languages.length>100||!['participants','self'].includes(visibility))throw new DomainError('Проверьте описание, языки и видимость профиля.');
     // Other participants read «О себе» and the cleaner's form: no phone, links or messengers there (lib/chat-guard.ts).
@@ -389,7 +390,8 @@ export class RentalService {
       role==='guest'?guestFavorites(this.db,this.userId):none,
       // The owner's closed days (lib/closed-days.ts) for the calendar; the cleaner's own offers with their time to answer
       // and how many objects the cleaner is pinned to as «Постоянный исполнитель» (lib/dispatch.ts).
-      role==='owner'?ownerClosedDays(this.db,this.userId,t):none,
+      // Q-302: with them the dates other platforms took (Airbnb, Booking), so the owner sees why guests cannot book them.
+      role==='owner'?Promise.all([ownerClosedDays(this.db,this.userId,t),ownerPlatformBusy(this.db,this.userId,t)]):none,
       role==='cleaner'?cleanerOffers(this.db,this.userId,t):none,
       // «Смена»: how many objects this person marks guests for (lib/staff.ts), in any role.
       staffPlaces(this.db,this.userId),
@@ -424,7 +426,7 @@ export class RentalService {
     const [priceSuggestions,calendarWindows,loadForecasts,listingTips,cleaningTips,stayOffers,favorites,closedDays,offers,staffPlacesNow,homePlacesNow,homeDealsNow,administrator]=await extras;
     if(role==='owner')Object.assign(result,{priceSuggestions,calendarWindows,loadForecasts,listingTips,cleaningTips});
     if(role==='guest'){(result as Row).stayOffers=stayOffers;Object.assign(result,favorites);}
-    if(role==='owner')(result as Row).closedDays=closedDays;
+    if(role==='owner'){const [days,platforms]=closedDays as unknown as [Row[],Row[]];(result as Row).closedDays=days;(result as Row).platformBusy=platforms;}
     if(role==='cleaner')Object.assign(result,offers);
     (result as Row).staffPlaces=staffPlacesNow;
     (result as Row).homePlaces=homePlacesNow;
@@ -730,7 +732,7 @@ export class RentalService {
     if(!profile)throw new DomainError('Сначала войдите или создайте аккаунт.',403);
     const name=required(role==='guest'?profile.name:body.name??profile.name,'Имя',100),contact=required(role==='guest'?profile.contact:body.contact??profile.contact,'Контакт',120),city=required(role==='guest'?profile.city:body.city??profile.city,'Город',80);
     const districts=String(body.districts??profile.districts??'').trim(),experience=String(body.experience??profile.experience??'').trim(),availability=String(body.availability??profile.availability??'').trim();
-    if(role==='cleaner'&&(!districts||!experience||!availability||districts.length>300||experience.length>1000||availability.length>300))throw new DomainError('Для работы на уборках укажите районы, опыт и график.');
+    if(role==='cleaner'&&(!experience||districts.length>300||experience.length>1000||availability.length>300))throw new DomainError('Для работы на уборках укажите опыт уборки.');
     if(role==='cleaner'&&[districts,experience,availability].some(hasContactWays))throw new DomainError(PROFILE_CONTACTS,422);
     await this.db.batch([
       this.query("UPDATE profiles SET roles=CASE WHEN EXISTS(SELECT 1 FROM json_each(roles) WHERE value='guest') THEN roles ELSE json_insert(roles,'$[#]','guest') END WHERE id=?",this.userId),
@@ -869,7 +871,7 @@ export class RentalService {
     const selected=Array.isArray(body.roles)?body.roles.filter((r:Role)=>roles.includes(r)):[];
     if (!selected.length) throw new DomainError('Выберите хотя бы одну роль.');
     const districts=String(body.districts||'').slice(0,300), experience=String(body.experience||'').slice(0,1000), availability=String(body.availability||'').slice(0,300);
-    if(selected.includes('cleaner') && (!districts.trim()||!experience.trim()||!availability.trim())) throw new DomainError('Для анкеты исполнителя укажите районы, опыт и график.');
+    if(selected.includes('cleaner') && !experience.trim()) throw new DomainError('Для анкеты исполнителя укажите опыт уборки.');
     if([districts,experience,availability].some(hasContactWays))throw new DomainError(PROFILE_CONTACTS,422);
     await this.db.batch([this.query(`INSERT INTO profiles(id,name,contact,city,roles,districts,experience,availability,created_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,contact=excluded.contact,city=excluded.city,roles=excluded.roles,districts=excluded.districts,experience=excluded.experience,availability=excluded.availability`,this.userId,name,contact,city,JSON.stringify(selected),districts,experience,availability,now()),this.query('UPDATE profile_details SET version=version+1,revision=?,updated_at=? WHERE user_id=?',id(),now(),this.userId),this.audit(this.userId,'profile.updated')]);
     return {message:'Профиль сохранён. Роли подключены.'};
@@ -1261,7 +1263,7 @@ export class RentalService {
     if(body.action==='confirm') {
       await assertPilotAllowed(this,'booking',b.property_id,undefined,true);
       if(!owner) throw new DomainError('Подтвердить может только владелец.',403);
-      await assertCalendarAvailable(this.db,b.property_id,b.start,b.occupied_until);
+      await assertCalendarAvailable(this.db,b.property_id,b.start,b.occupied_until,'owner');
       // Own staff cleans this property: no cleaning job for executors after the stay.
       const ownStaff=!!Number((await this.one('SELECT own_staff FROM properties WHERE id=?',b.property_id))?.own_staff);
       const fee=ownStaff?0:number(body.cleaningFee||0,'Стоимость уборки',0,1000000);

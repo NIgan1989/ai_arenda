@@ -154,7 +154,7 @@ export async function startCleanerPlan(service:RentalService,body:Row){
 export async function saveCleanerRules(service:RentalService,body:Row){
  await service.requireRole('cleaner');
  const districts=Array.isArray(body.districts)?[...new Set(body.districts.map((d:unknown)=>String(d).trim().slice(0,60)).filter(Boolean))].slice(0,20):[];
- const days=number(body.days??127,'Дни',0,127),from=number(body.fromMinute??540,'Начало дня',0,1440),to=number(body.toMinute??1200,'Конец дня',0,1440);
+ const days=number(body.days??127,'Дни',0,127),from=number(body.fromMinute??360,'Начало дня',0,1440),to=number(body.toMinute??1380,'Конец дня',0,1440);
  if(to-from<60)throw new DomainError('Окно работы должно быть не меньше часа.');
  if(!days)throw new DomainError('Выберите хотя бы один рабочий день.');
  const minFee=number(body.minFee??0,'Минимальная оплата',0,1000000),max=number(body.maxPerDay??4,'Уборок в день',1,20),at=epoch();

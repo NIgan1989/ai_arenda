@@ -21,6 +21,8 @@ export function FlatCalendars({propertyId,onBack,onClose}:{propertyId:string;onB
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError('');setNote('');try{await action();await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
  // A link that connected takes the owner back to the list, where the new platform now stands.
  const connect=()=>run(async()=>{const r=await request('/api/operations/calendar/connect',{propertyId,url});setNote(r.message);if(!r.failed){setUrl('');setAdding(false);}});
+ // Q-301: a platform that did not load is refreshed on the spot (the link is the same; a wrong one is switched off).
+ const refresh=(s:Row)=>run(async()=>{const r=await request('/api/operations/calendar/refresh',{sourceId:s.id});setNote(r.message||t('Календарь обновлён.'));});
  const toggle=(s:Row)=>run(async()=>{const r=await request('/api/operations/calendar/source',{id:s.id,propertyId,label:s.label,expectedVersion:s.version,enabled:!s.enabled});setNote(r.message||'');});
  // «Скопировать»: the first press asks for the link, then the system share sheet (with its «Copy») sends it on.
  const send=(v:string)=>{Share.share({message:v}).catch(()=>{});};
@@ -39,9 +41,9 @@ export function FlatCalendars({propertyId,onBack,onClose}:{propertyId:string;onB
    {!state&&!error&&<ThinkingLine style={e.note} text={t('Загружаем…')}/>}
    {!!state&&!sources.length&&<EditNote text={t('Если жильё есть на Airbnb, Booking или Суточно, свяжите календари, и одно жильё не забронируют дважды.')}/>}
    <View>
-    {sources.map(s=>{const st=calendarStatus(s);return <EditRow key={s.id} icon="calendar" title={s.label} line={st.text} dot={st.tone==='warn'?editDot.wait:st.tone==='off'?editDot.off:false}
-     right={s.automatic===1?<Pressable accessibilityRole="button" accessibilityLabel={(s.enabled?t('Отключить'):t('Включить'))+': '+s.label} disabled={busy} onPress={()=>toggle(s)} hitSlop={4} style={({pressed})=>[f.quiet,(pressed||busy)&&e.dim]}><Text style={f.quietText}>{s.enabled?t('Отключить'):t('Включить')}</Text></Pressable>:undefined}/>;})}
-    <EditRow icon="send" title={t('Ссылка для других площадок')} line={link||t('Только занятые даты, без имён и адресов')} last
+    {sources.map(s=>{const st=calendarStatus(s),stuck=s.automatic===1&&!!s.enabled&&st.tone==='warn';return <EditRow key={s.id} icon="calendar" title={s.label} line={st.text} lines={2} dot={st.tone==='warn'?editDot.wait:st.tone==='off'?editDot.off:false}
+     right={s.automatic===1?<View style={f.actions}>{stuck&&<Pressable accessibilityRole="button" accessibilityLabel={t('Обновить')+': '+s.label} disabled={busy} onPress={()=>refresh(s)} hitSlop={4} style={({pressed})=>[f.quiet,(pressed||busy)&&e.dim]}><Text style={[f.quietText,f.strong]}>{t('Обновить')}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={(s.enabled?t('Отключить'):t('Включить'))+': '+s.label} disabled={busy} onPress={()=>toggle(s)} hitSlop={4} style={({pressed})=>[f.quiet,(pressed||busy)&&e.dim]}><Text style={f.quietText}>{s.enabled?t('Отключить'):t('Включить')}</Text></Pressable></View>:undefined}/>;})}
+    <EditRow icon="send" title={t('Ссылка для площадок')} line={link||t('Только занятые даты, без имён и адресов')} last
      right={<Pressable accessibilityRole="button" accessibilityLabel={t('Скопировать')} disabled={busy} onPress={copy} style={({pressed})=>[f.copy,(pressed||busy)&&e.dim]}><Text style={f.copyText}>{t('Скопировать')}</Text></Pressable>}/>
    </View>
   </>}
@@ -54,6 +56,7 @@ const f=StyleSheet.create({
  help:{gap:8,paddingBottom:12,borderBottomWidth:1,borderBottomColor:C.line},
  name:{color:C.ink,fontWeight:'600'},
  // A quiet word at the row's end: switching a platform off is rare, so it does not look like a button.
+ actions:{flexDirection:'row',alignItems:'center',gap:8},strong:{color:C.ink,fontWeight:'600'},
  quiet:{minHeight:H.compact,justifyContent:'center',paddingHorizontal:4},quietText:{...type.label,color:C.muted},
  copy:{minHeight:H.compact,justifyContent:'center',paddingHorizontal:16,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
  copyText:{...type.label,color:C.ink,fontWeight:'600'},

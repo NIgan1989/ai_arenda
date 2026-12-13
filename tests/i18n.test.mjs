@@ -98,14 +98,14 @@ test('the shared lines of the owner are whole sentences in each language', async
     calendarStatus(source,now).text,regularSince({here:5,noShows:1}),dayLine({...entry,planned:now+3*86400},Math.floor((now+18000)/86400)*86400-18000),
     activity('booking',{status:'confirmed',end:now+3600,terms:{},property_type:'banya'},now).label,hubLine([{...entry,waiting:true,status:'Откликов: 2'}],now),answerBy(now+86400,now).replace(/\d\d:\d\d/,'T'),repeatLabel(14)].map(v=>v.replace(/\u00a0|\u202f/g,' '));
   assert.deepEqual(lines(),['Первые 14 дней бесплатно, потом 9 800 ₸ в месяц с привязанной карты.','Вы сами ведёте 2 объекта','Любой район · каждый день · 10:00–19:00 · до 4 уборок в день',
-    'Не обновляется с 2 ч. Новые заявки на это жильё остановлены','5 уборок здесь · 1 срыв','С 16:06','Ожидаем прихода','Уборка: откликов: 2','ответить до завтра в T','Раз в 2 недели']);
+    'Не обновлялся 2 ч · заявки стоят','5 уборок здесь · 1 срыв','С 16:06','Ожидаем прихода','Уборка: откликов: 2','ответить до завтра в T','Раз в 2 недели']);
   setLang('kk');
   assert.deepEqual(lines().slice(0,5),['Алғашқы 14 күн тегін, одан кейін байланған картадан айына 9 800 ₸.','2 нысанды өзіңіз жүргізесіз','Кез келген аудан · күн сайын · 10:00–19:00 · күніне 4 тазалауға дейін',
-    '2 сағ бойы жаңармай тұр. Осы баспанаға жаңа өтінімдер тоқтатылды','осы жерде 5 тазалау · 1 рет келмеді']);
+    '2 сағ жаңартылмады · өтінімдер тоқтады','осы жерде 5 тазалау · 1 рет келмеді']);
   assert.deepEqual(lines().slice(6,7).concat(lines().slice(8)),['Келуді күтудеміз','ертең T дейін жауап беру','2 аптада бір рет']);
   setLang('en');
   assert.deepEqual(lines().slice(0,5),['First 14 days free, then 9 800 ₸ a month from the linked card.','You run 2 properties yourself','Any district · every day · 10:00–19:00 · up to 4 cleanings a day',
-    'Not updated for 2 h. New requests for this place are stopped','5 cleanings here · 1 no-show']);
+    'Not updated for 2 h · requests stopped','5 cleanings here · 1 no-show']);
   assert.deepEqual(lines().slice(6,7).concat(lines().slice(8)),['Waiting for arrival','answer by tomorrow T','Every 2 weeks']);
   setLang('ru');
 });

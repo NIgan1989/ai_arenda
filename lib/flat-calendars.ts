@@ -10,9 +10,10 @@ const busy=(n:number)=>t(forms(n,'занято {n} период','занято {
 
 export function calendarStatus(s:Row,now=Math.floor(Date.now()/1000)):{text:string;tone:'ok'|'warn'|'off'}{
  if(!s.enabled)return {text:t('Отключён'),tone:'off'};
- if(!s.automatic)return {text:t('Загружается файлом в разделе «Управление»'),tone:'off'};
+ if(!s.automatic)return {text:t('Загружается файлом'),tone:'off'};
  const fresh=s.last_success&&now-s.last_success<3600&&!s.last_error;
- if(!fresh)return {text:s.last_success?t('Не обновляется с {span}. Новые заявки на это жильё остановлены',{span:span(now-s.last_success)}):t('Ещё не загрузился. Новые заявки на это жильё остановлены'),tone:'warn'};
+ // Q-305: short enough for one phone line, the main part (requests stand) first to be read.
+ if(!fresh)return {text:s.last_success?t('Не обновлялся {span} · заявки стоят',{span:span(now-s.last_success)}):t('Не загружен · заявки стоят'),tone:'warn'};
  return {text:t('Обновлён {ago}',{ago:ago(now-s.last_success)})+' · '+(s.busy?busy(Number(s.busy)):t('занятых дат нет')),tone:'ok'};
 }
 

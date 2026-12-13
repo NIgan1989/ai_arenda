@@ -895,6 +895,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const decision=yours[0];
  const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
+  // Q-296: jobs that are on the map but outside the terms are not «no jobs»: say so and lead to the terms.
+  :nearby.length&&!fitting.length?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('По вашим условиям заданий нет')} line={tr('На карте ещё {n} · измените условия, чтобы их видеть',{n:nearby.length})}><DarkButton title={tr('Изменить условия')} onPress={()=>setDrop('terms')}/></NowFrame>
   :<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Новых заданий рядом нет')} line={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/>;
  const week=cleanerWeek(jobs,userId||'',clock);
 
