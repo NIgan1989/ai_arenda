@@ -18,6 +18,14 @@ export function interval(start: unknown, end: unknown, now = Date.now()) {
 export function quote(price: number, start: number, end: number) { return Math.ceil((end - start) / 86400) * price; }
 export function assistantReply(text: string, role: Role, hasProfile: boolean) {
   const s = text.toLowerCase();
+  // A request to pay ahead, to another card or under a threat to drop the booking is the usual fraud: it is answered
+  // before the general payment rule, which only explains how a payment is marked (queue Q-233).
+  if (/предоплат|заранее|аванс|друг[а-яё]* (kaspi|каспи|номер|карт|сч[её]т)|сним[а-яё]* брон|отмен[а-яё]* брон.*(если|иначе)|иначе.*(сним|отмен)/.test(s)) return {text:'Не переводите. Платите только по реквизитам из карточки брони и при заселении. Пожалуйтесь на это сообщение (долгое нажатие в чате) или нажмите «Есть проблема» в брони — администратор сервиса проверит владельца.', action:'bookings'};
+  // A person asks for a human: the issue goes to the service's administrator through «Есть проблема» (queue Q-270).
+  if (/жив[а-яё]* человек|оператор|поддержк|администратор[а-яё]* сервис|соедин/.test(s)) return {text:'Передам вопрос администратору сервиса: откройте бронь и нажмите «Есть проблема» или напишите в обращении. Ответ придёт в уведомления.', action:role === 'cleaner' ? 'jobs' : 'bookings'};
+  if (/не отвеча|молчит|не бер[её]т трубк|не выходит на связь/.test(s)) return role === 'guest'
+    ? {text:'Позвоните владельцу кнопкой «Позвонить» в брони. Если он не ответит до заезда, нажмите «Есть проблема» в брони: администратор сервиса свяжется с ним и поможет найти жильё рядом.', action:'bookings'}
+    : {text:'Позвоните через «Позвонить» в карточке. Если ответа нет, нажмите «Есть проблема»: администратор сервиса свяжется со второй стороной.', action:role === 'cleaner' ? 'jobs' : 'bookings'};
   if (/оплат|перев[её]л|чек/.test(s)) return {text:'Оплата в этой версии отмечается владельцем после проверки поступления. Сообщение или скриншот не подтверждают платёж автоматически. Откройте свою бронь, чтобы посмотреть статус.', action:'bookings'};
   if (/проблем|полом|авари|жалоб|не работа/.test(s)) return {text:'Опишите проблему в обращении по брони или заданию. Если нужна срочная помощь, свяжитесь с владельцем по контакту в подтверждённой брони. Я не буду отмечать проблему решённой без подтверждения.', action:role === 'cleaner' ? 'jobs' : 'bookings'};
   if (!hasProfile && /добав|сда|работ|уборк|брон/.test(s)) return {text:'Сначала заполним короткий профиль. Контакт нужен для связи по бронированиям и заданиям; он не публикуется в общем каталоге.', action:'profile'};
