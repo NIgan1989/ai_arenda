@@ -2,9 +2,10 @@ import {t} from '../../lib/i18n';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {View,Text,Pressable,StyleSheet} from 'react-native';
 import {s,C,type} from './styles';
-import {date,money,uid,type Row} from './model';
+import {money,uid,type Row} from './model';
 import {isHourlyVenue,isBanquet} from '../../lib/listings';
 import {recordSpan} from '../../lib/record-span';
+import {clock as hm,lengthDelta,moneyDelta} from '../../lib/change-words';
 import {settleStay,stayFromInterval,stayInterval,stayLimits,stayStamp,type StayChoice,type StayMode} from '../../lib/stay-choice';
 import {useActivityClock} from './ActivityTimer';
 import {Days,GuestsRow,HallTimes,Stepper,StayWhen} from './StayRequest';
@@ -61,7 +62,10 @@ export function BookingChanges({booking:b,capacity=0,role,busy,editing,onEditing
  const other=role==='owner'?t('гостю'):t('владельцу');
  const pending=(b.changes||[]).filter((c:Row)=>c.status==='pending');
  return <>
-  {pending.length>0&&<View style={{gap:12}}>{pending.map((c:Row)=><View key={c.id} style={s.card}><Text style={s.eventTitle}>{c.proposer_role==='owner'?t('Владелец предлагает изменение'):t('Гость предлагает изменение')}</Text><Text style={s.meta}>{date(c.start)} → {date(c.end)} · {money(c.amount)}{c.guests!=null&&Number(c.guests)!==Number(b.guests)?' · '+t('гостей: {from} → {to}',{from:b.guests,to:c.guests}):''}{c.discount_percent?' · '+t('скидка {percent}%',{percent:c.discount_percent}):''}{'\n'}{t('Ответ до {time}. Новое время пока не зарезервировано.',{time:date(c.expires_at)})}</Text>{c.proposer_role!==role&&onReview?button(t('Рассмотреть в чате'),()=>onReview(c.id)):c.proposer_role!==role?<>{button(t('Принимаю даты и стоимость'),()=>onDecide(c.id,'accept'))}{button(t('Отклонить'),()=>onDecide(c.id,'reject'))}</>:<Text style={s.meta}>{t('Ожидаем вторую сторону.')}</Text>}</View>)}</View>}
+  {/* Guest audit 2026-12-12 (Q-266, Q-268): one line of what is asked, with the difference, the price and the deadline;
+     the owner answers in the decision sheet («Ответить»), which shows «Было» and «Стало». */}
+  {pending.length>0&&<View style={{gap:12}}>{pending.map((c:Row)=>{const mine=c.proposer_role===role,length=lengthDelta(b as any,c as any),diff=moneyDelta(b as any,c as any);
+   return <View key={c.id} style={s.card}><Text style={s.eventTitle}>{mine?t('Вы просите'):c.proposer_role==='owner'?t('Владелец просит'):t('Гость просит')}</Text><Text style={s.meta}>{recordSpan(c.start,c.end)}{length?' ('+length+')':''} · {money(c.amount)}{diff?' ('+diff+')':''}{c.guests!=null&&Number(c.guests)!==Number(b.guests)?' · '+t('гостей: {from} → {to}',{from:b.guests,to:c.guests}):''}{c.discount_percent?' · '+t('скидка {percent}%',{percent:c.discount_percent}):''}{'\n'}{mine?t('Ждём ответ {who} до {time}. До ответа действует прежнее время.',{who:role==='owner'?t('гостя'):t('владельца'),time:hm(c.expires_at)}):t('Ответьте до {time}. До ответа действует прежнее время.',{time:hm(c.expires_at)})}</Text>{!mine&&onReview?button(t('Ответить'),()=>onReview(c.id)):!mine?<>{button(t('Принимаю даты и стоимость'),()=>onDecide(c.id,'accept'))}{button(t('Отклонить'),()=>onDecide(c.id,'reject'))}</>:null}</View>;})}</View>}
   <PopSheet visible={editing} title={t('Изменить бронь')} onClose={()=>onEditing(false)} footer={<>
    <SwipeConfirm key={key} label={t('Проведите: предложить {who}',{who:other})} disabled={busy||checking||!q||same} onConfirm={()=>{if(q)onPropose({...body(),requestKey:key,expectedAmount:q.amount,baseVersion:q.baseVersion,policyVersion:q.policyVersion,acceptTerms:true});}}/>
    <Text style={c.note}>{q?.automatic?t('Продление примут сразу, по разрешению владельца.'):t('Вторая сторона ответит в течение 15 минут. Деньги не списываются.')}</Text>
