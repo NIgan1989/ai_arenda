@@ -66,6 +66,24 @@ test('test participants: the AI takes their documents without the model, the lis
  }finally{f.db.close();}
 });
 
+test('test participants are approved at once in any mode, a doubt does not stop them (2026-12-13)',async()=>{
+ const f=await fixture();try{
+  await strict(f);readyFlat(f);identityDoc(f.db,'owner');
+  await request(f);assert.equal(review(f).status,'pending');
+  // Checked before they were marked as test and left waiting: the sweep picks them again and approves.
+  f.db.raw.prepare("UPDATE profiles SET synthetic=1 WHERE id='owner'").run();
+  f.db.raw.prepare("UPDATE participant_reviews SET ai_verdict='escalate',ai_checked_at=? WHERE property_id=?").run(now()-3600,f.property);
+  assert.equal((await readPilotPolicy(f.db)).ai_decides,0);
+  await sweepReviews(f.db,ADMIN);
+  const r=review(f);assert.equal(r.status,'approved');assert.equal(r.reviewer_id,AI_REVIEWER);
+  assert.ok(f.db.raw.prepare("SELECT checked_at FROM property_right_docs WHERE property_id=?").get(f.property).checked_at);
+  assert.equal(f.db.raw.prepare("SELECT checked_by FROM identity_docs WHERE user_id='owner'").get().checked_by,AI_REVIEWER);
+  // A real participant's ID still waits for a person when «ИИ решает» is off.
+  identityDoc(f.db,'cleaner');await sweepReviews(f.db,ADMIN);
+  assert.equal(f.db.raw.prepare("SELECT checked_at FROM identity_docs WHERE user_id='cleaner'").get().checked_at,null);
+ }finally{f.db.close();}
+});
+
 test('«Одобрить списком» takes only real requests with every rule passed and no document to look at',async()=>{
  const f=await fixture();try{
   await strict(f);readyFlat(f);await request(f);
