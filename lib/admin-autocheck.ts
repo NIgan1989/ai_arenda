@@ -7,7 +7,7 @@ import {photoTwins,twinsNote} from './photo-print';
 import {categories,isAuto,isBanquet,isHourlyVenue,isVenue,propertyTypes} from './listings';
 import {ownerPrice} from './place-words';
 import {stayWords} from './stay-words';
-import {reviewPolicy,rightsForAi,settleRightsByAi,sweepIdentities,type Looks} from './ai-decides';
+import {reviewPolicy,rightsForAi,settleRightsByAi,sweepIdentities,isSynthetic,type Looks} from './ai-decides';
 import type {AIConfig} from './ai';
 export {hasContacts,MIN_PHOTOS};
 
@@ -123,7 +123,12 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
  const review=await one(db,"SELECT r.*,p.title,u.name,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=r.property_id) property_type FROM participant_reviews r LEFT JOIN properties p ON p.id=r.property_id LEFT JOIN profiles u ON u.id=r.user_id WHERE r.id=? AND r.status='pending'",reviewId);
  if(!review)return null;
  const checks=await reviewChecks(db,review);if(!checks)return null;
- let verdict=verdictOf(checks);const at=epoch(),{auto,decides}=await reviewPolicy(db);
+ let verdict=verdictOf(checks);const at=epoch(),policy=await reviewPolicy(db);
+ // Test participants (profiles.synthetic) are approved at once, whatever the administrator chose (Дулат, 2026-12-13:
+ // «подтверждай тестовые объекты без задержек»): they live in a closed world, so a doubt (the shared test address, an
+ // earlier refusal) must not stop the run through every role. What only they can add («fix») still waits for them.
+ const synthetic=await isSynthetic(db,review.user_id),auto=policy.auto||synthetic,decides=policy.decides||synthetic;
+ if(synthetic&&verdict==='escalate'){verdict='approve';checks.push({key:'synthetic',label:'Тестовый участник',state:'ok',note:'Тестовый участник: одобряется сразу, сомнения не держат заявку'});}
  // «ИИ решает сам»: a document attached to the request is looked at by the AI first; a doubtful one goes to a person.
  const docs=decides&&verdict==='approve'?await rightsForAi(db,review,config,looks):{state:'none' as const,notes:[]};
  if(docs.state==='later')return null;
@@ -164,8 +169,10 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
 export const LOOKS=4;
 export async function sweepReviews(db:D1Database,config:ReviewConfig={},lookCount=LOOKS){
  const pending=await rows(db,"SELECT id FROM participant_reviews WHERE status='pending' AND role IN ('owner','cleaner') AND (ai_checked_at IS NULL OR (ai_verdict='fix' AND ai_checked_at<? AND created_at>?)) ORDER BY created_at LIMIT 20",epoch()-RECHECK,epoch()-14*86400);
+ // Test requests checked before they were approved at once (or that a person left waiting): picked again, a batch a sweep.
+ const tests=await rows(db,"SELECT r.id FROM participant_reviews r JOIN profiles p ON p.id=r.user_id WHERE r.status='pending' AND r.role IN ('owner','cleaner') AND p.synthetic=1 AND r.ai_verdict IN ('approve','escalate') AND r.ai_checked_at<? ORDER BY r.created_at LIMIT 50",epoch()-RECHECK);
  const result:Record<string,number>={approve:0,fix:0,escalate:0},looks={left:lookCount};
- for(const r of pending){const v=await autoReview(db,r.id,config,looks);if(v)result[v]++;}
+ for(const r of [...pending,...tests]){const v=await autoReview(db,r.id,config,looks);if(v)result[v]++;}
  const ids=await sweepIdentities(db,config,looks,AI_REVIEWER);
  return {...result,ids:ids.confirmed};
 }
