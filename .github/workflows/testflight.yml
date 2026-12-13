@@ -4,16 +4,14 @@ name: iPhone to TestFlight
 # Pull requests that touch the Expo settings run the "check" job (the EXPO_TOKEN secret works and mobile/app.json points
 # at the right Expo project) and the "credentials" job (the signing certificate and profile exist on Expo).
 # Nothing is built and no app is sent to Apple.
-# A build starts by hand (Actions, "iPhone to TestFlight", "Run workflow" on main) or by itself every evening at 21:15
-# Almaty time, but only when the app (mobile/ or lib/) changed on main during the last 24 hours. The free Expo plan has
-# a monthly limit of iOS builds, so this workflow does not run on every push.
+# A build starts only by hand (Actions, "iPhone to TestFlight", "Run workflow" on main). The evening schedule (21:15
+# Almaty) was switched off on 2026-12-13: the free Expo plan has a monthly limit of iOS builds and it was nearly spent.
+# To turn it back on, add `schedule: - cron: '15 16 * * *'` under `on:`; the schedule-only steps below are kept for that.
 #
 # Repository secrets: EXPO_TOKEN (Expo robot token), ASC_KEY_P8 (text of the App Store Connect API key file),
 # ASC_KEY_ID, ASC_ISSUER_ID, APPLE_TEAM_ID. Repository variable: ASC_APP_ID (Apple ID of the app in App Store Connect,
 # needed only to upload; without it the build still runs and the upload step explains what is missing).
 on:
-  schedule:
-    - cron: '15 16 * * *'
   workflow_dispatch:
     inputs:
       upload:
