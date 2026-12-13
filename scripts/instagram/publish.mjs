@@ -1,14 +1,20 @@
 #!/usr/bin/env node
-// Прямая публикация в Instagram @aiqonaq через Instagram API with Instagram Login (без Metricool).
+// Прямая публикация в Instagram @aiqonaq без Metricool.
+// Новые приложения Meta (с конца 2026) дают только «единый вход» (Unified login): graph.facebook.com и маркер
+// системного пользователя. Старый путь Instagram Login (graph.instagram.com) оставлен запасным: скрипт пробует оба.
 // Запуск: node scripts/instagram/publish.mjs <пост.json> [...]   или   node scripts/instagram/publish.mjs --check-token
-// Нужен секрет IG_ACCESS_TOKEN (долгий токен, права instagram_business_basic + instagram_business_content_publish).
+// Нужен секрет IG_ACCESS_TOKEN (маркер с правом instagram_content_publish / instagram_business_content_publish).
 // Формат поста (marketing/instagram/posts/*.json):
 //   { "type": "REELS" | "IMAGE" | "STORIES", "media": "marketing/instagram/media/x.mp4" | "https://…",
 //     "caption": "текст", "at": "2026-12-12T11:00:00+05:00" (необязательно), "share_to_feed": true }
 // Локальный файл отдаётся Instagram по ссылке raw.githubusercontent.com на текущий коммит (репозиторий открытый).
 import { readFileSync } from 'node:fs';
 
-const API = 'https://graph.instagram.com/v24.0';
+const HOSTS = {
+  facebook: 'https://graph.facebook.com/v26.0', // Unified login
+  instagram: 'https://graph.instagram.com/v24.0', // Instagram Login (старые приложения)
+};
+let API = HOSTS.facebook;
 const token = process.env.IG_ACCESS_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY || 'NIgan1989/ai_arenda';
 const sha = process.env.GITHUB_SHA;
@@ -36,17 +42,39 @@ function mediaUrl(media) {
   return `https://raw.githubusercontent.com/${repo}/${sha}/${media.replace(/^\.?\//, '')}`;
 }
 
-async function checkToken() {
-  const me = await ig('/me', { params: { fields: 'user_id,username' } });
-  // Продление долгого токена (живёт 60 дней). Если Instagram выдал новую строку, её надо положить в секрет руками.
-  let left = null;
+async function findAccount() {
+  // Unified login: /me — системный пользователь, аккаунт Instagram берём из assigned_instagram_accounts.
   try {
-    const r = await ig('/refresh_access_token', { params: { grant_type: 'ig_refresh_token' } });
-    left = Math.round((r.expires_in || 0) / 86400);
-    if (r.access_token && r.access_token !== token) note(`⚠️ Instagram выдал новый токен: обновите секрет IG_ACCESS_TOKEN (осталось ${left} дн. у нового).`);
-  } catch (e) { note(`Продлить токен не удалось: ${e.message}`); }
+    API = HOSTS.facebook;
+    const r = await ig('/me/assigned_instagram_accounts', { params: { fields: 'id,username' } });
+    const acc = r.data?.[0];
+    if (!acc?.id) throw new Error('маркеру не выдан ни один аккаунт Instagram');
+    const info = acc.username ? acc : await ig(`/${acc.id}`, { params: { fields: 'username' } }).catch(() => ({}));
+    return { user_id: acc.id, username: info.username || acc.id, unified: true };
+  } catch (e) {
+    API = HOSTS.instagram;
+    try {
+      const me = await ig('/me', { params: { fields: 'user_id,username' } });
+      return { ...me, unified: false };
+    } catch (e2) {
+      throw new Error(`Маркер не подошёл ни к единому входу (${e.message}), ни ко входу Instagram (${e2.message})`);
+    }
+  }
+}
+
+async function checkToken() {
+  const me = await findAccount();
+  let left = null;
+  if (!me.unified) {
+    // Долгий токен Instagram Login живёт 60 дней; продлеваем. Новую строку надо положить в секрет руками.
+    try {
+      const r = await ig('/refresh_access_token', { params: { grant_type: 'ig_refresh_token' } });
+      left = Math.round((r.expires_in || 0) / 86400);
+      if (r.access_token && r.access_token !== token) note(`⚠️ Instagram выдал новый токен: обновите секрет IG_ACCESS_TOKEN (осталось ${left} дн. у нового).`);
+    } catch (e) { note(`Продлить токен не удалось: ${e.message}`); }
+  }
   const lim = await ig(`/${me.user_id}/content_publishing_limit`, { params: { fields: 'quota_usage,config' } }).catch(() => null);
-  note(`Instagram @${me.username}: токен работает${left != null ? `, срок ${left} дн.` : ''}${lim?.data?.[0] ? `, публикаций за сутки ${lim.data[0].quota_usage}/${lim.data[0].config?.quota_total}` : ''}.`);
+  note(`Instagram @${me.username} (${me.unified ? 'единый вход' : 'вход Instagram'}): токен работает${left != null ? `, срок ${left} дн.` : ''}${lim?.data?.[0] ? `, публикаций за сутки ${lim.data[0].quota_usage}/${lim.data[0].config?.quota_total}` : ''}.`);
   return me;
 }
 
