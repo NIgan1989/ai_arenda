@@ -51,3 +51,10 @@ export async function ownerClosedDays(db:D1Database,ownerId:string,at=epoch()){
  const seen=new Set<string>();
  return list.map((r:Row)=>({property_id:String(r.property_id),day:Number(String(r.event_uid).slice(7))})).filter(r=>Number.isFinite(r.day)&&!seen.has(r.property_id+':'+r.day)&&!!seen.add(r.property_id+':'+r.day));
 }
+
+/** Q-302: dates other platforms took (enabled sources with a link, not «Закрыть день»), from today on, for the owner's
+ * calendar: the object, the platform and the period. */
+export async function ownerPlatformBusy(db:D1Database,ownerId:string,at=epoch()){
+ const list=await rows(db,"SELECT x.property_id,c.label,x.start,x.end FROM external_blocks x JOIN calendar_sources c ON c.id=x.source_id JOIN properties p ON p.id=x.property_id WHERE p.owner_id=? AND c.owner_id=? AND c.enabled=1 AND c.url<>'' AND x.end>? ORDER BY x.start LIMIT 500",ownerId,ownerId,at);
+ return list.map((r:Row)=>({property_id:String(r.property_id),label:String(r.label||''),start:Number(r.start),end:Number(r.end)}));
+}

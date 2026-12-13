@@ -3,7 +3,7 @@ import {fixture,load} from './helpers/platform.mjs';
 import {photo} from './fixtures/photo.mjs';
 const {moveMediaToBucket,sweepMediaObjects,mediaKey}=await load('media-store');
 const {calendarStatus}=await load('flat-calendars');
-const {calendarProvider,connectCalendar,flatCalendars,saveCalendarSource,EXPORT_SECONDS,createCalendarExport}=await load('external-calendar');
+const {calendarProvider,connectCalendar,refreshCalendar,flatCalendars,saveCalendarSource,EXPORT_SECONDS,createCalendarExport}=await load('external-calendar');
 const {runOperationalTick}=await load('background');
 
 // An in-memory stand-in for the R2 binding with the calls the service uses.
@@ -63,12 +63,23 @@ test('the flat calendar screen connects a platform link in one step and shows it
   const ok=await connectCalendar(f.owner,{propertyId:f.property,url:'webcal://www.airbnb.ru/calendar/ical/1.ics'},{});
   assert.match(ok.message,/Airbnb подключён/);assert.equal(ok.count,1);
   globalThis.fetch=async()=>new Response('nope',{status:500});
-  const bad=await connectCalendar(f.owner,{propertyId:f.property,url:'https://admin.booking.com/hotel/hoteladmin/ical.html?t=1'},{});
-  assert.equal(bad.failed,true);assert.match(bad.message,/не загрузился/);
+  // Q-301/Q-303: a link that does not load is not kept (it would stop every request), so a second try adds no twin.
+  await assert.rejects(connectCalendar(f.owner,{propertyId:f.property,url:'https://admin.booking.com/hotel/hoteladmin/ical.html?t=1'},{}),e=>e.status===422&&/не загрузился/.test(e.message));
+  await assert.rejects(connectCalendar(f.owner,{propertyId:f.property,url:'https://admin.booking.com/hotel/hoteladmin/ical.html?t=1'},{}),/не загрузился/);
   const screen=await flatCalendars(f.owner,{propertyId:f.property});
-  const air=screen.sources.find(s=>s.label==='Airbnb'),booking=screen.sources.find(s=>s.label==='Booking.com');
+  const air=screen.sources.find(s=>s.label==='Airbnb');assert.equal(screen.sources.filter(s=>s.label==='Booking.com').length,0);
   assert.equal(air.busy,1);assert.equal(calendarStatus(air).tone,'ok');assert.match(calendarStatus(air).text,/занято 1 период/);
-  assert.equal(calendarStatus(booking).tone,'warn');assert.match(calendarStatus(booking).text,/заявки на это жильё остановлены/);
+  // The same Airbnb link again refreshes the source it has.
+  globalThis.fetch=async()=>new Response(['BEGIN:VCALENDAR','BEGIN:VEVENT','UID:a1','DTSTART:'+dt(start),'DTEND:'+dt(start+86400),'END:VEVENT','END:VCALENDAR'].join('\r\n'),{headers:{'content-type':'text/calendar'}});
+  await connectCalendar(f.owner,{propertyId:f.property,url:'https://www.airbnb.ru/calendar/ical/1.ics'},{});
+  assert.equal((await flatCalendars(f.owner,{propertyId:f.property})).sources.filter(s=>s.label==='Airbnb').length,1);
+  // A working source that breaks stops requests, and its owner is told once.
+  globalThis.fetch=async()=>new Response('nope',{status:500});
+  await assert.rejects(refreshCalendar(f.db,air.id,{}),e=>e.status===503);
+  await assert.rejects(refreshCalendar(f.db,air.id,{}),e=>e.status===503);
+  const told=f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'calendar:failed:%'").get().n;assert.equal(told,1);
+  const broken=(await flatCalendars(f.owner,{propertyId:f.property})).sources.find(s=>s.label==='Airbnb');
+  assert.equal(calendarStatus(broken).tone,'warn');assert.match(calendarStatus(broken).text,/заявки стоят/);
   await assert.rejects(flatCalendars(f.other,{propertyId:f.property}),e=>e.status===403);
   // The link handed to other platforms keeps working: they poll it for as long as the flat is listed.
   const feed=await createCalendarExport(f.owner,{propertyId:f.property},{});assert.ok(feed.expiresAt-Math.floor(Date.now()/1000)>=EXPORT_SECONDS-60);

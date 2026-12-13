@@ -3,8 +3,11 @@ import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,hash,randomToken,httpsEndpoint,type Row,type OperationConfig} from './operation-core';
 
 type CalendarBlock={uid:string;start:number;end:number};
-export async function assertCalendarAvailable(db:D1Database,propertyId:string,start:number,end:number){
- const stale=await one(db,"SELECT id FROM calendar_sources WHERE property_id=? AND enabled=1 AND url<>'' AND (last_success IS NULL OR last_success<? OR last_error<>'') LIMIT 1",propertyId,epoch()-3600);if(stale)throw new DomainError('Актуальность внешнего календаря не подтверждена. Владелец должен обновить источник.',409);
+// Q-301: the owner is told what to do himself, the guest is not told about someone else's calendar.
+export const CALENDAR_STALE_OWNER='Календарь площадки не обновился, поэтому заявки на это жильё остановлены. Обновите или отключите его в «Календари площадок».';
+export const CALENDAR_STALE_GUEST='Даты этого жилья уточняются у владельца. Выберите другое жильё.';
+export async function assertCalendarAvailable(db:D1Database,propertyId:string,start:number,end:number,who:'guest'|'owner'='guest'){
+ const stale=await one(db,"SELECT id FROM calendar_sources WHERE property_id=? AND enabled=1 AND url<>'' AND (last_success IS NULL OR last_success<? OR last_error<>'') LIMIT 1",propertyId,epoch()-3600);if(stale)throw new DomainError(who==='owner'?CALENDAR_STALE_OWNER:CALENDAR_STALE_GUEST,409);
  if(await one(db,'SELECT x.id FROM external_blocks x JOIN calendar_sources s ON s.id=x.source_id WHERE x.property_id=? AND s.enabled=1 AND x.start<? AND x.end>? LIMIT 1',propertyId,end,start))throw new DomainError('Интервал занят во внешнем календаре.',409);
 }
 function calendarTime(line:string){
@@ -52,7 +55,7 @@ export async function importCalendar(db:D1Database,source:Row,text:string){
 // so the link an owner copies from the platform works as is.
 const calendarHosts=['airbnb.com','airbnb.ru','airbnb.kz','booking.com','calendar.google.com','outlook.office365.com','outlook.live.com','vrbo.com','sutochno.ru','avito.ru','ostrovok.ru','yandex.ru','icloud.com'];
 const allowedHost=(host:string,list:string[])=>list.some(h=>host===h||host.endsWith('.'+h));
-function allowedCalendarUrl(value:string,config:OperationConfig){const url=httpsEndpoint(value);const allowed=config.CALENDAR_ALLOWED_HOSTS?config.CALENDAR_ALLOWED_HOSTS.split(',').map(v=>v.trim().toLowerCase()).filter(Boolean):calendarHosts;if(!allowedHost(url.hostname.toLowerCase(),allowed))throw new DomainError('Ссылки с этого сайта пока не принимаются. Подойдут Airbnb, Booking, Суточно, Авито, Google и Outlook. Можно загрузить файл .ics в разделе «Управление».');return url;}
+function allowedCalendarUrl(value:string,config:OperationConfig){const url=httpsEndpoint(value);const allowed=config.CALENDAR_ALLOWED_HOSTS?config.CALENDAR_ALLOWED_HOSTS.split(',').map(v=>v.trim().toLowerCase()).filter(Boolean):calendarHosts;if(!allowedHost(url.hostname.toLowerCase(),allowed))throw new DomainError('Ссылки с этого сайта пока не принимаются. Подойдут Airbnb, Booking, Суточно, Авито, Google и Outlook.');return url;}
 export function calendarProvider(value:string){const host=(()=>{try{return new URL(value).hostname.toLowerCase();}catch{return '';}})();
  const known:[string,string,string][]=[['airbnb','airbnb','Airbnb'],['booking.com','booking','Booking.com'],['vrbo.com','vrbo','Vrbo'],['sutochno.ru','other','Суточно'],['avito.ru','other','Авито'],['ostrovok.ru','other','Островок'],['google.com','other','Google Календарь'],['outlook','other','Outlook'],['yandex.ru','other','Яндекс Календарь'],['icloud.com','other','iCloud']];
  const hit=known.find(([part])=>host.includes(part));return {provider:hit?.[1]||'other',label:hit?.[2]||host||'Другая площадка'};}
@@ -60,7 +63,12 @@ export async function refreshCalendar(db:D1Database,sourceId:string,config:Opera
  const source=await one(db,'SELECT * FROM calendar_sources WHERE id=? AND enabled=1',sourceId);if(!source||!source.url)return {skipped:true};
  try{const url=allowedCalendarUrl(source.url,config),response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:'text/calendar'}});if(!response.ok)throw new Error('Calendar source unavailable');if(Number(response.headers.get('content-length')||0)>512000)throw new Error('Calendar source too large');
   const reader=response.body?.getReader();if(!reader)throw new Error('Empty source');let size=0,text='';const decoder=new TextDecoder();for(;;){const result=await reader.read();if(result.done)break;size+=result.value.byteLength;if(size>512000){await reader.cancel();throw new Error('Source too large');}text+=decoder.decode(result.value,{stream:true});}text+=decoder.decode();return await importCalendar(db,source,text);
- }catch(error){await q(db,"UPDATE calendar_sources SET last_attempt=?,last_error='Не удалось подтвердить актуальность календаря' WHERE id=? AND version=?",epoch(),source.id,source.version).run();throw new DomainError('Синхронизация не завершена. Прежние блокировки сохранены; проверьте источник.',503);}
+ }catch(error){
+  const at=epoch();await q(db,"UPDATE calendar_sources SET last_attempt=?,last_error='Не удалось подтвердить актуальность календаря' WHERE id=? AND version=?",at,source.id,source.version).run();
+  // Q-301: a source that worked and stopped stops the requests on the home, so its owner hears it once, not silently.
+  if(source.last_success&&!source.last_error){const flat=await one(db,'SELECT title FROM properties WHERE id=?',source.property_id);
+   await q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),source.owner_id,'Календарь '+(source.label||'площадки')+' у «'+(flat?.title||'жилья')+'» не обновился. Новые заявки на это жильё остановлены: обновите или отключите его в «Календари площадок».','calendar:failed:'+source.id+':'+source.last_success,at).run();}
+  throw new DomainError('Синхронизация не завершена. Прежние блокировки сохранены; проверьте источник.',503);}
 }
 export async function calendarSources(service:RentalService){await service.requireRole('owner');return rows(service.db,"SELECT s.id,s.property_id,s.label,s.provider,s.external_property_id,s.enabled,s.last_success,s.last_attempt,s.last_error,s.version,CASE WHEN s.url<>'' THEN 1 ELSE 0 END automatic,(SELECT COUNT(*) FROM external_blocks WHERE source_id=s.id) blockCount,(SELECT COUNT(DISTINCT b.id) FROM bookings b JOIN external_blocks x ON x.property_id=b.property_id WHERE x.source_id=s.id AND (b.status='confirmed' OR (b.status='requested' AND b.expires_at>unixepoch())) AND x.start<b.occupied_until AND x.end>b.start) conflicts FROM calendar_sources s WHERE s.owner_id=? AND s.external_property_id NOT LIKE 'aiqonaq:%' ORDER BY s.created_at DESC",service.userId);}
 export async function saveCalendarSource(service:RentalService,body:Row,config:OperationConfig){
@@ -109,12 +117,20 @@ export async function flatCalendars(service:RentalService,body:Row){
 }
 
 // One step for the owner: paste the platform's calendar link, the service names the source and
-// loads it right away. A failed first load keeps the source, which blocks new requests until it works.
+// loads it right away. Q-301/Q-303: a link that does not load the first time is not kept (a kept one stopped every request
+// on the home), and the same link again refreshes the source it already has instead of adding a second one.
 export async function connectCalendar(service:RentalService,body:Row,config:OperationConfig){
  const url=required(body.url,'Ссылка календаря',2000).trim().replace(/^webcal:\/\//i,'https://');
  if(!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url))throw new DomainError('Вставьте ссылку на календарь целиком, она начинается с https://');
- const {provider,label}=calendarProvider(url);
- const saved=await saveCalendarSource(service,{propertyId:body.propertyId,url,provider,label},config) as Row;
+ const {provider,label}=calendarProvider(url),href=allowedCalendarUrl(url,config).href;
+ const same=await one(service.db,"SELECT id,enabled,version FROM calendar_sources WHERE property_id=? AND owner_id=? AND url=? ORDER BY created_at DESC LIMIT 1",required(body.propertyId,'Жильё',100),service.userId,href);
+ if(same&&!same.enabled)await q(service.db,'UPDATE calendar_sources SET enabled=1,version=version+1 WHERE id=? AND owner_id=?',same.id,service.userId).run();
+ const saved=same?{id:String(same.id)}:await saveCalendarSource(service,{propertyId:body.propertyId,url,provider,label},config) as Row;
  try{const result=await refreshCalendar(service.db,saved.id,config) as Row;return {id:saved.id,label,...result,message:label+' подключён. '+(result.count?'Занятых периодов: '+result.count+'.':'Занятых дат пока нет.')+(result.conflicts?' Есть пересечения с бронями здесь, проверьте их.':'')};}
- catch{return {id:saved.id,label,message:label+' добавлен, но календарь пока не загрузился. Проверьте ссылку: пока календарь не обновится, новые заявки на это жильё не принимаются.',failed:true};}
+ catch{
+  // A new source that never loaded holds no dates: it goes, so the home keeps taking requests. Both deletes check that
+  // nothing loaded it meanwhile (a background refresh may have), in one batch.
+  if(!same)await service.db.batch([q(service.db,'DELETE FROM external_blocks WHERE source_id=? AND EXISTS(SELECT 1 FROM calendar_sources WHERE id=? AND owner_id=? AND last_success IS NULL)',saved.id,saved.id,service.userId),q(service.db,'DELETE FROM calendar_sources WHERE id=? AND owner_id=? AND last_success IS NULL',saved.id,service.userId)]);
+  throw new DomainError('Календарь '+label+' не загрузился. Проверьте, что ссылка скопирована целиком из раздела экспорта календаря, и попробуйте снова.',422);
+ }
 }

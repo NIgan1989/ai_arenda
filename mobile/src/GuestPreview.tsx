@@ -3,7 +3,7 @@ import React from 'react';
 import {Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {PlaceBar,PropertyListing} from './PropertyListing';
-import {C} from './styles';
+import {C,type} from './styles';
 import {T} from './tokens';
 import type {Row} from './model';
 
@@ -21,7 +21,8 @@ export function GuestPreview({property,onClose,onShare}:{property:Row|null;onClo
    <ScrollView contentContainerStyle={g.body}>
     <PropertyListing bar property={property} owner={false} onChoose={noop} onEdit={noop} onSettings={noop} onShare={onShare}/>
    </ScrollView>
-   <View pointerEvents="none" style={{paddingBottom:insets.bottom}}><PlaceBar property={property} busy onChoose={noop}/></View>
+   {/* Q-307: the pale button alone read as broken; the line says it is the owner's preview. */}
+   <View pointerEvents="none" style={{paddingBottom:insets.bottom}}><PlaceBar property={property} busy onChoose={noop}/><Text style={g.note}>{t('Так видит гость · своё жильё бронировать нельзя')}</Text></View>
   </View>
  </Modal>;
 }
@@ -32,4 +33,5 @@ const g=StyleSheet.create({
  close:{width:44,height:44,borderRadius:T.radius.full,alignItems:'center',justifyContent:'center',backgroundColor:C.surfaceAlt},closeText:{fontSize:18,lineHeight:24,color:C.ink,fontWeight:'600'},
  dim:{opacity:0.6},
  body:{padding:16,paddingBottom:24},
+ note:{...type.caption,color:C.muted,textAlign:'center',paddingHorizontal:20,paddingBottom:8,backgroundColor:C.surface},
 });

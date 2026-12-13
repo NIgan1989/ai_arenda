@@ -45,10 +45,10 @@ export function EditButton({title,onPress,disabled=false,busy,line=false}:{title
 }
 
 // A row of the list: a black line icon, the name, one grey line of what is there, a dot when something is missing, «›».
-export function EditRow({icon,title,line,dot,onPress,label,disabled=false,last=false,right}:{icon?:MenuIcon;title:string;line?:string;dot?:string|false;onPress?:()=>void;label?:string;disabled?:boolean;last?:boolean;right?:ReactNode}){
+export function EditRow({icon,title,line,dot,onPress,label,disabled=false,last=false,right,lines=1}:{icon?:MenuIcon;title:string;line?:string;dot?:string|false;onPress?:()=>void;label?:string;disabled?:boolean;last?:boolean;right?:ReactNode;lines?:number}){
  const body=<>
   {!!icon&&<Image source={menuIcons[icon]} style={e.icon} accessibilityElementsHidden importantForAccessibility="no"/>}
-  <View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{title}</Text>{!!line&&<Text numberOfLines={1} style={e.rowLine}>{!!dot&&<Text style={{color:dot}}>● </Text>}{line}</Text>}</View>
+  <View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{title}</Text>{!!line&&<Text numberOfLines={lines} style={e.rowLine}>{!!dot&&<Text style={{color:dot}}>● </Text>}{line}</Text>}</View>
   {right}{!!onPress&&!right&&<Image source={menuIcons.chevron} style={e.chevron} accessibilityElementsHidden importantForAccessibility="no"/>}
  </>;
  return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,line].filter(Boolean).join('. ')} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[e.row,!last&&e.rowLineBottom,(pressed||disabled)&&e.pressed]}>{body}</Pressable>

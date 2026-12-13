@@ -1,4 +1,4 @@
-import {L,t} from '../../lib/i18n';
+import {dateText,L,t} from '../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {C,type} from './styles';
@@ -38,7 +38,7 @@ const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из
 // name in the head, the steps as rows with a black line icon and one grey line of what is there, a dot where
 // something is missing. Each step opens its own sheet, its «Сохранить» pinned at the bottom; photos are saved as soon
 // as they change. Removing the place is under «⋯». Same rules as the site (lib/listing-edit.ts).
-export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHall,step,call}:{property:Row;onSave:(body:Row)=>Promise<Row|undefined>;onReview?:(body:Row)=>Promise<unknown>;onRemove?:()=>Promise<unknown>;onClose:()=>void;onOpenHall?:(id:string)=>void|Promise<void>;step?:EditStep|Exclude<Sub,'kind'>|null;call?:(path:string,body:Row)=>Promise<Row>}){
+export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHall,step,call,bookings=[]}:{bookings?:Row[];property:Row;onSave:(body:Row)=>Promise<Row|undefined>;onReview?:(body:Row)=>Promise<unknown>;onRemove?:()=>Promise<unknown>;onClose:()=>void;onOpenHall?:(id:string)=>void|Promise<void>;step?:EditStep|Exclude<Sub,'kind'>|null;call?:(path:string,body:Row)=>Promise<Row>}){
  const [p,setP]=useState(property),[base,setBase]=useState<EditBody>(()=>editBody(property)),[draft,setDraft]=useState<EditBody>(base);
  const [open,setOpen]=useState<EditStep|null>(step&&EDIT_STEPS.some(x=>x.key===step)?step as EditStep:null),[sub,setSub]=useState<Sub|null>(step&&!EDIT_STEPS.some(x=>x.key===step)?step as Sub:null);
  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(''),[held,setHeld]=useState(false),[sent,setSent]=useState(false);
@@ -255,12 +255,16 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   ...(p.id&&!isVenue(base.details.type)?[{key:'calendars' as Sub,icon:'calendar' as MenuIcon,title:t('Календари площадок'),line:t('Airbnb, Booking, Суточно')}]:[]),
  ];
  const rights=!!p.id&&!p.demo_owner;
+ // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
+ const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
+ const aheadText=ahead?t('Есть бронь {when}. Сначала отмените её в «Мои брони», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
   menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
   foot={confirm?<View style={x.confirm}>
    <Text style={x.confirmText}><Text style={x.strong}>{t('Удалить «{title}»?',{title:base.title||t('без названия')})} </Text>{t('Гости больше его не увидят. Если по нему были брони, история броней и оплат сохранится.')}</Text>
+   {!!aheadText&&<EditNote text={aheadText} tone="error"/>}
    {!!removeError&&<EditNote text={removeError} tone="error"/>}
-   <SwipeConfirm key={removeError} label={t('Проведите, чтобы удалить')} disabled={busy} onConfirm={()=>void remove()}/>
+   {!ahead&&<SwipeConfirm key={removeError} label={t('Проведите, чтобы удалить')} disabled={busy} onConfirm={()=>void remove()}/>}
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>
   </View>:undefined}>
   <View>
