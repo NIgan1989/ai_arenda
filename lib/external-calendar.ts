@@ -128,8 +128,9 @@ export async function connectCalendar(service:RentalService,body:Row,config:Oper
  const saved=same?{id:String(same.id)}:await saveCalendarSource(service,{propertyId:body.propertyId,url,provider,label},config) as Row;
  try{const result=await refreshCalendar(service.db,saved.id,config) as Row;return {id:saved.id,label,...result,message:label+' подключён. '+(result.count?'Занятых периодов: '+result.count+'.':'Занятых дат пока нет.')+(result.conflicts?' Есть пересечения с бронями здесь, проверьте их.':'')};}
  catch{
-  // A new source that never loaded holds no dates: it goes, so the home keeps taking requests.
-  if(!same)await service.db.batch([q(service.db,'DELETE FROM external_blocks WHERE source_id=?',saved.id),q(service.db,'DELETE FROM calendar_sources WHERE id=? AND owner_id=? AND last_success IS NULL',saved.id,service.userId)]);
+  // A new source that never loaded holds no dates: it goes, so the home keeps taking requests. Both deletes check that
+  // nothing loaded it meanwhile (a background refresh may have), in one batch.
+  if(!same)await service.db.batch([q(service.db,'DELETE FROM external_blocks WHERE source_id=? AND EXISTS(SELECT 1 FROM calendar_sources WHERE id=? AND owner_id=? AND last_success IS NULL)',saved.id,saved.id,service.userId),q(service.db,'DELETE FROM calendar_sources WHERE id=? AND owner_id=? AND last_success IS NULL',saved.id,service.userId)]);
   throw new DomainError('Календарь '+label+' не загрузился. Проверьте, что ссылка скопирована целиком из раздела экспорта календаря, и попробуйте снова.',422);
  }
 }

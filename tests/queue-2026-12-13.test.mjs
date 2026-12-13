@@ -39,3 +39,17 @@ test('a stale platform calendar says different things to the guest and to the ow
   await assert.rejects(assertCalendarAvailable(f.db,f.property,t,t+3600,'owner'),e=>e.message===CALENDAR_STALE_OWNER);
  }finally{f.db.close();}
 });
+
+// Codex on PR #372: a background refresh that loaded the new source meanwhile keeps its dates and the source.
+test('a failed first connect leaves a source that a refresh loaded meanwhile',async()=>{
+ const {refreshCalendar}=await load('external-calendar');
+ const f=await fixture(),fetch=globalThis.fetch;try{
+  const dt=t=>new Date(t*1000).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),start=Math.floor(Date.now()/1000)+20*86400;
+  const ics=['BEGIN:VCALENDAR','BEGIN:VEVENT','UID:a1','DTSTART:'+dt(start),'DTEND:'+dt(start+86400),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  let first=true;
+  globalThis.fetch=async()=>{if(first){first=false;const id=f.db.raw.prepare('SELECT id FROM calendar_sources ORDER BY created_at DESC LIMIT 1').get().id;globalThis.fetch=async()=>new Response(ics);await refreshCalendar(f.db,id,{});}return new Response(ics);};
+  await assert.rejects(connectCalendar(f.owner,{propertyId:f.property,url:'https://www.airbnb.ru/calendar/ical/2.ics'},{}));
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM calendar_sources WHERE url LIKE '%2.ics'").get().n,1);
+  assert.equal(f.db.raw.prepare('SELECT COUNT(*) n FROM external_blocks').get().n,1);
+ }finally{globalThis.fetch=fetch;f.db.close();}
+});
