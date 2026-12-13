@@ -3,7 +3,7 @@ import React from 'react';
 import {Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {PlaceBar,PropertyListing} from './PropertyListing';
-import {C} from './styles';
+import {C,type} from './styles';
 import {T} from './tokens';
 import type {Row} from './model';
 
@@ -33,5 +33,5 @@ const g=StyleSheet.create({
  close:{width:44,height:44,borderRadius:T.radius.full,alignItems:'center',justifyContent:'center',backgroundColor:C.surfaceAlt},closeText:{fontSize:18,lineHeight:24,color:C.ink,fontWeight:'600'},
  dim:{opacity:0.6},
  body:{padding:16,paddingBottom:24},
- note:{fontSize:13,lineHeight:18,color:C.muted,textAlign:'center',paddingHorizontal:20,paddingBottom:8,backgroundColor:C.surface},
+ note:{...type.caption,color:C.muted,textAlign:'center',paddingHorizontal:20,paddingBottom:8,backgroundColor:C.surface},
 });

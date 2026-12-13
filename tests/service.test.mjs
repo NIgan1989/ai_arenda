@@ -253,7 +253,8 @@ test('date and quote rules include midnight and started daily periods',()=>{
   assert.equal(quote(10000,100,86501),20000);
 });
 test('an incomplete worker application is rejected',async()=>{
-  await assert.rejects(other.saveProfile({name:'Other',contact:'test',city:'Павлодар',roles:['cleaner']}),/районы/);
+  // Q-295: districts and schedule are «Условия» on the map now; experience is still asked.
+  await assert.rejects(other.saveProfile({name:'Other',contact:'test',city:'Павлодар',roles:['cleaner']}),/опыт уборки/);
 });
 test('only owner role creates property; public catalog hides exact address',async()=>{
   const body={title:'Test apartment',city:'Павлодар',district:'Центр',address:'PRIVATE ADDRESS',description:'Test rules',price:10000,rooms:1,capacity:2,cleaningMinutes:90};
