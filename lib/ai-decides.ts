@@ -72,7 +72,8 @@ export async function sweepIdentities(db:D1Database,config:OperationConfig&AICon
  const result={confirmed:0,left:0};
  // Test participants' IDs are confirmed in any mode (Дулат, 2026-12-13): only real ones wait for «ИИ решает».
  const decides=(await reviewPolicy(db)).decides;
- const queue=await identityQueue(db);
+ // Without «ИИ решает» only the test ones are read, so a backlog of real IDs never hides them.
+ const queue=await identityQueue(db,!decides);
  for(const item of queue){
   const userId=String(item.user_id),ai={db,userId:reviewer} as unknown as RentalService;
   if(await isSynthetic(db,userId)){

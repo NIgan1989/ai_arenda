@@ -128,7 +128,7 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
  // «подтверждай тестовые объекты без задержек»): they live in a closed world, so a doubt (the shared test address, an
  // earlier refusal) must not stop the run through every role. What only they can add («fix») still waits for them.
  const synthetic=await isSynthetic(db,review.user_id),auto=policy.auto||synthetic,decides=policy.decides||synthetic;
- if(synthetic&&verdict==='escalate'){verdict='approve';checks.push({key:'synthetic',label:'Тестовый участник',state:'ok',note:'Тестовый участник: одобряется сразу, сомнения не держат заявку'});}
+ if(synthetic&&verdict==='escalate'){verdict=checks.some(c=>c.state==='fix')?'fix':'approve';checks.push({key:'synthetic',label:'Тестовый участник',state:'ok',note:'Тестовый участник: сомнения не держат заявку'});}
  // «ИИ решает сам»: a document attached to the request is looked at by the AI first; a doubtful one goes to a person.
  const docs=decides&&verdict==='approve'?await rightsForAi(db,review,config,looks):{state:'none' as const,notes:[]};
  if(docs.state==='later')return null;
