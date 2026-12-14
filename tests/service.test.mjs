@@ -244,6 +244,13 @@ test('account payment preferences are private, versioned and do not grant admini
   const notifications=(await f.g.roleState('guest')).notifications;assert.equal(notifications.some(n=>n.dedupe==='guest:paid:pref-test'),false);assert.equal(notifications.some(n=>n.dedupe==='guest:confirmed:pref-test'),true);
   const admins=await f.o.listUsers(true,{role:'cleaner'});assert.equal(admins.users.length,1);assert.deepEqual(admins.users[0].roles,['cleaner']);assert.equal(admins.users[0].password,undefined);
   assert.equal((await f.o.listUsers(true,{search:'%'})).users.length,0);
+  // «Настоящие / Тестовые» (2026-12-14): the filter and the counts of both worlds.
+  const all=await f.o.listUsers(true,{});const id=all.users[0].id;
+  f.database.db.prepare('UPDATE profiles SET synthetic=1 WHERE id=?').run(id);
+  const real=await f.o.listUsers(true,{kind:'real'}),fake=await f.o.listUsers(true,{kind:'test'});
+  assert.equal(fake.total,1);assert.equal(fake.users[0].id,id);assert.equal(real.total,all.total-1);assert.equal(real.users.some(u=>u.id===id),false);
+  assert.deepEqual([real.counts.real,real.counts.test],[all.total-1,1]);assert.equal(real.counts.realWeek,all.total-1);
+  await assert.rejects(f.o.listUsers(true,{kind:'fake'}),e=>e.status===400);
  }finally{f.database.db.close();}
 });
 test('date and quote rules include midnight and started daily periods',()=>{

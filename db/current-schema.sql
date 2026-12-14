@@ -124,6 +124,7 @@
 -- migration 0120_public_reviews.sql sha256:d3e6ebe4b7cb2992e36f5e821891510ad7852ec054e4316a8732beb89e5ff762
 -- migration 0121_synthetic_users.sql sha256:ed90e6733af271f895ca9ad10572eb2efa35c8c3901c43aeca62e27e2e474df9
 -- migration 0122_ai_decides.sql sha256:6706005523e4e356c6ad91f03ebaef0d607a224e6afbeb7a45535e968b37d8ab
+-- migration 0123_admin_test_signals.sql sha256:5f17d0db4f0d4b4d6bbaedb5ad7d05e8325dcd2bf17785bd7f46bdda309bf410
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -2733,6 +2734,15 @@ CREATE TRIGGER journey_route_erased AFTER UPDATE OF stopped_at,longitude,latitud
 WHEN NEW.stopped_at IS NOT NULL OR NEW.longitude IS NULL OR NEW.latitude IS NULL
 BEGIN UPDATE journey_sessions SET route=NULL,route_recorded_at=NULL WHERE id=NEW.id; END;
 
+-- trigger notification_admin_test
+CREATE TRIGGER notification_admin_test AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' AND NEW.body NOT LIKE 'Тест · %' AND EXISTS(SELECT 1 FROM (SELECT substr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),1,instr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),':')-1) x) k JOIN profiles u ON u.synthetic=1 AND (u.id=k.x
+   OR u.id=(SELECT owner_id FROM properties WHERE id=k.x)
+   OR u.id=(SELECT p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=k.x)
+   OR u.id=(SELECT owner_id FROM cleaning_jobs WHERE id=k.x)
+   OR u.id=(SELECT user_id FROM participant_reviews WHERE id=k.x))) BEGIN
+ UPDATE notifications SET body='Тест · '||NEW.body WHERE id=NEW.id;
+END;
+
 -- trigger notification_native_push
 CREATE TRIGGER notification_native_push AFTER INSERT ON notifications BEGIN
  INSERT OR IGNORE INTO native_push_deliveries(id,device_id,notification_id,available_at,created_at)
@@ -2743,7 +2753,11 @@ CREATE TRIGGER notification_native_push AFTER INSERT ON notifications BEGIN
 END;
 
 -- trigger notification_native_push_admin
-CREATE TRIGGER notification_native_push_admin AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' AND NEW.dedupe NOT LIKE 'admin:digest:%' BEGIN
+CREATE TRIGGER notification_native_push_admin AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' AND NEW.dedupe NOT LIKE 'admin:digest:%' AND NOT EXISTS(SELECT 1 FROM (SELECT substr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),1,instr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),':')-1) x) k JOIN profiles u ON u.synthetic=1 AND (u.id=k.x
+   OR u.id=(SELECT owner_id FROM properties WHERE id=k.x)
+   OR u.id=(SELECT p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=k.x)
+   OR u.id=(SELECT owner_id FROM cleaning_jobs WHERE id=k.x)
+   OR u.id=(SELECT user_id FROM participant_reviews WHERE id=k.x))) BEGIN
  INSERT OR IGNORE INTO native_push_deliveries(id,device_id,notification_id,available_at,created_at)
  SELECT lower(hex(randomblob(16))),d.id,NEW.id,NEW.created_at,NEW.created_at
  FROM native_push_devices d JOIN auth_mobile_sessions a ON a.hash=d.session_hash AND a.user_id=d.user_id
@@ -2760,7 +2774,11 @@ CREATE TRIGGER notification_outbox AFTER INSERT ON notifications BEGIN
 END;
 
 -- trigger notification_outbox_admin
-CREATE TRIGGER notification_outbox_admin AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' BEGIN
+CREATE TRIGGER notification_outbox_admin AFTER INSERT ON notifications WHEN NEW.dedupe LIKE 'admin:%' AND NOT EXISTS(SELECT 1 FROM (SELECT substr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),1,instr(substr(NEW.dedupe,7+instr(substr(NEW.dedupe,7),':')),':')-1) x) k JOIN profiles u ON u.synthetic=1 AND (u.id=k.x
+   OR u.id=(SELECT owner_id FROM properties WHERE id=k.x)
+   OR u.id=(SELECT p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=k.x)
+   OR u.id=(SELECT owner_id FROM cleaning_jobs WHERE id=k.x)
+   OR u.id=(SELECT user_id FROM participant_reviews WHERE id=k.x))) BEGIN
  INSERT OR IGNORE INTO delivery_outbox(id,notification_id,user_id,role,channel,available_at,created_at)
  SELECT lower(hex(randomblob(16))),NEW.id,NEW.user_id,c.role,'telegram',NEW.created_at,NEW.created_at FROM delivery_channels c
  WHERE c.user_id=NEW.user_id AND c.channel='telegram' AND c.enabled=1 AND c.verified_at IS NOT NULL

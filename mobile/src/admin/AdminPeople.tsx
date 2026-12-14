@@ -38,16 +38,21 @@ function Pages({page,total,limit,onPage}:{page:number;total:number;limit:number;
 // The search, the tab and the page of «Люди» outlive a visit to a person (Q-108, 2026-12-09): after blocking someone the
 // administrator comes back to the same list, not to the first page of everyone.
 type PeopleRole=''|'guest'|'owner'|'cleaner'|'blocked';
-const kept:{role:PeopleRole;search:string;page:number}={role:'',search:'',page:0};
+// «Настоящие» first (2026-12-14): how many real people signed up, without the test participants of «Оживление».
+type PeopleKind='real'|'test'|'';
+const kept:{role:PeopleRole;kind:PeopleKind;search:string;page:number}={role:'',kind:'real',search:'',page:0};
 export function Users({go}:Nav){
- const [role,setRoleNow]=useState<PeopleRole>(kept.role),[search,setSearchNow]=useState(kept.search),[page,setPageNow]=useState(kept.page);
- const setRole=(v:PeopleRole)=>{kept.role=v;setRoleNow(v);},setSearch=(v:string)=>{kept.search=v;setSearchNow(v);},setPage=(v:number)=>{kept.page=v;setPageNow(v);};
+ const [role,setRoleNow]=useState<PeopleRole>(kept.role),[kind,setKindNow]=useState<PeopleKind>(kept.kind),[search,setSearchNow]=useState(kept.search),[page,setPageNow]=useState(kept.page);
+ const setRole=(v:PeopleRole)=>{kept.role=v;setRoleNow(v);},setKind=(v:PeopleKind)=>{kept.kind=v;setKindNow(v);},setSearch=(v:string)=>{kept.search=v;setSearchNow(v);},setPage=(v:number)=>{kept.page=v;setPageNow(v);};
  const blocked=role==='blocked';
- const d=useAdmin(blocked?null:'users?'+new URLSearchParams({role,search,page:String(page)}).toString()),r=useAdmin('restrictions');
+ const d=useAdmin(blocked?null:'users?'+new URLSearchParams({role,kind,search,page:String(page)}).toString()),r=useAdmin('restrictions');
+ const n:Row=d.data?.counts||{};
  const held:Row[]=r.data?.restrictions||[],heldIds=new Set(held.map(x=>x.user_id));
  return <View>
   <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Имя или контакт')}/>
   <Tabs value={role} onChange={v=>{setRole(v);setPage(0);}} items={[['',t('Все')],['guest',t('Гости')],['owner',t('Владельцы')],['cleaner',t('Исполнители')],['blocked',t('Ограничены'),held.length]]}/>
+  {!blocked&&<Tabs value={kind} onChange={v=>{setKind(v);setPage(0);}} items={[['real',t('Настоящие'),n.real],['test',t('Тестовые'),n.test],['',t('Все')]]}/>}
+  {!blocked&&kind==='real'&&!!d.data&&<Text style={[a.note,{marginBottom:8}]}>{t('Новых за сутки: {d} · за неделю: {w}',{d:n.realDay||0,w:n.realWeek||0})}</Text>}
   {blocked?<Group>{held.length?held.map(x=><Line key={x.user_id} icon="lock" dot="red" title={x.name||t('Участник')} note={x.reason} value={x.kind==='blocked'?t('заблокирован'):t('пауза')} onPress={()=>go({id:'user',title:'Участник',param:{id:x.user_id,name:x.name}})}/>):<Line title={t('Ограничений нет')}/>}</Group>
   :!d.data?<Loading error={d.error}/>:<>
    <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{(d.data.users||[]).length?(d.data.users as Row[]).map(u=><Line key={u.id} icon="user" dot={heldIds.has(u.id)?'red':undefined} title={u.name||t('Участник')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),u.city].filter(Boolean).join(' · ')} value={u.property_count?t('жильё: {n}',{n:u.property_count}):u.assignment_count?t('уборок: {n}',{n:u.assignment_count}):u.booking_count?t('броней: {n}',{n:u.booking_count}):undefined} onPress={()=>go({id:'user',title:'Участник',param:u})}/>):<Empty text={t('Никого не нашли')}/>}</Group>

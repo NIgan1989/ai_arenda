@@ -47,7 +47,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const matching=await service.one("SELECT COUNT(*) active,SUM(status='ready') ready FROM matching_requests WHERE status IN ('searching','ready','booking') AND expires_at>unixepoch()");
   return {properties:entries.map(({longitude,latitude,...p})=>({...p,mapKey:'property:'+p.id,location:longitude!==null&&latitude!==null?publicPoint({longitude,latitude,source:'owner'}):null})),matching:{active:matching?.active||0,ready:matching?.ready||0},center:mapCities[entries[0]?.city]||mapCities['Павлодар'],limit:60,...await adminLiveMap(service.db)};
  }
- if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,page:params.page||0});
+ if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0});
  if(route==='reviews'){
   const state=await securityState(service,'guest',true);
   // The AI administrator's checks travel with each request; requests it asks about come first, those waiting on the participant last.
@@ -118,7 +118,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const m=await service.one("SELECT m.data,m.object_key,m.width,m.height FROM media m JOIN property_details d ON d.property_id=? JOIN json_each(d.photos) f ON f.value=m.id WHERE m.id=? AND m.kind='property'",id,photo);
   if(!m)throw new DomainError('Фотография недоступна.',404);return service.mediaBody(m,config.BUCKET);
  }
- if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),signals:await adminSignals(service.db,service.userId)};
+ if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),signals:await adminSignals(service.db,service.userId),testSignals:await adminSignals(service.db,service.userId,undefined,true)};
  if(route==='overview'){
   const [users,properties,bookings,jobs,reviews,issues,reports]=await Promise.all([
    service.one('SELECT SUM(synthetic=0) count,SUM(synthetic=1) test FROM profiles'),service.one("SELECT COUNT(*) count,SUM(p.published=1) published,SUM(p.published=0) drafts,SUM(p.published=1 AND NOT EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id)) unmapped,SUM(p.published=1 AND COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0)=0) without_photos FROM properties p WHERE p.demo_owner IS NULL"),service.one("SELECT COUNT(*) count FROM bookings WHERE status IN ('requested','confirmed')"),service.one("SELECT COUNT(*) count FROM cleaning_jobs WHERE status IN ('open','assigned','in_progress','submitted')"),service.one("SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),service.one("SELECT COUNT(*) count FROM administrator_issues i WHERE i.status<>'resolved' AND (NOT EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id) OR EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id AND t.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=unixepoch() OR t.assigned_to IS NOT NULL)))"),service.one("SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count")
