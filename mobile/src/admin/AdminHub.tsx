@@ -78,10 +78,11 @@ function AdminCode({onVerified}:{onVerified:()=>void}){
 
 function Home({go}:{go:Go}){
  const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting'),idq=useAdmin('identity');
- const [all,setAll]=useState(false);
+ const [all,setAll]=useState(false),[tests,setTests]=useState(false);
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
+ const testSignals:Row[]=w.data?.testSignals||[];
  const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=(idq.data?.queue||[]).filter((x:Row)=>!x.synthetic);
  const now=Date.now()/1000;
  const items:{key:string;at:number;line:React.ReactNode}[]=[
@@ -102,6 +103,10 @@ function Home({go}:{go:Go}){
   </Group>
   {items.length>5&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:items.length})} onPress={()=>setAll(v=>!v)}/>}
   {signals.length>1&&<Link title={t('Убрать все сигналы · {n}',{n:signals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
+  {/* Signals about the test world (0123_admin_test_signals.sql): folded, no push, not counted in «Ждут вас». */}
+  {testSignals.length>0&&<Group space><Line icon="alert" title={t('Сигналы по тестовым · {n}',{n:testSignals.length})} note={t('Без пуша, в «Ждут вас» не входят')} value={tests?t('Свернуть'):t('Показать')} onPress={()=>setTests(v=>!v)}/>
+   {tests&&testSignals.map(x=><Signal key={'t'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>)}</Group>}
+  {tests&&testSignals.length>1&&<Link title={t('Убрать все тестовые сигналы · {n}',{n:testSignals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,test:true})}/>}
   <Said error={w.error}/>
   <Group title={t('Разделы')}>
    <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+ids.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>

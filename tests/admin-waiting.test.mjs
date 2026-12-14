@@ -52,3 +52,26 @@ test('a notice of the administrator goes to the phone once per app and opens «�
   assert.equal(m.title,'AiQonaq · Управление сервисом');assert.equal(m.body,'Гость ждёт заселения.');assert.deepEqual(m.data,{url:'/admin',role:'owner',admin:true,notice:'n1'});
  }finally{f.db.close();}
 });
+
+// «Помечать „Тест“ и без пуша» (2026-12-14, 0123_admin_test_signals.sql): a signal about a booking, a cleaning, a place, a request
+// or a participant of the test world is marked, goes neither to Telegram nor to the phone and is not in «Ждут вас».
+test('a signal about the test world is marked «Тест», sent nowhere and listed apart',async()=>{
+ const f=await fixture();try{
+  const db=f.db,raw=db.raw;
+  raw.prepare("INSERT INTO delivery_channels(user_id,role,channel,address,enabled,verified_at,updated_at) SELECT 'cleaner','cleaner','telegram','1',1,1,1 WHERE NOT EXISTS(SELECT 1 FROM delivery_channels WHERE user_id='cleaner' AND channel='telegram')").run();
+  raw.prepare("UPDATE profiles SET synthetic=1 WHERE id IN ('guest','owner')").run();
+  notice(f,'cleaner','admin:stay-checkout:'+f.booking+':1:cleaner','Гость не выехал.');
+  notice(f,'cleaner','admin:overdue-job:'+f.job.id+':1:cleaner','Уборка просрочена.');
+  notice(f,'cleaner','admin:identity:guest:doc1:cleaner','Удостоверение на проверку.');
+  raw.prepare("UPDATE profiles SET synthetic=0 WHERE id IN ('guest','owner')").run();
+  notice(f,'cleaner','admin:silence-checkout:'+f.booking+':cleaner','Выезд не подтверждён.');
+  const bodies=raw.prepare("SELECT dedupe,body FROM notifications WHERE user_id='cleaner' AND dedupe LIKE 'admin:%' ORDER BY dedupe").all();
+  assert.deepEqual(bodies.map(r=>r.body.startsWith('Тест · ')),[true,true,false,true]);// identity, overdue-job, silence-checkout (real), stay-checkout
+  const sent=raw.prepare("SELECT n.dedupe FROM delivery_outbox o JOIN notifications n ON n.id=o.notification_id WHERE o.user_id='cleaner' AND n.dedupe LIKE 'admin:%'").all().map(r=>r.dedupe);
+  assert.deepEqual(sent,['admin:silence-checkout:'+f.booking+':cleaner']);
+  const w=await adminWaiting(db,'cleaner');assert.equal(w.signals,1);
+  const test=await adminSignals(db,'cleaner',undefined,true);assert.deepEqual(test.map(s=>s.kind).sort(),['overdue-job','stay-checkout']);
+  await adminSignalDone(db,'cleaner',{all:true,test:true});
+  assert.equal((await adminSignals(db,'cleaner',undefined,true)).length,0);assert.equal((await adminWaiting(db,'cleaner')).signals,1);
+ }finally{f.db.close();}
+});

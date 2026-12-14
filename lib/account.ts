@@ -7,8 +7,9 @@ export function accountSettingsInput(body:Record<string,any>){
  return {provider:body.paymentProvider,notifications:body.paymentNotifications?1:0,version:number(body.expectedVersion,'Версия настроек аккаунта',0,1000000)};
 }
 export function userSearchInput(body:Record<string,any>){
- const role=String(body.role||''),search=String(body.search||'').trim();if(role&&!roles.includes(role as any)||search.length>100)throw new DomainError('Проверьте фильтры пользователей.');
+ const role=String(body.role||''),search=String(body.search||'').trim(),kind=String(body.kind||'');if(role&&!roles.includes(role as any)||search.length>100||!['','real','test'].includes(kind))throw new DomainError('Проверьте фильтры пользователей.');
  // D1 refuses a LIKE pattern over 50 bytes (about 24 Cyrillic letters), so the search is a plain instr() and needs no
  // escaping (queue Q-251).
- return {role,search,page:number(body.page??0,'Страница',0,100000),limit:25};
+ // kind: '' everyone, 'real' people only, 'test' the synthetic participants of lib/synthetic.ts (2026-12-14).
+ return {role,search,kind:kind as ''|'real'|'test',page:number(body.page??0,'Страница',0,100000),limit:25};
 }

@@ -13,7 +13,11 @@ export const SIGNAL_DAYS=3;
 const NOT_SIGNALS=['review','identity','issue','issue-urgent','issue-overdue','objection','digest','factor-ok','factor-failed'];
 const notSignal=NOT_SIGNALS.map(()=>"n.dedupe NOT LIKE ?").join(' AND ');
 const notArgs=NOT_SIGNALS.map(k=>'admin:'+k+':%');
-const signalWhere=`n.user_id=? AND n.dedupe LIKE 'admin:%' AND n.created_at>? AND ${notSignal} AND NOT EXISTS(SELECT 1 FROM admin_signal_done d WHERE d.user_id=n.user_id AND d.notification_id=n.id)`;
+// A signal about the test world (0123_admin_test_signals.sql) starts with «Тест · »: it came with no push and is not in «Ждут вас»,
+// it has its own folded list under it.
+export const TEST_MARK='Тест · ';
+const signalBase=`n.user_id=? AND n.dedupe LIKE 'admin:%' AND n.created_at>? AND ${notSignal} AND NOT EXISTS(SELECT 1 FROM admin_signal_done d WHERE d.user_id=n.user_id AND d.notification_id=n.id)`;
+const signalWhere=signalBase+` AND n.body NOT LIKE '${TEST_MARK}%'`,testWhere=signalBase+` AND n.body LIKE '${TEST_MARK}%'`;
 const signalArgs=(userId:string,now:number)=>[userId,now-SIGNAL_DAYS*86400,...notArgs];
 // A charge is «started» for the few seconds the bank needs; one older than 15 minutes waits for the administrator.
 export const STUCK_CHARGE=900;
@@ -34,15 +38,15 @@ export async function adminWaiting(db:D1Database,userId:string,now=epoch()){
 }
 
 // The signals themselves, newest first: the notice's own words and its kind (silence-checkin, overdue-job…).
-export async function adminSignals(db:D1Database,userId:string,now=epoch()){
- const list=await rows(db,`SELECT n.id,n.body,n.dedupe,n.created_at FROM notifications n WHERE ${signalWhere} ORDER BY n.created_at DESC LIMIT 30`,...signalArgs(userId,now));
+export async function adminSignals(db:D1Database,userId:string,now=epoch(),test=false){
+ const list=await rows(db,`SELECT n.id,n.body,n.dedupe,n.created_at FROM notifications n WHERE ${test?testWhere:signalWhere} ORDER BY n.created_at DESC LIMIT 30`,...signalArgs(userId,now));
  return list.map((n:Row)=>({id:n.id,body:String(n.body||''),kind:String(n.dedupe).split(':')[1]||'',created_at:n.created_at}));
 }
 // «Понятно»: one signal, or all of them at once. Only the administrator's own notices.
 export async function adminSignalDone(db:D1Database,userId:string,body:Row){
  const at=epoch();
  if(body.all===true){
-  await q(db,`INSERT OR IGNORE INTO admin_signal_done(user_id,notification_id,done_at) SELECT n.user_id,n.id,? FROM notifications n WHERE ${signalWhere}`,at,...signalArgs(userId,at)).run();
+  await q(db,`INSERT OR IGNORE INTO admin_signal_done(user_id,notification_id,done_at) SELECT n.user_id,n.id,? FROM notifications n WHERE ${body.test===true?testWhere:signalWhere}`,at,...signalArgs(userId,at)).run();
   return {message:'Сигналы убраны.'};
  }
  const id=String(body.id||'');if(!/^[A-Za-z0-9-]{1,80}$/.test(id))throw new DomainError('Сигнал не найден.',404);

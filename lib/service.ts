@@ -364,11 +364,15 @@ export class RentalService {
   }
   async listUsers(platformAdmin:boolean,body:Row={}){
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
-    const {role,search,page,limit}=userSearchInput(body),where="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0)",args=[role,role,search,search,search];
-    const total=await this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...args);
+    const {role,search,kind,page,limit}=userSearchInput(body),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0)",args=[role,role,search,search,search];
+    // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
+    const where=base+(kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':''),now=Math.floor(Date.now()/1000);
+    const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...args),
+      this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
     const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...args,limit,page*limit);
-    await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,page})).run();
-    return {users:users.map(p=>({...p,roles:JSON.parse(p.roles)})),total:total?.count||0,page,limit};
+    await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,kind,page})).run();
+    const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0};
+    return {users:users.map(p=>({...p,roles:JSON.parse(p.roles)})),total:total?.count||0,counts,page,limit};
   }
   async authorizeWorkspace(value:unknown,path:string,body:Row={}){
     const role=parseRole(value);await this.requireRole(role);
