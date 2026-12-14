@@ -56,13 +56,18 @@ export function CheckinPhotos({bookingId,count,venue=false}:{bookingId:string;co
 
 // The owner after checkout: «Всё хорошо» in one tap, or what was wrong with photos.
 // The executor's photos taken before cleaning are counted in by themselves; damage they photographed opens the issues at once.
-export function StayHandover({bookingId,kind,cleanerPhotos,cleanerDamage,checkinPhotos,busy,onSubmit}:{bookingId:string;kind?:string;cleanerPhotos:number;cleanerDamage:number;checkinPhotos:number;busy:boolean;onSubmit:(body:{verdict:'ok'|'issues';issues?:string[];note?:string})=>void}){
- const [issuesOpen,setIssuesOpen]=useState(cleanerDamage>0),[picked,setPicked]=useState<string[]>(cleanerDamage>0?['damage']:[]),[note,setNote]=useState(''),[photos,setPhotos]=useState(0);
+// Q-319: what the cleaner said about this home after the stay (their appeal or the remark in the report) is read here,
+// where the deposit is decided; damage they named opens the issues the same way as their photos of it.
+export const DAMAGE_WORDS=/полом|слома|сломан|разбит|трещин|ущерб|поврежд|течёт|течет|протека|пятн|порва|прожж|пропал/i;
+export function StayHandover({bookingId,kind,cleanerPhotos,cleanerDamage,cleanerNote='',checkinPhotos,busy,onSubmit}:{bookingId:string;kind?:string;cleanerPhotos:number;cleanerDamage:number;cleanerNote?:string;checkinPhotos:number;busy:boolean;onSubmit:(body:{verdict:'ok'|'issues';issues?:string[];note?:string})=>void}){
+ const damaged=cleanerDamage>0||DAMAGE_WORDS.test(cleanerNote);
+ const [issuesOpen,setIssuesOpen]=useState(damaged),[picked,setPicked]=useState<string[]>(damaged?['damage']:[]),[note,setNote]=useState(''),[photos,setPhotos]=useState(0);
  const flip=(code:string)=>setPicked(list=>list.includes(code)?list.filter(c=>c!==code):[...list,code]);
  const ready=picked.length>0&&(!!note.trim()||photos>0||cleanerPhotos>0),w=stayWords(kind),venue=w!==stayWords();
  return <View style={[s.card,{gap:12}]}>
   <Text style={s.eventTitle}>{venue?(w===stayWords('banya')?t('Как гости оставили баню?'):w===stayWords('banquet')?t('Как гости оставили зал?'):t('Как гости оставили место?')):t('Как гость оставил жильё?')}</Text>
   {checkinPhotos>0&&<StayPhotos bookingId={bookingId} phase="checkin" role="owner" readOnly/>}
+  {!!cleanerNote&&<View style={h.said}><Text style={[s.meta,{fontWeight:'600',color:damaged?C.danger:C.ink}]}>{t('Исполнитель сообщил')}</Text><Text style={s.text}>{cleanerNote.split('\n')[0].slice(0,300)}</Text></View>}
   <Text style={s.meta}>{[cleanerPhotos?t('Фото исполнителя до уборки: {cleanerPhotos}, приложатся сами',{cleanerPhotos}):'',cleanerDamage?t('исполнитель снял повреждения'):'',checkinPhotos?(venue?t('гость снял помещение в начале: '):t('гость снял жильё при заселении: '))+checkinPhotos:''].filter(Boolean).join(' · ')||(venue?t('Не отметите за двое суток, бронь засчитается без замечаний.'):t('Не отметите за двое суток — проживание засчитается без замечаний.'))}</Text>
   {!issuesOpen&&<View style={{gap:8}}>{button(t('Всё хорошо'),()=>onSubmit({verdict:'ok'}),busy)}{button(t('Есть замечания'),()=>setIssuesOpen(true),busy,true)}</View>}
   {issuesOpen&&<>
@@ -96,6 +101,7 @@ export function handoverLine(h:Handover|null|undefined,silent:boolean,guest=fals
 }
 
 const h=StyleSheet.create({
+ said:{gap:2,padding:12,borderRadius:12,backgroundColor:C.surfaceAlt},
  row:{flexDirection:'row',gap:8},grow:{flex:1},pressed:{opacity:.85},
  grid:{flexDirection:'row',flexWrap:'wrap',gap:8},thumb:{width:72,height:72,borderRadius:12},
  add:{borderWidth:1,borderStyle:'dashed',borderColor:C.lineStrong,alignItems:'center',justifyContent:'center',gap:2},addIcon:{width:20,height:20,tintColor:C.ink},addText:{fontSize:12,lineHeight:16,color:C.ink,fontWeight:'600'},view:{width:104,height:104,borderRadius:12},

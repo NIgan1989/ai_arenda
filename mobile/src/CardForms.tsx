@@ -1,6 +1,7 @@
 import {t} from '../../lib/i18n';
 import React,{useState} from 'react';
-import {Text,TextInput,View} from 'react-native';
+import {Pressable,Text,TextInput,View} from 'react-native';
+import {JOB_PROBLEMS} from './JobProblem';
 import {SwipeConfirm} from './SwipeConfirm';
 import {SheetPane} from './PopSheet';
 import {money} from './model';
@@ -10,10 +11,14 @@ import {s,C} from './styles';
 // of its own over the card (as «Создать уборку», PR #281), the words typed in one field, the send by a swipe.
 
 // «Есть проблема»: what happened, to the other side of the booking or the cleaning; the AI administrator follows the answer.
-export function IssueForm({lead,busy,onSubmit}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void}){
- const [text,setText]=useState('');
- return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||text.trim().length<3} onConfirm={()=>onSubmit(text.trim())}/>}>
+// preset: the start of the text (a quick problem that still needs words, Q-321); choices: the cleaner's quick list before
+// the start too, a tap puts its text in the field (Q-323). A prefix alone is not a message.
+export function IssueForm({lead,busy,onSubmit,preset='',choices=false}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean}){
+ const [text,setText]=useState(preset);
+ const own=text.trim(),bare=JOB_PROBLEMS.some(p=>p.ask&&own===p.issue.trim());
+ return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit(own)}/>}>
   <Text style={s.text}>{lead}</Text>
+  {choices&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{JOB_PROBLEMS.map(p=><Pressable key={p.key} accessibilityRole="button" accessibilityLabel={t(p.title)} disabled={busy} onPress={()=>setText(p.issue)} style={[s.chip,text===p.issue&&{borderColor:C.ink}]}><Text style={s.chipText}>{t(p.title)}</Text></Pressable>)}</View>}
   <TextInput accessibilityLabel={t('Что случилось?')} placeholder={t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
  </SheetPane>;
 }

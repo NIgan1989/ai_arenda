@@ -53,7 +53,10 @@ export async function decideOffer(service:RentalService,body:Row){
    q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,owner_id,'Постоянный исполнитель '||(SELECT name FROM profiles WHERE id=?)||' принял уборку «'||(SELECT title FROM properties WHERE id=cleaning_jobs.property_id)||'» и назначен на неё. Ничего делать не нужно.',?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND version=?",uuid(),service.userId,'owner:regular-assigned:'+offer.job_id+':'+offer.job_version,at,offer.job_id,service.userId,offer.job_version+1)
   ]:[])
  ]);
- if(!result[0].meta.changes)throw new DomainError('Условия изменились или у вас пересекается другая работа.',409);
+ if(!result[0].meta.changes){
+  if(await one(service.db,"SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away'",service.userId))throw new DomainError('Включите «На линии», чтобы согласиться.',409);
+  throw new DomainError('Условия изменились или у вас пересекается другая работа.',409);
+ }
  await answered(service.db,offer.id).run();
  if(regular&&result[3]?.meta.changes)return {message:'Уборка ваша. Адрес и контакт владельца в задании.',assigned:true};
  // Not pinned: the owner agrees the cleaner (lib/administrator-runtime.ts proposes and, with «auto_assign», assigns).

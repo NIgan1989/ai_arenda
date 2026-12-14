@@ -67,3 +67,9 @@ test('a cleaning the AI has just accepted shows as a result on a calm pin only',
   assert.deepEqual(withAiResult({label: 'Гость живёт', tone: 'booked'}, 'accepted'), {label: 'Гость живёт', tone: 'booked'});
   assert.deepEqual(withAiResult({label: '20 тыс', tone: 'home'}, 'confirmed'), {label: '20 тыс', tone: 'home'});
 });
+
+test('a guest who checked in before the start is inside, not «Заезд» (Q-309)', () => {
+  const b = {kind: 'booking', propertyId: 'p1', status: 'confirmed', start: now + 540, end: at(14), checkedIn: true};
+  assert.deepEqual(ownerPin(flat, [b], now), {label: 'Гость до 14:00', tone: 'booking'});
+  assert.equal(ownerPin(flat, [{...b, checkedIn: false}], now).label, 'Заезд 10:09');
+});

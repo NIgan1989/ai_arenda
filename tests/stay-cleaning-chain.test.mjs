@@ -167,6 +167,24 @@ test('a cleaner who has not started is asked at the start and replaced 45 minute
  }finally{f.db.close();}
 });
 
+test('a cleaner who reported «не могу попасть» is neither asked nor taken off; the owner hears why (Q-318)',async()=>{
+ const f=await fixture();try{
+  endedStay(f,LATE_ASK+60);
+  f.db.raw.prepare("UPDATE bookings SET status='completed' WHERE id=?").run(f.booking);
+  f.db.raw.prepare('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=?').run(now()-LATE_ASK-60,f.booking);
+  const j=job(f);
+  f.db.raw.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,created_at) VALUES ('iss-q318','owner',?,'job',?,'cleaner','cleaner','owner','owner','Не могу попасть в жильё: код сейфа не подходит',?)").run(f.property,j.id,now()-600);
+  const r=await sweepOverdueJobs(f.db,{});assert.equal(r.reminded,0);assert.equal(r.held,1);
+  assert.equal(note(f,'cleaner','cleaner:late-start:%'),undefined);
+  assert.match(note(f,'owner','owner:late-held:%').body,/код сейфа не подходит/);
+  const back=LATE_RELEASE+60;
+  f.db.raw.prepare('UPDATE cleaning_jobs SET start=?,end=? WHERE id=?').run(now()-back,now()-back+5400,f.job.id);
+  f.db.raw.prepare('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=?').run(now()-back,f.booking);
+  assert.equal((await sweepOverdueJobs(f.db,{})).released,0);
+  assert.equal(job(f).assigned_to,'cleaner');
+ }finally{f.db.close();}
+});
+
 test('«Опаздываю» moves the cleaning by half an hour once and stops the replacement clock',async()=>{
  const f=await fixture();try{
   endedStay(f,LATE_ASK+60);
@@ -211,5 +229,16 @@ test('a short cleaning is still replaced 45 minutes after its start, though its 
   f.db.raw.prepare('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=?').run(now()-back,f.booking);
   assert.equal((await sweepOverdueJobs(f.db,{})).released,1);
   const j=job(f);assert.equal(j.status,'open');assert.equal(j.assigned_to,null);
+ }finally{f.db.close();}
+});
+
+test('the owner reads everything the cleaner said about the home after the stay, a later damage report included (Q-319)',async()=>{
+ const f=await fixture();try{
+  const j=job(f);
+  f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to='cleaner',status='completed',report='Разбито зеркало в ванной',submitted_at=? WHERE id=?").run(now(),j.id);
+  f.db.raw.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,status,created_at) VALUES ('iss-q319','owner',?,'job',?,'cleaner','cleaner','owner','owner','Не могу попасть в жильё: нет ключей','resolved',?)").run(f.property,j.id,now()-3600);
+  const b=(await f.owner.state()).bookings.find(x=>x.id===f.booking);
+  assert.match(b.cleaner_note,/нет ключей/);assert.match(b.cleaner_note,/Разбито зеркало/);
+  assert.equal((await f.guest.state()).bookings.find(x=>x.id===f.booking)?.cleaner_note??null,null);
  }finally{f.db.close();}
 });

@@ -690,7 +690,11 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  const uid=String(data.user?.id||''),waits=ownerWaiting(data,uid,clock);
  const asks:Row[]=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='requested'&&b.expires_at>clock),replies=ownerResponses(data,uid,clock);
  const booked=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&ownerRequestTab(b,uid,clock)==='booked').length;
- const waiting=offers.length+waits,target=flat||(flats.length===1?flats[0]:undefined);
+ // Q-310: «Ждут вас: N» counts the rows of «Нужны вы»: one row per cleaning with responses (not per response), and a
+ // deal that already has its own row (a request, a guest's change, responses) is not counted again from the day's threads.
+ const changed=new Set((data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='confirmed'&&(b.changes||[]).some((c:Row)=>c.status==='pending'&&c.proposer_role==='guest'&&Number(c.expires_at)>clock)).map((b:Row)=>String(b.id)));
+ const ownRows=day.yours.filter((y:Row)=>!(y.kind==='booking'&&(asks.some(b=>b.id===y.id)||changed.has(String(y.id))))&&!(y.kind==='job'&&replies.some(r=>r.job.id===y.id))).length;
+ const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.length,target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.
  const cleanings:Row[]=(data.jobs||[]).filter((j:Row)=>j.owner_id===uid&&['open','assigned','in_progress','submitted'].includes(j.status)&&(j.status!=='open'||Number(j.end)>clock)).sort((a:Row,b:Row)=>Number(a.start)-Number(b.start)).slice(0,6);
@@ -701,7 +705,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  const placeLeft=(p:Row):SwipeAction[]=>[listed(p)?{key:'share',label:tr('Поделиться'),icon:'share',tone:'ink',onPress:()=>void shareStay(p,API_URL)}:{key:'edit',label:tr('Изменить'),icon:'edit',tone:'grey',onPress:()=>{setDrop('');onEdit?.(p.id,null);}}];
  // Under the plate: the owner's places and nothing else. A row flies to the place and opens its card, the same one as its pin.
  const dropped=!plate||drop!=='places'?null:<>{plate.places.length>1&&<PlateRow blank="⌂" strong={!plate.selected} mark={!plate.selected} title={tr('Все объекты')} note={flats.length+' '+plural(flats.length,'объект','объекта','объектов')} onPress={go(()=>plate.onPick(''))}/>}{plate.places.map(p=>{const own=flats.find(f=>'property:'+f.id===p.id);return <SwipeRow key={p.id} id={p.id} open={swiped} onOpen={setSwiped} bg={C.surface} size={104} left={own?placeLeft(own):[]} right={own?placeRight(own):[]}><PlateRow photo={p.photo||null} strong={plate.selected===p.id} mark={plate.selected===p.id} title={p.title} note={p.state} dot={p.dot} onPress={go(()=>{plate.onPick(p.id);expand(1);})}/></SwipeRow>;})}{!flats.length&&<Text style={h.note}>{tr('Объектов пока нет.')}</Text>}<IconRow icon="plus" title={tr('Добавить объект')} onPress={go(()=>onOpenPage('add-property'))}/></>;
- const plateLine=door?tr('Гость не может заселиться'):offers[0]?tr('Заявка ждёт · {t}',{t:timeLeft(offers[0].expires_at-now)}):waiting+day.yours.filter((y:Row)=>!(y.kind==='booking'&&asks.some(b=>b.id===y.id))).length>0?tr('Ждут вас: {n}',{n:waiting+day.yours.filter((y:Row)=>!(y.kind==='booking'&&asks.some(b=>b.id===y.id))).length}):plate?.line||'';
+ const plateLine=door?tr('Гость не может заселиться'):offers[0]?tr('Заявка ждёт · {t}',{t:timeLeft(offers[0].expires_at-now)}):waiting+ownRows>0?tr('Ждут вас: {n}',{n:waiting+ownRows}):plate?.line||'';
  const inset=useContext(PlateInset);
  useEffect(()=>{if(!plate||!setTop)return;setTop(<><OwnerPlate inset={inset} title={plate.title} line={plateLine} alert={waiting>0||!!door||plateLine!==plate.line} caret={plate.caret} drop={drop} onDrop={d=>{setSwiped('');setDrop(d);}} right={plate.chats}>{dropped}</OwnerPlate><GuestPreview property={preview} onClose={()=>setPreview(null)} onShare={preview&&listed(preview)?()=>void shareStay(preview,API_URL):undefined}/></>);},
   [swiped,preview,inset,plate?.title,plate?.line,plateLine,plate?.selected,plate?.chats,plate?.places.map(p=>p.id+p.state).join(),waiting,drop,mapData?.properties?.length]);

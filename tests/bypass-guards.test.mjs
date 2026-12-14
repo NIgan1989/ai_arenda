@@ -134,3 +134,16 @@ test('the administrator sees who looks like dealing outside the service and warn
   assert.equal((await bypassWatch(f.db)).some(p=>p.userId==='cleaner'),false,'a blocked account leaves the list');
  }finally{f.db.close();}
 });
+test('«Не на линии» answers open personal offers with «нет», and a late swipe says why (Q-322)',async()=>{
+ const {decideOffer}=await load('dispatch');
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE cleaning_jobs SET status='open',assigned_to=NULL,start=?,end=? WHERE id=?").run(now()+7200,now()+12600,f.job.id);
+  const j=f.db.raw.prepare('SELECT * FROM cleaning_jobs WHERE id=?').get(f.job.id);
+  f.db.raw.prepare("INSERT INTO cleaning_offers(id,job_id,worker_id,job_version,start,end,fee,created_at,expires_at) VALUES ('off-q322',?,'cleaner',?,?,?,?,?,?)").run(j.id,j.version,j.start,j.end,j.fee,now(),now()+600);
+  const p=await f.cleaner.profile(),body={name:p.name,contact:p.contact,city:p.city,districts:p.districts,experience:p.experience||'Опыт 3 года',availability:p.availability,avatarId:p.avatar_id,expectedVersion:p.profile_version};
+  await f.cleaner.editProfile({...body,workStatus:'away'});
+  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE id='off-q322'").get().status,'declined');
+  f.db.raw.prepare("UPDATE cleaning_offers SET status='offered',decided_at=NULL WHERE id='off-q322'").run();
+  await assert.rejects(decideOffer(f.cleaner,{id:'off-q322',action:'accept'}),e=>e.status===409&&/На линии/.test(e.message));
+ }finally{f.db.close();}
+});
