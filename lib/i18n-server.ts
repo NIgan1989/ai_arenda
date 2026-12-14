@@ -836,6 +836,8 @@ export const SERVER:Words={
  'Жалоба отправлена исполнителю. ИИ-администратор следит за ответом и подключит администратора сервиса, если вы не договоритесь.':['Шағым орындаушыға жіберілді. ЖИ-әкімші жауапты қадағалайды және келісе алмасаңыз, сервис әкімшісін қосады.','The complaint was sent to the cleaner. The AI administrator watches for the answer and will bring in the service administrator if you do not agree.'],
  'Дополнение записано в открытое обращение. Статус работы не изменён.':['Толықтыру ашық өтінішке жазылды. Жұмыс күйі өзгерген жоқ.','The addition is recorded in the open request. The work status did not change.'],
  'Обращение записано в уведомлениях. Статус работы не изменён.':['Өтініш хабарламаларда жазылды. Жұмыс күйі өзгерген жоқ.','The request is recorded in notifications. The work status did not change.'],
+ 'Дополнение записано в открытое обращение. ИИ-администратор проследит за ответом.':['Толықтыру ашық өтінішке жазылды. ЖИ-әкімші жауапты қадағалайды.','The addition is recorded in the open request. The AI administrator will follow the answer.'],
+ 'Сообщение отправлено. ИИ-администратор проследит за ответом.':['Хабар жіберілді. ЖИ-әкімші жауапты қадағалайды.','The message was sent. The AI administrator will follow the answer.'],
  'Нет доступа к этому действию.':['Бұл әрекетке рұқсат жоқ.','No access to this action.'],
  'Передача данных отозвана. Поиск и формы доступны.':['Деректерді беру тоқтатылды. Іздеу мен пішіндер қолжетімді.','Data sharing is revoked. Search and forms are available.'],
  'Учебные данные уже добавлены. Они видны только вам.':['Оқу деректері қосылып қойған. Оларды тек сіз көресіз.','Training data is already added. Only you can see it.'],

@@ -73,15 +73,27 @@ async function sweepUnclaimed(db:D1Database,at:number,result:Row){
 // start and no «Опаздываю», the AI gives the cleaning to someone else (the owner can switch that off in
 // «Автопилот: решения и сроки»). «Опаздываю» moves the start by half an hour, so the clock starts over by itself.
 export const LATE_ASK=900,LATE_RELEASE=2700;
+// The newest open appeal the assigned cleaner raised about this job (lib/service.ts issueWrite).
+const HELD="(SELECT i.description FROM administrator_issues i WHERE i.entity_kind='job' AND i.entity_id=j.id AND i.opened_by=j.assigned_to AND i.status='open' ORDER BY i.created_at DESC LIMIT 1)";
+const heldNotice=(db:D1Database,j:Row,title:string,start:number,at:number)=>notice(db,j.owner_id,j.issue
+ ?'ИИ-администратор: исполнитель не может начать уборку «'+title+'»: '+String(j.issue).split('\n')[0].slice(0,300)+' Ответьте ему в карточке уборки. Снять исполнителя можете только вы.'
+ :'ИИ-администратор: исполнитель на месте «'+title+'» с '+clockOf(Number(j.arrived_at))+', но уборку ещё не начал. Свяжитесь с ним в карточке уборки.','owner:late-held:'+j.id+':'+start,at);
 const clockOf=(at:number)=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(at*1000));
 async function sweepLateStart(db:D1Database,at:number,result:Row){
  // The clock runs from the latest of: the planned start, the guest's confirmed checkout, the last change of the job
  // (an assignment made after the start counts from the assignment, not from the start). A short cleaning stays on this
  // clock after its window ends, so the 45-minute promise holds; an hour past it the end-based sweep below takes over.
  const since="MAX(j.start,COALESCE((SELECT t.actual_checkout FROM booking_terms t WHERE t.booking_id=j.booking_id),0),COALESCE((SELECT MAX(a.created_at) FROM audit_events a WHERE a.entity_id=j.id),0))";
- const list=await rows(db,`SELECT j.*,p.title,p.cleaning_minutes,${since} since FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status='assigned' AND j.assigned_to IS NOT NULL AND ${since}>? AND j.start<=? AND ${since}<=? AND (j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) ORDER BY j.start LIMIT 50`,at-LATE_RELEASE-3600,at-LATE_ASK,at-LATE_ASK);
+ const list=await rows(db,`SELECT j.*,p.title,p.cleaning_minutes,${since} since,${HELD} issue FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status='assigned' AND j.assigned_to IS NOT NULL AND ${since}>? AND j.start<=? AND ${since}<=? AND (j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) ORDER BY j.start LIMIT 50`,at-LATE_RELEASE-3600,at-LATE_ASK,at-LATE_ASK);
  for(const j of list){
   const title=j.title||'жильё',start=Number(j.since),rule=await ruleFor(db,j.owner_id,'overdue_job');
+  // The cleaner is at the door or told what stops them («Не могу попасть в жильё…»): they have answered, so the AI
+  // neither asks «Вы в пути?» nor takes the job away (Q-318). The owner hears what the cleaner said, once; only the owner
+  // can give the job to someone else.
+  if(j.issue||j.arrived_at){
+   if((await db.batch([heldNotice(db,j,title,start,at)]))[0].meta.changes)result.held++;
+   continue;
+  }
   if(at>=start+LATE_RELEASE&&rule.on){
    const window=await releaseWindow(db,j,at);
    if(window){
@@ -99,10 +111,10 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
  }
 }
 export async function sweepOverdueJobs(db:D1Database,config:OperationConfig&{PLATFORM_ADMIN_IDS?:string}={}){
- const at=epoch(),result={reminded:0,warned:0,released:0,escalated:0,reposted:0,unclaimed:0},list=admins(config);
+ const at=epoch(),result={reminded:0,warned:0,released:0,escalated:0,reposted:0,unclaimed:0,held:0},list=admins(config);
  await sweepUnclaimed(db,at,result);
  await sweepLateStart(db,at,result);
- const late=await rows(db,"SELECT j.*,p.title,p.cleaning_minutes,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) vacant FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status IN ('assigned','in_progress') AND j.assigned_to IS NOT NULL AND (j.overdue_step=0 AND j.end<=? OR j.overdue_step=1 AND j.end<=? OR j.overdue_step=2 AND j.status='in_progress' AND j.end<=?) ORDER BY j.end LIMIT 50",at,at-SILENT_MIN,at-OVERDUE_ESCALATE);
+ const late=await rows(db,"SELECT j.*,p.title,p.cleaning_minutes,"+HELD+" issue,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) vacant FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status IN ('assigned','in_progress') AND j.assigned_to IS NOT NULL AND (j.overdue_step=0 AND j.end<=? OR j.overdue_step=1 AND j.end<=? OR j.overdue_step=2 AND j.status='in_progress' AND j.end<=?) ORDER BY j.end LIMIT 50",at,at-SILENT_MIN,at-OVERDUE_ESCALATE);
  for(const j of late){
   const title=j.title||'жильё',step=Number(j.overdue_step)||0,started=j.status==='in_progress',mark=(to:number)=>q(db,'UPDATE cleaning_jobs SET overdue_step=? WHERE id=? AND overdue_step=? AND end=?',to,j.id,step,j.end);
   if(step<1){
@@ -115,7 +127,7 @@ export async function sweepOverdueJobs(db:D1Database,config:OperationConfig&{PLA
   if(rule&&at-j.end>=rule.minutes*60){
    // The cleaner never started although the flat is free: the AI does not wait for the owner and looks for someone else,
    // unless the owner switched this off in «Автопилот: решения и сроки».
-   const window=rule.on&&!started&&j.vacant?await releaseWindow(db,j,at):null;
+   const window=rule.on&&!started&&j.vacant&&!j.issue&&!j.arrived_at?await releaseWindow(db,j,at):null;
    if(window){
     const r=await db.batch([...releaseStatements(db,j,window,at,'removed'),
      q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.assigned_to,'ИИ-администратор снял вас с уборки «'+title+'»: работа не начата в срок.','cleaner:overdue-released:'+j.id+':'+j.end,at,j.id),

@@ -200,7 +200,12 @@ export class RentalService {
     const revision=id(),r=await this.db.batch([
       this.query('INSERT INTO profile_details VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET avatar_id=excluded.avatar_id,work_status=excluded.work_status,version=excluded.version,revision=excluded.revision,updated_at=excluded.updated_at WHERE profile_details.version=?',this.userId,avatar,body.workStatus,version+1,revision,now(),version),
       this.query('UPDATE profiles SET name=?,contact=?,city=?,districts=?,experience=?,availability=? WHERE id=? AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)',name,contact,city,districts,experience,availability,this.userId,this.userId,revision),
-      this.query('INSERT INTO profile_preferences SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?) ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio,languages=excluded.languages,avatar_visibility=excluded.avatar_visibility,show_presence=excluded.show_presence,show_receipts=excluded.show_receipts',this.userId,bio,languages,visibility,presence,receipts,this.userId,revision)
+      this.query('INSERT INTO profile_preferences SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?) ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio,languages=excluded.languages,avatar_visibility=excluded.avatar_visibility,show_presence=excluded.show_presence,show_receipts=excluded.show_receipts',this.userId,bio,languages,visibility,presence,receipts,this.userId,revision),
+      // «Не на линии» answers the open personal offers with «нет», so they go to the next cleaner at once instead of
+      // waiting out their ten minutes with a swipe that can only fail (Q-322).
+      ...(body.workStatus==='away'?[
+        this.query("UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE worker_id=? AND status='offered') AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",this.userId,this.userId,this.userId,revision),
+        this.query("UPDATE cleaning_offers SET status='declined',decided_at=? WHERE worker_id=? AND status='offered' AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",now(),this.userId,this.userId,revision)]:[])
     ]);
     if(!r[0].meta.changes)throw new DomainError('Профиль уже изменился. Обновите форму.',409);
     await this.audit(this.userId,'profile.form_updated').run();return {message:'Профиль сохранён.'};
@@ -597,6 +602,7 @@ export class RentalService {
         (SELECT COUNT(*) FROM stay_photos f WHERE f.booking_id=b.id AND f.phase='handover' AND EXISTS(SELECT 1 FROM stay_handovers x WHERE x.booking_id=b.id)) handover_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase IN ('before','damage')) ELSE 0 END cleaner_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase='damage') ELSE 0 END cleaner_damage,
+        CASE WHEN p.owner_id=? THEN COALESCE((SELECT i.description FROM administrator_issues i JOIN cleaning_jobs j ON j.id=i.entity_id WHERE i.entity_kind='job' AND i.opened_role='cleaner' AND j.booking_id=b.id ORDER BY i.created_at DESC LIMIT 1),(SELECT j.report FROM cleaning_jobs j WHERE j.booking_id=b.id AND j.status IN ('submitted','completed') AND j.report<>'' AND j.report<>'Всё сделано по чек-листу, замечаний нет.' ORDER BY j.submitted_at DESC LIMIT 1)) ELSE NULL END cleaner_note,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND ${PHONE_OPEN_SQL}) THEN o.contact ELSE NULL END owner_contact,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=p.owner_id AND d.phone<>'') ELSE NULL END owner_pay_row,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'locked_at',locked_at) FROM booking_payouts x WHERE x.booking_id=b.id) ELSE NULL END locked_pay_row,
@@ -605,7 +611,7 @@ export class RentalService {
         CASE WHEN p.owner_id=? THEN (SELECT json_object('level',level,'score',score,'reasons',reasons,'deposit_advice',deposit_advice,'phone_verified',phone_verified,'held',held) FROM booking_risks WHERE booking_id=b.id) ELSE NULL END risk_row,
         CASE WHEN b.status='cancelled' AND EXISTS(SELECT 1 FROM platform_commissions pc WHERE pc.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.entity_id=b.id AND a.action LIKE 'stay.checked:%') THEN 1 ELSE 0 END stay_check
         FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN profiles g ON g.id=b.guest_id
-        WHERE b.guest_id=? OR p.owner_id=? ORDER BY b.start DESC`, ...Array(16).fill(this.userId)),
+        WHERE b.guest_id=? OR p.owner_id=? ORDER BY b.start DESC`, ...Array(17).fill(this.userId)),
       this.all(`SELECT j.*,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=COALESCE(j.assigned_to,?)) regular,CASE WHEN j.owner_id=? OR j.assigned_to=? THEN (SELECT status FROM cleaning_holds h WHERE h.job_id=j.id AND h.cleaner_id=j.assigned_to AND h.status<>'returned') END guarantee,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM booking_terms t WHERE t.booking_id=j.booking_id AND t.actual_checkout IS NOT NULL)) checkout_confirmed,COALESCE((SELECT require_photos FROM operation_rules r WHERE r.property_id=j.property_id),0) photos_required,p.title,p.city,p.district,p.rooms,p.capacity,p.cleaning_minutes,p.demo_owner,(SELECT photos FROM property_details WHERE property_id=p.id) property_photos,(SELECT details FROM property_details WHERE property_id=p.id) property_details,CASE WHEN j.status='open' THEN p.address END open_address,
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN p.address ELSE NULL END address,
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN o.contact ELSE NULL END owner_contact,
@@ -1781,8 +1787,9 @@ export class RentalService {
     if(body.action==='issue' && (j.owner_id===this.userId||j.assigned_to===this.userId)) {
       const issue=required(body.issue,'Описание',1500);
       const receipt=await this.operationReceipt('job_issue',body,[jobId,issue]);if(receipt.previous)return receipt.previous;
-      const issueWrite=await this.issueWrite(j,'job',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение. Статус работы не изменён.':'Обращение записано в уведомлениях. Статус работы не изменён.'};
-      await this.db.batch([issueWrite.statement,this.notify(j.owner_id===this.userId?j.assigned_to:j.owner_id,'Проблема по уборке: '+issue,id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      // Q-321: the other side reads which home it is about (an owner has several) and the sender hears who got it.
+      const issueWrite=await this.issueWrite(j,'job',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение. ИИ-администратор проследит за ответом.':'Сообщение отправлено. ИИ-администратор проследит за ответом.'};
+      await this.db.batch([issueWrite.statement,this.notify(j.owner_id===this.userId?j.assigned_to:j.owner_id,'Проблема по уборке «'+(j.title||'жильё')+'»: '+issue,id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     throw new DomainError('Нет доступа к этому действию.',403);
