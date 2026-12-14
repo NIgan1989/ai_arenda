@@ -155,6 +155,10 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
    await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
   }
+  // Режим «ИИ» (Дулат 2026-12-14): заявки гостей подтверждает автопилот сразу, а не скрипт в своём ходе. Иначе
+  // хозяин объекта, не вошедший в этот ход (≤55 входов из всех тестовых), не отвечает, и заявка истекает за 15 минут.
+  const manual=(s.ownProperties||[]).filter(p=>!p.archived_at&&!(Number(p.policy?.auto_confirm)&&Number(p.policy?.auto_assign)));
+  if(manual.length)await step(owner,'включить режим «ИИ»','/api/operations/autopilot/start',{propertyIds:manual.map(p=>p.id),cleaningFees:Object.fromEntries(manual.map(p=>[p.id,4000]))},'owner');
   for(const b of (s.bookings||[]).filter(b=>b.owner_id===owner.id||(s.ownProperties||[]).some(p=>p.id===b.property_id))){
    if(b.status==='requested')await step(owner,'принять заявку','/api/bookings/'+b.id,{action:'confirm'},'owner');
    else if(b.status==='confirmed'&&b.payment_status!=='owner_verified'&&(b.terms?.payment_reported_at||b.payment_reported_at))await step(owner,'деньги получены','/api/bookings/'+b.id,{action:'received'},'owner');
@@ -176,6 +180,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   if(cleaner.fresh&&photo){await step(cleaner,'удостоверение','/api/operations/identity/save',{data:photo},'cleaner');await step(cleaner,'заявка на проверку исполнителя','/api/operations/reviews/request',{reference:'Удостоверение приложено'},'cleaner');}
   else if(pictured)await step(cleaner,'повторная проверка исполнителя','/api/operations/reviews/request',{reference:'Удостоверение и фото профиля приложены'},'cleaner');
   if(pictured)s=await state(cleaner,'cleaner');
+  // Автопилот исполнителя (Дулат 2026-12-14): ИИ сам откликается на уборки по правилам исполнителя.
+  const auto=(await call(cleaner,'/api/operations/autopilot/state',undefined,'cleaner')).data;
+  if(auto&&!auto.live)await step(cleaner,'включить автопилот исполнителя','/api/operations/autopilot/start',{days:127,fromMinute:360,toMinute:1380,maxPerDay:4,minFee:0},'cleaner');
   // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
   for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
    const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
