@@ -40,3 +40,6 @@ UPDATE notifications SET body='Тест · '||body WHERE dedupe LIKE 'admin:%' A
    OR u.id=(SELECT p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=k.x)
    OR u.id=(SELECT owner_id FROM cleaning_jobs WHERE id=k.x)
    OR u.id=(SELECT user_id FROM participant_reviews WHERE id=k.x)));
+-- Их доставки, которые ещё стоят в очереди (тихие часы, повтор у провайдера), отменяются: помеченное «без пуша» не приходит.
+UPDATE delivery_outbox SET status='cancelled',last_error='test-signal' WHERE status='pending' AND notification_id IN (SELECT id FROM notifications WHERE dedupe LIKE 'admin:%' AND body LIKE 'Тест · %');
+UPDATE native_push_deliveries SET status='dead',last_error='test-signal' WHERE status='pending' AND notification_id IN (SELECT id FROM notifications WHERE dedupe LIKE 'admin:%' AND body LIKE 'Тест · %');
