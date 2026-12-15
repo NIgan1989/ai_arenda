@@ -257,7 +257,7 @@ function Promo({code}:{code:string}){
    <Line title={t('Ввели код')} value={String(now.came)}/>
    <Line title={t('Получили первую бронь')} value={String(now.booked)}/>
    <Line title={t('Объекты у них')} value={String(now.places)}/>
-   <Line title={t('Действует')} value={!now.active?t('отключён'):now.expiresAt?t('до {v}',{v:day(now.expiresAt)}):t('без срока')}/>
+   <Line title={t('Действует')} value={!now.active?t('отключён'):now.expiresAt?t('до {v}',{v:day(now.expiresAt-1)}):t('без срока')}/>
   </Group>
   <Link title={now.active?t('Отключить код'):t('Включить снова')} danger={now.active} disabled={d.busy} onPress={()=>void d.save('invites/active',{code:now.code,active:!now.active})}/>
   <Note text={t('Кто уже ввёл код, свои дни сохраняет. Отключённый код больше не принимается.')}/>
@@ -272,12 +272,12 @@ function Promos({go}:{go:Go}){
  return <View>
   <Text style={[a.note,{marginBottom:8}]}>{t('Коды компаний-партнёров и акций. Видно, кого привёл каждый.')}</Text>
   <Group>
-   {partners.map(p=><Line key={p.code} title={p.code} note={[p.label,t('{n} дн.',{n:p.days}),!p.active?t('отключён'):p.expiresAt?t('до {v}',{v:day(p.expiresAt)}):''].filter(Boolean).join(' · ')} value={objects(p.places)} dot={p.active?undefined:'grey'} onPress={()=>go({id:'promo',title:p.code,param:{code:p.code}})}/>)}
+   {partners.map(p=><Line key={p.code} title={p.code} note={[p.label,t('{n} дн.',{n:p.days}),!p.active?t('отключён'):p.expiresAt?t('до {v}',{v:day(p.expiresAt-1)}):''].filter(Boolean).join(' · ')} value={objects(p.places)} dot={p.active?undefined:'grey'} onPress={()=>go({id:'promo',title:p.code,param:{code:p.code}})}/>)}
    <Line title={t('Друзья')} note={t('Личные коды владельцев · пригласили: {a}, пришли: {b}',{a:f.inviters||0,b:f.came||0})} value={objects(f.places||0)}/>
   </Group>
   {!partners.length&&<Note text={t('Кодов партнёров пока нет. Создайте код для компании, которая приводит владельцев.')}/>}
   <Btn title={t('Новый код')} onPress={()=>{d.setNote('');setAdding(true);}}/>
-  <FormSheet visible={adding} title={t('Новый код')} note={t('Латинские буквы и цифры. Владелец вводит код один раз, до первой брони.')} fields={[{key:'code',label:t('Код'),placeholder:'PVLUYUT'},{key:'label',label:t('Чей код'),placeholder:t('Партнёр «Уют Сервис»')},{key:'days',label:t('Дней без комиссии'),numeric:true,placeholder:'30'},{key:'until',label:t('Действует до, ГГГГ-ММ-ДД (можно пусто)'),placeholder:'2026-12-31'}]} initial={{days:'30'}} button={t('Создать код')} busy={d.busy} onClose={()=>setAdding(false)} onSubmit={v=>void d.save('invites/create',{code:v.code,label:v.label,days:Number(v.days)||30,until:String(v.until||'').trim()||null}).then(r=>{if(r)setAdding(false);})}/>
+  <FormSheet visible={adding} title={t('Новый код')} note={t('Латинские буквы и цифры. Владелец вводит код один раз, до первой брони.')} fields={[{key:'code',label:t('Код'),placeholder:'PVLUYUT'},{key:'label',label:t('Чей код'),placeholder:t('Партнёр «Уют Сервис»')},{key:'days',label:t('Дней без комиссии'),numeric:true,placeholder:'30'},{key:'until',label:t('Последний день действия, ГГГГ-ММ-ДД (необязательно)'),placeholder:'2026-12-31'}]} initial={{days:'30'}} button={t('Создать код')} busy={d.busy} onClose={()=>setAdding(false)} onSubmit={v=>void d.save('invites/create',{code:v.code,label:v.label,days:Number(v.days)||30,until:String(v.until||'').trim()||null}).then(r=>{if(r)setAdding(false);})}/>
   <Said error={d.error} note={d.note}/>
  </View>;
 }

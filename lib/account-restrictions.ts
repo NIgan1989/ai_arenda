@@ -75,7 +75,7 @@ export async function unlistPlace(s:RentalService,body:Row,platformAdmin:boolean
  await s.db.batch([
   q(s.db,"INSERT INTO participant_reviews(id,user_id,role,property_id,status,method,reference,reviewer_id,notes,created_at,reviewed_at) VALUES (?,?,'owner',?,'rejected','Снято с показа администратором',?,?,?,?,?)",uuid(),p.owner_id,p.id,'Снято с показа: «'+p.title+'»',s.userId,reason,t,t),
   q(s.db,'UPDATE properties SET published=0 WHERE id=?',p.id),
-  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),p.owner_id,'Администратор снял «'+p.title+'» с показа: '+reason+' Новые брони не принимаются. Чтобы вернуть жильё, пройдите проверку снова в «Моё жильё».','owner:unlisted:'+p.id+':'+t,t),
+  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),p.owner_id,'Администратор снял «'+p.title+'» с показа: '+reason.replace(/[\s.!?…]+$/,'')+'. Новые брони не принимаются. Чтобы вернуть жильё, откройте объект в «Все объекты» и пройдите проверку снова.','owner:unlisted:'+p.id+':'+t,t),
   q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.id,JSON.stringify({action:'property.unlisted',reason}),t),
  ]);
  return {message:'«'+p.title+'» снято с показа. Вернуть его можно только после новой проверки.'};

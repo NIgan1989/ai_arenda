@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {t,dateText} from '../../lib/i18n';
 // What the owner's live map says about each of his objects, in one short label on its pin.
 // Pure functions, covered by mobile/tests/owner-map.test.mjs. Times are Kazakhstan time (UTC+5).
 import type {PinTone} from './map-motion';
@@ -9,6 +9,8 @@ export type OwnerPin={label:string;tone:PinTone;best?:boolean;progress?:number};
 const ZONE=5*3600;
 const clock=(at:number)=>{const d=new Date((at+ZONE)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
 const day=(at:number)=>Math.floor((at+ZONE)/86400);
+// «17 дек.»: a day later than tomorrow, where the clock alone would read as today (Q-375).
+export function dateShort(at:number){return dateText(at*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short'});}
 // «14:00» today, «завтра 12:00» tomorrow; anything later is not a status of now.
 export function soon(at:number,now:number){const d=day(at)-day(now);return d===0?clock(at):d===1?t('завтра {time}',{time:clock(at)}):'';}
 // 11 000 → «11 тыс.», 9 500 → «9 500 ₸»; a price change reads «11 → 13 тыс.».
@@ -33,7 +35,7 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  // A guest who checked in early (the arrival is allowed 15 minutes before) is inside before the start (Q-309).
  const inside=of('booking','confirmed').find(b=>(Number(b.start)<=now||b.checkedIn===true)&&now<Number(b.end));// Its time has come but nobody marked the arrival (no payment yet, the guest is late): not «Гость до» (audit 2026-12-02).
  if(inside&&inside.checkedIn===false)return {label:venue?t('Ждём гостя'):t('Ждём заезд'),tone:'pending'};
- if(inside)return {label:t('Гость до {when}',{when:soon(Number(inside.end),now)||clock(Number(inside.end))}),tone:'booking'};
+ if(inside)return {label:t('Гость до {when}',{when:soon(Number(inside.end),now)||dateShort(Number(inside.end))}),tone:'booking'};
  if(of('job','submitted')[0])return {label:t('Уборка на приёмке'),tone:'job'};
  // Assigned, the time has come a quarter of an hour ago, and nobody has started.
  if(of('job','assigned').some(j=>Number(j.start)+900<=now))return {label:t('Исполнитель не начал'),tone:'alert'};

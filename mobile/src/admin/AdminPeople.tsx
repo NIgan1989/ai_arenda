@@ -51,7 +51,7 @@ export function Users({go}:Nav){
  return <View>
   <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Имя или контакт')}/>
   <Tabs value={role} onChange={v=>{setRole(v);setPage(0);}} items={[['',t('Все')],['guest',t('Гости')],['owner',t('Владельцы')],['cleaner',t('Исполнители')],['blocked',t('Ограничены'),held.length]]}/>
-  {!blocked&&<Tabs value={kind} onChange={v=>{setKind(v);setPage(0);}} items={[['real',t('Настоящие'),n.real],['test',t('Тестовые'),n.test],['',t('Все')]]}/>}
+  {!blocked&&<Tabs value={kind} onChange={v=>{setKind(v);setPage(0);}} items={[['real',t('Настоящие'),n.real],['test',t('Тестовые'),n.test],['',t('Вместе с тестовыми')]]}/>}
   {!blocked&&kind==='real'&&!!d.data&&<Text style={[a.note,{marginBottom:8}]}>{t('Новых за сутки: {d} · за неделю: {w}',{d:n.realDay||0,w:n.realWeek||0})}</Text>}
   {blocked?<Group>{held.length?held.map(x=><Line key={x.user_id} icon="lock" dot="red" title={x.name||t('Участник')} note={x.reason} value={x.kind==='blocked'?t('заблокирован'):t('пауза')} onPress={()=>go({id:'user',title:'Участник',param:{id:x.user_id,name:x.name}})}/>):<Line title={t('Ограничений нет')}/>}</Group>
   :!d.data?<Loading error={d.error}/>:<>
@@ -106,7 +106,10 @@ export function Properties({go}:Nav){
 
 export function Property({place:p,go,back}:{place:Row}&Nav){
  const d=useAdmin(null),[match,setMatch]=useState(false),[unlisting,setUnlisting]=useState(false),[rights,setRights]=useState<Row|null>(null),[rejectingDoc,setRejectingDoc]=useState(false),[round,setRound]=useState(0);
- const {place,error}=usePlace(p.id),status=place?.review_status!==undefined?place.review_status:p.review_status,published=place?!!place.published:!!p.published;
+ // After «Снять с показа» the card stays open with the server's answer and «скрыто» (Q-363): back to the whole list the admin
+ // could not tell whether it worked.
+ const [unlisted,setUnlisted]=useState(false);
+ const {place,error}=usePlace(p.id),status=place?.review_status!==undefined?place.review_status:p.review_status,published=!unlisted&&(place?!!place.published:!!p.published);
  // A review of the document alone (the place is shown already, the owner attached the document later).
  const docOnly=!!rights?.review&&String(rights.review.reference||'').startsWith('Проверка документа о праве');
  const approved=status==='approved'||docOnly;
@@ -135,7 +138,7 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
    <SwipeConfirm label={!match?t('2. Сначала отметьте ФИО выше'):published?t('Проведите, чтобы одобрить жильё'):t('Проведите: одобрить и показать')} disabled={d.busy||!match} onConfirm={async()=>{if(await d.save('properties/approve',{propertyId:p.id,confirmed:true,namesMatch:true},false))back();}}/>
   </Bottom>}
   {published&&<Link title={t('Снять с показа')} danger onPress={()=>setUnlisting(true)}/>}
-  <TextSheet visible={unlisting} title={t('Снять с показа')} note={t('Вернуть можно только после новой проверки. Владелец увидит причину.')} placeholder={t('Причина')} button={t('Снять с показа')} busy={d.busy} onClose={()=>setUnlisting(false)} onSubmit={async v=>{setUnlisting(false);if(await d.save('properties/unlist',{propertyId:p.id,reason:v},false))back();}}/>
+  <TextSheet visible={unlisting} title={t('Снять с показа')} note={t('Вернуть можно только после новой проверки. Владелец увидит причину.')} placeholder={t('Причина')} button={t('Снять с показа')} busy={d.busy} onClose={()=>setUnlisting(false)} onSubmit={async v=>{setUnlisting(false);if(await d.save('properties/unlist',{propertyId:p.id,reason:v},false))setUnlisted(true);}}/>
   <Said error={d.error} note={d.note}/>
  </View>;
 }

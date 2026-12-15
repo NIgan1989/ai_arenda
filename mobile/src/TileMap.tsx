@@ -13,7 +13,7 @@ import {accuracyRadius,type HereFix} from './here-rules';
 import type {PinAct,PinChain} from './pin-deal';
 
 // rank: among pins of one tone, the lower one stays visible when their boxes meet (the price, for flats).
-// until: for a waiting pin, when the owner's time to answer ends, in seconds by this phone's clock; a strip under the label runs down to it.
+// until: for a waiting pin, when the owner's time to answer ends, in seconds by the server's clock (MapPins counts with useActivityClock, Q-347); a strip under the label runs down to it.
 // best: the AI's best choice for the guest; it wears the two-colour ring of the AI and a ✦.
 // order: the stop's number on the cleaner's route of the day; progress: how far a cleaning under way has gone (0..1), a strip that fills.
 // was: how the pin looked when the person left the map (map-memory.ts); the pin plays that change once when they come back.
