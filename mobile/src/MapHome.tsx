@@ -447,7 +447,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
   else if(requestId&&live){
    // Beams start at the searched point; a request restored after a restart starts them at the middle of the map.
    const near=live.filters?.near,from=beamOrigin(near?[Number(near.longitude),Number(near.latitude)]:null,askedFrom.current);
-   const asked=[...(live.pendingProperties||[]).flatMap((p:Row)=>pin(p,'pending').map(m=>Number(p.askExpiresAt)?{...m,until:Number(p.askExpiresAt)-skew}:m)),...offers.flatMap(p=>pin(p,'offer'))];
+   const asked=[...(live.pendingProperties||[]).flatMap((p:Row)=>pin(p,'pending').map(m=>Number(p.askExpiresAt)?{...m,until:Number(p.askExpiresAt)}:m)),...offers.flatMap(p=>pin(p,'offer'))];
    const straight=live.status==='searching'||live.status==='ready'||live.status==='booking'?beams(from,asked):[];
    askRoads(straight);
    publish(asked,'live:'+live.id+':'+offers.length+':'+(live.pendingProperties||[]).length,{lines:roadBeams(straight,roads)});
@@ -666,7 +666,8 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  async function act(action:string,body:Row){if(lock.current)return;lock.current=true;setWorking(true);setError('');setSaved('');try{const property=action==='respond'?(inbox?.offers||[]).find((o:Row)=>o.id===body.offerId)?.property_id:'';const result=await request('/api/operations/matching/'+action,body,undefined,undefined,'owner');apply(result);if(action==='preference'&&result.message)setSaved(result.message);if(property&&body.decision==='accept')setAnswered(v=>({...v,[property]:Date.now()}));if(action==='respond')await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking(false);}}
  const offers:Row[]=(inbox?.offers||[]).filter((o:Row)=>o.expires_at>now),processes:Row[]=mapData?.processes||[];
  useEffect(()=>{
-  const asked=new Map(offers.map(o=>[o.property_id,Number(o.expires_at)-skew]));
+  // Server time: the pin counts it down by the server's clock, as the request sheet does (Q-347).
+  const asked=new Map(offers.map(o=>[o.property_id,Number(o.expires_at)]));
   // Each object says its most urgent state; the AI's price advice puts the AI ring on it.
   const advice=new Map<string,{from:number;to:number}>((data.approvals||[]).filter((c:Row)=>c.kind==='price'&&c.price?.propertyId&&c.canDecide).map((c:Row)=>[c.price.propertyId,{from:Number(c.price.from),to:Number(c.price.to)}]));
   const clock=serverNow(mapData||data),threads=ownerThreads(data,clock);
