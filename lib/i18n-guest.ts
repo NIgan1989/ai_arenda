@@ -290,6 +290,7 @@ export const GUEST:Words={
  'Район':['Аудан','District'],
  'Ищем в 5 км от выбранной точки.':['Таңдалған нүктеден 5 км аумақта іздейміз.','Searching within 5 km of the chosen point.'],
  'Ищем по всему городу.':['Бүкіл қала бойынша іздейміз.','Searching the whole city.'],
+ 'Ищем в районе «{district}».':['«{district}» ауданында іздейміз.','Searching in the «{district}» district.'],
  'Убрать точку':['Нүктені алып тастау','Remove the point'],
  'Указать точку на карте':['Картадан нүктені көрсету','Set a point on the map'],
  'Рядом со мной':['Жанымда','Near me'],

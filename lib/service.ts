@@ -1585,7 +1585,10 @@ export class RentalService {
       if(!a)throw new DomainError('Отклик уже рассмотрен.',409);
       const r=await this.query("UPDATE applications SET status='rejected' WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND end>?)",a.id,jobId,j.version,now()).run();
       if(!r.meta.changes)throw new DomainError('Условия задания изменились. Обновите карточку.',409);
-      await this.db.batch([this.notify(a.user_id,'Ваш отклик на уборку «'+(j.title||'жильё')+'» отклонён.','application-rejected:'+a.id+':'+a.created_at,'cleaner'),this.audit(jobId,'job.application_rejected:'+a.id)]);
+      // A live offer of the same cleaning to the same cleaner goes out with the response (Q-377), its notice into the archive.
+      await this.db.batch([this.notify(a.user_id,'Ваш отклик на уборку «'+(j.title||'жильё')+'» отклонён.','application-rejected:'+a.id+':'+a.created_at,'cleaner'),this.audit(jobId,'job.application_rejected:'+a.id),
+        this.query("UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE job_id=? AND worker_id=? AND status='offered')",jobId,a.user_id),
+        this.query("UPDATE cleaning_offers SET status='declined',decided_at=? WHERE job_id=? AND worker_id=? AND status='offered'",now(),jobId,a.user_id)]);
       return {message:'Отклик отклонён. Исполнитель уведомлён в приложении.'};
     }
     if(body.action==='assign' && j.owner_id===this.userId) {

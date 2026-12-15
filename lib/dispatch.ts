@@ -38,7 +38,9 @@ export async function decideOffer(service:RentalService,body:Row){
  if(offer.status!=='offered'||offer.expires_at<=epoch()||offer.job_status!=='open'||offer.current_version!==offer.job_version)throw new DomainError('Время предложения истекло или условия изменились.',409);
  if(!['accept','decline'].includes(body.action))throw new DomainError('Выберите ответ на предложение.');
  if(body.action==='accept'&&await one(service.db,"SELECT 1 FROM applications WHERE job_id=? AND user_id=? AND status IN ('released','removed')",offer.job_id,service.userId))throw new DomainError('Вы больше не можете взять эту уборку: вы отказались от неё или вас сняли.',409);
- if(body.action==='decline'){await service.db.batch([q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id),answered(service.db,offer.id)]);return {message:'Отказ сохранён. Предложение перейдёт следующему исполнителю.'};}
+ if(body.action==='accept'&&await one(service.db,"SELECT 1 FROM applications a WHERE a.job_id=? AND a.user_id=? AND a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id)",offer.job_id,service.userId)){await service.db.batch([q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id),answered(service.db,offer.id)]);throw new DomainError('Владелец уже отклонил ваш отклик на эту уборку. Посмотрите другие задания.',409);}
+ // «Отказаться» from an offer next to one's own response takes the response back too (Q-379): the cleaner meant «no».
+ if(body.action==='decline'){const r=await service.db.batch([q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE id=? AND status='offered'",epoch(),offer.id),answered(service.db,offer.id),q(service.db,"UPDATE applications SET status='withdrawn' WHERE job_id=? AND user_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",offer.job_id,service.userId,offer.job_id)]);return {message:r[2].meta.changes?'Отказ сохранён, ваш отклик на эту уборку отозван.':'Отказ сохранён. Предложение перейдёт следующему исполнителю.'};}
  const job=await one(service.db,'SELECT property_id FROM cleaning_jobs WHERE id=?',offer.job_id);
  let regular=!!await one(service.db,'SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=?',job?.property_id,service.userId);
  if(regular){try{await assertPilotAllowed(service,'assignment',job!.property_id,service.userId);}catch{regular=false;}}
@@ -112,7 +114,9 @@ export async function coordinateDispatch(service:RentalService){
   // At night the regular cleaner is asked only when her own autopilot hours take the cleaning; otherwise others who work at night.
   if(regular&&quiet&&!await autopilotFits(db,job.regular_id,job,at))regular=null;
   // Who gave this cleaning up or was taken off it (Q-040, Q-179) is not offered it again.
-  const gone=new Set((await rows(db,"SELECT user_id FROM applications WHERE job_id=? AND status IN ('released','removed')",job.id)).map(r=>String(r.user_id)));
+  // Nor who already responded to it (Q-379: an offer next to one's own response; «Отказаться» gave up the offer and left
+  // the response), nor whom the owner turned down for it (Q-377: the offer brought the rejected cleaner back to him).
+  const gone=new Set((await rows(db,"SELECT a.user_id FROM applications a WHERE a.job_id=? AND (a.status IN ('released','removed','pending') OR a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id))",job.id)).map(r=>String(r.user_id)));
   if(regular&&gone.has(String(job.regular_id)))regular=null;
   // An agreement or a response waiting for its owner holds that time too (cleaner audit 2026-12-04: after a «yes» at
   // 08:53 the same person got offers at 09:00), so overlapping cleanings go to someone else.

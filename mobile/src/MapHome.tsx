@@ -361,7 +361,8 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // The guest's own confirmed stays stand on the map among the homes and say the next step (guest-trips.ts);
  // «Маршрут» leads to the home on our own map, the same way the cleaner is led (Navigator.tsx).
  const mapSkew=mapData?.serverTime&&mapData?.receivedAt?Number(mapData.serverTime)-Number(mapData.receivedAt):0,nav=useTrip('guest',mapSkew);
- const stayNow=serverNow(mapData||data);
+ // The fresher of the two answers (Q-371): the map search can be a minute older than /api/state, and the line said «16 мин» of a 15-minute window.
+ const stayNow=Math.max(serverNow(data),mapData?serverNow(mapData):0);
  // «Вы заселились?» on a cancelled booking (lib/approvals.ts stay-check) waits for the guest in «Мои брони» (2026-11-27):
  // it counts in this line, and the line is shown for it even when no other booking is going.
  const stayChecks=(data.approvals||[]).filter((c:Row)=>c.kind==='stay-check'&&c.canDecide).length;
@@ -376,7 +377,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // the arrival, the leaving. The title is in the card it opens.
  const going=tripThreads.filter(t=>!t.finished).sort((a,b)=>a.at-b.at),nearest=going.length?(data.bookings||[]).find((b:Row)=>b.id===going[0].id):null;
  const nearText=!nearest?'':(()=>{const w=wordsOf(nearest),terms=nearest.terms||{};
-  if(nearest.status==='requested')return tr('ответ владельца через {n} мин',{n:Math.max(1,Math.ceil((Number(nearest.expires_at)-stayNow)/60))});
+  if(nearest.status==='requested')return tr('ответ владельца через {n} мин',{n:Math.max(1,Math.floor((Number(nearest.expires_at)-stayNow)/60))});
   if(terms.checkout_reported_at)return tr('{leave} отмечен',{leave:w.leave});
   if(terms.actual_checkin)return w.leave.toLowerCase()+' '+threadWhen(Number(nearest.end),stayNow);
   if(terms.checkin_reported_at)return tr('ждём владельца');

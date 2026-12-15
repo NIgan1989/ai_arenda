@@ -187,7 +187,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           value={draft.district}
           onChange={district => onChange({ ...draft, district })}
           disabled={busy}
-        /><View style={h.row}><Text style={[h.note, h.grow]}>{draft.near ? t('Ищем в 5 км от выбранной точки.') : t('Ищем по всему городу.')}</Text><Pressable
+        /><View style={h.row}><Text style={[h.note, h.grow]}>{draft.near ? t('Ищем в 5 км от выбранной точки.') : String(draft.district||'').trim() ? t('Ищем в районе «{district}».', { district: String(draft.district).trim() }) : t('Ищем по всему городу.')}</Text><Pressable
           accessibilityRole="button"
           disabled={busy}
           onPress={() => {

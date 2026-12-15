@@ -1,5 +1,6 @@
 import {epoch,uuid,q,one,type OperationConfig} from './operation-core';
 import {bypassWatch} from './bypass-watch';
+import {realSql,worldOf} from './synthetic';
 
 // The platform administrator's morning summary (09:00 Kazakhstan time, UTC+5): what the AI administrator
 // decided by itself over the last day, what waits for the administrator, and how the service did.
@@ -23,19 +24,24 @@ export async function staysAfterCancel(db:D1Database,at=epoch()){
 }
 export async function digestFacts(db:D1Database,at=epoch()){
  const since=at-86400,n=async(sql:string,...a:unknown[])=>Number((await one(db,sql,...a))?.n||0);
+ // Тестовые участники «Оживления» (profiles.synthetic=1) в цифры сводки не входят (Q-362): иначе админ видит
+ // выдуманную активность. Они идут одной строкой отдельно.
+ const realUser=realSql('r.user_id'),realGuest=realSql('b.guest_id'),testGuest=worldOf('b.guest_id')+'=1';
  return {
-  aiFlats:await n("SELECT COUNT(*) n FROM participant_reviews WHERE reviewer_id='ai-administrator' AND role='owner' AND status='approved' AND reviewed_at>?",since),
-  aiCleaners:await n("SELECT COUNT(*) n FROM participant_reviews WHERE reviewer_id='ai-administrator' AND role='cleaner' AND status='approved' AND reviewed_at>?",since),
-  waitingReviews:await n("SELECT COUNT(*) n FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),
-  waitingParticipant:await n("SELECT COUNT(*) n FROM participant_reviews WHERE status='pending' AND ai_verdict='fix'"),
+  aiFlats:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.reviewer_id='ai-administrator' AND r.role='owner' AND r.status='approved' AND r.reviewed_at>? AND ${realUser}`,since),
+  aiCleaners:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.reviewer_id='ai-administrator' AND r.role='cleaner' AND r.status='approved' AND r.reviewed_at>? AND ${realUser}`,since),
+  waitingReviews:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='pending' AND (r.ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0) AND ${realUser}`),
+  waitingParticipant:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='pending' AND r.ai_verdict='fix' AND ${realUser}`),
   newIssues:await n('SELECT COUNT(*) n FROM administrator_issues WHERE created_at>?',since),
   resolvedIssues:await n("SELECT COUNT(*) n FROM administrator_issues WHERE status='resolved' AND resolved_at>?",since),
   lateIssues:await n("SELECT COUNT(*) n FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=?",at),
   hidden:await n("SELECT COUNT(*) n FROM moderation_access_events WHERE actor_id='ai-administrator' AND action='hide' AND created_at>?",since),
   openReports:await n("SELECT COUNT(*) n FROM content_reports WHERE status<>'resolved'"),
-  bookings:await n('SELECT COUNT(*) n FROM bookings WHERE created_at>?',since),
-  confirmed:await n("SELECT COUNT(*) n FROM bookings WHERE created_at>? AND status IN ('confirmed','completed')",since),
-  income:await n("SELECT COALESCE(SUM(amount),0) n FROM platform_commissions WHERE created_at>?",since),
+  bookings:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND ${realGuest}`,since),
+  confirmed:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND b.status IN ('confirmed','completed') AND ${realGuest}`,since),
+  income:await n(`SELECT COALESCE(SUM(c.amount),0) n FROM platform_commissions c WHERE c.created_at>? AND ${realSql('c.owner_id')}`,since),
+  testBookings:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND ${testGuest}`,since),
+  testApproved:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='approved' AND r.reviewed_at>? AND ${worldOf('r.user_id')}=1`,since),
   failures:await n("SELECT COUNT(*) n FROM background_jobs WHERE status='dead'"),
   bypass:await bypassSuspects(db,at),
   stayed:await staysAfterCancel(db,at),
@@ -53,6 +59,7 @@ export function digestText(f:Awaited<ReturnType<typeof digestFacts>>){
  if(f.stayed.length)lines.push('Гости сказали, что жили по отменённой брони: '+f.stayed.map(o=>o.name+' ('+o.n+')').join(', ')+'. Это похоже на сделку в обход.');
  if(f.bypass.length)lines.push('Проверьте, нет ли сделок в обход: отмены после подтверждения за 30 дней у '+f.bypass.map(o=>o.name+' ('+o.n+')').join(', ')+'.');
  if(f.watch)lines.push('Похожи на обход сервиса: '+f.watch+'. Профиль → «Обход сервиса», там можно предупредить.');
+ if(f.testBookings||f.testApproved)lines.push('Тестовые участники (в цифры выше не входят): броней '+f.testBookings+', одобрено проверок '+f.testApproved+'.');
  if(f.failures)lines.push('Сбои фоновых задач: '+f.failures+'. Админка → Состояние сервиса.');
  return lines.join('\n');
 }

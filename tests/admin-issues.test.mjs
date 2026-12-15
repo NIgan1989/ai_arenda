@@ -66,6 +66,18 @@ test('the morning summary goes to each admin once a day after 09:00 Kazakhstan t
  }finally{f.db.close();}
 });
 
+test('the morning summary counts only real participants; test ones go to one line (Q-362)',async()=>{
+ const f=await fixture();try{
+  const {digestFacts,digestText}=await load('admin-digest');
+  const guest=f.db.raw.prepare('SELECT guest_id FROM bookings WHERE id=?').get(f.booking).guest_id;
+  f.db.raw.prepare('UPDATE bookings SET created_at=? WHERE id=?').run(now()-60,f.booking);
+  const real=await digestFacts(f.db);assert.equal(real.bookings,1);assert.equal(real.testBookings,0);
+  f.db.raw.prepare('UPDATE profiles SET synthetic=1 WHERE id=?').run(guest);
+  const test=await digestFacts(f.db);assert.equal(test.bookings,0);assert.equal(test.testBookings,1);
+  assert.match(digestText(test),/Тестовые участники \(в цифры выше не входят\): броней 1/);
+ }finally{f.db.close();}
+});
+
 // With a model the AI reads the issue in the reporter's words; the word rules stay the floor.
 const {mergeTriage}=await load('admin-issues');
 const {saveAIDataPermission,AI_DATA_POLICY_VERSION}=await load('ai-data-permission');
