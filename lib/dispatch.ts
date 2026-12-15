@@ -116,8 +116,10 @@ export async function coordinateDispatch(service:RentalService){
   // Who gave this cleaning up or was taken off it (Q-040, Q-179) is not offered it again.
   // Nor who already responded to it (Q-379: an offer next to one's own response; «Отказаться» gave up the offer and left
   // the response), nor whom the owner turned down for it (Q-377: the offer brought the rejected cleaner back to him).
-  const gone=new Set((await rows(db,"SELECT a.user_id FROM applications a WHERE a.job_id=? AND (a.status IN ('released','removed','pending') OR a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id))",job.id)).map(r=>String(r.user_id)));
-  if(regular&&gone.has(String(job.regular_id)))regular=null;
+  // The regular cleaner's offer turns her waiting response into the assignment, so only a general offer skips a response.
+  const answers=await rows(db,"SELECT a.user_id,a.status FROM applications a WHERE a.job_id=? AND (a.status IN ('released','removed','pending') OR a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id))",job.id);
+  const gone=new Set(answers.map(r=>String(r.user_id)));
+  if(regular&&answers.some(r=>String(r.user_id)===String(job.regular_id)&&r.status!=='pending'))regular=null;
   // An agreement or a response waiting for its owner holds that time too (cleaner audit 2026-12-04: after a «yes» at
   // 08:53 the same person got offers at 09:00), so overlapping cleanings go to someone else.
   // One question at a time (cleaner audit 2026-12-02: seven offers came at once with one deadline and six burnt out
