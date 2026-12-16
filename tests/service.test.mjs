@@ -682,8 +682,8 @@ test('cleaner application decisions preserve consent and reject old job conditio
   await assert.rejects(f.o.decideApproval('owner',decision(card)),e=>e.status===409);
   const fresh=await getCard(f.o,'owner','application');await f.o.decideApproval('owner',decision(fresh,'reject'));
   assert.equal((await f.w.state()).applications[0].status,'rejected');
-  await f.w.jobAction(j.id,{action:'apply'});await f.o.decideApproval('owner',decision(await getCard(f.o,'owner','application')));
-  assert.equal((await f.w.state()).jobs[0].assigned_to,'w');
+  // The owner's «no» is final (Q-377, 2026-12-16): the same cleaner cannot respond again, and the old card stays decided.
+  await assert.rejects(f.w.jobAction(j.id,{action:'apply'}),e=>e.status===409&&/уже отклонил/.test(e.message));
   await assert.rejects(f.o.decideApproval('owner',decision(fresh)),e=>e.status===409);
  }finally{f.database.db.close();}
 });
