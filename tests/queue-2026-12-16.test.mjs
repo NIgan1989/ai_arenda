@@ -17,7 +17,9 @@ test('Q-377: after the owner\'s «Отклонить» the cleaner cannot respon
   await f.owner.jobAction(f.job.id,{action:'reject_application',applicationId:app.id});
   await assert.rejects(f.cleaner.jobAction(f.job.id,{action:'apply'}),/уже отклонил/);
   assert.equal(f.db.raw.prepare('SELECT status FROM applications WHERE id=?').get(app.id).status,'rejected');
-  assert.equal(canReapply('rejected'),false);assert.equal(canReapply('withdrawn'),true);
+  assert.equal(canReapply('rejected',1),false);assert.equal(canReapply('rejected',0),true);assert.equal(canReapply('withdrawn'),true);
+  // The cleaner's state says which «rejected» is the owner's own.
+  assert.equal(Number((await f.cleaner.roleState('cleaner',{catalog:false})).applications.find(a=>a.id===app.id)?.owner_rejected),1);
  }finally{f.db.close();}
 });
 

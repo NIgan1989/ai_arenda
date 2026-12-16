@@ -832,7 +832,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const go=(j:Row)=>{const point=located.get(j.id);if(!point)return;expand(0);void nav.start({kind:'job',id:j.id,title:j.title,target:point});};
  const applied=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
  // A job the cleaner gave up is not offered, pinned or listed for them again (Q-040, 2026-12-09).
- const gaveUp=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&leftForGood(a.status));
+ const gaveUp=(id:string)=>applications.some(a=>a.job_id===id&&a.user_id===userId&&leftForGood(a.status,a.owner_rejected));
  const open=jobs.filter(j=>j.status==='open'&&j.end>clock&&j.owner_id!==userId&&!gaveUp(j.id)).sort((a,b)=>a.start-b.start);
  // "Рядом" is the city the map shows (the cleaner's own): the same open jobs as the pins, matched the way the server matches them.
  // Jobs in other cities are one tap away, on the page of all jobs.

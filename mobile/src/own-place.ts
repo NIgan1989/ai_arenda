@@ -100,11 +100,12 @@ export function unreadyArrival(places: Row[], bookings: Row[], now = Date.now() 
   for (const p of places) {
     const code = String(((p.display_status || {}) as Row).code || '');
     if (code !== 'inspection' && code !== 'awaiting_cleaning') continue;
-    // A cleaner is on it (Q-413): the report, not the owner's own «готово», makes the home ready.
-    if (jobs.some(j => j.property_id === p.id && ['assigned', 'in_progress', 'submitted'].includes(String(j.status)))) continue;
     for (const b of bookings) {
       if (b.property_id !== p.id || b.status !== 'confirmed' || terms(b).actual_checkin) continue;
       const start = Number(b.start);
+      // A cleaner is on the cleaning before this arrival (Q-413): the report, not the owner's own «готово», makes the
+      // home ready. A cleaning after these guests leave does not count.
+      if (jobs.some(j => j.property_id === p.id && ['assigned', 'in_progress', 'submitted'].includes(String(j.status)) && Number(j.start) < start)) continue;
       if (start + 3600 < now || start - now > hours * 3600) continue;
       if (!best || start < best.start) best = { property: p, start };
     }

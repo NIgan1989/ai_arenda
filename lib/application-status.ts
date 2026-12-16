@@ -4,9 +4,11 @@
 // is not offered to them again. A fourth end (2026-12-10, Q-179): the AI administrator took the cleaner off a job they
 // did not start ('removed'); that job is not offered to them again either, and the card does not blame the owner.
 export const CLOSED_APPLICATIONS=['rejected','withdrawn','released','removed'] as const;
-// The cleaner left this job for good: gave it up or was taken off it for not coming. The owner's «no» is final too
-// (Q-377, 2026-12-16): a response sent again after «Отклонить» brought the same person back to the owner.
-export const leftForGood=(status:unknown)=>status==='released'||status==='removed'||status==='rejected';
+// The cleaner left this job for good: gave it up or was taken off it for not coming. The owner's own «Отклонить» is
+// final too (Q-377, 2026-12-16: a new response brought the same person back to the owner); a response reset to
+// 'rejected' by a new time of the cleaning is not (the server marks the owner's one as owner_rejected).
+export const leftForGood=(status:unknown,ownerRejected?:unknown)=>status==='released'||status==='removed'||status==='rejected'&&!!Number(ownerRejected);
 export const isLiveApplication=(status:unknown)=>!CLOSED_APPLICATIONS.includes(String(status) as typeof CLOSED_APPLICATIONS[number]);
-// A response the cleaner may send again: only after their own withdrawal, never after the owner's no or giving the job up.
-export const canReapply=(status:unknown)=>status==='withdrawn';
+// A response the cleaner may send again: after their own withdrawal or a reset by a new time, never after the owner's
+// «Отклонить» or giving the job up.
+export const canReapply=(status:unknown,ownerRejected?:unknown)=>status==='withdrawn'||status==='rejected'&&!Number(ownerRejected);

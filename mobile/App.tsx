@@ -1031,7 +1031,7 @@ function Chat(){
           // Nowhere to pay yet: the way to say it is one tap away (cleaner audit 2026-12-02: «Меню, «Настройки»…» as text).
           assigned&&!owner&&j.status==='completed'&&!j.settled_at&&j.fee>0&&!data.payout&&{title:tr('Указать Kaspi'),kind:'main',onPress:()=>{dropSheets();setMenuStart('payout');openPage('account');}},
           assigned&&j.status==='completed'&&!j.settled_at&&!j.guarantee&&j.fee>(j.settlement_paid||0)&&{title:tr('Не получил оплату'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'issue',issue:'Исполнитель не получил оплату '+money(j.fee-(j.settlement_paid||0))+' за уборку.'},tr('Сообщить, что оплата за уборку не пришла'),'my-jobs',tr('Владелец и администратор сервиса получат сообщение.'))},
-          !owner&&j.status==='open'&&!applied&&(!application||canReapply(application.status))&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
+          !owner&&j.status==='open'&&!applied&&(!application||canReapply(application.status,application.owner_rejected))&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
           !owner&&j.status==='open'&&application?.status==='pending'&&{title:tr('Отозвать отклик'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'withdraw'},tr('Отозвать отклик на эту уборку'),'jobs')},
           // After guests the performer never decides that the guest left (2026-11-28): the owner or the owner's autopilot
           // confirms the checkout and the performer gets «Можно начинать». At the door the performer only says what they see.
