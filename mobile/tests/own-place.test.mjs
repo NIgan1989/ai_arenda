@@ -97,4 +97,9 @@ test('a home not marked ready with guests arriving within 6 hours (Q-019)', asyn
   assert.equal(unreadyArrival(places, soon, now)?.property.id, 'p1');
   assert.equal(unreadyArrival(places, [{...soon[0], start: now + 8 * h}], now), null);
   assert.equal(unreadyArrival(places, [{...soon[0], terms: {actual_checkin: now}}], now), null);
+  // Q-413: a cleaner assigned to the place makes it ready by the report, so the owner is not asked.
+  assert.equal(unreadyArrival(places, soon, now, 6, [{property_id: 'p1', status: 'assigned', start: now}]), null);
+  assert.equal(unreadyArrival(places, soon, now, 6, [{property_id: 'p1', status: 'completed', start: now}])?.property.id, 'p1');
+  // The cleaning after these guests leave does not make the home ready for them.
+  assert.equal(unreadyArrival(places, soon, now, 6, [{property_id: 'p1', status: 'assigned', start: now + 26 * h}])?.property.id, 'p1');
 });

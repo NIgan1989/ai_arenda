@@ -15,7 +15,7 @@ import {saveHomeRepeat} from './home-repeat';
 import {saveEvidence,saveDamagePhoto,listEvidence,readEvidence} from './evidence';
 import {calendarSources,saveCalendarSource,refreshCalendar,commitCalendarImport,previewCalendarImport,createCalendarExport,exportCalendar,flatCalendars,connectCalendar} from './external-calendar';
 import {importState,previewPropertyImport,commitPropertyImport} from './property-import';
-import {governanceState,savePilotPolicy,updateOperatorTicket} from './pilot-governance';
+import {governanceState,savePilotPolicy,updateOperatorTicket,requestCleanerAdmission} from './pilot-governance';
 import {deliveryState,createTelegramLink,telegramStatus,setDeliveryChannel,acceptTelegramLink,integrationStatus,acceptDeliveryReceipt} from './delivery';
 import {smsReady} from './sms';
 import {securityState,requestPhoneCode,verifyPhoneCode,requestParticipantReview,decideParticipantReview,savePropertyAccess,revealPropertyAccess} from './participant-security';
@@ -169,7 +169,11 @@ export async function writeOperations(service:RentalService,role:Role,path:strin
  if(route==='decision-rules')return saveRule(service.db,service.userId,role as RuleRole,body);
  if(route==='autopilot/rules'){active(role,['cleaner']);await saveCleanerRules(service,body);return {message:'Правила сохранены.',state:await planState(service,'cleaner')};}
  if(route==='autopilot/away'){active(role,['cleaner']);return awayToday(service);}
- if(route==='dispatch/offer'){active(role,['cleaner']);return decideOffer(service,body);}
+ if(route==='dispatch/offer'){active(role,['cleaner']);const r=await decideOffer(service,body);if(body.action!=='accept'||(r as Row).assigned)return r;
+  // A «yes» to an offer is a response too (Q-383): the profile goes to the platform check by itself, as after «Откликнуться»,
+  // or the owner sees «Анкета ещё не отправлена» with no way to assign and the cleaner waits for nothing.
+  const admission=await requestCleanerAdmission(service,config,String((await one(service.db,'SELECT job_id FROM cleaning_offers WHERE id=? AND worker_id=?',String(body.id),service.userId))?.job_id||''));
+  return {...r,admission,...(admission==='pending'?{message:'Вы согласились. Анкету проверит администратор платформы, после этого владелец сможет вас назначить.'}:admission==='rejected'?{message:'Вы согласились, но анкета не прошла проверку платформы. Владелец не сможет назначить вас, пока проверка не пройдена.'}:{})};}
  if(route==='dispatch/decline'){active(role,['cleaner']);return declineAssignment(service,body);}
  if(route==='rules'){active(role,['owner']);return saveOperationRules(service,body);}
  if(route==='regular/state'){active(role,['owner']);return regularState(service,required(body.propertyId,'Жильё',100));}

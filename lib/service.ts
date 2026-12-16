@@ -624,7 +624,7 @@ export class RentalService {
         CASE WHEN j.owner_id=? AND j.assigned_to IS NOT NULL THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=j.assigned_to AND d.phone<>'') ELSE NULL END cleaner_pay_row
         FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN profiles o ON o.id=j.owner_id
         WHERE (j.owner_id=? OR j.assigned_to=? OR (j.status='open' AND j.end>? AND ${sameWorldSql('j.owner_id',this.userId)})) AND (p.demo_owner IS NULL OR p.demo_owner=?) ORDER BY j.start`, this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,now(),this.userId),
-      this.all(`SELECT a.*,p.name,p.experience,p.availability,p.districts,(SELECT pr.demo_owner FROM properties pr WHERE pr.id=j.property_id) job_demo FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id JOIN profiles p ON p.id=a.user_id WHERE a.user_id=? OR j.owner_id=?`, this.userId,this.userId),
+      this.all(`SELECT a.*,p.name,p.experience,p.availability,p.districts,(SELECT pr.demo_owner FROM properties pr WHERE pr.id=j.property_id) job_demo,CASE WHEN a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id) THEN 1 ELSE 0 END owner_rejected FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id JOIN profiles p ON p.id=a.user_id WHERE a.user_id=? OR j.owner_id=?`, this.userId,this.userId),
       this.all('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 40', this.userId),
       this.all('SELECT * FROM (SELECT * FROM messages WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100) ORDER BY created_at', this.userId).then(rows=>rows.map(m=>({...m,...splitScreen(m.body)}) as Row)),
     ]);
@@ -1025,7 +1025,7 @@ export class RentalService {
       const amount=number(body.amount,'Сумма удержания',1,left),reason=required(body.reason,'Причина удержания',1000),t=now(),money=(n:number)=>n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸';
       const r=await this.db.batch([
         this.query("UPDATE booking_terms SET deposit_kept=?,deposit_kept_note=?,deposit_returned_at=CASE WHEN ?>=? THEN ? ELSE deposit_returned_at END,version=version+1 WHERE booking_id=? AND deposit_kept=0 AND version=?",amount,reason,amount,left,t,bookingId,terms.version),
-        this.notify(b.guest_id,'Владелец удержал из депозита за «'+b.title+'» '+money(amount)+'. Причина: '+reason+(left>amount?' Остальное, '+money(left-amount)+', он вернёт.':'')+' Если не согласны, нажмите «Есть проблема» в брони.',`deposit-kept:${bookingId}`,'guest'),
+        this.notify(b.guest_id,'Владелец удержал из депозита за «'+b.title+'» '+money(amount)+'. Причина: '+reason+(/[.!?…]$/.test(reason.trim())?'':'.')+(left>amount?' Остальные '+money(left-amount)+' владелец вернёт.':'')+' Если не согласны, нажмите «Есть проблема» в брони.',`deposit-kept:${bookingId}`,'guest'),
         this.audit(bookingId,'booking.deposit_kept:'+amount)]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
       return {message:'Удержание '+money(amount)+' отмечено, гость видит причину.'+(left>amount?' Верните гостю остаток: '+money(left-amount)+'.':'')};
@@ -1566,6 +1566,8 @@ export class RentalService {
       if(j.status!=='open'||j.end<=now()) throw new DomainError('Задание уже недоступно.',409);
       // Gave this job up once (Q-040): it is not taken back by a new response.
       const left=await this.one("SELECT status FROM applications WHERE job_id=? AND user_id=? AND status IN ('released','removed')",jobId,this.userId);
+      // Nor after the owner's «Отклонить» (Q-377): the same person came back to the owner with a new response.
+      if(await this.one("SELECT 1 FROM applications a WHERE a.job_id=? AND a.user_id=? AND a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id)",jobId,this.userId))throw new DomainError('Владелец уже отклонил ваш отклик на эту уборку. Посмотрите другие уборки в «Найти задания».',409);
       if(left)throw new DomainError(left.status==='removed'?'ИИ-администратор снял вас с этой уборки: она не началась вовремя. Посмотрите другие уборки в «Найти задания».':'Вы отказались от этого задания. Посмотрите другие уборки в «Найти задания».',409);
       const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn')",id(),this.userId,now(),jobId,now(),this.userId),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
@@ -1605,6 +1607,14 @@ export class RentalService {
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),(!homeOrderOf(j.description)?'Вас назначили на уборку «'+j.title+'». Адрес и чат с владельцем в задании.':'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.'),'cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
       ]);
       if(!results[0].meta.changes) throw new DomainError('Исполнитель уже назначен или задание истекло.',409);
+      // The person is busy at that time now (Q-378): their waiting responses to overlapping cleanings are taken back, and
+      // those owners are told to choose someone else, instead of «Выбрать» → 409 and a response nobody can act on.
+      const clash=await this.all("SELECT a.id,a.job_id,oj.owner_id,p.title FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id LEFT JOIN properties p ON p.id=oj.property_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?",a.user_id,jobId,j.end,j.start);
+      if(clash.length)await this.db.batch(clash.flatMap(c=>[
+        this.query("UPDATE applications SET status='withdrawn' WHERE id=? AND status='pending'",c.id),
+        this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",id(),c.owner_id,'Исполнитель, откликнувшийся на уборку «'+(c.title||'жильё')+'», занят в это время другой уборкой. Его отклик снят, выберите другого исполнителя.','owner:application-busy:'+c.id,now()),
+        this.query("UPDATE cleaning_offers SET status='declined',decided_at=? WHERE job_id=? AND worker_id=? AND status='offered'",now(),c.job_id,a.user_id)
+      ]));
       return {message:'Исполнитель назначен.'};
     }
     // At the door after guests the performer never decides that the guest has left (2026-11-28): the checkout is the

@@ -1,5 +1,5 @@
 import {repeatHomeCleanings} from './home-repeat';
-import {wordsOf,venueOr,TYPE_SQL} from './stay-words';
+import {wordsOf,venueOr,TYPE_SQL,isHome} from './stay-words';
 import {UNREADY_SQL} from './unready';
 import {RentalService} from './service';
 import {defaultAssistantSettings} from './assistant';
@@ -149,15 +149,17 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
  try{
   if(!await service.one('SELECT id FROM properties WHERE owner_id=? LIMIT 1',ownerId))return {checked:false,actions:0};
   // Expiry is a calendar fact; it never implies a physical checkout or completed work.
-  const expired=await service.all("SELECT b.id,b.guest_id,b.start,p.title,(SELECT auto_confirm FROM property_policies WHERE property_id=b.property_id) auto FROM bookings b JOIN properties p ON p.id=b.property_id WHERE p.owner_id=? AND b.status='requested' AND b.expires_at<=?",ownerId,t);
+  const expired=await service.all(`SELECT b.id,b.guest_id,b.start,p.title,${TYPE_SQL},(SELECT auto_confirm FROM property_policies WHERE property_id=b.property_id) auto FROM bookings b JOIN properties p ON p.id=b.property_id WHERE p.owner_id=? AND b.status='requested' AND b.expires_at<=?`,ownerId,t);
   for(const b of expired){
+   // A bath or a car wash is not «жильё» and nobody «заезжает» there (Q-406).
+   const home=isHome(b);
    // The guest is not left with nothing: up to three similar homes free on the same dates.
    const others=similarText(await similarFree(db,b.id).catch(()=>[]));
    await db.batch([
     service.query("UPDATE bookings SET status='expired' WHERE id=? AND status='requested' AND expires_at<=?",b.id,t),
-    service.notify(b.guest_id,'ИИ-администратор: владелец не ответил вовремя, заявка истекла.'+(others||' Выберите другое жильё или даты на карте.'),'expired:'+b.id,'guest'),
+    service.notify(b.guest_id,'ИИ-администратор: владелец не ответил вовремя, заявка истекла.'+(others||(home?' Выберите другое жильё или даты на карте.':' Выберите другое место или время на карте.')),'expired:'+b.id,'guest'),
     // Which request and what happened to the guest (owner audit 2026-12-04, 3): «Проверьте новые обращения» said neither.
-    service.notify(ownerId,'Заявка на «'+(b.title||'жильё')+'», заезд '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.start)*1000))+', истекла без ответа. '+(others?'Гостю предложено похожее жильё.':'Гость выберет другое жильё.')+(Number(b.auto)?'':' Чтобы не пропускать заявки, включите автопилот: ИИ будет отвечать сам.'),'expired:'+b.id,'owner')
+    service.notify(ownerId,'Заявка на «'+(b.title||'жильё')+'», '+(home?'заезд ':'приход ')+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.start)*1000))+', истекла без ответа. '+(others?(home?'Гостю предложено похожее жильё.':'Гостю предложены похожие места.'):(home?'Гость выберет другое жильё.':'Гость выберет другое место.'))+(Number(b.auto)?'':' Чтобы не пропускать заявки, включите автопилот: ИИ будет отвечать сам.'),'expired:'+b.id,'owner')
    ]);
   }
   // A proposal to change the stay that nobody answered: both sides hear that the old dates stand.

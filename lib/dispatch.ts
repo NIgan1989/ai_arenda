@@ -3,7 +3,7 @@ import {sameWorldSql} from './synthetic';
 import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,type Row} from './operation-core';
 import {cleanerStats,rankCleaners} from './cleaner-match';
-import {assertPilotAllowed} from './pilot-governance';
+import {assertPilotAllowed,cleanerAdmission,requestCleanerAdmission} from './pilot-governance';
 import {availableSql,cleanerRegulars} from './regular-cleaner';
 import {autopilotFits,livePlanSql} from './autopilot-plans';
 import {isQuiet,nightCleaning,urgentNote} from './night-hours';
@@ -45,7 +45,7 @@ export async function decideOffer(service:RentalService,body:Row){
  let regular=!!await one(service.db,'SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=?',job?.property_id,service.userId);
  if(regular){try{await assertPilotAllowed(service,'assignment',job!.property_id,service.userId);}catch{regular=false;}}
  const at=epoch(),auditId=uuid(),result=await service.db.batch([
-  q(service.db,"UPDATE cleaning_offers SET status='accepted',decided_at=? WHERE id=? AND worker_id=? AND status='offered' AND expires_at>? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND start=? AND end=? AND fee=?) AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?)",at,offer.id,service.userId,at,offer.job_id,offer.job_version,offer.start,offer.end,offer.fee,service.userId,service.userId,offer.end,offer.start),
+  q(service.db,"UPDATE cleaning_offers SET status='accepted',decided_at=? WHERE id=? AND worker_id=? AND status='offered' AND expires_at>? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND start=? AND end=? AND fee=?) AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?)",at,offer.id,service.userId,at,offer.job_id,offer.job_version,offer.start,offer.end,offer.fee,service.userId,service.userId,offer.end,offer.start,service.userId,offer.job_id,offer.end,offer.start),
   q(service.db,"INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0",auditId,service.userId,offer.job_id,JSON.stringify({action:'cleaning.offer_accepted',offerId:offer.id,replacementAllowed:!!offer.replacement_allowed}),at),
   q(service.db,"INSERT INTO applications SELECT ?,job_id,worker_id,'pending',? FROM cleaning_offers WHERE id=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?) ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status NOT IN ('released','removed')",uuid(),at,offer.id,auditId),
   // A regular cleaner's «yes» is the assignment: the owner chose her in advance.
@@ -57,6 +57,9 @@ export async function decideOffer(service:RentalService,body:Row){
  ]);
  if(!result[0].meta.changes){
   if(await one(service.db,"SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away'",service.userId))throw new DomainError('Включите «На линии», чтобы согласиться.',409);
+  // A response of one's own at the same time holds it (Q-378): the owner would see two responses and «Выбрать» would fail.
+  const held=await one(service.db,"SELECT oj.start FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>? LIMIT 1",service.userId,offer.job_id,offer.end,offer.start);
+  if(held)throw new DomainError('Это время пересекается с вашим откликом на '+new Date(Number(held.start)*1000).toLocaleTimeString('ru-RU',{timeZone:'Asia/Qyzylorda',hour:'2-digit',minute:'2-digit'})+'. Сначала отзовите его.',409);
   throw new DomainError('Условия изменились или у вас пересекается другая работа.',409);
  }
  await answered(service.db,offer.id).run();
@@ -130,6 +133,8 @@ export async function coordinateDispatch(service:RentalService){
   else{
    const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND ${sameWorldSql('p.id',String(job.owner_id||''))} AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
    for(let k=candidates.length-1;k>=0;k--)if(gone.has(String(candidates[k].id)))candidates.splice(k,1);
+   // Whose profile the platform turned down cannot be assigned (Q-383), so an offer would only lead to a dead end.
+   for(let k=candidates.length-1;k>=0;k--)if(await cleanerAdmission(db,String(candidates[k].id))==='rejected')candidates.splice(k,1);
    // Cleaners on the «Автопилот» plan whose rules fit this cleaning get it first; among them, as among
    // everyone else, the most reliable one and the one who knows this flat comes first.
    const fitting:Row[]=[];for(const c of candidates)if(await autopilotFits(db,c.id,job,at))fitting.push(c);
@@ -160,7 +165,9 @@ export async function coordinateDispatch(service:RentalService){
 async function autopilotAccept(service:RentalService,offerId:string,workerId:string,job:Row,workerText:string,at:number){
  const db=service.db,Service=service.constructor as new(db:D1Database,userId:string)=>RentalService;
  try{
-  const r=await decideOffer(new Service(db,workerId),{id:offerId,action:'accept'});
+  const as=new Service(db,workerId),r=await decideOffer(as,{id:offerId,action:'accept'});
+  // Her autopilot's «yes» is a response too: the profile goes to the platform check (Q-383).
+  if(!(r as Row).assigned)await requestCleanerAdmission(as,{},String(job.id));
   const when=new Date(job.start*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   await db.batch([
    q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),'system:cleaner-autopilot',offerId,JSON.stringify({action:'cleaning.autopilot_accepted',worker:workerId,jobId:job.id,assigned:!!(r as Row).assigned}),at),

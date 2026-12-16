@@ -22,7 +22,8 @@ export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row
  return <View>
   <View style={l.chips} accessibilityRole="tablist">{chips.map(c=>{const on=c.id===by;return <Pressable key={c.id} accessibilityRole="tab" accessibilityState={{selected:on}} onPress={()=>{setBy(c.id);setCount(12);}} style={({pressed})=>[l.chip,on&&l.chipOn,pressed&&!on&&l.dim]}><Text numberOfLines={1} style={[l.chipText,on&&l.chipTextOn]}>{c.title}</Text></Pressable>;})}</View>
   {groups.map(g=><View key={g.title||'all'}>{!!g.title&&<Text accessibilityRole="header" style={l.day}>{g.title}</Text>}{g.jobs.map(j=>{
-   const v=jobPlace(j),clash=clashOf(j),m=metres(j),km=m==null?'':kmLabel(m),sent=applied(j.id);
+   // One's own response first (Q-380): a second, overlapping response made the first row read «пересекается…».
+   const v=jobPlace(j),sent=applied(j.id),clash=sent?undefined:clashOf(j),m=metres(j),km=m==null?'':kmLabel(m);
    const size=v.facts.find(f=>f.id==='rooms')?(v.facts.find(f=>f.id==='rooms')!.value+' '+t('комн.')):v.kind;
    const when=(by==='soon'||by==='near'&&!known?'':dayShort(j.start,now)+' ')+clock(j.start);
    const line=clash?(clash.status==='open'?t('пересекается с вашим откликом {time}',{time:clock(clash.start)}):t('занято вашей уборкой {time}',{time:clock(clash.start)})):[sent?t('Отклик отправлен'):'',size,when,km].filter(Boolean).join(' · ');

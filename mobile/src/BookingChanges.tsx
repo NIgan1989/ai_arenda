@@ -45,7 +45,9 @@ export function BookingChanges({booking:b,capacity=0,role,busy,editing,onEditing
   // A night moves from the booking's own dates: an arrival after midnight belongs to the night before (lib/rental-policy.ts
   // nightOf), so the nights are counted from the booked checkout, and a late checkout adds hours priced as extra hours.
   if(mode==='nightly'){const shift=inside?0:choice.day-base.day,more=(choice.count-base.count)*86400+late*3600;return {start:b.start+shift,end:b.end+shift+more};}
-  if(inside){const unit=mode==='hourly'?3600:86400;return {start:b.start,end:b.start+choice.count*unit};}
+  // Extended from the booked checkout, not from the arrival (Q-367): a day booked 10:39 to 08:39 the day after gained
+  // 26 hours for one day's price, right into the next guest's arrival.
+  if(inside){const unit=mode==='hourly'?3600:86400;return {start:b.start,end:b.end+(choice.count-base.count)*unit};}
   return stayInterval(choice,policy);
  };
  const {start,end}=span(),same=start===b.start&&end===b.end&&guests===(Number(b.guests)||1)&&discount===(Number(b.terms?.discount_percent)||0);

@@ -10,7 +10,9 @@ const me = 'cleaner-1';
 test('the cleaner has one step a cleaning: answer, start, report', () => {
   assert.equal(cleanerStep({ status: 'open' }, undefined, me)?.id, 'apply');
   assert.equal(cleanerStep({ status: 'open' }, { status: 'pending' }, me), null, 'an answer already sent waits for the owner');
-  assert.equal(cleanerStep({ status: 'open' }, { status: 'rejected' }, me)?.id, 'apply');
+  assert.equal(cleanerStep({ status: 'open' }, { status: 'rejected', owner_rejected: 1 }, me), null, 'the owner\'s «no» is final (Q-377)');
+  assert.equal(cleanerStep({ status: 'open' }, { status: 'rejected', owner_rejected: 0 }, me)?.id, 'apply', 'a reset by a new time is not the owner\'s «no»');
+  assert.equal(cleanerStep({ status: 'open' }, { status: 'withdrawn' }, me)?.id, 'apply');
   assert.equal(cleanerStep({ status: 'assigned', assigned_to: me }, undefined, me), null, 'the guest has not left yet');
   assert.equal(cleanerStep({ status: 'assigned', assigned_to: me, checkout_confirmed: 1 }, undefined, me)?.label, 'Начать уборку');
   assert.equal(cleanerStep({ status: 'in_progress', assigned_to: me }, undefined, me)?.label, 'Сдать отчёт');
