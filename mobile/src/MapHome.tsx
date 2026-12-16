@@ -696,7 +696,9 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  // deal that already has its own row (a request, a guest's change, responses) is not counted again from the day's threads.
  const changed=new Set((data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='confirmed'&&(b.changes||[]).some((c:Row)=>c.status==='pending'&&c.proposer_role==='guest'&&Number(c.expires_at)>clock)).map((b:Row)=>String(b.id)));
  const ownRows=day.yours.filter((y:Row)=>!(y.kind==='booking'&&(asks.some(b=>b.id===y.id)||changed.has(String(y.id))))&&!(y.kind==='job'&&replies.some(r=>r.job.id===y.id))).length;
- const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.length,target=flat||(flats.length===1?flats[0]:undefined);
+ // «Отметьте готовность» is a row of «Нужны вы» too (Q-414), and not while a cleaning of the place is under way (Q-413).
+ const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock,6,(data.jobs||[]).filter((j:Row)=>j.owner_id===uid));
+ const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.
  const cleanings:Row[]=(data.jobs||[]).filter((j:Row)=>j.owner_id===uid&&['open','assigned','in_progress','submitted'].includes(j.status)&&(j.status!=='open'||Number(j.end)>clock)).sort((a:Row,b:Row)=>Number(a.start)-Number(b.start)).slice(0,6);
@@ -760,12 +762,13 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
    main:due>0&&onAct?{label:tr('Деньги получены'),said:tr('Получено от гостя: {sum}',{sum:money(due)}),run:async()=>{await onAct('bookings/'+t.id,{action:'received'});}}:undefined,rare:chat(t.kind,t.id)});}
  const tips=cards.filter((c:Row)=>isAdviceTip(c as any)).length;
  const todayRows:FeedItem[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
-  return {key:t.kind+':'+t.id,badge:t.finished?'✓':timeLabel(whenOf(t),base),tone:t.finished?'ok':ai?'ai':'calm',title:(t.finished?tr('Готово'):step?.label||tr(t.tag))+' · '+t.title,line:t.line,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
+  // A closed booking is not «✓ Готово» (Q-393): the home still waits for its cleaning.
+  const closed=t.finished&&t.kind==='booking';
+  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:(closed?tr('Бронь закрыта'):t.finished?tr('Готово'):step?.label||tr(t.tag))+' · '+t.title,line:t.line,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
  const ahead=threads.filter(t=>!t.finished&&dayOf(whenOf(t))>today&&dayOf(whenOf(t))<=today+7),arrivals=ahead.filter(t=>t.kind==='booking').length;
  const live=needs.filter(n=>n.key!==gone),shownToday=todayRows.filter(n=>n.key!==gone);
  const feedRow=(item:FeedItem)=><View key={item.key}><FeedRow item={item} open={fed} onOpen={setFed} onMain={hold}/>{shown===item.key&&item.key.startsWith('offer:')&&(()=>{const o=offers.find(x=>'offer:'+x.id===item.key);return o?<View style={{paddingVertical:8}}>{guestAsk(o)}<Text style={h.note}>{tr('Ответ не создаёт бронь и не меняет цену. Если гость выберет ваше жильё, придёт заявка.')}</Text></View>:null;})()}</View>;
  const undo=deferred.held?<UndoBar said={deferred.held.said} onUndo={deferred.undo}/>:null;
- const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock);
  const first=Array.isArray(data.ownProperties)&&!flats.length;
  const calm=first?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Добавьте первое жильё')}><DarkButton title={tr('Добавить объект')} onPress={()=>onOpenPage('add-property')}/></NowFrame>
   // A home not marked ready with guests within 6 hours is not «Всё по плану» (owner audit 2026-12-07, Q-019).
@@ -777,7 +780,8 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  // Folded: the one most pressing thing as its row, and the line of the day that opens the feed.
  if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}{live[0]?feedRow(live[0]):calm}{!first&&<DayLine border={false} icon="calendar" title={live.length||unready?tr('Сегодня'):tr('Всё по плану')} value={dayValue} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
  const cleaning=ownerCleanings(data.jobs||[]);
- const dayTitle=new Date((base+ZONE)*1000).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+ // Short, so the day fits next to its summary on 390 px (Q-407: «Среда, 16 де…»).
+ const dayTitle=new Date((base+ZONE)*1000).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
  return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12}}><Text accessibilityRole="header" numberOfLines={1} style={[h.title,{flex:1}]}>{dayTitle.charAt(0).toLocaleUpperCase('ru')+dayTitle.slice(1)}</Text><Text numberOfLines={1} style={h.note}>{day.line}</Text></View></HeadSlot>
   {!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}
   {first?calm:<View>

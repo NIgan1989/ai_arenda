@@ -96,7 +96,8 @@ export function OwnerToday({ data, now, needs = [], view, skipAsks = false, onOp
         })}
         {rows.map(t => {
           const step = t.steps[t.current];
-          const word = t.finished ? tr('Готово') : step?.label || tr(t.tag);
+          // A closed booking is not «Готово» (Q-393): it read as «the home is ready» while it still waited for a cleaning.
+          const word = t.finished ? (t.kind === 'booking' ? tr('Бронь закрыта') : tr('Готово')) : step?.label || tr(t.tag);
           return <TimeRow key={t.kind + t.id} time={timeLabel(whenOf(t), now)} title={word + ' · ' + t.title} line={t.line} onPress={() => onOpen(t.kind, t.id)} last={last()} label={word + ' ' + t.title + '. ' + t.line} />;
         })}
       </View>

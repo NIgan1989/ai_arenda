@@ -94,12 +94,14 @@ export function ownerPlaceLine(state: string, code: string, mark: PlaceMark | nu
 
 // A home that is not marked ready while guests arrive within `hours` (owner audit 2026-12-07, Q-019): the owner's line
 // under «Сейчас» says it instead of «Всё по плану». `places` are the owner's objects with the server's display_status.
-export function unreadyArrival(places: Row[], bookings: Row[], now = Date.now() / 1000, hours = 6): { property: Row; start: number } | null {
+export function unreadyArrival(places: Row[], bookings: Row[], now = Date.now() / 1000, hours = 6, jobs: Row[] = []): { property: Row; start: number } | null {
   const terms = (b: Row) => (b.terms || {}) as Row;
   let best: { property: Row; start: number } | null = null;
   for (const p of places) {
     const code = String(((p.display_status || {}) as Row).code || '');
     if (code !== 'inspection' && code !== 'awaiting_cleaning') continue;
+    // A cleaner is on it (Q-413): the report, not the owner's own «готово», makes the home ready.
+    if (jobs.some(j => j.property_id === p.id && ['assigned', 'in_progress', 'submitted'].includes(String(j.status)))) continue;
     for (const b of bookings) {
       if (b.property_id !== p.id || b.status !== 'confirmed' || terms(b).actual_checkin) continue;
       const start = Number(b.start);

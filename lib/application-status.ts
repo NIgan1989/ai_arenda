@@ -4,8 +4,9 @@
 // is not offered to them again. A fourth end (2026-12-10, Q-179): the AI administrator took the cleaner off a job they
 // did not start ('removed'); that job is not offered to them again either, and the card does not blame the owner.
 export const CLOSED_APPLICATIONS=['rejected','withdrawn','released','removed'] as const;
-// The cleaner left this job for good: gave it up or was taken off it for not coming.
-export const leftForGood=(status:unknown)=>status==='released'||status==='removed';
+// The cleaner left this job for good: gave it up or was taken off it for not coming. The owner's «no» is final too
+// (Q-377, 2026-12-16): a response sent again after «Отклонить» brought the same person back to the owner.
+export const leftForGood=(status:unknown)=>status==='released'||status==='removed'||status==='rejected';
 export const isLiveApplication=(status:unknown)=>!CLOSED_APPLICATIONS.includes(String(status) as typeof CLOSED_APPLICATIONS[number]);
-// A response the cleaner may send again: after the owner's no or their own withdrawal, never after giving the job up.
-export const canReapply=(status:unknown)=>status==='rejected'||status==='withdrawn';
+// A response the cleaner may send again: only after their own withdrawal, never after the owner's no or giving the job up.
+export const canReapply=(status:unknown)=>status==='withdrawn';

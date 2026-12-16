@@ -282,7 +282,7 @@ export const SERVER_MORE:Words={
  'Перевод учтён.{v}':['Аударым ескерілді.{v}','The transfer is counted.{v}'],
  ' Верните гостю {v}{v1} и отметьте возврат в брони.':[' Қонаққа {v}{v1} қайтарып, броньда қайтаруды белгілеңіз.',' Return {v}{v1} to the guest and mark the refund in the booking.'],
  ' (из них депозит {v})':[' (оның ішінде депозит {v})',' (of which deposit {v})'],
- ' Остальное, {v}, он вернёт.':[' Қалғанын, {v}, ол қайтарады.',' The rest, {v}, they will return.'],
+ ' Остальные {v} владелец вернёт.':[' Қалған {v} соманы иесі қайтарады.',' The owner will return the remaining {v}.'],
  ' Верните гостю остаток: {v}.':[' Қонаққа қалдықты қайтарыңыз: {v}.',' Return the rest to the guest: {v}.'],
  'Сумма':['Сома','Amount'],
  'Поступление депозита проверено владельцем':['Депозиттің түскенін иесі тексерді','The deposit receipt was checked by the owner'],
