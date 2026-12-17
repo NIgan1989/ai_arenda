@@ -114,13 +114,15 @@ export async function sweepOverdueJobs(db:D1Database,config:OperationConfig&{PLA
  const at=epoch(),result={reminded:0,warned:0,released:0,escalated:0,reposted:0,unclaimed:0,held:0},list=admins(config);
  await sweepUnclaimed(db,at,result);
  await sweepLateStart(db,at,result);
- const late=await rows(db,"SELECT j.*,p.title,p.cleaning_minutes,"+HELD+" issue,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) vacant FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status IN ('assigned','in_progress') AND j.assigned_to IS NOT NULL AND (j.overdue_step=0 AND j.end<=? OR j.overdue_step=1 AND j.end<=? OR j.overdue_step=2 AND j.status='in_progress' AND j.end<=?) ORDER BY j.end LIMIT 50",at,at-SILENT_MIN,at-OVERDUE_ESCALATE);
+ const late=await rows(db,"SELECT j.*,p.title,p.cleaning_minutes,"+HELD+" issue,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) vacant,(SELECT MIN(nb.start) FROM bookings nb WHERE nb.property_id=j.property_id AND nb.status='confirmed' AND nb.start>=j.start AND (j.booking_id IS NULL OR nb.id<>j.booking_id)) next_arrival FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status IN ('assigned','in_progress') AND j.assigned_to IS NOT NULL AND (j.overdue_step=0 AND j.end<=? OR j.overdue_step=1 AND j.end<=? OR j.overdue_step=2 AND j.status='in_progress' AND j.end<=?) ORDER BY j.end LIMIT 50",at,at-SILENT_MIN,at-OVERDUE_ESCALATE);
  for(const j of late){
+  // The next guest is due within half an hour or already here (Q-455/456): no «продлите срок», the time is said instead.
+  const next=Number(j.next_arrival)||0,due=!!next&&next<=at+1800,guestText=due?(next<=at?' Следующий гость уже приехал ('+clockOf(next)+').':' Следующий гость в '+clockOf(next)+'.'):'';
   const title=j.title||'жильё',step=Number(j.overdue_step)||0,started=j.status==='in_progress',mark=(to:number)=>q(db,'UPDATE cleaning_jobs SET overdue_step=? WHERE id=? AND overdue_step=? AND end=?',to,j.id,step,j.end);
   if(step<1){
    await db.batch([mark(1),
-    notice(db,j.assigned_to,'ИИ-администратор: срок уборки «'+title+'» истёк. '+(started?'Отправьте отчёт или продлите срок в карточке задания.':'Начните уборку, продлите срок или откажитесь от задания в карточке.'),'cleaner:overdue-remind:'+j.id+':'+j.end,at),
-    notice(db,j.owner_id,'ИИ-администратор: уборка «'+title+'» просрочена. Я напомнил исполнителю. В карточке уборки можно продлить срок или найти замену.','owner:overdue-remind:'+j.id+':'+j.end,at)]);
+    notice(db,j.assigned_to,'ИИ-администратор: срок уборки «'+title+'» истёк.'+guestText+' '+(due?(started?'Сдайте отчёт или напишите владельцу.':'Напишите владельцу в чате.'):started?'Отправьте отчёт или продлите срок в карточке задания.':'Начните уборку, продлите срок или откажитесь от задания в карточке.'),'cleaner:overdue-remind:'+j.id+':'+j.end,at),
+    notice(db,j.owner_id,(due?'ИИ-администратор: гость приезжает в '+clockOf(next)+', а уборка «'+title+'» не закончена. Свяжитесь с исполнителем и гостем.':'ИИ-администратор: уборка «'+title+'» просрочена. Я напомнил исполнителю. В карточке уборки можно продлить срок или найти замену.'),'owner:overdue-remind:'+j.id+':'+j.end,at)]);
    result.reminded++;continue;
   }
   const rule=step<2?await ruleFor(db,j.owner_id,'overdue_job'):null;
@@ -135,7 +137,7 @@ export async function sweepOverdueJobs(db:D1Database,config:OperationConfig&{PLA
      q(db,"INSERT INTO audit_events SELECT ?,'ai-administrator',?,'job.overdue_released',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.id,at,j.id)]);
     if(r[0].meta.changes)result.released++;continue;
    }
-   await db.batch([mark(2),notice(db,j.owner_id,'ИИ-администратор: исполнитель не ответил '+minutesLabel(rule.minutes)+' по уборке «'+title+'». '+(started?'Продлите срок, закройте уборку, если она сделана, или найдите другого исполнителя.':'Подтвердите выезд гостя или продлите срок.'),'owner:overdue-silent:'+j.id+':'+j.end,at)]);
+   await db.batch([mark(2),notice(db,j.owner_id,'ИИ-администратор: исполнитель не ответил '+minutesLabel(rule.minutes)+' по уборке «'+title+'». '+(due?'Гость приезжает в '+clockOf(next)+': свяжитесь с исполнителем и гостем.':started?'Продлите срок, закройте уборку, если она сделана, или найдите другого исполнителя.':'Подтвердите выезд гостя или продлите срок.'),'owner:overdue-silent:'+j.id+':'+j.end,at)]);
    result.warned++;continue;
   }
   if(step===2&&started&&at-j.end>=OVERDUE_ESCALATE){

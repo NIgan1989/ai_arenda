@@ -25,10 +25,12 @@ export function NativeDecisionRules({tint}:{tint:string}){
  // switch, the time and the note open under the row.
  return <View>
   {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!message&&<Text accessibilityLiveRegion="polite" style={a.saved}>{message}</Text>}
-  <Group title={t('Если вы не ответили')}>{rules.map(r=>{
+  {/* Q-453: the request row is the owner's own time to answer, not a wait before the AI decides (with the autopilot
+      the AI confirms at once), so it stands apart from «Если вы не ответили». */}
+  {[[t('Заявки гостей'),rules.filter(r=>r.key==='request')],[t('Если вы не ответили'),rules.filter(r=>r.key!=='request')]].filter(([,list])=>(list as Row[]).length).map(([head,list])=><Group key={head as string} title={head as string}>{(list as Row[]).map(r=>{
    const time=(r.choices||[]).find(([m]:[number,string])=>m===r.minutes)?.[1],shut=!!r.auto&&!r.on,here=open===r.key;
    return <View key={r.key} accessibilityLabel={r.title}>
-    <Line title={r.title} value={shut?(r.offLabel||t('выключено')):(r.onLabel||time)} open={here} onPress={()=>setOpen(here?'':r.key)}/>
+    <Line title={r.key==='request'?t('Срок вашего ответа'):r.title} value={shut?(r.offLabel||t('выключено')):(r.onLabel||time)} open={here} onPress={()=>setOpen(here?'':r.key)}/>
     {here&&<>
      {!!r.auto&&<SwitchRow icon="shanyrak" tint={tint} title={r.auto} checked={!!r.on} disabled={!!busy} onChange={v=>save(r,{on:v})}/>}
      {/* The time sits under its label: four choices do not fit beside it on a phone. A switched-off rule hides its time:
@@ -38,6 +40,6 @@ export function NativeDecisionRules({tint}:{tint:string}){
      </View>}
      <View style={[a.row,{minHeight:0,paddingTop:8,paddingBottom:12}]}><Text style={[a.note,a.wide]}>{r.on||!r.off?r.note:r.off}</Text></View>
     </>}
-   </View>;})}</Group>
+   </View>;})}</Group>)}
  </View>;
 }

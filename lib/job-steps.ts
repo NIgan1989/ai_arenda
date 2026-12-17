@@ -16,6 +16,13 @@ export function cleanerStep(job: Row | null | undefined, application: Row | unde
   return job.status === 'in_progress' ? { id: 'report', label: t('Сдать отчёт') } : null;
 }
 
+// An open cleaning that overlaps one already assigned to this cleaner (Q-426): a response would only bring the owner a
+// 409 on «Выбрать», so the card offers no «Откликнуться» and a response taken back by the assignment says why.
+export function busyWith(job: Row | null | undefined, jobs: Row[] | undefined, userId: string): Row | undefined {
+  if (!job || job.status !== 'open' || !userId) return undefined;
+  return (jobs || []).find(o => o.id !== job.id && o.assigned_to === userId && ['assigned', 'in_progress', 'submitted'].includes(o.status) && Number(o.start) < Number(job.end) && Number(o.end) > Number(job.start));
+}
+
 // What the owner does next with a cleaning: choose among those who answered, accept the report.
 export function ownerJobStep(job: Row | null | undefined, pending: number): JobStep | null {
   if (!job) return null;

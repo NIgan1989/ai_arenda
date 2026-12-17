@@ -159,7 +159,7 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
     service.query("UPDATE bookings SET status='expired' WHERE id=? AND status='requested' AND expires_at<=?",b.id,t),
     service.notify(b.guest_id,'ИИ-администратор: владелец не ответил вовремя, заявка истекла.'+(others||(home?' Выберите другое жильё или даты на карте.':' Выберите другое место или время на карте.')),'expired:'+b.id,'guest'),
     // Which request and what happened to the guest (owner audit 2026-12-04, 3): «Проверьте новые обращения» said neither.
-    service.notify(ownerId,'Заявка на «'+(b.title||'жильё')+'», '+(home?'заезд ':'приход ')+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.start)*1000))+', истекла без ответа. '+(others?(home?'Гостю предложено похожее жильё.':'Гостю предложены похожие места.'):(home?'Гость выберет другое жильё.':'Гость выберет другое место.'))+(Number(b.auto)?'':' Чтобы не пропускать заявки, включите автопилот: ИИ будет отвечать сам.'),'expired:'+b.id,'owner')
+    service.notify(ownerId,'Заявка истекла · «'+(b.title||'жильё')+'». '+(home?'Заезд ':'Приход ')+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.start)*1000))+', вы не ответили за 15 минут. '+(others?(home?'Гостю предложено похожее жильё.':'Гостю предложены похожие места.'):(home?'Гость выберет другое жильё.':'Гость выберет другое место.'))+(Number(b.auto)?'':' Чтобы не пропускать заявки, включите автопилот: ИИ будет отвечать сам.'),'expired:'+b.id,'owner')
    ]);
   }
   // A proposal to change the stay that nobody answered: both sides hear that the old dates stand.
