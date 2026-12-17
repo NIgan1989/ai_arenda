@@ -307,7 +307,11 @@ test('overlapping assignments are rejected in SQL',async()=>{
   const j=(await owner.state()).jobs[0];
   const secondProperty=(await owner.createProperty({title:'Second assignment property',city:'Павлодар',district:'Центр',address:'PRIVATE SECOND ADDRESS',description:'Test',price:10000,rooms:1,capacity:2,cleaningMinutes:90})).id;
   const otherJob=(await owner.createJob({propertyId:secondProperty,start:iso(j.start*1000),end:iso(j.end*1000),fee:2000,description:'Second job'})).id;
-  await worker.jobAction(otherJob,{action:'apply'});const a=(await owner.state()).applications.find(a=>a.job_id===otherJob);
+  // The response itself is refused first (Q-426); the SQL guard still holds an application that got in another way.
+  await assert.rejects(worker.jobAction(otherJob,{action:'apply'}),/Это время занято вашей уборкой/);
+  const cleaner=(await owner.state()).applications.find(a=>a.job_id===j.id)?.user_id||j.assigned_to;
+  await owner.query("INSERT INTO applications VALUES ('overlap-app',?,?,'pending',?)",otherJob,cleaner,Math.floor(Date.now()/1000)).run();
+  const a=(await owner.state()).applications.find(a=>a.job_id===otherJob);
   await assert.rejects(owner.jobAction(otherJob,{action:'assign',applicationId:a.id}),/cleaner_overlap/);
   assert.equal((await owner.state()).jobs.find(j=>j.id===otherJob).assigned_to,null);
 });

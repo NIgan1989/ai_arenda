@@ -76,7 +76,8 @@ async function reports(db:D1Database,at:number,result:Row,admin:string[]){
   const title=job.title||'жильё',review=await reviewCleaning(db,job);
   if(review.ok){
    try{
-    await new RentalService(db,job.owner_id).jobAction(job.id,{action:'approve',expectedVersion:job.version});
+    const svc=new RentalService(db,job.owner_id);svc.silentAccept=true;
+    await svc.jobAction(job.id,{action:'approve',expectedVersion:job.version});
     await notice(db,job.owner_id,'ИИ-администратор принял уборку «'+title+'»: отчёт сутки ждал вашего ответа, фото и чек-лист в порядке. Жильё готово к заселению.','owner:silence-accepted:'+job.id,at).run();
     result.accepted++;continue;
    }catch(error){if(!(error instanceof DomainError))throw error;}

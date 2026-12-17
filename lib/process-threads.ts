@@ -104,7 +104,8 @@ function lineOf(t: { steps: ThreadStep[]; current: number; finished: boolean }, 
   const s = t.steps[t.current], after = t.steps[t.current + 1];
   let text = s.note || (s.state === 'next' && s.at ? labelAt(s.label, s.at, now) : s.label);
   // A step that begins at the same moment adds nothing: «Заезд в 10:02 · Проживание 10:02» (Q-028).
-  if (after && !(after.at && s.at && after.at === s.at)) text += ' · ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
+  // A next step without its time is a dangling word («… · Оплата», «… · Заезд», Q-454): it is said only with a time.
+  if (after && after.at && after.at > now && !(s.at && after.at === s.at)) text += ' · ' + after.label + (after.by === 'ai' ? tr(' (ИИ)') : '') + (after.at && after.at > now ? ' ' + threadWhen(after.at, now) : '');
   return text;
 }
 
@@ -183,11 +184,14 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   // The owner closed it as cleaned without a performer: nobody was picked and nobody came, and that is the end of it.
   // Without this the thread stayed on «Подбор» for ever, and the map read the old cleaning as a deal under way that is «Готово ✓».
   const alone = accepted && !j.assigned_to;
+  // A night checkout moves the cleaning to the morning (Q-452): the pick step says when, not «сразу после выезда».
+  const later = j.booking_id !== null && Number(j.start) - guestOut >= 2 * 3600;
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'pick', label: late ? tr('Срок прошёл') : tr('Подбор'), by: assigned ? (did('ИИ назначил исполнителя') ? 'ai' : 'owner') : auto && !late ? 'ai' : 'you', at: j.created_at,
       note: alone ? tr('Убрано без исполнителя') : late ? tr('Никто не взял уборку · решите в карточке') : assigned ? (did('ИИ назначил исполнителя') ? tr('ИИ назначил исполнителя') : tr('Исполнитель назначен'))
         : pending ? (auto ? tr('Откликнулись: {pending} · ИИ выберет сам',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
-          : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
+          : later ? (auto ? tr('ИИ ищет исполнителя на {when}',{when:threadWhen(j.start, now)}) : tr('Ждём откликов на {when}',{when:threadWhen(j.start, now)}))
+            : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
     // A cleaning without a booking (a home cleaning, the owner's own order) waits for nobody's departure, only for its time.
     j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: guestOut, note: j.checkout_confirmed ? tr('Гость выехал') : j.guest_here_at ? tr('Исполнитель у двери: гость ещё здесь · решите, подождать или отпустить') : j.arrived_at ? tr('Исполнитель у двери и ждёт вашего сигнала') : tr('Ждём выезда гостя') }
       : { key: 'checkout', label: tr('Приезд'), by: 'cleaner', at: j.arrived_at || j.start, note: j.arrived_at ? tr('Исполнитель на месте') : j.on_way_at ? tr('Исполнитель в пути') : tr('Исполнитель приедет к назначенному времени') },

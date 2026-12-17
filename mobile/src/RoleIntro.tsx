@@ -112,7 +112,7 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
  useEffect(()=>{if(!later)return;AccessibilityInfo.announceForAccessibility?.(t('Ролики в меню, раздел «Как это работает».'));const timer=setTimeout(()=>move(0,onDone),3500);return()=>clearTimeout(timer);},[later]);
  const watch=()=>{onWatch();onDone();};
  const skip=()=>{onLater();setLater(true);};
- return <Animated.View style={[q.card,desk&&q.cardDesk,{top:insets.top+132,opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
+ return <Animated.View style={[q.card,desk&&q.cardDesk,/* After «Позже» the hint sits low, over the panel, not over the menu (Q-447). */later?{bottom:insets.bottom+112}:{top:insets.top+132},{opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
   {later?<Pressable accessibilityRole="button" accessibilityLabel={t('Скрыть')} onPress={()=>move(0,onDone)} style={q.laterRow}>
    <Text style={q.laterText}>{t('Ролики в меню, раздел «Как это работает».')}</Text>
   </Pressable>:<>
