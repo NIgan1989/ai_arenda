@@ -499,6 +499,8 @@ test('hourly minimum, started hours and Kazakhstan nightly checkout times affect
 });
 test('automatic confirmation is delegated, audited as system, and does not mark payments received',async()=>{
   const f=await rentalFixture();try{
+    // The autopilot confirms only for an owner with Kaspi (queue Q-468).
+    f.database.db.prepare("INSERT INTO payout_details(user_id,phone,recipient,updated_at) VALUES ('o','+77011234567','Test',?)").run(Math.floor(Date.now()/1000));
     await f.o.savePolicy(f.propertyId,{...f.policy,expectedVersion:1,autoConfirm:true});
     const b=await f.g.createBooking({propertyId:f.propertyId,start:iso(start),end:iso(start+86400000),guests:1,requestKey:'auto',acceptTerms:true,expectedPolicyVersion:2});
     const state=await f.o.state(),saved=state.bookings.find(v=>v.id===b.id);
