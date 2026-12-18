@@ -1,4 +1,5 @@
 import {t} from './i18n';
+import {clock} from './change-words';
 
 type Row=Record<string,any>;
 // What the cleaner should expect next on one cleaning, said once on the card. The site and the app show the same words.
@@ -14,6 +15,9 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='released')return {title:t('Вы отказались от задания'),text:t('Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'info'};
+ // Taken back by the assignment to another cleaning at the same time (Q-426): the cleaner did not withdraw anything and cannot
+ // answer again while busy (queue Q-471). `application.busy` is that cleaning (lib/job-steps.ts busyWith).
+ if(application.status==='withdrawn'&&application.busy&&typeof application.busy==='object')return {title:t('Отклик снят'),text:t('В это время у вас уборка «{title}» {from}–{to}. Посмотрите другие уборки в «Найти задания».',{title:String(application.busy.title||t('жильё')),from:clock(Number(application.busy.start)),to:clock(Number(application.busy.end))}),tone:'info'};
  if(application.status==='withdrawn')return {title:t('Вы отозвали отклик'),text:t('Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'info'};
  if(application.status==='rejected')return {title:t('Отклик отклонён'),text:Number(application.owner_rejected)?t('Владелец отклонил отклик. Посмотрите другие уборки в «Найти задания».'):t('Владелец отклонил отклик. Можно откликнуться снова или посмотреть другие уборки в «Найти задания».'),tone:'warning'};
  if(admission==='none'||admission==='expired')return {title:t('Нужна проверка анкеты'),text:t('Владелец сможет назначить вас только после проверки анкеты администратором платформы. Отправьте её на проверку.'),tone:'warning',action:'request-review'};

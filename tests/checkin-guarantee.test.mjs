@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,kaspi,load,now} from './helpers/platform.mjs';
 // «Гарантия заселения» (2026-11-27): not let in, ten minutes for the owner, then a place nearby no dearer, confirmed at once.
 const {guaranteeState,switchStay,GUARANTEE_WAIT}=await load('checkin-guarantee');
 const {RentalService}=await load('service');
@@ -59,7 +59,7 @@ test('the owner has ten minutes; then up to three places nearby, no dearer, that
 });
 
 test('picking a place books it confirmed and cancels the first by the owner\'s terms',async()=>{
- const f=await fixture(),R=f.db.raw;try{
+ const f=await fixture(),R=f.db.raw;try{kaspi(f,'other');
   const near=await place(f,'other','Студия Лермонтова',{price:9000,metres:600});
   await atTheDoor(f);later(f,GUARANTEE_WAIT);const paid=10000;
   await assert.rejects(switchStay(f.guest,{bookingId:f.booking,propertyId:near,shownAmount:8000}),/Цена изменилась/);
@@ -79,7 +79,7 @@ test('picking a place books it confirmed and cancels the first by the owner\'s t
 });
 
 test('two taps on the same place keep the one replacement, and a place with no pin is not offered',async()=>{
- const f=await fixture(),R=f.db.raw;try{
+ const f=await fixture(),R=f.db.raw;try{kaspi(f,'other');
   const near=await place(f,'other','Студия Лермонтова',{price:9000,metres:600});
   const lost=await place(f,'third','Без точки',{price:8000,metres:300});
   await atTheDoor(f);later(f,GUARANTEE_WAIT);

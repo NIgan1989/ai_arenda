@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now,iso} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,kaspi,load,now,iso} from './helpers/platform.mjs';
 const {matchingAction,matchingState}=await load('smart-matching');
 const base=now();
 const input=()=>({city:'Павлодар',start:iso(base+86400),end:iso(base+172800),guests:'2',mode:'daily',maxPrice:'11000',priority:'balanced',features:[]});
@@ -163,7 +163,7 @@ test('under autopilot the guest report of arrival confirms the check-in once the
 
 test('a request sent before the autopilot was switched on is decided by the AI when the terms did not change (Q-173)',async()=>{
  const {checkAdministratorOwner}=await load('administrator-runtime');
- for(const changed of [false,true]){const f=await fixture();try{
+ for(const changed of [false,true]){const f=await fixture();try{kaspi(f,'owner');
   const request=(await f.guest.createBooking({propertyId:f.property,start:iso(now()+3*86400),end:iso(now()+4*86400),guests:1,billingMode:'daily',requestKey:'before-autopilot',acceptTerms:true})).id;
   const version=f.db.raw.prepare('SELECT version FROM property_policies WHERE property_id=?').get(f.property).version;
   await f.owner.savePolicy(f.property,{...f.policy,expectedVersion:version,autoConfirm:true,...(changed?{deposit:20000}:{})});

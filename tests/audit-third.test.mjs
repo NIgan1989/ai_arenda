@@ -1,7 +1,7 @@
 // The third audit: closing a home that guests already booked, and a proposal to change the stay nobody answered.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,load,now,iso} from './helpers/platform.mjs';
+import {fixture,kaspi,load,now,iso} from './helpers/platform.mjs';
 const {checkAdministratorOwner}=await load('administrator-runtime');
 const notes=(f,user,like)=>f.db.raw.prepare('SELECT body FROM notifications WHERE user_id=? AND dedupe LIKE ?').all(user,like).map(n=>n.body);
 
@@ -81,7 +81,7 @@ test('a request for a home not ready soon tells the owner so, in the notice and 
 });
 
 test('the autopilot does not confirm such a request alone, and confirms it once the home is ready',async()=>{
- const f=await fixture();try{
+ const f=await fixture();try{kaspi(f,'owner');
   f.db.raw.prepare('UPDATE property_policies SET auto_confirm=1,auto_assign=1').run();
   const id=await request(f,2*3600),status=()=>f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(id).status;
   assert.match(notes(f,'owner','%booking:'+id+'%')[0],/ИИ-администратор не подтвердил заявку .* сам: .*Жильё не отмечено готовым/i);
@@ -92,8 +92,23 @@ test('the autopilot does not confirm such a request alone, and confirms it once 
  }finally{f.db.close();}
 });
 
-test('a guest the autopilot would confirm at once is not confirmed while the home is not ready',async()=>{
+test('without the owner\'s Kaspi the autopilot confirms nothing and tells the owner why (Q-468)',async()=>{
  const f=await fixture();try{
+  f.db.raw.prepare('UPDATE property_policies SET auto_confirm=1,auto_assign=1').run();f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
+  f.db.raw.prepare("INSERT INTO phone_verifications VALUES ('guest','+77000000009','x',0,0,0,?)").run(now());
+  f.db.raw.prepare("UPDATE profiles SET created_at=? WHERE id='guest'").run(now()-90*86400);
+  const id=await request(f,5*3600),status=()=>f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(id).status;
+  assert.equal(status(),'requested');
+  assert.match(notes(f,'owner','%booking:'+id+'%')[0],/не подтвердил заявку .* сам: не указан ваш Kaspi/);
+  f.db.raw.prepare('DELETE FROM booking_risks').run();
+  await checkAdministratorOwner(f.db,'owner');assert.equal(status(),'requested');
+  assert.match(notes(f,'owner','%administrator-no-kaspi:'+id)[0],/не указан ваш Kaspi/);
+  kaspi(f,'owner');f.release();await checkAdministratorOwner(f.db,'owner');assert.equal(status(),'confirmed');
+ }finally{f.db.close();}
+});
+
+test('a guest the autopilot would confirm at once is not confirmed while the home is not ready',async()=>{
+ const f=await fixture();try{kaspi(f,'owner');
   f.db.raw.prepare('UPDATE property_policies SET auto_confirm=1,auto_assign=1').run();
   f.db.raw.prepare("INSERT INTO phone_verifications VALUES ('guest','+77000000009','x',0,0,0,?)").run(now());
   f.db.raw.prepare("UPDATE profiles SET created_at=? WHERE id='guest'").run(now()-90*86400);

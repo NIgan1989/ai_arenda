@@ -164,8 +164,8 @@ export const WISHES: [string, string][] = L([
   // The owner's rules and way of check-in (lib/smart-matching.ts RULE_FEATURES).
   ['selfcheckin', 'Самозаселение'],
   ['nodeposit', 'Без депозита'],
-  ['smoking', 'Можно курить'],
-  ['parties', 'Для вечеринок']
+  // No «parties» filter for a guest: house rules are strict, events only by arrangement with the owner.
+  ['smoking', 'Курение разрешено']
 ]);
 // What a company asks of a bath; the ids are the shared amenities.
 export const BATH_WISHES: [string, string][] = L([

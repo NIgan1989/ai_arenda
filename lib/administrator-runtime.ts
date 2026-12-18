@@ -1,3 +1,4 @@
+import {payoutOf} from './payout';
 import {repeatHomeCleanings} from './home-repeat';
 import {wordsOf,venueOr,TYPE_SQL,isHome} from './stay-words';
 import {UNREADY_SQL} from './unready';
@@ -46,6 +47,7 @@ async function ownerData(service:RentalService){
 async function automaticActions(service:RentalService){
  const policies=await service.all('SELECT pp.* FROM property_policies pp JOIN properties p ON p.id=pp.property_id WHERE p.owner_id=?',service.userId);
  // The owner's own choices in «Автопилот: решения и сроки»: whether the AI decides and how long it waits.
+ const kaspi=!!(await payoutOf(service.db,service.userId));
  const accept=await ruleFor(service.db,service.userId,'accept'),fast=await ruleFor(service.db,service.userId,'accept_fast'),assign=await ruleFor(service.db,service.userId,'assign');
  let actions=0;
  for(const policy of policies){
@@ -53,7 +55,12 @@ async function automaticActions(service:RentalService){
   const delegated=new RentalService(service.db,service.userId,{propertyId:policy.property_id,policyVersion:policy.version});
   // A request that came before the autopilot was switched on (Q-173) is decided too when the guest's terms are the same
   // as the rules now (deposit, house rules): switching the autopilot on raises the rules' version, not the terms.
-  if(policy.auto_confirm){
+  // No Kaspi of the owner: the guest would have nowhere to pay (Q-468). The AI leaves the requests to the owner and says why once.
+  if(policy.auto_confirm&&!kaspi){
+   const waiting=await service.all("SELECT b.id,p.title FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>?",policy.property_id,now());
+   for(const b of waiting)await service.notify(service.userId,'ИИ-администратор не подтвердил заявку на «'+(b.title||'жильё')+'» сам: не указан ваш Kaspi, гостю некуда платить. Укажите номер в «Реквизиты для оплаты» и решите заявку сами.','administrator-no-kaspi:'+b.id,'owner').run();
+  }
+  if(policy.auto_confirm&&kaspi){
    const requests=await service.all("SELECT b.id FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>? AND (t.policy_version=? OR (COALESCE(t.deposit,0)=COALESCE(?,0) AND COALESCE(t.house_rules,'')=COALESCE(?,''))) AND NOT EXISTS(SELECT 1 FROM booking_risks r WHERE r.booking_id=b.id AND r.level='high') AND NOT ("+UNREADY_SQL+")",policy.property_id,now(),policy.version,policy.deposit,policy.house_rules,now());
    for(const b of requests){try{await delegated.bookingAction(b.id,{action:'confirm',cleaningFee:policy.cleaning_fee});await service.notify(service.userId,'ИИ-администратор подтвердил заявку по вашим правилам. Оплата и депозит проверяются отдельно.','administrator-confirmed:'+b.id,'owner').run();actions++;}catch(error){if(!expectedConflict(error))throw error;}}
   }
@@ -209,6 +216,9 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
    // The deal itself has just told this person about the same booking or cleaning (a request, «Гость сообщил о переводе»):
    // the AI's first reminder waits until that notice is 15 minutes old, so one event is one notice (owner audit
    // 2026-12-04, 4: seven in one second).
+   // An appeal the person was already told about by the deal itself («Проблема по уборке «…»: …», «Обращение по «…»»):
+   // the task stays in the feed, but no second notice «Разобрать обращение участника» with the same words (queue Q-464).
+   if(task.entity_kind==='issue'&&!Number(task.notice_count)&&await service.one("SELECT 1 x FROM administrator_issues i JOIN notifications n ON n.user_id=? AND n.created_at>=i.created_at-60 AND instr(n.dedupe,i.entity_id)>0 AND instr(n.dedupe,':administrator:')=0 WHERE i.id=? LIMIT 1",task.user_id,task.entity_id))continue;
    if(!Number(task.notice_count)&&await service.one("SELECT 1 x FROM notifications WHERE user_id=? AND created_at>? AND created_at<=? AND instr(dedupe,?)>0 AND instr(dedupe,':administrator:')=0 LIMIT 1",task.user_id,t-FIRST_NOTICE_DELAY,t,String(task.entity_id)))continue;
    const sent=Number(task.notice_count)||0,gap=noticeGap(sent,settings.repeatMinutes),raised=task.notified_priority<task.priority;
    if(sent>=NOTICE_LIMIT||sent&&quietNow(NIGHT,t))continue;

@@ -22,6 +22,8 @@ export const now=()=>Math.floor(Date.now()/1000),iso=t=>new Date(t*1000).toISOSt
 export function rightDoc(db,propertyId,ownerId,kind='owner'){db.raw.prepare("INSERT INTO property_right_docs(id,property_id,owner_id,kind,data,width,height,bytes,created_at,address_revision) VALUES (?,?,?,?,'data:image/jpeg;base64,AA==',1,1,1,?,COALESCE((SELECT revision FROM review_property_bindings WHERE property_id=?),0))").run('doc-'+propertyId+'-'+Math.random().toString(36).slice(2,8),propertyId,ownerId,kind,now(),propertyId);}
 // A photo of the ID card a participant attached in the profile.
 export function identityDoc(db,userId){db.raw.prepare("INSERT INTO identity_docs(id,user_id,data,width,height,bytes,created_at) VALUES (?,?,'data:image/jpeg;base64,AA==',1,1,1,?)").run('id-'+userId+'-'+Math.random().toString(36).slice(2,8),userId,now());}
+// The owner's Kaspi (lib/payout.ts): the autopilot confirms nothing for an owner without it (queue Q-468).
+export const kaspi=(f,user='owner')=>f.db.raw.prepare("INSERT OR REPLACE INTO payout_details(user_id,phone,recipient,updated_at) VALUES (?,'+77011234567','Test',?)").run(user,now());
 export async function fixture(){
  const {RentalService}=await load('service'),db=new TestDatabase(),owner=new RentalService(db,'owner'),guest=new RentalService(db,'guest'),cleaner=new RentalService(db,'cleaner'),other=new RentalService(db,'other');
  // The fixture checks what is charged once the free start is over: «14 дней бесплатно» (migration 0095) and «Бесплатно
