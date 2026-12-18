@@ -41,7 +41,8 @@ export async function guaranteeOptions(s:RentalService,b:Row,at=epoch()){
  const ids=fit.map((p:Row)=>p.id),marks=ids.map(()=>'?').join(',');
  const [owners,instant,points]=await Promise.all([
   rows(s.db,`SELECT id,owner_id FROM properties WHERE id IN (${marks})`,...ids),
-  rows(s.db,`SELECT property_id,version FROM property_policies WHERE auto_confirm=1 AND (mandate_until=0 OR mandate_until>?) AND property_id IN (${marks})`,at,...ids),
+  // Only an owner with Kaspi: without it the autopilot confirms nothing (queue Q-468, Codex PR #381).
+  rows(s.db,`SELECT pp.property_id,pp.version FROM property_policies pp JOIN properties p ON p.id=pp.property_id WHERE pp.auto_confirm=1 AND (pp.mandate_until=0 OR pp.mandate_until>?) AND EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.owner_id AND d.phone<>'') AND pp.property_id IN (${marks})`,at,...ids),
   rows(s.db,`SELECT l.property_id,l.longitude,l.latitude FROM property_locations l JOIN properties p ON p.id=l.property_id WHERE l.address_fingerprint=p.city||'|'||p.district||'|'||p.address AND l.property_id IN (?,${marks})`,b.property_id,...ids),
  ]);
  const ownerOf=new Map(owners.map(o=>[o.id,o.owner_id])),version=new Map(instant.map(v=>[v.property_id,Number(v.version)]));
