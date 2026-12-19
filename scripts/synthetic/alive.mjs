@@ -186,7 +186,10 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
   for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
    const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
-   if(j.status==='open'&&!applied)await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner');
+   // Своя назначенная уборка в то же время: сервис верно отказывает (409, Q-426), это не отклонение хода (Q-475).
+   const busy=j.status==='open'&&(s.jobs||[]).find(o=>o.id!==j.id&&o.assigned_to===cleaner.id&&['assigned','in_progress','submitted'].includes(o.status)&&Number(o.start)<Number(j.end)&&Number(o.end)>Number(j.start));
+   if(busy&&!applied)note(cleaner.label,'откликнуться на уборку',true,'пропущено: занят своей уборкой');
+   else if(j.status==='open'&&!applied)await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner');
    else if(mine&&j.status==='assigned'&&j.start-now()<1800&&j.end>now()){
     if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
      await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');

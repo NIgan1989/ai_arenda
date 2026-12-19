@@ -3,8 +3,9 @@
 import type {Words} from './i18n-words';
 
 export const GUEST_STAY:Words={
- 'Ключи в сейфе для ключей, код в инструкции «Как заселиться».':['Кілттер кілт сейфінде, коды «Қалай кіру керек» нұсқаулығында.','The keys are in a key safe, the code is in the «How to check in» guide.'],
- 'На двери кодовый замок, код в инструкции «Как заселиться».':['Есікте кодты құлып бар, коды «Қалай кіру керек» нұсқаулығында.','The door has a code lock, the code is in the «How to check in» guide.'],
+ 'Ключи в сейфе. Код — в «Как заселиться».':['Кілттер сейфте. Коды — «Қалай кіру керек» бөлімінде.','The keys are in a key safe. The code is in «How to check in».'],
+ 'На двери кодовый замок. Код — в «Как заселиться».':['Есікте кодты құлып бар. Коды — «Қалай кіру керек» бөлімінде.','The door has a code lock. The code is in «How to check in».'],
+ 'Она откроется в карточке брони после подтверждения оплаты.':['Ол төлем расталғаннан кейін бронь карточкасында ашылады.','It opens in the booking card once the payment is confirmed.'],
  'Инструкция «Как заселиться» с ключами откроется в карточке брони, когда владелец подтвердит оплату.':['Кілттері бар «Қалай кіру керек» нұсқаулығы иесі төлемді растағанда бронь карточкасында ашылады.','The «How to check in» guide with the keys opens in the booking card once the owner confirms the payment.'],
  'Депозит {sum} переводите владельцу вместе с оплатой. Депозит вернётся в течение 3 рабочих дней после выезда, если нет ущерба.':['{sum} депозитті төлеммен бірге иесіне аударыңыз. Зақым болмаса, депозит шыққаннан кейін 3 жұмыс күні ішінде қайтарылады.','Transfer the {sum} deposit to the owner together with the payment. The deposit comes back within 3 working days after check-out if nothing is damaged.'],
  '{n} ч × {price}':['{n} сағ × {price}','{n} h × {price}'],

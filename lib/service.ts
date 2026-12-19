@@ -929,10 +929,12 @@ export class RentalService {
     // Only a place of the same kind holds the time (Q-161): a car wash at 10:30 does not stop karaoke at 10:30.
     const held=(await this.all("SELECT p.title,json_extract(d.details,'$.type') kind FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN property_details d ON d.property_id=p.id WHERE b.guest_id=? AND b.property_id<>? AND b.id<>? AND b.start<? AND b.end>? AND ((b.status='requested' AND b.expires_at>?) OR (b.status='confirmed' AND b.payment_status<>'owner_verified')) LIMIT 20",this.userId,p.id,options.replacing||'',end,start,now())).find(h=>kindCategory(String(h.kind||''))===kindCategory(String(checked.kind||'')));
     if(held)throw new DomainError('На это время у вас уже есть бронь «'+held.title+'». Чтобы взять '+(isVenue(checked.kind)?'другое место':'другое жильё')+', сначала отмените её в «Мои брони».',409);
-    const policyNow=await this.one('SELECT * FROM property_policies WHERE property_id=?',p.id),mandated=!!policyNow?.auto_confirm&&mandateActive(policyNow)&&policyNow.version===checked.policy.version;
+    // Without the owner's Kaspi the guest would have nowhere to pay (Q-156, Q-468): neither the autopilot nor an instant
+    // place confirms by itself, the request waits for the owner, who is told why.
+    const payout=!!(await payoutOf(this.db,owner!.owner_id));
+    const policyNow=await this.one('SELECT * FROM property_policies WHERE property_id=?',p.id),wouldMandate=!!policyNow?.auto_confirm&&mandateActive(policyNow)&&policyNow.version===checked.policy.version,mandated=wouldMandate&&payout,noKaspi=wouldMandate&&!payout;
     // «Подтверждать запись сразу» of a car place (lib/bay-plan.ts): only free times are offered, so a booking needs no answer.
-    // Without the owner's Kaspi the guest would have nowhere to pay (Q-156): then it is an ordinary request.
-    const instant=isAuto(checked.kind)&&!mandated&&!!(await autoPlan(this.db,p.id))?.instant&&!!(await payoutOf(this.db,owner!.owner_id));
+    const instant=isAuto(checked.kind)&&!wouldMandate&&!!(await autoPlan(this.db,p.id))?.instant&&payout;
     // The owner already answered «Готов» to a quick request for exactly this stay (lib/smart-matching.ts): that answer is the
     // confirmation, the owner is not asked a second time for 15 minutes (guest audit 2026-12-04, 3).
     const accepted=options.ownerReady===true&&!mandated&&!instant,autoConfirm=mandated||instant||accepted;
@@ -954,7 +956,7 @@ export class RentalService {
     await this.db.batch([
       this.query('INSERT INTO bookings(id,property_id,guest_id,start,end,occupied_until,guests,amount,status,expires_at,payment_status,request_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',bookingId,p.id,this.userId,start,end,end+p.cleaning_minutes*60,guests,amount,'requested',now()+answer*60,'unpaid',key,now()),
       this.query('INSERT INTO booking_terms(booking_id,billing_mode,rate,units,amount,deposit,deposit_status,house_rules,policy_version,original_end,min_hours,occasion,prepay_percent,discount_percent,service) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',bookingId,checked.billingMode,checked.price,checked.periods,amount,checked.policy.deposit,checked.policy.deposit?'pending':'not_required',checked.policy.house_rules,checked.policy.version,end,served?1:Math.max(1,Number(checked.policy.min_hours)||1),occasion,checked.payment.prepayPercent,Number((checked as Row).repeat?.percent)||0,served),
-      ...(accepting?[]:[this.notify(owner!.owner_id,risk.held?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${riskLabel.high.toLowerCase()} (${risk.reasons.slice(0,2).join(', ')}).${unready?' '+unready+'.':''} Решите в течение ${minutesLabel(answer)}.`:autoConfirm&&unready?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${unready[0].toLowerCase()+unready.slice(1)}. Отметьте «Жильё готово», если успеете, или решите сами в течение ${minutesLabel(answer)}.`:autoConfirm?`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`:`Новая заявка на «${checked.title}».${event} ${riskLabel[risk.level]}.${unready?' '+unready+'.':''} Подтвердите её в течение ${minutesLabel(answer)}.`,`booking:${bookingId}`,'owner')]),this.audit(bookingId,'booking.requested'),
+      ...(accepting?[]:[this.notify(owner!.owner_id,noKaspi?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: не указан ваш Kaspi, гостю некуда платить. Укажите номер в «Реквизиты для оплаты» и решите в течение ${minutesLabel(answer)}.`:risk.held?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${riskLabel.high.toLowerCase()} (${risk.reasons.slice(0,2).join(', ')}).${unready?' '+unready+'.':''} Решите в течение ${minutesLabel(answer)}.`:autoConfirm&&unready?`ИИ-администратор не подтвердил заявку на «${checked.title}» сам: ${unready[0].toLowerCase()+unready.slice(1)}. Отметьте «Жильё готово», если успеете, или решите сами в течение ${minutesLabel(answer)}.`:autoConfirm?`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`:`Новая заявка на «${checked.title}».${event} ${riskLabel[risk.level]}.${unready?' '+unready+'.':''} Подтвердите её в течение ${minutesLabel(answer)}.`,`booking:${bookingId}`,'owner')]),this.audit(bookingId,'booking.requested'),
       saveRiskSql(this.db,bookingId,p.id,this.userId,owner!.owner_id,risk),
       ...holdBeds(this.db,bookingId,owner!.owner_id,(checked as Row).bedRooms||[],start,end+p.cleaning_minutes*60),
       // «Подтвердите телефон» is not sent while the number cannot be confirmed by SMS (no provider yet): the profile says
@@ -1391,7 +1393,7 @@ export class RentalService {
       const issue=required(body.issue,'Описание проблемы',1500);
       const receipt=await this.operationReceipt('booking_issue',body,[bookingId,issue]);if(receipt.previous)return receipt.previous;
       const issueWrite=await this.issueWrite(b,'booking',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение.':'Обращение сохранено в уведомлениях получателя. Для срочной связи используйте контакт в брони.'};
-      await this.db.batch([issueWrite.statement,this.notify(owner?b.guest_id:b.owner_id,`Обращение по «${b.title}»: ${issue}`,id(),owner?'guest':'owner'),this.audit(bookingId,'booking.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'booking_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      await this.db.batch([issueWrite.statement,this.notify(owner?b.guest_id:b.owner_id,`Обращение по «${b.title}»: ${issue}`,'issue:'+bookingId+':'+id(),owner?'guest':'owner'),this.audit(bookingId,'booking.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'booking_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     throw new DomainError('Действие недоступно.',403);
@@ -1811,7 +1813,7 @@ export class RentalService {
       const receipt=await this.operationReceipt('job_issue',body,[jobId,issue]);if(receipt.previous)return receipt.previous;
       // Q-321: the other side reads which home it is about (an owner has several) and the sender hears who got it.
       const issueWrite=await this.issueWrite(j,'job',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение. ИИ-администратор проследит за ответом.':'Сообщение отправлено. ИИ-администратор проследит за ответом.'};
-      await this.db.batch([issueWrite.statement,this.notify(j.owner_id===this.userId?j.assigned_to:j.owner_id,'Проблема по уборке «'+(j.title||'жильё')+'»: '+issue,id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      await this.db.batch([issueWrite.statement,this.notify(j.owner_id===this.userId?j.assigned_to:j.owner_id,'Проблема по уборке «'+(j.title||'жильё')+'»: '+issue,'issue:'+jobId+':'+id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     throw new DomainError('Нет доступа к этому действию.',403);

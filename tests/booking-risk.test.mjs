@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,kaspi,load,now} from './helpers/platform.mjs';
 const {assessBookingRisk}=await load('booking-risk');
 const {riskAdvice}=await load('booking-risk-text');
 const DAY=86400,iso=t=>new Date(t*1000).toISOString();
@@ -54,7 +54,7 @@ test('a deposit is refused when the rules already take one, and plain confirmati
 });
 
 test('under autopilot a high risk is not confirmed automatically and goes to the owner',async()=>{
- const f=await fixture();try{
+ const f=await fixture();try{kaspi(f,'owner');
   await f.owner.bookingAction(f.booking,{action:'cancel'});
   f.db.raw.prepare('UPDATE property_policies SET auto_confirm=1 WHERE property_id=?').run(f.property);
   // SMS works in the service: somebody's number is confirmed, so an unconfirmed one counts.
