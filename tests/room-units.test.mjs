@@ -178,3 +178,22 @@ test('a company books several beds of a hostel at once',async()=>{
   assert.deepEqual((await look(3)).units,{total:4,free:4});
  }finally{f.db.close();}
 });
+// Owner audit 2026-12-19 (Q-519, Q-520): a request takes a ready room before a lead that is not marked ready, and the
+// autopilot rules of the card reach every room.
+test('a request takes a ready room first and the rooms follow the card autopilot',async()=>{
+ const f=await fixture();try{
+  asHotel(f);await setRoomCount(f.owner,{propertyId:f.property,count:3});
+  f.db.raw.prepare("UPDATE property_operations SET readiness='inspection' WHERE property_id=?").run(f.property);
+  const start=dayAt(5,14),end=dayAt(6,12),g=await guestNamed(f,'g-ready');
+  const b=await g.createBooking({propertyId:f.property,start:iso(start),end:iso(end),guests:1,billingMode:'daily',requestKey:'r',acceptTerms:true});
+  const room=f.db.raw.prepare('SELECT property_id FROM bookings WHERE id=?').get(b.id).property_id;
+  assert.notEqual(room,f.property,'the lead not marked ready is taken last');
+  f.db.raw.prepare('INSERT INTO operation_rules VALUES (?,1,1,1,10,1,?) ON CONFLICT(property_id) DO UPDATE SET auto_offers=1,auto_replace=1').run(f.property,now());
+  f.db.raw.prepare('INSERT INTO matching_preferences(property_id,owner_id,enabled,updated_at) VALUES (?,?,1,?) ON CONFLICT(property_id) DO UPDATE SET enabled=1').run(f.property,f.owner.userId,now());
+  const {syncRoomUnits}=await load('room-units');await syncRoomUnits(f.db,f.property);
+  for(const id of copies(f)){
+   assert.equal(f.db.raw.prepare('SELECT auto_offers FROM operation_rules WHERE property_id=?').get(id)?.auto_offers,1);
+   assert.equal(f.db.raw.prepare('SELECT enabled FROM matching_preferences WHERE property_id=?').get(id)?.enabled,1);
+  }
+ }finally{f.db.close();}
+});

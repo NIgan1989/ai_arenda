@@ -103,6 +103,11 @@ export async function sendDiscussionMessage(service:RentalService,role:Role,body
  if(previous){if(!same(previous))throw new DomainError('Этот ключ использован для другого сообщения.',409);return {sent:true,seq:previous.seq};}
  const message=await q(service.db,`INSERT OR IGNORE INTO discussion_messages(room_id,sender_id,sender_role,body,request_key,created_at,photo_data,reply_to,audio_data,audio_ms,place,listing_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ${context.gate} AND NOT EXISTS(SELECT 1 FROM discussion_blocks WHERE room_id=?) AND (SELECT COUNT(*) FROM discussion_messages WHERE sender_id=? AND created_at>?)<30 RETURNING seq`,room.id,service.userId,role,text,key,epoch(),photo,reply,audio,voice?.ms||0,place,listing,...context.gateArgs,room.id,service.userId,epoch()-60).first<Row>();
  if(!message){const replay=await one(service.db,'SELECT seq,body,photo_data,reply_to,audio_data,place,listing_id FROM discussion_messages WHERE room_id=? AND sender_id=? AND sender_role=? AND request_key=?',room.id,service.userId,role,key);if(replay&&same(replay))return {sent:true,seq:replay.seq};throw new DomainError('Сообщение не отправлено: изменился состав участников или достигнут лимит. Обновите чат.',409);}
+ // A new message brings an archived chat back while its stay or cleaning is still ahead (owner audit 2026-12-19, Q-530),
+ // as in a messenger: the question before the arrival is not left in «Архив». Finished deals stay archived.
+ await q(service.db,`UPDATE discussion_visits SET shelved_at=NULL WHERE room_id=?1 AND user_id<>?2 AND shelved_at IS NOT NULL AND (
+  (?3='booking' AND EXISTS(SELECT 1 FROM bookings b WHERE b.id=?4 AND b.status IN ('requested','confirmed') AND b.occupied_until>?5))
+  OR (?3='job' AND EXISTS(SELECT 1 FROM cleaning_jobs j WHERE j.id=?4 AND j.status IN ('open','assigned','in_progress','submitted'))))`,room.id,service.userId,room.entity_kind,room.entity_id,epoch()).run();
  // Under autopilot the AI administrator answers the guest for the owner. A failed answer never fails the guest's message.
  if(role==='guest'&&room.channel==='stay'){try{await answerGuest(service.db,room.id,message.seq,(bookingId,kind,wanted)=>makeStayOffer(service,bookingId,kind,undefined,wanted),guestModel(service,config));}catch(error){console.error('AI administrator: guest answer failed',error);}}
  return {sent:true,seq:message.seq};

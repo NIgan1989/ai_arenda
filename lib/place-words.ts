@@ -3,7 +3,7 @@ import {forms,t} from './i18n';
 // a bath is taken by the hour for a company, a banquet hall is taken for a lunch or an evening at a price per guest.
 // One reading for the app (mobile/src/PropertyListing.tsx): the screen only lays the lines out.
 import {minutesWords,servicesOf} from './venue-services';
-import {propertyTypes,checkinMethods,isBanquet,isHourlyVenue,isAuto} from './listings';
+import {propertyTypes,checkinMethods,isBanquet,isHourlyVenue,isAuto,roomKinds} from './listings';
 import {clock,prepWords} from './rental-policy';
 import {venueHours,sessionLine} from './venue-hours';
 type Row=Record<string,any>;
@@ -55,7 +55,7 @@ export function placeWords(p:Row):PlaceWords{
  const beds=Number(d.beds)||0;
  // A hostel bed (lib/listing-forms.ts «Место в общем номере»): one guest a bed, a company takes several (bookingQuote «beds»).
  const bed=type==='hostel'&&Number(p.capacity)<=1;
- return {kind:bed?(name||t('Хостел'))+'\n'+t('Место в общем номере · цена за одного гостя'):(name||t('Жильё'))+t(' · {rooms} комн.',{rooms:p.rooms})+area+'\n'+t('До {capacity} гостей',{capacity:p.capacity})+(beds?' · '+beds+' '+forms(beds,'спальное место','спальных места','спальных мест'):''),
+ return {kind:bed?(name||t('Хостел'))+'\n'+t('Место в общем номере · цена за одного гостя'):(name||t('Жильё'))+(roomKinds.includes(type)?'':t(' · {rooms} комн.',{rooms:p.rooms}))+area+'\n'+t('До {capacity} гостей',{capacity:p.capacity})+(beds?' · '+beds+' '+forms(beds,'спальное место','спальных места','спальных мест'):''),
   terms:[t('Заезд: {from} · выезд: {to}',{from:clock(policy.checkin_minutes??840),to:clock(policy.checkout_minutes??720)}),how||t('Способ заезда уточняется'),
    ...(d.floor!=null||d.bathrooms?[[d.floor!=null?(d.floors?t('Этаж {floor} из {floors}',{floor:d.floor,floors:d.floors}):t('Этаж {floor}',{floor:d.floor})):'',d.bathrooms?t('санузлы: {bathrooms}',{bathrooms:d.bathrooms}):''].filter(Boolean).join(' · ')]:[])],
   // One price a unit and its word (guest audit 2026-12-02: «11 750 ₸ за 1 сутки» on the card, «12 000 ₸ / ночь» here, nothing said which is which).

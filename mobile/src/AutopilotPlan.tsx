@@ -160,7 +160,8 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
     {owner&&<Text style={p.keep}>{tr('Вам остаются деньги и решения: правка объявления, рискованные брони, споры. ИИ спросит вас кнопкой.')}</Text>}
     {btn(tr('Подключить'),begin)}
    </>}
-   <Text style={p.fine}>{st.charge?tr('Списание раз в неделю с привязанной карты: Меню, «Настройки», «Оплата услуг». Отключить можно в любой день.'):tr('Пока плата не взимается. Отключить можно в любой день.')}</Text>
+   {/* The cleaner's autopilot costs nothing extra (Q-533): no line about charges, which read as a paid plan. */}
+   <Text style={p.fine}>{!owner?tr('Без доплаты. Отключается в любой день.'):st.charge?tr('Списание раз в неделю с привязанной карты: Меню, «Настройки», «Оплата услуг». Отключается в любой день.'):tr('Пока плата не взимается. Отключается в любой день.')}</Text>
   </View>
   <PayWay state={state} owner={owner}/>
  </>;

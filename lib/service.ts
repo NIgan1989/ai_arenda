@@ -58,6 +58,7 @@ import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
 import {reportNamesFit} from './cleaning-report';
 import {venuesFor} from './venue';
 import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsOf} from './room-units';
+import {digitsSql,phoneDigits} from './phone-search';
 import {carClassInput,carInput,freeStarts,minutesWords,serviceLine,serviceNamed,serviceQuote} from './venue-services';
 import {showWaiting} from './show-waiting';
 import {ownerForecasts,decideForecast} from './load-forecast';
@@ -366,7 +367,7 @@ export class RentalService {
   }
   async listUsers(platformAdmin:boolean,body:Row={}){
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
-    const {role,search,kind,page,limit}=userSearchInput(body),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0)",args=[role,role,search,search,search];
+    const {role,search,kind,page,limit}=userSearchInput(body),phone=phoneDigits(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0 OR (?<>'' AND instr("+digitsSql('p.contact')+",?)>0))",args=[role,role,search,search,search,phone,phone];
     // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
     const where=base+(kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':''),now=Math.floor(Date.now()/1000);
     const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...args),

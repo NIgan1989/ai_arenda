@@ -52,9 +52,11 @@ export function bookCsv(book:Awaited<ReturnType<typeof monthBook>>){
  const totals=[['Итого выручка','','','','',book.totals.sales],['Итого поступило','','','','',book.totals.in],['Итого оплачено','','','','',-book.totals.out]];
  return '﻿'+[head,...body,[],...totals].map(r=>r.map(cell).join(';')).join('\r\n')+'\r\n';
 }
+// «1 строка / 2 строки / 5 строк» (Q-518).
+const rowsWord=(n:number)=>n%10===1&&n%100!==11?'строка':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'строки':'строк';
 export async function accountingExport(db:D1Database,body:Row){
  const book=await monthBook(db,exportMonth(body.month));
- return {month:book.month,totals:book.totals,count:book.lines.length,filename:`aiqonaq-${book.month}.csv`,csv:bookCsv(book),message:`Выгрузка за ${book.month} готова: ${book.lines.length} строк.`};
+ return {month:book.month,totals:book.totals,count:book.lines.length,filename:`aiqonaq-${book.month}.csv`,csv:bookCsv(book),message:`Выгрузка за ${book.month} готова: ${book.lines.length} ${rowsWord(book.lines.length)}.`};
 }
 
 // Сверка с выпиской: the administrator pastes the bank statement (CSV from Kaspi Pay or another bank). Nothing

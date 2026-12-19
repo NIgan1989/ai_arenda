@@ -1,7 +1,7 @@
 import {L,t} from './i18n';
 // Editing a property one short step at a time: every step is saved at once, then the AI administrator offers the next one.
 // Shared by the site and the app: the body for PUT /api/listings/:id, the line under each step and the AI's next advice.
-import {amenities,checkinMethods,isAuto,isBath,isBanquet,isHourlyVenue,isVenue,kindLabel,propertyTypes} from './listings';
+import {amenities,checkinMethods,isAuto,isBath,isBanquet,isHourlyVenue,isVenue,kindLabel,propertyTypes,roomKinds} from './listings';
 import {clock} from './rental-policy';
 import {servicesOf,type VenueService} from './venue-services';
 import {bayInput} from './bay-plan';
@@ -41,7 +41,7 @@ export function stepLine(b:EditBody,key:EditStep):string{
  const d=b.details,r=b.rental;
  switch(key){
   case 'photos':return b.photos.length?t('{length} из 8',{length:b.photos.length}):t('Нет фото');
-  case 'flat':return [kindLabel(d.type),b.ownStaff?t('свой персонал'):'',isVenue(d.type)?'':t('{rooms} комн.',{rooms:b.rooms}),isAuto(d.type)?'':isBanquet(d.type)?t('до {n} гост.',{n:b.capacity}):t('{n} гост.',{n:b.capacity})].filter(Boolean).join(' · ');
+  case 'flat':return [kindLabel(d.type),b.ownStaff?t('свой персонал'):'',isVenue(d.type)||roomKinds.includes(d.type)?'':t('{rooms} комн.',{rooms:b.rooms}),isAuto(d.type)?'':isBanquet(d.type)?t('до {n} гост.',{n:b.capacity}):t('{n} гост.',{n:b.capacity})].filter(Boolean).join(' · ');
   case 'place':return b.address||[b.city,b.district].filter(Boolean).join(', ')||t('Не указан');
   case 'text':return b.description.trim().length>=80?t('Есть'):b.description.trim()?t('Короткое, допишите'):t('Нет описания');
   case 'amenities':return d.amenities.length?t('{length} отмечено',{length:d.amenities.length}):t('Не отмечены');

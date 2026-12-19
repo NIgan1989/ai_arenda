@@ -1,7 +1,7 @@
 import {placeWords} from '../../lib/place-words';
 import {dateText,forms,t} from '../../lib/i18n';
 import {FREE_DAILY,FREE_HOURLY} from '../../lib/cancellation';
-import {unitWords} from '../../lib/listings';
+import {roomKinds,unitWords} from '../../lib/listings';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { banquetWhen, plural, stayWhen } from '../../lib/map-search-request';
@@ -204,7 +204,7 @@ export function homeLine(flat: Row) {
   const kind = titleSaysKind(flat.title) ? '' : HOME_KINDS[flat.details?.type] || '', rooms = titleSaysRooms(flat.title) ? 0 : Number(flat.rooms), capacity = Number(flat.capacity);
   // The class (lib/stay-class.ts) right after the type: «Квартира · Комфорт · 2 комн. · до 4 гостей».
   const level = kindCategoryOf(flat.details?.type) === 'stay' ? classWords(flat.stay_class ? [flat.stay_class] : []) : '';
-  return [kind, level, rooms > 0 && flat.details?.type !== 'studio' && kindCategoryOf(flat.details?.type) === 'stay' ? t('{rooms} комн.',{rooms}) : '', capacity > 0 && kindCategoryOf(flat.details?.type) !== 'auto' ? t('до {guests}',{guests:capacity + ' ' + plural(capacity, 'гостя', 'гостей', 'гостей')}) : ''].filter(Boolean).join(' · ');
+  return [kind, level, rooms > 0 && flat.details?.type !== 'studio' && !roomKinds.includes(flat.details?.type) && kindCategoryOf(flat.details?.type) === 'stay' ? t('{rooms} комн.',{rooms}) : '', capacity > 0 && kindCategoryOf(flat.details?.type) !== 'auto' ? t('до {guests}',{guests:capacity + ' ' + plural(capacity, 'гостя', 'гостей', 'гостей')}) : ''].filter(Boolean).join(' · ');
 }
 
 export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, onFavorite, selected, onSelect, onFocus, onBook, onOpen, onRefine, onWiden, onTry, onBookEdge, busy, steps = [], tried = [], from = null, onStep, onBack, anchor = '', full = false, readiness, float = false, onChips, onMap, catalog = [] }: Props) {

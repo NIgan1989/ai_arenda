@@ -99,3 +99,11 @@ test('the line after publishing promises the map only when the card has its pin'
  assert.match(form,/if\(pin\)pins\+\+;else if\(!pinId\)pinId=id;/);
  assert.match(form,/onPin\(saved\.pinId\|\|saved\.id\)/);
 });
+// Owner audit 2026-12-19 (Q-521): every «N … номеров по ЦЕНА» of the story is a room type of its own.
+test('a hotel story with two room types and two prices fills two room types',async()=>{
+ const {roomTypesFromText,unitsFromText}=await load('listing-forms');
+ const story='Мини-гостиница, 4 стандартных двухместных номера по 9000 и 2 люкса по 16 000 за сутки';
+ assert.deepEqual(roomTypesFromText(story,'hotel',{capacity:2,price:16000}),[{name:'Стандарт',count:4,capacity:2,price:9000},{name:'Люкс',count:2,capacity:2,price:16000}]);
+ assert.equal(unitsFromText(story,'hotel'),4,'a few words may stand between the number and «номер»');
+ assert.equal(roomTypesFromText('Гостиница, 5 номеров','hotel',{capacity:2,price:9000}),null,'no price told: the usual one type');
+});

@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {forms,t} from '../../lib/i18n';
 // «Моё жильё»: the owner's objects as short cards, opened from the «Жильё» shortcut of the home sheet.
 // A card says what it is, its state, its price and what is happening there now; a tap opens the facts and
 // the actions. Changing an object is the step editor (PropertyEdit), adding one is the AI form (PropertyQuick).
@@ -11,7 +11,7 @@ import {T} from './tokens';
 import {money,type Row} from './model';
 import {Photo} from './ListingMedia';
 import {RecordFacts,RecordActions,type RecordAction} from './RecordCard';
-import {propertyTypes,isAuto,isBanquet,isVenue,isHourlyVenue} from '../../lib/listings';
+import {propertyTypes,isAuto,isBanquet,isVenue,isHourlyVenue,roomKinds} from '../../lib/listings';
 import {servicesOf} from '../../lib/venue-services';
 import {processStatus} from '../../lib/process-status';
 import {clock} from '../../lib/rental-policy';
@@ -92,6 +92,7 @@ function PropertyCard({property:p,first,bookings,busy,open,onToggle,onEdit,onSet
    <View style={o.thumb}><Photo id={p.photos?.[0]} alt={p.title} fill/></View>
    <View style={o.grow}>
     <Text numberOfLines={1} style={o.title}>{p.title}</Text>
+    {Number(p.units?.total)>1&&roomKinds.includes(d.type)&&<Text numberOfLines={1} style={o.state}>{[forms(Number(p.units.total),t('{n} номер',{n:p.units.total}),t('{n} номера',{n:p.units.total}),t('{n} номеров',{n:p.units.total})),p.units.free!=null?t('свободно {n}',{n:p.units.free}):''].filter(Boolean).join(' · ')}</Text>}
     <View style={o.stateRow}><View style={[o.dot,{backgroundColor:now.busy?C.ink:ink}]}/><Text numberOfLines={2} style={o.state}>{[status.label,now.requests?t('{line} · заявок: {n}',{line:now.line,n:now.requests}):now.line].filter(Boolean).join(' · ')}</Text></View>
     {!!warn&&<Text numberOfLines={1} style={[o.state,{color:refused?C.danger:C.warning}]}>{warn}</Text>}
    </View>
