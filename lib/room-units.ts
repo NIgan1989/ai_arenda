@@ -151,6 +151,12 @@ export async function roomState(db:D1Database,leadId:string,at=epoch()){
  return {total:ids.length,taken,closed,repair,free:Math.max(0,ids.length-taken-closed-repair)};
 }
 
+/** How many rooms of a card have a guest inside now: checked in and not out, the same as the owner's plate counts a
+ *  single place (mobile/src/own-place.ts takenNow; Codex on PR #382). */
+export async function roomsInside(db:D1Database,leadId:string){
+ return Number((await one(db,"SELECT COUNT(DISTINCT b.property_id) n FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id IN (SELECT value FROM json_each(?)) AND b.status='confirmed' AND t.actual_checkin IS NOT NULL AND t.actual_checkout IS NULL",JSON.stringify(await roomsOf(db,leadId))))?.n||0);
+}
+
 /** «Свободно сегодня: N». The owner says how many rooms are free in the hotel's own system; the rest of the rooms not
  *  taken through the service are closed to guests until the end of the day, Kazakhstan time. */
 export async function setFreeToday(s:RentalService,body:Row){

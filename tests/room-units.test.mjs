@@ -197,3 +197,13 @@ test('a request takes a ready room first and the rooms follow the card autopilot
   }
  }finally{f.db.close();}
 });
+test('the owner plate counts a room as taken only while a guest is inside (Codex, PR #382)',async()=>{
+ const f=await fixture();try{
+  asHotel(f);await setRoomCount(f.owner,{propertyId:f.property,count:3});
+  f.db.raw.prepare("UPDATE bookings SET status='confirmed',start=? WHERE id=?").run(now(),f.booking);
+  const own=async()=>(await f.owner.roleState('owner')).ownProperties.find(p=>p.title==='Test apartment').units;
+  assert.equal((await own()).inside,0,'a stay later today is not a guest inside');
+  f.db.raw.prepare('UPDATE booking_terms SET actual_checkin=? WHERE booking_id=?').run(now(),f.booking);
+  assert.equal((await own()).inside,1);
+ }finally{f.db.close();}
+});

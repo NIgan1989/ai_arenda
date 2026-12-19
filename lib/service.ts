@@ -57,7 +57,7 @@ import {homePlaces,homeDeals} from './home-order';
 import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
 import {reportNamesFit} from './cleaning-report';
 import {venuesFor} from './venue';
-import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsOf} from './room-units';
+import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsInside,roomsOf} from './room-units';
 import {digitsSql,phoneDigits} from './phone-search';
 import {carClassInput,carInput,freeStarts,minutesWords,serviceLine,serviceNamed,serviceQuote} from './venue-services';
 import {showWaiting} from './show-waiting';
@@ -656,7 +656,7 @@ export class RentalService {
     // The catalogue and the person's own places are read together.
     const [shownProperties,shownOwn]=await Promise.all([
       this.enrichProperties(properties.map(p=>({...p,...(roomCountsOwn.has(p.id)?{units:{total:roomCountsOwn.get(p.id)}}:{}),policy:publicPolicy(policyFor(p))}))),
-      Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:await roomState(this.db,p.id)}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))).then(list=>this.enrichProperties(list,true)),
+      Promise.all(ownProperties.map(async p=>({...p,...(roomCountsOwn.has(p.id)?{units:{...await roomState(this.db,p.id),inside:await roomsInside(this.db,p.id)}}:{}),policy:policyFor(p),operation:operations.find(v=>v.property_id===p.id),prepay:prepayState(policyFor(p).prepay_percent,stays.get(p.id)||0)}))).then(list=>this.enrichProperties(list,true)),
     ]);
     const state={ profile, properties:shownProperties.map((p:Row):Row=>({...p,stay_class:classOfRow(p,p.details)})), ownProperties:shownOwn, bookings:bookings.map(({risk_row,handover_row,owner_pay_row,locked_pay_row,guarantee_row,replaces_row,...b}) => ({...b,guarantee:guarantee_row?JSON.parse(guarantee_row):null,replaces:replaces_row?JSON.parse(replaces_row):null,pay_change:payChange(locked_pay_row,owner_pay_row),owner_pay:owner_pay_row&&(b.owner_id===this.userId||payoutOpen({...b,terms:enrichedTerms.find(t=>t.booking_id===b.id)},serverTime))?guestPayout(JSON.parse(owner_pay_row),b.owner_id===this.userId||phoneOpens(b,serverTime)):null,risk:riskFromRow(risk_row?JSON.parse(risk_row):null),handover:handover_row?JSON.parse(handover_row):null,...(b.owner_id===this.userId?{guest_reliability:guests.get(b.guest_id)}:{}),status:b.status==='requested' && b.expires_at<=serverTime?'expired':b.status,terms:enrichedTerms.find(t=>t.booking_id===b.id),cancel_terms:cancelFor({...b,guarantee_row}),...(b.owner_id===this.userId?{no_show_terms:cancelFor(b,'guest')}:{}),changes:changes.filter(c=>c.booking_id===b.id).map(c=>({...c,status:c.status==='pending'&&c.expires_at<=serverTime?'expired':c.status})),readiness:operations.find(o=>o.property_id===b.property_id)?.readiness})), jobs:jobs.map(({open_address,cleaner_pay_row,...j}:Row):Row=>({...j,cleaner_pay:cleaner_pay_row?JSON.parse(cleaner_pay_row):null,street:streetAddress(open_address),settlement_paid:jobPayments.find(p=>p.job_id===j.id)?.paid??(j.settled_at?j.fee:0),checkout_confirmed:!j.booking_id||!!j.checkout_confirmed})), applications, notifications, messages, serverTime, integrations:{ai:false,telegram:false,whatsapp:false,payments:false} };
     return {...state,workspaces:Object.fromEntries(roles.map(role=>[role,operationOverview(state,this.userId,role,serverTime)]))};

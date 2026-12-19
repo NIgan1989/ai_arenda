@@ -48,7 +48,7 @@ const cap=(s:string)=>s.charAt(0).toLocaleUpperCase('ru')+s.slice(1);
 export function roomTypesFromText(text:string,type:string,d:{capacity:number;price:number}):RoomType[]|null{
  if(!roomKinds.includes(type))return null;
  const src=text.toLocaleLowerCase('ru').replace(/(\d)\s(?=\d{3}\b)/gu,'$1');
- const re=new RegExp('(\\d{1,3})\\s+((?:[а-яё-]+\\s+){0,3}?)'+ROOM_WORD+'(?:[\\s,]+(?:по|за)\\s*(\\d{1,7})\\s*(тыс)?)?','gu');
+ const re=new RegExp('(?<![\\d.,])(\\d{1,3})\\s+((?:(?!(?:за|по|на|в)\\s)[а-яё-]+\\s+){0,3}?)'+ROOM_WORD+'(?:[\\s,]+(?:по|за)\\s*(\\d{1,7})\\s*(тыс)?)?','gu');
  const out:RoomType[]=[];
  for(const m of src.matchAll(re)){
   const count=Math.min(MAX_UNITS,Number(m[1])),words=m[2]||'',kind=m[3];
@@ -68,7 +68,7 @@ export function roomTypesFromText(text:string,type:string,d:{capacity:number;pri
 export function unitsFromText(text:string,type:string):number{
  const word:Record<string,string>={field:'пол',court:'корт',billiard:'стол',gameclub:'(?:мест|компьютер|пк)',karaoke_room:'кабин',hotel:'номер',hostel:'(?:мест|кроват|коек|койк)',aparthotel:'(?:номер|апартамент)',resort:'(?:номер|домик|коттедж)'};
  const w=word[type]||(isAuto(type)?'(?:бокс|пост)':'');if(!w)return 0;
- const m=text.toLocaleLowerCase('ru').match(new RegExp('(\\d{1,3})\\s*(?:[а-яё-]+\\s+){0,3}?'+w,'u'));
+ const m=text.toLocaleLowerCase('ru').match(new RegExp('(?<![\\d.,])(\\d{1,3})\\s*(?:(?!(?:за|по|на|в)\\s)[а-яё-]+\\s+){0,3}?'+w,'u'));
  return m?Math.max(0,Math.min(MAX_UNITS,Number(m[1]))):0;
 }
 

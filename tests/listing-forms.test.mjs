@@ -107,3 +107,10 @@ test('a hotel story with two room types and two prices fills two room types',asy
  assert.equal(unitsFromText(story,'hotel'),4,'a few words may stand between the number and «номер»');
  assert.equal(roomTypesFromText('Гостиница, 5 номеров','hotel',{capacity:2,price:9000}),null,'no price told: the usual one type');
 });
+test('a price per room is not read as a number of rooms (Codex, PR #382)',async()=>{
+ const {roomTypesFromText,unitsFromText}=await load('listing-forms');
+ const story='Гостиница, 4 номера, цена 9500 за номер';
+ assert.equal(roomTypesFromText(story,'hotel',{capacity:2,price:9500}),null);
+ assert.equal(unitsFromText(story,'hotel'),4);
+ assert.equal(unitsFromText('Гостиница, цена 9500 за номер','hotel'),0);
+});

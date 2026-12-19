@@ -1357,8 +1357,9 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const chosenFlat = role === 'owner' && selected.startsWith('property:') ? ownFlats.find(p => 'property:' + p.id === selected) : undefined;
   // Taken from the bookings themselves (own-place.ts), not from the pins' tones: an arrival tomorrow is not a guest.
   // A card of rooms alike counts its rooms (owner audit 2026-12-19, Q-523): «занято 2 из 6», not «0 из 2» for a hotel of six.
+  // «Занято» is a guest inside, as for a single place (units.inside from the server), not a stay later today.
   const roomsIn = (p: Row) => Math.max(1, Number(p.units?.total) || 1);
-  const living = ownFlats.reduce((n, p) => n + (roomsIn(p) > 1 ? Math.min(roomsIn(p), Number(p.units?.taken) || 0) : takenNow(p.id, data.bookings || [], clockNow) ? 1 : 0), 0), roomsTotal = ownFlats.reduce((n, p) => n + roomsIn(p), 0), ownerLine = ownerDay(data, clockNow).line;
+  const living = ownFlats.reduce((n, p) => n + (roomsIn(p) > 1 ? Math.min(roomsIn(p), Number(p.units?.inside) || 0) : takenNow(p.id, data.bookings || [], clockNow) ? 1 : 0), 0), roomsTotal = ownFlats.reduce((n, p) => n + roomsIn(p), 0), ownerLine = ownerDay(data, clockNow).line;
   const workOn = away === null ? (data.profile?.work_status || 'available') !== 'away' : !away;
   const todayLine = role === 'cleaner' ? routeSummary(dayRoute(data.jobs || [], data.user?.id, clockNow).map(r => ({ fee: Number((data.jobs || []).find((j: Row) => j.id === r.id)?.fee) || 0 }))) : '';
   // The profile may have changed in the menu since the last load (its privacy switches): on a version conflict the switch
