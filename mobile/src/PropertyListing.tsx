@@ -40,14 +40,17 @@ function hallWhen(start:string,end:string){const slot=BANQUET_SLOTS[banquetSlot(
 // The stay at the price, with its hours (guest audit 2026-12-04, 7): «4 дек., 20:00 – 5 дек., 12:00», one day «4 дек., 14:00–16:00».
 function stayHours(start:string,end:string){
  const day=(iso:string)=>dateText(Date.parse(iso.slice(0,16)+':00+05:00'),{timeZone:'Asia/Almaty',day:'numeric',month:'short'}),hm=(iso:string)=>iso.slice(11,16);
- return day(start)===day(end)?day(start)+', '+hm(start)+'–'+hm(end):day(start)+', '+hm(start)+' – '+day(end)+', '+hm(end);
+ if(day(start)===day(end))return day(start)+', '+hm(start)+'–'+hm(end);
+ // Two days fit one line under the price (queue Q-479): «18–19 дек., 14:00–12:00»; across months «31 дек. – 1 янв., 14:00–12:00».
+ const a=/^(\d+) (.+)$/.exec(day(start)),b=/^(\d+) (.+)$/.exec(day(end));
+ return (a&&b&&a[2]===b[2]?a[1]+'–'+b[1]+' '+a[2]:day(start)+' – '+day(end))+', '+hm(start)+'–'+hm(end);
 }
 export function PlaceBar({property:p,stay,busy,onChoose}:{property:Row;stay?:{start:string;end:string;mode?:string;amount?:number;guests?:number};busy:boolean;onChoose:()=>void}){
  // A car place without boxes «по записи» (lib/bay-plan.ts): nothing to book, the guest just comes.
  if(queueOnly(p.bays))return <View style={l.bar}><View style={l.barText}><Text style={l.barPrice}>{p.bays.selfService?t('Самообслуживание'):t('Живая очередь')}</Text><Text numberOfLines={2} style={l.barWhen}>{t('Без записи: приезжайте в часы работы')}</Text></View></View>;
  // A hall (2026-11-29): its day and time of the event, not «5–6 декабря», and the guests the sum is for: «100 гостей × 9 000 ₸».
  const hall=isBanquet(p.details?.type),rate=hall?hallRate(String(p.details?.type),Number(p.price)||0,p.policy||{}).policy:null,heads=hall&&stay?Math.max(Number(stay.guests)||0,Number(rate!.included_guests)||1):0;
- const w=placeWords(p),dates=stay?(hall?hallWhen(stay.start,stay.end):/T\d\d:\d\d/.test(stay.start)&&/T\d\d:\d\d/.test(stay.end)?stayHours(stay.start,stay.end):stayWhen(stay.start,stay.end,stay.mode||'daily')):'',total=Number(stay?.amount)>0,price=total?money(Number(stay!.amount)):w.price,deposit=Number(p.policy?.deposit)||0,when=total?(hall?[dates,t('{guests} × {price}',{guests:heads+' '+plural(heads,'гость','гостя','гостей'),price:money(Number(rate!.extra_guest_price)||0)})].join('\n'):[dates,deposit?t('Возвратный депозит {v}',{v:money(deposit)}):''].filter(Boolean).join('\n')):[w.priceNote,dates].filter(Boolean).join(' · '),title=stay?t('Забронировать'):w.choose;
+ const w=placeWords(p),dates=stay?(hall?hallWhen(stay.start,stay.end):/T\d\d:\d\d/.test(stay.start)&&/T\d\d:\d\d/.test(stay.end)?stayHours(stay.start,stay.end):stayWhen(stay.start,stay.end,stay.mode||'daily')):'',total=Number(stay?.amount)>0,price=total?money(Number(stay!.amount)):w.price,deposit=Number(p.policy?.deposit)||0,when=total?(hall?[dates,t('{guests} × {price}',{guests:heads+' '+plural(heads,'гость','гостя','гостей'),price:money(Number(rate!.extra_guest_price)||0)})].join('\n'):[dates,deposit?t('+ депозит {v}',{v:money(deposit)}):''].filter(Boolean).join('\n')):[w.priceNote,dates].filter(Boolean).join(' · '),title=stay?t('Забронировать'):w.choose;
  return <View style={l.bar}><View style={l.barText}><Text style={l.barPrice}>{price}</Text><Text numberOfLines={hall||deposit?3:2} style={l.barWhen}>{when}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={title+': '+p.title} disabled={busy} onPress={onChoose} style={({pressed})=>[l.barButton,(pressed||busy)&&s.disabled]}><Text style={l.barButtonText}>{title}</Text></Pressable></View>;
 }
 const l=StyleSheet.create({

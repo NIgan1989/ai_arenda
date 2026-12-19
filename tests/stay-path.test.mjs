@@ -41,7 +41,7 @@ test('«где взять ключи» is answered from the booking and its way 
   for (const q of ['Ключи где?', 'а ключ от сейфа']) assert.ok(keysQuestion(q), q);
   for (const q of ['Хочу квартиру на завтра', 'Сколько стоит?', 'Что включено в стоимость?', 'Включена ли уборка?', 'Как войти в аккаунт?']) assert.ok(!keysQuestion(q), q);
   const when = () => '30 ноября, 14:00';
-  assert.match(keysAnswer({status: 'confirmed', title: 'Студия', start: now}, 'lockbox', when), /сейфе для ключей.*заезд|Студия.*сейфе/s);
+  assert.match(keysAnswer({status: 'confirmed', title: 'Студия', start: now}, 'lockbox', when), /Студия.*Ключи в сейфе\. Код — в «Как заселиться»\. Она откроется/s);
   assert.match(keysAnswer({status: 'requested', title: 'Студия', start: now}, 'meet', when), /подтверждает заявку/);
   assert.match(keysAnswer(null, '', when), /после того, как подтвердит бронь/);
   const faq = stayQuestions({policy: {deposit: 10000, prepay_percent: 0}, details: {checkinMethod: 'smartlock'}});

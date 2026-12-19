@@ -43,8 +43,10 @@ test('early check-in needs a ready, paid home and the owner',async()=>{
 
 test('running late: the guest is asked to come later, and the cleaning before them gets the time',async()=>{
  const f=await between(40),R=f.db.raw,t=now();try{
-  // The cleaning after the previous guest was cut at this arrival.
-  R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,description,start,end,fee,status,created_at) SELECT 'late',?,owner_id,'prev','Уборка',?,?,3000,'open',? FROM properties WHERE id=?").run(f.property,t-600,t+40*60,t,f.property);
+  // The cleaning after the previous guest was cut at this arrival: its end is the booking's start itself, not a second
+  // clock reading (a second ticking between the two made it overlap the arrival by 1 s, CI of PR #381).
+  const arrival=R.prepare('SELECT start FROM bookings WHERE id=?').get(f.booking).start;
+  R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,description,start,end,fee,status,created_at) SELECT 'late',?,owner_id,'prev','Уборка',?,?,3000,'open',? FROM properties WHERE id=?").run(f.property,t-600,arrival,t,f.property);
   const before=R.prepare('SELECT start,end,amount FROM bookings WHERE id=?').get(f.booking);
   const r=await f.owner.bookingAction(f.booking,{action:'shift_arrival',minutes:60});assert.match(r.message,/Предложение отправлено/);
   const c=R.prepare("SELECT id,reason FROM booking_changes WHERE booking_id=? AND status='pending'").get(f.booking);assert.match(c.reason,/на 1 ч позже/);

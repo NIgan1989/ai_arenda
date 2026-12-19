@@ -16,14 +16,17 @@ const tenge = (n: number) => Number(n).toLocaleString('ru-RU').replace(/ | /g
 // The code itself is in the owner's instruction «Как заселиться» of the booking card (mobile/src/CheckinGuide.tsx), which opens
 // once the owner confirms the payment: one place for the keys (guest audit 2026-12-02, the chat was a third promise).
 export function keysWords(method: unknown): string {
-  if (method === 'lockbox') return t('Ключи в сейфе для ключей, код в инструкции «Как заселиться».');
-  if (method === 'smartlock') return t('На двери кодовый замок, код в инструкции «Как заселиться».');
+  if (method === 'lockbox') return t('Ключи в сейфе. Код — в «Как заселиться».');
+  if (method === 'smartlock') return t('На двери кодовый замок. Код — в «Как заселиться».');
   if (method === 'reception') return t('Ключи выдают на стойке регистрации: назовите имя, на которое оформлена бронь.');
   return t('Владелец встречает вас и передаёт ключи. Время встречи — время заезда из брони.');
 }
 
 /** When the owner's instruction with the keys opens: the same rule as /api/operations/access/open (payment confirmed). */
-export const keysWhen = () => t('Инструкция «Как заселиться» с ключами откроется в карточке брони, когда владелец подтвердит оплату.');
+// After a code method the guide was just named («Код — в «Как заселиться»»): the sentence does not repeat it (queue Q-480).
+export const keysWhen = (method?: unknown) => method === 'lockbox' || method === 'smartlock'
+  ? t('Она откроется в карточке брони после подтверждения оплаты.')
+  : t('Инструкция «Как заселиться» с ключами откроется в карточке брони, когда владелец подтвердит оплату.');
 
 /** The deposit in one sentence everywhere: it goes with the payment by Kaspi and comes back within 3 working days (terms 3.4). */
 export const depositWords = (sum: number) => t('Депозит {sum} переводите владельцу вместе с оплатой. Депозит вернётся в течение 3 рабочих дней после выезда, если нет ущерба.', {sum: tenge(sum)});
@@ -81,7 +84,7 @@ export function stayQuestions(p: Row): {q: string; a: string}[] {
   return [
     {q: t('Что после «Забронировать»?'), a: policy.auto_confirm ? t('Бронь подтверждается сразу. Адрес и что делать дальше появятся в карточке брони.') : t('Владелец отвечает в течение 15 минут. Пока он не подтвердил, платить ничего не нужно; если не ответит, заявка снимется сама.')},
     {q: t('Когда и как платить?'), a: (prepay === 0 ? t('Платите на месте: номер Kaspi владельца откроется в карточке брони за 15 минут до заезда.') : t('Как написано в карточке брони: на месте или предоплата после подтверждения.')) + ' ' + t('Карту привязывать не нужно: переводите владельцу в Kaspi, нажимаете «Я оплатил» и прикладываете чек. Сервис с гостя комиссию не берёт.')},
-    {q: t('Как получить ключи?'), a: keysWords(d.checkinMethod) + ' ' + keysWhen()},
+    {q: t('Как получить ключи?'), a: keysWords(d.checkinMethod) + ' ' + keysWhen(d.checkinMethod)},
     {q: t('Что с депозитом?'), a: deposit ? depositWords(deposit) : t('Для этого жилья депозит не нужен.')},
     {q: t('Если что-то пошло не так?'), a: t('Не впускают или жилья нет по адресу — нажмите «Не получается заселиться» в карточке брони, обращение сразу получит сотрудник сервиса. Остальные вопросы — в чате брони.')},
   ];
@@ -97,5 +100,5 @@ export const keysQuestion = (text: string) => KEYS.test(String(text).toLocaleLow
 export function keysAnswer(b: Row | null | undefined, method: unknown, when: (at: number) => string): string {
   if (!b) return t('Ключи передаёт владелец жилья после того, как подтвердит бронь. Как именно — написано на странице жилья в «Как проходит заселение», а после брони — в её карточке.');
   if (b.status === 'requested') return t('Сначала владелец подтверждает заявку «{title}», обычно в течение 15 минут. Потом в карточке брони появятся адрес и инструкция «Как заселиться».', {title: String(b.title || '')}) + ' ' + keysWords(method);
-  return t('По брони «{title}», заезд {when}:', {title: String(b.title || ''), when: when(Number(b.start))}) + ' ' + keysWords(method) + ' ' + keysWhen() + ' ' + t('Если чего-то не хватает, напишите владельцу в чате брони.');
+  return t('По брони «{title}», заезд {when}:', {title: String(b.title || ''), when: when(Number(b.start))}) + ' ' + keysWords(method) + ' ' + keysWhen(method) + ' ' + t('Если чего-то не хватает, напишите владельцу в чате брони.');
 }

@@ -998,7 +998,7 @@ function Chat(){
     if(m.block==='jobs')return <View>{byTime(payload.ids,data.jobs).map(({id,title}:{id:string;title:string})=>{
       const j=data.jobs.find((j:Row)=>j.id===id);if(!j)return null;const owner=j.owner_id===userId&&payload.role==='owner',assigned=j.assigned_to===userId&&!owner;
       const applied=data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
-      const busyAt=!owner?busyWith(j,data.jobs,userId||''):undefined,found=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId),application=found&&busyAt?{...found,busy:true}:found;
+      const busyAt=!owner?busyWith(j,data.jobs,userId||''):undefined,found=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId),application=found&&busyAt?{...found,busy:busyAt}:found;
       const home=j.booking_id===null&&!!homeOrderOf(j.description),hired=!!j.assigned_to&&j.assigned_to!==j.owner_id,lateDue=j.status==='cancelled'&&j.cancel_fee>0?Math.max(0,j.cancel_fee-(j.settlement_paid||0)):0,gotSum=j.status==='cancelled'?Number(j.cancel_fee)||0:Number(j.fee)||0,stars=(n:number)=>'★'.repeat(n)+'☆'.repeat(5-n);
       const clock=data.serverTime||Date.now()/1000,running=j.status==='in_progress',reported=['submitted','completed'].includes(j.status),canClaim=owner&&hired&&(j.status==='submitted'||j.status==='completed'&&(j.completed_at||0)>=clock-HOME_DAMAGE_WINDOW),thread=owner?cleaningThread(j,data,clock):assigned?jobThread(j,data,clock):null;
       // Q-323: an open appeal about this cleaning stays in its card as one line, for both sides.

@@ -1,11 +1,11 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now,iso} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,kaspi,load,now,iso} from './helpers/platform.mjs';
 const {matchingAction}=await load('smart-matching'),{startOwnerPlan,startCleanerPlan,sweepPlans}=await load('autopilot-plans'),{saveWorkerDispatch}=await load('dispatch');
 const {checkAdministratorOwner}=await load('administrator-runtime'),{saveEvidence}=await load('evidence'),{saveStayReview}=await load('stay-reviews');
 const {openDiscussion,sendDiscussionMessage,readDiscussion}=await load('process-discussions'),{photo}=await import('./fixtures/photo.mjs');
 
 // One stay end to end under both autopilots with direct settlements: the money goes between the people, the AI does the rest.
 test('autopilot journey: booking, direct payment, check-in, chat, checkout, cleaning, deposit back, cleaner paid, review',async()=>{
- const {RentalService}=await load('service'),f=await fixture(),R=f.db.raw;try{
+ const {RentalService}=await load('service'),f=await fixture(),R=f.db.raw;try{kaspi(f);
   const ownerFor=id=>new RentalService(f.db,id),tick=async()=>{f.release();await checkAdministratorOwner(f.db,'owner');};
   const notice=(user,key)=>R.prepare('SELECT body FROM notifications WHERE user_id=? AND dedupe LIKE ?').get(user,key)?.body;
   const move=(id,job,by)=>{R.prepare('UPDATE bookings SET start=start+?,end=end+?,occupied_until=occupied_until+? WHERE id=?').run(by,by,by,id);R.prepare('UPDATE cleaning_jobs SET start=start+?,end=end+? WHERE id=?').run(by,by,job);};

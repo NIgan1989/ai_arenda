@@ -126,6 +126,9 @@ test('expired mandates, budget limits, unavailable workers and missing applicati
 test('owner sees the linked participant chain; guest and unrelated owner cannot read its tasks or resolve its issues',async()=>{
  const f=await fixture();try{
   await confirm(f);await f.guest.bookingAction(f.booking,{action:'issue',issue:'The door needs attention'});await checkAdministratorOwner(f.db,'owner');
+  // Q-464: the owner already has «Обращение по «…»» from the deal; the AI task does not send the same words again.
+  const told=f.db.raw.prepare("SELECT body,dedupe FROM notifications WHERE user_id='owner'").all();
+  assert.ok(told.some(n=>n.body.startsWith('Обращение по')));assert.ok(!told.some(n=>n.dedupe.includes(':administrator:')&&n.body.includes('Разобрать обращение')),JSON.stringify(told));
   const owner=await f.owner.roleState('owner'),guest=await f.guest.roleState('guest');
   assert.ok(owner.administrator.tasks.some(task=>task.role==='guest'));assert.ok(guest.administrator.tasks.every(task=>task.role==='guest'&&task.user_id==='guest'));
   const outsider=new RentalService(f.db,'outsider');await outsider.saveProfile({name:'Other owner',contact:'test',city:'Павлодар',roles:['owner']});assert.equal((await outsider.roleState('owner')).administrator.total,0);

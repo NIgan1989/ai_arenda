@@ -543,7 +543,8 @@ test('every wish an owner can mark is read from text, and «завтрак» is 
   assert.match(parse('гостиница с завтраком').note, /завтрак/);
   assert.deepEqual(read('с постельным бельём и полотенцами').features, ['linen', 'towels']);
   assert.deepEqual(read('можно курить').features, ['smoking']);
-  assert.deepEqual(read('для вечеринки на 10 человек').features, ['parties']);
+  // No «Для вечеринок» filter for a guest (queue Q-476): house rules are strict, the word narrows nothing.
+  assert.deepEqual(read('для вечеринки на 10 человек').features, []);
   assert.deepEqual(read('бесконтактное заселение').features, ['selfcheckin']);
   assert.deepEqual(read('без депозита').features, ['nodeposit']);
   assert.equal(parse('можно курить').note, '');

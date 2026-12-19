@@ -1,15 +1,16 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,load,now} from './helpers/platform.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,kaspi,load,now} from './helpers/platform.mjs';
 // «Гарантия заселения» (2026-11-27): not let in, ten minutes for the owner, then a place nearby no dearer, confirmed at once.
 const {guaranteeState,switchStay,GUARANTEE_WAIT}=await load('checkin-guarantee');
 const {RentalService}=await load('service');
 const HOME=[76.9500,52.2870];
 const policy={expectedVersion:0,dailyPrice:9000,hourlyPrice:2000,minHours:2,nightlyPrice:0,checkinTime:'14:00',checkoutTime:'12:00',deposit:0,houseRules:'Без курения',autoConfirm:true,autoAssign:false,cleaningFee:0,cleaningBudget:0};
 // A place of another owner: ready now, with its pin `metres` east of the first home.
-async function place(f,owner,title,{price=9000,metres=600,instant=true}={}){
+async function place(f,owner,title,{price=9000,metres=600,instant=true,payout=true}={}){
  const s=new RentalService(f.db,owner);
  if(!f.db.raw.prepare('SELECT 1 FROM profiles WHERE id=?').get(owner))await s.saveProfile({name:title,roles:['owner'],city:'Павлодар',contact:'test'});
  const id=(await s.createProperty({title,city:'Павлодар',district:'Центр',address:title+' 1',description:'Test',price,rooms:1,capacity:2,cleaningMinutes:60})).id;
  await s.savePolicy(id,{...policy,dailyPrice:price,autoConfirm:instant});
+ if(payout)kaspi(f,owner);
  const R=f.db.raw;R.prepare("UPDATE property_operations SET readiness='ready' WHERE property_id=?").run(id);
  R.prepare("INSERT INTO property_locations VALUES (?,?,?,'owner',?,1,?)").run(id,HOME[0]+metres/68000,HOME[1],'Павлодар|Центр|'+title+' 1',now());
  return id;
@@ -32,6 +33,8 @@ test('the owner has ten minutes; then up to three places nearby, no dearer, that
   await place(f,'third','Дорогая',{price:15000,metres:300});
   await place(f,'third','Далеко',{price:8000,metres:9000});
   await place(f,'fourth','По заявке',{price:8000,metres:400,instant:false});
+  // An owner without Kaspi: the autopilot would not confirm (Q-468), so it is not offered.
+  await place(f,'fifth','Без Kaspi',{price:8000,metres:350,payout:false});
   assert.deepEqual(await guaranteeState(f.guest,f.booking),{reported:false});
   const said=await atTheDoor(f,'key');
   assert.match(said.message,/10 минут/);
@@ -59,7 +62,7 @@ test('the owner has ten minutes; then up to three places nearby, no dearer, that
 });
 
 test('picking a place books it confirmed and cancels the first by the owner\'s terms',async()=>{
- const f=await fixture(),R=f.db.raw;try{
+ const f=await fixture(),R=f.db.raw;try{kaspi(f,'other');
   const near=await place(f,'other','Студия Лермонтова',{price:9000,metres:600});
   await atTheDoor(f);later(f,GUARANTEE_WAIT);const paid=10000;
   await assert.rejects(switchStay(f.guest,{bookingId:f.booking,propertyId:near,shownAmount:8000}),/Цена изменилась/);
@@ -79,7 +82,7 @@ test('picking a place books it confirmed and cancels the first by the owner\'s t
 });
 
 test('two taps on the same place keep the one replacement, and a place with no pin is not offered',async()=>{
- const f=await fixture(),R=f.db.raw;try{
+ const f=await fixture(),R=f.db.raw;try{kaspi(f,'other');
   const near=await place(f,'other','Студия Лермонтова',{price:9000,metres:600});
   const lost=await place(f,'third','Без точки',{price:8000,metres:300});
   await atTheDoor(f);later(f,GUARANTEE_WAIT);
