@@ -103,3 +103,17 @@ test('a suggested chat is hidden by a swipe and pins are limited to three',async
   await assert.rejects(arrangeDiscussion(f.guest,'guest',{roomId:hide.roomId,action:'pin'}),e=>e.status===409);
  }finally{f.db.close();}
 });
+// Owner audit 2026-12-19 (Q-530): a new question of the guest brings an archived chat of a stay ahead back to the list.
+test('a new message brings an archived chat of a stay ahead back, a finished one stays archived',async()=>{
+ const {arrangeDiscussion}=await load('process-discussions');
+ const f=await fixture();try{const room=await openDiscussion(f.guest,'guest',{kind:'booking',entityId:f.booking});await sendDiscussionMessage(f.guest,'guest',{...room,text:'Где ключи?',requestKey:'a1'});
+  f.db.raw.prepare("UPDATE bookings SET status='confirmed' WHERE id=?").run(f.booking);
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'archive'});
+  await sendDiscussionMessage(f.guest,'guest',{...room,text:'Можно приехать на час раньше?',requestKey:'a2'});
+  assert.equal((await discussionInbox(f.owner,'owner')).rooms[0].shelved,false);
+  await arrangeDiscussion(f.owner,'owner',{...room,action:'archive'});
+  f.db.raw.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(f.booking);
+  await sendDiscussionMessage(f.guest,'guest',{...room,text:'Спасибо',requestKey:'a3'}).catch(()=>{});
+  assert.equal((await discussionInbox(f.owner,'owner')).rooms[0]?.shelved??true,true);
+ }finally{f.db.close();}
+});

@@ -95,7 +95,7 @@ export function Properties({go}:Nav){
  const items:Row[]=d.data?.items||[],c:Row=d.data?.counts||{};
  const empty:Record<PlaceTab,string>={all:t('Ничего не нашли'),waiting:t('Заявок на проверку нет'),check:t('Все объекты проверены'),nomap:t('У всех объектов есть точка'),hidden:t('Скрытых нет')};
  return <View>
-  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, город или владелец')}/>
+  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, адрес, город или владелец')}/>
   <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['waiting',t('Ждут проверки'),c.waiting],['check',t('Без проверки'),c.check],['nomap',t('Без точки'),c.nomap],['hidden',t('Скрыты'),c.hidden]]}/>
   {!d.data?<Loading error={d.error}/>:<>
    <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{items.length?items.map(p=><PlaceLine key={p.id} p={p} go={go}/>):<Empty text={empty[tab]}/>}</Group>

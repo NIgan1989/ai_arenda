@@ -31,18 +31,44 @@ export function startExtras(d:ListingDraft,prev?:FormExtras|null,text=''):FormEx
  const told=unitsFromText(text,d.type);
  const h=venueHours(d.type,undefined);
  return {type:d.type,
-  roomTypes:[{name:d.type==='hostel'?tr('Место в общем номере'):tr('Стандарт'),count:Math.max(1,told),capacity:d.type==='hostel'?1:Math.max(1,d.capacity),price:d.price}],
+  roomTypes:(d.type!=='hostel'&&roomTypesFromText(text,d.type,d))||[{name:d.type==='hostel'?tr('Место в общем номере'):tr('Стандарт'),count:Math.max(1,told),capacity:d.type==='hostel'?1:Math.max(1,d.capacity),price:d.price}],
   halls:[{name:tr('Основной зал'),capacity:Math.max(1,d.capacity)}],
   units:Math.max(1,told),services:SERVICE_STARTERS[d.type]||[],bookedBays:1,selfService:false,
   hours:h?{open:hhmm(h.open),close:hhmm(h.close),sessions:h.sessions.map(s=>({label:s.label,from:hhmm(s.from),to:hhmm(s.to)}))}:null,
   menu:''};
 }
 
+// «4 стандартных двухместных номера по 9000 и 2 люкса по 16000» (owner audit 2026-12-19, Q-521): each «N … номер/люкс
+// … по ЦЕНА» of the story is a room type of its own, with its count, places and price. The form used to keep one
+// «Стандарт» with the last price of the story, and the owner published the standard at the price of the suite.
+const ROOM_WORD='(номер|люкс|полулюкс|домик|коттедж|апартамент)[а-яё]*';
+const PLACES:[RegExp,number][]=[[/одноместн/u,1],[/двухместн|двуxместн/u,2],[/тр[её]хместн/u,3],[/четыр[её]хместн/u,4],[/семейн/u,4]];
+const ADJ:[RegExp,string][]=[[/стандарт/u,'Стандарт'],[/эконом/u,'Эконом'],[/комфорт/u,'Комфорт'],[/семейн/u,'Семейный'],[/бизнес/u,'Бизнес'],[/делюкс/u,'Делюкс']];
+const cap=(s:string)=>s.charAt(0).toLocaleUpperCase('ru')+s.slice(1);
+export function roomTypesFromText(text:string,type:string,d:{capacity:number;price:number}):RoomType[]|null{
+ if(!roomKinds.includes(type))return null;
+ const src=text.toLocaleLowerCase('ru').replace(/(\d)\s(?=\d{3}\b)/gu,'$1');
+ const re=new RegExp('(?<![\\d.,])(\\d{1,3})\\s+((?:(?!(?:за|по|на|в)\\s)[а-яё-]+\\s+){0,3}?)'+ROOM_WORD+'(?:[\\s,]+(?:по|за)\\s*(\\d{1,7})\\s*(тыс)?)?','gu');
+ const out:RoomType[]=[];
+ for(const m of src.matchAll(re)){
+  const count=Math.min(MAX_UNITS,Number(m[1])),words=m[2]||'',kind=m[3];
+  if(!(count>=1))continue;
+  const told=m[4]?Number(m[4])*(m[5]?1000:1):0,price=told>=100?told:0;
+  const places=PLACES.find(([r])=>r.test(words))?.[1]||Math.max(1,d.capacity);
+  const adj=ADJ.find(([r])=>r.test(words))?.[1];
+  const name=kind==='номер'||kind==='апартамент'?(adj?tr(adj):''):tr(cap(kind));
+  out.push({name,count,capacity:places,price});
+ }
+ if(!out.length||(out.length===1&&!out[0].price))return null;
+ const seen=new Set<string>();
+ return out.slice(0,MAX_ROOM_TYPES).map((r,i)=>{let name=r.name||(i===0?tr('Стандарт'):tr('Номер')+' '+(i+1));if(seen.has(name))name+=' '+(i+1);seen.add(name);return {...r,name,price:r.price||d.price};});
+}
+
 /** «4 бокса», «2 поля», «12 номеров» in the owner's story: how many alike the place has. */
 export function unitsFromText(text:string,type:string):number{
  const word:Record<string,string>={field:'пол',court:'корт',billiard:'стол',gameclub:'(?:мест|компьютер|пк)',karaoke_room:'кабин',hotel:'номер',hostel:'(?:мест|кроват|коек|койк)',aparthotel:'(?:номер|апартамент)',resort:'(?:номер|домик|коттедж)'};
  const w=word[type]||(isAuto(type)?'(?:бокс|пост)':'');if(!w)return 0;
- const m=text.toLocaleLowerCase('ru').match(new RegExp('(\\d{1,3})\\s*'+w,'u'));
+ const m=text.toLocaleLowerCase('ru').match(new RegExp('(?<![\\d.,])(\\d{1,3})\\s*(?:(?!(?:за|по|на|в)\\s)[а-яё-]+\\s+){0,3}?'+w,'u'));
  return m?Math.max(0,Math.min(MAX_UNITS,Number(m[1]))):0;
 }
 

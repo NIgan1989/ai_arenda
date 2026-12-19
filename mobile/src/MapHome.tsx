@@ -632,14 +632,16 @@ function PilotFeed({role='owner',onOpenProcess,onOpenPage}:{role?:'owner'|'clean
 // what is missing and opens it in one tap. Without Kaspi a guest does not see where to pay.
 // unpinned: a listed place the map cannot show (its address was not found): guests do not see it on the map, and after
 // the «Готово» of the new place nothing reminded the owner (owner audit 2026-12-04, 10).
-function ReadyLine({payout,onOpenPage,unpinned,onPin}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void}){
+// head: the row brings its own «Нужны вы» when nothing else is needed, so the title never stands empty (Q-510).
+function ReadyLine({payout,onOpenPage,unpinned,onPin,head=false}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;head?:boolean}){
  const [card,setCard]=useState<boolean|null>(null);
  usePoll(async()=>{try{const v:Row=await request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner');setCard(!!v?.card);}catch{/* Unknown: the row asks only for Kaspi. */}},120000,true);
  const noKaspi=!payout?.phone,noCard=card===false;
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
- if(!noKaspi&&!noCard)return pin;
+ const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
+ if(!noKaspi&&!noCard)return pin?<>{title}{pin}</>:null;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
- return <>{pin}<IconRow icon={noKaspi?'bank':'wallet'} title={tr('Перед работой')} value={what} label={tr('Перед работой нужно: {v}',{v:what})} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/></>;
+ return <>{title}{pin}<IconRow icon={noKaspi?'bank':'wallet'} title={tr('Перед работой')} value={what} label={tr('Перед работой нужно: {v}',{v:what})} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/></>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
@@ -774,7 +776,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   // A home not marked ready with guests within 6 hours is not «Всё по плану» (owner audit 2026-12-07, Q-019).
   :unready?<DayLine border={false} icon="calendar" title={tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
   :null;
- const setup=flats.length>0?<ReadyLine payout={data.payout} onOpenPage={onOpenPage} unpinned={mapData?.properties?flats.find(f=>Number(f.published)!==0&&!f.demo_owner&&!pointOf(placeOf(f))):undefined} onPin={id=>onEdit?.(id,'place')}/>:null;
+ const setup=flats.length>0?<ReadyLine payout={data.payout} onOpenPage={onOpenPage} unpinned={mapData?.properties?flats.find(f=>Number(f.published)!==0&&!f.demo_owner&&!pointOf(placeOf(f))):undefined} onPin={id=>onEdit?.(id,'place')} head={!live.length&&!unready}/>:null;
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');
  // Folded: the one most pressing thing as its row, and the line of the day that opens the feed.
@@ -785,10 +787,10 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12}}><Text accessibilityRole="header" numberOfLines={1} style={[h.title,{flex:1}]}>{dayTitle.charAt(0).toLocaleUpperCase('ru')+dayTitle.slice(1)}</Text><Text numberOfLines={1} style={h.note}>{day.line}</Text></View></HeadSlot>
   {!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}
   {first?calm:<View>
-   {(live.length>0||!!setup||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live.map(feedRow)}{unready&&calm}{setup}
+   {(live.length>0||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live.map(feedRow)}{unready&&calm}{setup}
    <FeedHead title={tr('Сегодня')}/>{shownToday.length?shownToday.map(feedRow):<Text style={[h.note,{paddingVertical:8}]}>{live.length?tr('Остальное сегодня ведёт автопилот.'):tr('Сегодня заездов, выездов и уборок нет.')}</Text>}
    <FeedHead title={tr('Дальше')}/>
-   <IconRow icon="calendar" title={tr('Неделя и календарь')} value={ahead.length?[arrivals?plural(arrivals,'{n} заезд','{n} заезда','{n} заездов').replace('{n}',String(arrivals)):'',ahead.length-arrivals?plural(ahead.length-arrivals,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(ahead.length-arrivals)):''].filter(Boolean).join(' · '):tr('пока пусто')} onPress={()=>onOpenPage('calendar')}/>
+   <IconRow icon="calendar" title={tr('Неделя и календарь')} value={ahead.length?[arrivals?plural(arrivals,'{n} заезд','{n} заезда','{n} заездов').replace('{n}',String(arrivals)):'',ahead.length-arrivals?plural(ahead.length-arrivals,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(ahead.length-arrivals)):''].filter(Boolean).join(' · '):shownToday.length?tr('после сегодня пусто'):tr('пока пусто')} onPress={()=>onOpenPage('calendar')}/>
    <IconRow icon="bookings" title={tr('Брони')} value={booked?tr('впереди: {n}',{n:booked}):tr('архив')} onPress={()=>onOpenPage('bookings')}/>
    {flats.length>0&&<IconRow icon="brush" title={tr('Уборки')} value={cleaning} onPress={()=>onOpenPage('cleaning')}/>}
    {tips>0&&<PriceTip inline role="owner" cards={cards} pick={isAdviceTip} onChanged={onChanged} onEdit={onEdit}/>}
@@ -1354,7 +1356,10 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   const flatState = (p: Row) => ownerFlatLine(p, placeOf(p), data.bookings || [], clockNow, data.jobs || []);
   const chosenFlat = role === 'owner' && selected.startsWith('property:') ? ownFlats.find(p => 'property:' + p.id === selected) : undefined;
   // Taken from the bookings themselves (own-place.ts), not from the pins' tones: an arrival tomorrow is not a guest.
-  const living = ownFlats.filter(p => takenNow(p.id, data.bookings || [], clockNow)).length, ownerLine = ownerDay(data, clockNow).line;
+  // A card of rooms alike counts its rooms (owner audit 2026-12-19, Q-523): «занято 2 из 6», not «0 из 2» for a hotel of six.
+  // «Занято» is a guest inside, as for a single place (units.inside from the server), not a stay later today.
+  const roomsIn = (p: Row) => Math.max(1, Number(p.units?.total) || 1);
+  const living = ownFlats.reduce((n, p) => n + (roomsIn(p) > 1 ? Math.min(roomsIn(p), Number(p.units?.inside) || 0) : takenNow(p.id, data.bookings || [], clockNow) ? 1 : 0), 0), roomsTotal = ownFlats.reduce((n, p) => n + roomsIn(p), 0), ownerLine = ownerDay(data, clockNow).line;
   const workOn = away === null ? (data.profile?.work_status || 'available') !== 'away' : !away;
   const todayLine = role === 'cleaner' ? routeSummary(dayRoute(data.jobs || [], data.user?.id, clockNow).map(r => ({ fee: Number((data.jobs || []).find((j: Row) => j.id === r.id)?.fee) || 0 }))) : '';
   // The profile may have changed in the menu since the last load (its privacy switches): on a version conflict the switch
@@ -1385,11 +1390,11 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
     if (pins.some(p => p.key === id)) setTimeout(() => setFocus(id), 0); else setNotice(tr(NOT_ON_MAP));
   };
   const pickPlaces: PickPlace[] = ownFlats.map(p => ({ id: 'property:' + p.id, title: p.title, photo: (placeOf(p).photos || p.photos || [])[0], dot: flatDot(p), state: flatState(p), price: ownerPrice(p.details ? p : placeOf(p)).line || undefined }));
-  const ownerPlate = role === 'owner' ? { title: chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты'), line: chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Нет объектов') : (ownFlats.length === 1 ? flatState(ownFlats[0]) : [tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · ')), caret: true, places: pickPlaces, selected: chosenFlat ? 'property:' + chosenFlat.id : '', onPick: pickPlace, chats } : undefined;
+  const ownerPlate = role === 'owner' ? { title: chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты'), line: chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Нет объектов') : (ownFlats.length === 1 ? flatState(ownFlats[0]) : [tr('{a} из {b} заняты', { a: living, b: roomsTotal }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · ')), caret: true, places: pickPlaces, selected: chosenFlat ? 'property:' + chosenFlat.id : '', onPick: pickPlace, chats } : undefined;
   const plate = !account || plateUp ? null : role === 'owner' ? (
     <RolePlate {...account} width={plateWidth} caret={ownFlats.length > 1} expanded={placesOpen}
       title={chosenFlat ? chosenFlat.title : ownFlats.length === 1 ? ownFlats[0].title : ownFlats.length ? tr('Все объекты') : tr('Объекты')}
-      line={chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Нет объектов') : (ownFlats.length === 1 ? flatState(ownFlats[0]) : [tr('{a} из {b} заняты', { a: living, b: ownFlats.length }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · '))}
+      line={chosenFlat ? flatState(chosenFlat) : !ownFlats.length ? tr('Нет объектов') : (ownFlats.length === 1 ? flatState(ownFlats[0]) : [tr('{a} из {b} заняты', { a: living, b: roomsTotal }), ownerLine === tr('спокойно') ? '' : ownerLine].filter(Boolean).join(' · '))}
       dot={chosenFlat ? flatDot(chosenFlat) : undefined}
       onPress={() => { if (!ownFlats.length) { onOpenPage('properties'); return; } if (ownFlats.length === 1) { pickPlace('property:' + ownFlats[0].id); return; } setPlacesOpen(true); }} />
   ) : role === 'cleaner' ? (

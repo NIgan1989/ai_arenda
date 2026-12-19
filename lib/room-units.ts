@@ -40,7 +40,9 @@ function syncSql(table:string){
  if(table==='properties')return `UPDATE properties SET ${set.map(c=>`${c}=(SELECT l.${c} FROM properties l WHERE l.id=?1)`).join(',')} WHERE id IN (SELECT property_id FROM room_units WHERE lead_id=?1) AND archived_at IS NULL`;
  return `INSERT INTO ${table}(${all.join(',')}) SELECT ${all.map(c=>c===key?'u.property_id':'l.'+c).join(',')} FROM ${table} l JOIN room_units u ON u.lead_id=l.${key} JOIN properties p ON p.id=u.property_id AND p.archived_at IS NULL WHERE l.${key}=?1 ON CONFLICT(${key}) DO UPDATE SET ${set.map(c=>`${c}=excluded.${c}`).join(',')}`;
 }
-const SYNCED=['properties','property_details','property_locations','property_policies'];
+// The autopilot rules follow the card too (owner audit 2026-12-19, Q-520): «Кто отвечает гостям → ИИ» set on the card
+// must hold for every room, or the AI confirmed and cleaned only the first one and «Передать ИИ» counted the copies.
+const SYNCED=['properties','property_details','property_locations','property_policies','operation_rules','matching_preferences'];
 
 /** The lead of a room (the card the owner fills), or the object itself. */
 export async function leadOf(db:D1Database,propertyId:string):Promise<string>{
@@ -84,12 +86,16 @@ export async function freeRooms(db:D1Database,leadId:string,start:number,until:n
 }
 /** The room a booking of this card takes: the first free one, or the card itself when none is (the quote then says so). */
 // only: the first rooms that may be taken (a car place's boxes «по записи», lib/bay-plan.ts); all of them when not given.
+// A room marked ready is handed out before one that is not (owner audit 2026-12-19, Q-519): the lead of a new hotel stays
+// «не отмечено готовым» while its copies are made ready, and a request laid on it waited for the owner instead of the AI.
 export async function pickRoom(db:D1Database,propertyId:string,start:number,until:number,only?:number){
  const lead=await leadOf(db,propertyId);
  if(lead===propertyId&&!await one(db,'SELECT 1 x FROM room_units WHERE lead_id=? LIMIT 1',lead))return propertyId;
  await syncRoomUnits(db,lead);
  const allowed=only===undefined?null:new Set((await roomsOf(db,lead)).slice(0,only));
- return (await freeRooms(db,lead,start,until,true)).find(id=>!allowed||allowed.has(id))||(allowed&&!allowed.has(propertyId)?lead:propertyId);
+ const free=(await freeRooms(db,lead,start,until,true)).filter(id=>!allowed||allowed.has(id));
+ const ready=new Set((await rows(db,"SELECT property_id FROM property_operations WHERE readiness='ready' AND property_id IN (SELECT value FROM json_each(?))",JSON.stringify(free))).map(r=>String(r.property_id)));
+ return free.find(id=>ready.has(id))||free[0]||(allowed&&!allowed.has(propertyId)?lead:propertyId);
 }
 
 async function ownLead(s:RentalService,propertyId:string){
@@ -143,6 +149,12 @@ export async function roomState(db:D1Database,leadId:string,at=epoch()){
  const repairIds=(await rows(db,"SELECT property_id FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?)) AND readiness IN ('maintenance','blocked')",list)).map(r=>String(r.property_id)).filter(id=>!takenIds.has(id)&&!closedIds.has(id));
  const taken=takenIds.size,closed=closedIds.size,repair=repairIds.length;
  return {total:ids.length,taken,closed,repair,free:Math.max(0,ids.length-taken-closed-repair)};
+}
+
+/** How many rooms of a card have a guest inside now: checked in and not out, the same as the owner's plate counts a
+ *  single place (mobile/src/own-place.ts takenNow; Codex on PR #382). */
+export async function roomsInside(db:D1Database,leadId:string){
+ return Number((await one(db,"SELECT COUNT(DISTINCT b.property_id) n FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id IN (SELECT value FROM json_each(?)) AND b.status='confirmed' AND t.actual_checkin IS NOT NULL AND t.actual_checkout IS NULL",JSON.stringify(await roomsOf(db,leadId))))?.n||0);
 }
 
 /** «Свободно сегодня: N». The owner says how many rooms are free in the hotel's own system; the rest of the rooms not

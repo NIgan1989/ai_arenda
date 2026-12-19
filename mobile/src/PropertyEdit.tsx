@@ -16,7 +16,7 @@ import {EDIT_STEPS,banquetPrice,withBanquetPrice,editBody,editRequest,nextAdvice
 import {PostsOf} from './Posts';
 import {bayPlan,LATE_CHOICES} from '../../lib/bay-plan';
 import {MAX_SERVICES,minutesWords,SERVICE_STARTERS,type VenueService} from '../../lib/venue-services';
-import {amenities,categoryAmenities,checkinMethods,isAuto,isBath,isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel,unitKinds,unitWords} from '../../lib/listings';
+import {amenities,categoryAmenities,checkinMethods,isAuto,isBath,isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel,roomKinds,unitKinds,unitWords} from '../../lib/listings';
 import {KindPicker} from './KindPicker';
 import {StayClassPicker} from './StayClassPicker';
 import {classOfRow,hasClass} from '../../lib/stay-class';
@@ -31,7 +31,7 @@ type Sub='calendars'|'cleaner'|'staff'|'halls'|'rooms'|'rights'|'kind'|'posts';
 const ICONS:Record<EditStep,MenuIcon>={photos:'camera',flat:'properties',place:'pin',text:'file',amenities:'check',prices:'wallet',checkin:'key',rules:'shield'};
 const SAVED:Record<EditStep|'publish',string>=L({photos:'Фото сохранены.',flat:'Сохранено.',place:'Адрес сохранён.',text:'Описание сохранено.',amenities:'Удобства сохранены.',prices:'Цены сохранены.',checkin:'Заезд сохранён.',rules:'Правила сохранены.',publish:'Готово.'});
 // What to shoot, in the empty cells of the photos (Airbnb's photo tour): for a home, a bath and a hall.
-const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из окна','Вход'],bath:['Парная','Комната отдыха','Душ','Двор','Вход'],banquet:['Зал','Столы','Сцена','Вход','Парковка'],
+const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из окна','Вход'],rooms:['Номер','Санузел','Вид из окна','Ресепшн','Вход'],bath:['Парная','Комната отдыха','Душ','Двор','Вход'],banquet:['Зал','Столы','Сцена','Вход','Парковка'],
  leisure:['Помещение','Зона отдыха','Оборудование','Вход','Парковка'],sport:['Поле или зал','Раздевалка','Инвентарь','Вход','Парковка'],auto:['Бокс','Оборудование','Зона ожидания','Въезд','Вывеска']});
 
 // Editing a place in the app (board «Экраны старой версии», 2026-11-26; Turo «Your car»): a sheet of its own with the
@@ -115,7 +115,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   const foot=open==='photos'?<EditButton title={t('Добавить фото')} busy={working} disabled={draft.photos.length>=8} onPress={()=>photoPick.current?.(false)}/>:save;
   return <EditSheet title={title} onBack={back(open,toList)} onClose={onClose} busy={busy||uploading} foot={foot}>
    {open==='photos'&&<>
-    <PhotoGrid photos={draft.photos} onChange={photos=>set({photos})} onBusy={setUploading} disabled={busy} pickRef={photoPick} slots={SLOTS[kindCategory(d.type) as keyof typeof SLOTS]||SLOTS.stay}/>
+    <PhotoGrid photos={draft.photos} onChange={photos=>set({photos})} onBusy={setUploading} disabled={busy} pickRef={photoPick} slots={roomKinds.includes(d.type)?SLOTS.rooms:SLOTS[kindCategory(d.type) as keyof typeof SLOTS]||SLOTS.stay}/>
     {!!done&&!error&&<EditNote text={done} tone="done"/>}
    </>}
    {open==='flat'&&<View>

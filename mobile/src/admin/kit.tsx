@@ -81,10 +81,11 @@ export function Link({title,onPress,danger=false,disabled=false}:{title:string;o
 export function Bottom({children}:{children:React.ReactNode}){return <View style={k.bottom}>{children}</View>;}
 
 /** A sheet with one text: a reason the participant reads, an answer, a statement. */
-export function TextSheet({visible,title,note,placeholder,initial='',min=1,button,onClose,onSubmit,busy=false,multiline=true,numeric=false}:{visible:boolean;title:string;note?:string;placeholder?:string;initial?:string;min?:number;button:string;onClose:()=>void;onSubmit:(text:string)=>void;busy?:boolean;multiline?:boolean;numeric?:boolean}){
+export function TextSheet({visible,title,note,placeholder,initial='',min=1,button,onClose,onSubmit,busy=false,multiline=true,numeric=false,max=2000}:{visible:boolean;title:string;note?:string;placeholder?:string;initial?:string;min?:number;button:string;onClose:()=>void;onSubmit:(text:string)=>void;busy?:boolean;multiline?:boolean;numeric?:boolean;max?:number}){
  const [text,setText]=useState(initial);useEffect(()=>{if(visible)setText(initial);},[visible]); // eslint-disable-line react-hooks/exhaustive-deps
  return <SheetModal visible={visible} title={title} note={note} onClose={onClose}>
-  <TextInput accessibilityLabel={title} value={text} onChangeText={setText} placeholder={placeholder} placeholderTextColor={C.muted} multiline={multiline} keyboardType={numeric?'decimal-pad':'default'} maxLength={2000} style={[s.field,multiline&&{minHeight:96,textAlignVertical:'top'}]}/>
+  <TextInput accessibilityLabel={title} value={text} onChangeText={setText} placeholder={placeholder} placeholderTextColor={C.muted} multiline={multiline} keyboardType={numeric?'decimal-pad':'default'} maxLength={max} style={[s.field,multiline&&{minHeight:96,textAlignVertical:'top'}]}/>
+  {text.length>=max&&<Text style={k.note}>{t('Текст длиннее {n} знаков обрезан. Вставьте меньше строк.',{n:max})}</Text>}
   <SheetButton title={button} disabled={busy||text.trim().length<min} onPress={()=>onSubmit(text.trim())}/>
  </SheetModal>;
 }
