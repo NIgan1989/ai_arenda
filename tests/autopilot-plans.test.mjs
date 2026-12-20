@@ -103,7 +103,9 @@ test('the cleaner autopilot accepts a fitting offer at once, and «Не могу
   const offer=f.db.raw.prepare("SELECT * FROM cleaning_offers WHERE worker_id='cleaner'").get();assert.ok(offer);
   assert.notEqual(offer.status,'offered');
   assert.ok(f.db.raw.prepare("SELECT 1 FROM audit_events WHERE actor_id='system:cleaner-autopilot' AND entity_id=?").get(offer.id));
-  assert.ok(f.db.raw.prepare("SELECT 1 FROM notifications WHERE dedupe=?").get('cleaner:autopilot-took:'+offer.id));
+  // The key names the job too, so the notice opens the cleaning (Q-566); the owner hears of it once (Q-563).
+  assert.ok(f.db.raw.prepare("SELECT 1 FROM notifications WHERE dedupe=?").get('cleaner:autopilot-took:'+offer.id+':'+f.job.id));
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND (dedupe=? OR dedupe=?)").get('owner:offer:'+offer.id,'owner:offer-accepted:'+offer.id).n,1);
   assert.equal((await planState(f.cleaner,'cleaner')).week.taken,1);
   await awayToday(f.cleaner);
   const job=f.db.raw.prepare('SELECT j.*,p.district FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?').get(f.job.id);
@@ -179,6 +181,35 @@ test('«Не могу сегодня» also takes back today\'s accepted offers 
   assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE worker_id='cleaner'").get().status,'accepted');
   await awayToday(f.cleaner);
   assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE worker_id='cleaner'").get().status,'declined');
-  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE user_id='cleaner' AND job_id=?").get(f.job.id).status,'rejected');
+  // Her own refusal (Q-562): 'released', so the same cleaning is not offered to her again.
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE user_id='cleaner' AND job_id=?").get(f.job.id).status,'released');
+ }finally{f.db.close();}
+});
+
+test('after «Не могу сегодня» nobody offers the cleaner today\'s cleanings, by the autopilot or by hand (Q-562)',async()=>{
+ const f=await fixture();try{
+  await auto(f);
+  // No autopilot of her own: only the ordinary offers, which the pause has to stop too.
+  f.db.raw.prepare("INSERT OR REPLACE INTO worker_dispatch(user_id,receive_offers,updated_at) VALUES ('cleaner',1,?)").run(now());
+  const lead=Math.max(1,Math.min(600,Math.floor((86400-(now()+5*3600)%86400)/2)));
+  f.db.raw.prepare('UPDATE cleaning_jobs SET start=?,end=? WHERE id=?').run(now()+lead,now()+lead+1200,f.job.id);
+  const r=await awayToday(f.cleaner);assert.match(r.message,/До завтра новые уборки вам не предлагаем/);
+  await coordinateDispatch(f.owner);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM cleaning_offers WHERE worker_id='cleaner'").get().n,0);
+ }finally{f.db.close();}
+});
+
+test('«Не могу сегодня» gives back an assigned cleaning that has not started, tells the owner who and when, and keeps one that started (Q-564)',async()=>{
+ const f=await fixture();try{
+  const lead=Math.max(1,Math.min(600,Math.floor((86400-(now()+5*3600)%86400)/2)));
+  f.db.raw.prepare("UPDATE cleaning_jobs SET start=?,end=?,status='assigned',assigned_to='cleaner' WHERE id=?").run(now()+lead,now()+lead+1200,f.job.id);
+  const r=await awayToday(f.cleaner);assert.equal(r.released,1);
+  assert.equal(f.db.raw.prepare('SELECT status FROM cleaning_jobs WHERE id=?').get(f.job.id).status,'open');
+  const body=f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:assignment-declined:%'").get().body;
+  assert.match(body,/не выйдет сегодня\. ИИ-администратор ищет замену на \d\d:\d\d\./);assert.doesNotMatch(body,/до начала/);
+  // A cleaning whose time has come stays hers: the guest is leaving, it goes through «Есть проблема».
+  f.db.raw.prepare("UPDATE cleaning_jobs SET start=?,end=?,status='assigned',assigned_to='cleaner',version=version+1 WHERE id=?").run(now()-60,now()+3600,f.job.id);
+  const again=await awayToday(f.cleaner);assert.equal(again.released,0);assert.equal(again.started,1);assert.match(again.message,/Есть проблема/);
+  assert.equal(f.db.raw.prepare('SELECT status FROM cleaning_jobs WHERE id=?').get(f.job.id).status,'assigned');
  }finally{f.db.close();}
 });

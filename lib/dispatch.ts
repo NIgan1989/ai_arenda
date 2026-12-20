@@ -71,13 +71,16 @@ export async function decideOffer(service:RentalService,body:Row){
   await q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),job2.owner_id,'Исполнитель '+(job2.name||'')+' согласен убрать «'+job2.title+'» '+when+'. Назначьте его в карточке уборки.','owner:offer-accepted:'+offer.id,at).run();}
  return {message:'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
 }
-export async function declineAssignment(service:RentalService,body:Row){
+// `ownerText` replaces the owner's notice when the refusal is not the cleaner's own words («Не могу сегодня», Q-564).
+export async function declineAssignment(service:RentalService,body:Row,ownerText?:string){
  await service.requireRole('cleaner');const job=await one(service.db,"SELECT * FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned'",required(body.jobId,'Задание',100),service.userId);if(!job)throw new DomainError('Отказ доступен до начала назначенной работы.',409);
  const reason=required(body.reason,'Причина отказа',1000),at=epoch(),r=await service.db.batch([
   q(service.db,"UPDATE cleaning_jobs SET status='open',assigned_to=NULL WHERE id=? AND assigned_to=? AND status='assigned' AND version=?",job.id,service.userId,job.version),
-  q(service.db,"UPDATE applications SET status='rejected' WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",job.id,service.userId,job.id,job.version+1),
+  // The cleaner's own refusal closes the response as 'released' (Q-040, Q-562): the dispatch does not offer the same
+  // cleaning to her again, and her card says «Вы отказались», not that the owner turned her down.
+  q(service.db,"UPDATE applications SET status='released' WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",job.id,service.userId,job.id,job.version+1),
   q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE job_id=? AND worker_id=? AND status='accepted' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",at,job.id,service.userId,job.id,job.version+1),
-  q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",uuid(),job.owner_id,'Исполнитель отказался до начала уборки: '+reason,'owner:assignment-declined:'+job.id+':'+job.version,0,at,job.id,job.version+1)
+  q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",uuid(),job.owner_id,ownerText||'Исполнитель отказался до начала уборки: '+reason,'owner:assignment-declined:'+job.id+':'+job.version,0,at,job.id,job.version+1)
  ]);if(!r[0].meta.changes)throw new DomainError('Работа уже началась или условия изменились.',409);return {message:'Отказ сохранён. Владелец уведомлён; начатая работа этим действием не закрывается.'};
 }
 
@@ -112,10 +115,12 @@ export async function coordinateDispatch(service:RentalService){
   if(await one(db,"SELECT id FROM cleaning_offers WHERE job_id=? AND job_version=? AND status IN ('offered','accepted') AND (status='accepted' OR expires_at>?)",job.id,job.version,at))continue;
   if(quiet&&!night)continue;
   // The regular cleaner always comes first, whatever her general offer setting or city, if she is free and has not answered this cleaning yet.
-  let regular=job.regular_id&&await one(db,"SELECT p.id FROM profiles p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1)))",job.regular_id,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee);
+  let regular=job.regular_id&&await one(db,"SELECT p.id FROM profiles p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaner_autopilot WHERE user_id=p.id AND paused_until>?) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1)))",job.regular_id,job.start,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee);
   let worker:{id:string;name?:string;reasons:string[]}|undefined,auto=false;
   // At night the regular cleaner is asked only when her own autopilot hours take the cleaning; otherwise others who work at night.
   if(regular&&quiet&&!await autopilotFits(db,job.regular_id,job,at))regular=null;
+  // «Не могу сегодня» (Q-562): until the end of that day nobody offers the cleaner a cleaning that starts before it,
+  // by the autopilot or by hand (cleaner_autopilot.paused_until in the candidate queries above and below).
   // Who gave this cleaning up or was taken off it (Q-040, Q-179) is not offered it again.
   // Nor who already responded to it (Q-379: an offer next to one's own response; «Отказаться» gave up the offer and left
   // the response), nor whom the owner turned down for it (Q-377: the offer brought the rejected cleaner back to him).
@@ -131,7 +136,7 @@ export async function coordinateDispatch(service:RentalService){
   if(regular&&await asked(job.regular_id))continue;
   if(regular){worker={id:job.regular_id,name:job.regular_name,reasons:['ваш постоянный исполнитель']};auto=await autopilotFits(db,job.regular_id,job,at);}
   else{
-   const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND ${sameWorldSql('p.id',String(job.owner_id||''))} AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
+   const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND ${sameWorldSql('p.id',String(job.owner_id||''))} AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaner_autopilot WHERE user_id=p.id AND paused_until>?) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,job.start,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
    for(let k=candidates.length-1;k>=0;k--)if(gone.has(String(candidates[k].id)))candidates.splice(k,1);
    // Whose profile the platform turned down cannot be assigned (Q-383), so an offer would only lead to a dead end.
    for(let k=candidates.length-1;k>=0;k--)if(await cleanerAdmission(db,String(candidates[k].id))==='rejected')candidates.splice(k,1);
@@ -152,29 +157,37 @@ export async function coordinateDispatch(service:RentalService){
    q(db,`INSERT OR IGNORE INTO cleaning_offers SELECT ?,id,?,version,start,end,fee,?,'offered',?,?,NULL FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND ${gate}`,id,worker.id,job.auto_replace,at,expires,job.id,job.version,...(regular?[worker.id]:[job.policy_version,at])),
    // A cleaner on autopilot does not get the question: the AI answers for her right after this.
    ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?)",uuid(),worker.id,workerText,'cleaner:offer:'+id,0,at,id)]),
-   // The owner sees whom the cleaning went to first and why.
-   q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id)
+   // The owner sees whom the cleaning went to first and why. With the cleaner's autopilot the «yes» comes at once and
+   // tells the owner itself (Q-563: two notices for one cleaning), so the offer is told only if that does not happen.
+   ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id)])
   ]);offered+=Number(results[0].meta.changes>0);
-  if(auto&&results[0].meta.changes)await autopilotAccept(service,id,worker.id,job,workerText,at);
+  if(auto&&results[0].meta.changes)await autopilotAccept(service,id,worker.id,job,workerText,at,ownerText);
  }
  return {offered,replacements:late.length};
 }
 
 // The cleaner's autopilot answers «yes» with her own consent rules: the same decideOffer she would tap, as her.
 // If that fails (a clash appeared), she gets the usual offer to answer herself.
-async function autopilotAccept(service:RentalService,offerId:string,workerId:string,job:Row,workerText:string,at:number){
+// Unless she is the pinned cleaner, a «yes» is only a response (Q-563): the owner (or the owner's AI) still assigns,
+// so the notice says that the AI responded for her and that the owner decides, not that the cleaning is hers.
+// The key carries the job too (Q-566), so the notice opens the cleaning's card (lib/notice-feed.ts noticeOpen).
+async function autopilotAccept(service:RentalService,offerId:string,workerId:string,job:Row,workerText:string,at:number,ownerText:string){
  const db=service.db,Service=service.constructor as new(db:D1Database,userId:string)=>RentalService;
+ const owner=q(db,"INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) SELECT ?,?,?,?,0,? WHERE NOT EXISTS(SELECT 1 FROM notifications WHERE user_id=? AND dedupe=?)",uuid(),service.userId,ownerText,'owner:offer:'+offerId,at,service.userId,'owner:offer-accepted:'+offerId);
  try{
   const as=new Service(db,workerId),r=await decideOffer(as,{id:offerId,action:'accept'});
   // Her autopilot's «yes» is a response too: the profile goes to the platform check (Q-383).
   if(!(r as Row).assigned)await requestCleanerAdmission(as,{},String(job.id));
-  const when=new Date(job.start*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  const when=new Date(job.start*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}),fee=new Intl.NumberFormat('ru-RU').format(job.fee);
+  const text=(r as Row).assigned?`ИИ-администратор взял для вас уборку «${job.title}» по вашим правилам: ${when}, ${fee} ₸. Вы назначены. Если не сможете, откажитесь в задании.`:`ИИ-администратор откликнулся за вас на уборку «${job.title}» по вашим правилам: ${when}, ${fee} ₸. Ждём ответа владельца. Если не сможете, отзовите отклик в задании.`;
   await db.batch([
    q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),'system:cleaner-autopilot',offerId,JSON.stringify({action:'cleaning.autopilot_accepted',worker:workerId,jobId:job.id,assigned:!!(r as Row).assigned}),at),
-   q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),workerId,`ИИ-администратор взял для вас уборку «${job.title}» по вашим правилам: ${when}, ${new Intl.NumberFormat('ru-RU').format(job.fee)} ₸.${(r as Row).assigned?' Вы назначены.':' Владелец подтвердит назначение.'} Если не сможете, откажитесь в задании.`,'cleaner:autopilot-took:'+offerId,at)
+   q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),workerId,text,'cleaner:autopilot-took:'+offerId+':'+job.id,at),
+   // The owner hears of the cleaning once: «согласен… Назначьте его» from decideOffer, or the offer when that is not sent.
+   owner
   ]);
  }catch(e){
   if(!(e instanceof DomainError))throw e;
-  await q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),workerId,workerText,'cleaner:offer:'+offerId,at).run();
+  await db.batch([q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),workerId,workerText,'cleaner:offer:'+offerId,at),owner]);
  }
 }

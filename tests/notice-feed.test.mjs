@@ -59,6 +59,8 @@ test('события одной роли, новые первыми, и что �
  const data={bookings:[{id:'b1'}],jobs:[{id:'j1'}]};
  assert.deepEqual(noticeOpen('owner:booking:b1',data),{kind:'booking',id:'b1'});
  assert.deepEqual(noticeOpen('owner:administrator-review-issue:j1:3',data),{kind:'job',id:'j1'});
+ // «ИИ откликнулся за вас» opens the cleaning it is about (Q-566).
+ assert.deepEqual(noticeOpen('cleaner:autopilot-took:o1:j1',data),{kind:'job',id:'j1'});
  // Чужую или неизвестную вещь ключ не открывает.
  assert.equal(noticeOpen('owner:booking:b9',data),null);
  assert.equal(noticeOpen('owner:price:p1',data),null);
