@@ -192,7 +192,7 @@ export async function awayToday(service:RentalService){
  const jobs=await rows(service.db,"SELECT id,start FROM cleaning_jobs WHERE assigned_to=? AND status='assigned' AND start>? AND start<? ORDER BY start",service.userId,at,end);
  const me=await one(service.db,'SELECT name FROM profiles WHERE id=?',service.userId),who=String(me?.name||'').trim()||'Исполнитель';
  let released=0;
- for(const j of jobs){try{await declineAssignment(service,{jobId:j.id,reason:'Не может выйти сегодня.'},`${who} не выйдет сегодня. ИИ-администратор ищет замену на ${timeText(Number(j.start))}.`);released++;}catch(e){if(!(e instanceof DomainError))throw e;}}
+ for(const j of jobs){try{await declineAssignment(service,{jobId:j.id,reason:'Не может выйти сегодня.'},{ownerText:`${who} не выйдет сегодня. ИИ-администратор ищет замену на ${timeText(Number(j.start))}.`});released++;}catch(e){if(!(e instanceof DomainError))throw e;}}
  const started=Number((await one(service.db,"SELECT COUNT(*) n FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress') AND start<=? AND end>?",service.userId,at,at))?.n||0);
  const rest=started?' Уборку, которая уже началась, отмените в задании через «Есть проблема».':'';
  return {message:released?`Сегодняшние уборки (${released}) возвращены владельцам, ИИ-администратор ищет замену. До завтра новые уборки не предлагаем.${rest}`:`До завтра новые уборки вам не предлагаем.${rest}`,released,started};

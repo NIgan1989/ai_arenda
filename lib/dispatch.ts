@@ -71,16 +71,16 @@ export async function decideOffer(service:RentalService,body:Row){
   await q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),job2.owner_id,'Исполнитель '+(job2.name||'')+' согласен убрать «'+job2.title+'» '+when+'. Назначьте его в карточке уборки.','owner:offer-accepted:'+offer.id,at).run();}
  return {message:'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
 }
-// `ownerText` replaces the owner's notice when the refusal is not the cleaner's own words («Не могу сегодня», Q-564).
-export async function declineAssignment(service:RentalService,body:Row,ownerText?:string){
+// «Не могу сегодня» (Q-562, Q-564) passes `away`: the owner's notice says who will not come and when, and the response
+// closes as the cleaner's own refusal ('released'), so the same cleaning is not offered to her again. A refusal through
+// the API keeps the response 'rejected': that cleaning can be offered to her again later.
+export async function declineAssignment(service:RentalService,body:Row,away?:{ownerText:string}){
  await service.requireRole('cleaner');const job=await one(service.db,"SELECT * FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned'",required(body.jobId,'Задание',100),service.userId);if(!job)throw new DomainError('Отказ доступен до начала назначенной работы.',409);
  const reason=required(body.reason,'Причина отказа',1000),at=epoch(),r=await service.db.batch([
   q(service.db,"UPDATE cleaning_jobs SET status='open',assigned_to=NULL WHERE id=? AND assigned_to=? AND status='assigned' AND version=?",job.id,service.userId,job.version),
-  // The cleaner's own refusal closes the response as 'released' (Q-040, Q-562): the dispatch does not offer the same
-  // cleaning to her again, and her card says «Вы отказались», not that the owner turned her down.
-  q(service.db,"UPDATE applications SET status='released' WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",job.id,service.userId,job.id,job.version+1),
+  q(service.db,"UPDATE applications SET status=? WHERE job_id=? AND user_id=? AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",away?'released':'rejected',job.id,service.userId,job.id,job.version+1),
   q(service.db,"UPDATE cleaning_offers SET status='declined',decided_at=? WHERE job_id=? AND worker_id=? AND status='accepted' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",at,job.id,service.userId,job.id,job.version+1),
-  q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",uuid(),job.owner_id,ownerText||'Исполнитель отказался до начала уборки: '+reason,'owner:assignment-declined:'+job.id+':'+job.version,0,at,job.id,job.version+1)
+  q(service.db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND version=?)",uuid(),job.owner_id,away?.ownerText||'Исполнитель отказался до начала уборки: '+reason,'owner:assignment-declined:'+job.id+':'+job.version,0,at,job.id,job.version+1)
  ]);if(!r[0].meta.changes)throw new DomainError('Работа уже началась или условия изменились.',409);return {message:'Отказ сохранён. Владелец уведомлён; начатая работа этим действием не закрывается.'};
 }
 
