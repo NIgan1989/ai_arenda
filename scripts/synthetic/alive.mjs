@@ -117,6 +117,12 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   accounts.push({token:r.data.token,id:k.id,phone:k.phone,name:k.name,role,label:role+' '+k.phone});
  }
  const of=role=>accounts.filter(a=>a.role===role);
+ // Реквизиты Kaspi участника (Q-559): ставятся один раз, первые реквизиты сервис принимает без пароля (lib/payout.ts).
+ report.noKaspi=0;
+ async function kaspi(account,role){
+  if((await db.query("SELECT 1 FROM payout_details WHERE user_id=? AND phone<>''",[account.id])).length)return;
+  if(!await step(account,'реквизиты Kaspi','/api/operations/payout',{phone:account.phone,recipient:String(account.name||'Тестовый').split(' ')[0]+' Т.'},role))report.noKaspi++;
+ }
  const state=async(a,role)=>(await call(a,'/api/state',undefined,role)).data||{};
 
  // 3. Владельцы: объект (черновик → проверка → показ), ответы на заявки, оплата, выезд, уборка, приёмка.
@@ -155,6 +161,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
    await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
   }
+  // Kaspi владельца (Q-559): без реквизитов автопилот не подтверждает заявки (Q-468), и они истекают за 15 минут.
+  // Тестовый номер Kaspi — номер самого участника (+7 799…), первым делом в ходе и для созданных раньше.
+  await kaspi(owner,'owner');
   // Режим «ИИ» (Дулат 2026-12-14): заявки гостей подтверждает автопилот сразу, а не скрипт в своём ходе. Иначе
   // хозяин объекта, не вошедший в этот ход (≤55 входов из всех тестовых), не отвечает, и заявка истекает за 15 минут.
   const manual=(s.ownProperties||[]).filter(p=>!p.archived_at&&!(Number(p.policy?.auto_confirm)&&Number(p.policy?.auto_assign)));
@@ -180,12 +189,16 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   if(cleaner.fresh&&photo){await step(cleaner,'удостоверение','/api/operations/identity/save',{data:photo},'cleaner');await step(cleaner,'заявка на проверку исполнителя','/api/operations/reviews/request',{reference:'Удостоверение приложено'},'cleaner');}
   else if(pictured)await step(cleaner,'повторная проверка исполнителя','/api/operations/reviews/request',{reference:'Удостоверение и фото профиля приложены'},'cleaner');
   if(pictured)s=await state(cleaner,'cleaner');
+  await kaspi(cleaner,'cleaner');
   // Автопилот исполнителя (Дулат 2026-12-14): ИИ сам откликается на уборки по правилам исполнителя.
   const auto=(await call(cleaner,'/api/operations/autopilot/state',undefined,'cleaner')).data;
   if(auto&&!auto.live)await step(cleaner,'включить автопилот исполнителя','/api/operations/autopilot/start',{days:127,fromMinute:360,toMinute:1380,maxPerDay:4,minFee:0},'cleaner');
   // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
   for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
-   const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id);
+   // Откликом считается только живой (ждёт или принят) или закрытый навсегда: свой отказ, снятие, отказ владельца
+   // (lib/application-status.ts leftForGood). Отклик, который сервис отклонил сам (сдвиг уборки после позднего выезда,
+   // lib/service.ts), или снятый из-за занятости, не мешает откликнуться снова (Q-560).
+   const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id&&(['pending','accepted','released','removed'].includes(a.status)||a.status==='rejected'&&Number(a.owner_rejected)));
    // Своя назначенная уборка в то же время: сервис верно отказывает (409, Q-426), это не отклонение хода (Q-475).
    const busy=j.status==='open'&&(s.jobs||[]).find(o=>o.id!==j.id&&o.assigned_to===cleaner.id&&['assigned','in_progress','submitted'].includes(o.status)&&Number(o.start)<Number(j.end)&&Number(o.end)>Number(j.start));
    if(busy&&!applied)note(cleaner.label,'откликнуться на уборку',true,'пропущено: занят своей уборкой');

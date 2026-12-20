@@ -8,6 +8,8 @@ import {Bars} from './AutopilotWeek';
 import {SheetTabs} from './MainParts';
 import type {JournalOpen} from '../../lib/ai-move-marks';
 import {request} from './api';
+import {DEFAULT_TERMS} from './CleanerTerms';
+import {SwipeConfirm} from './SwipeConfirm';
 import {s,C,type,brandFont} from './styles';
 import {T} from './tokens';
 import type {Row as Data} from './model';
@@ -81,8 +83,10 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
  const [tab,setTab]=useState<'done'|'today'|'rules'>('done');
  const owner=role==='owner';
  const [state,setState]=useState<Data|null>(null),[open,setOpen]=useState(false),[step,setStep]=useState(0),[confirmOff,setConfirmOff]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const [picked,setPicked]=useState<string[]>([]),[fees,setFees]=useState<Data>({}),[rules,setRules]=useState<Data>({districts:[],days:63,fromMinute:600,toMinute:1140,minFee:0,maxPerDay:4,askNewOwner:true});
- const [from,setFrom]=useState('10:00'),[to,setTo]=useState('19:00');
+ const [picked,setPicked]=useState<string[]>([]),[fees,setFees]=useState<Data>({}),[rules,setRules]=useState<Data>({districts:[],days:DEFAULT_TERMS.days,fromMinute:DEFAULT_TERMS.fromMinute,toMinute:DEFAULT_TERMS.toMinute,minFee:0,maxPerDay:4,askNewOwner:true});
+ // Q-561: a cleaner without rules yet starts from the defaults of «Условия» (every day, 06:00–23:00), not from a
+ // narrower window: turning the autopilot on must not quietly change what she already sees.
+ const [from,setFrom]=useState(hhmm(DEFAULT_TERMS.fromMinute)),[to,setTo]=useState(hhmm(DEFAULT_TERMS.toMinute)),[away,setAway]=useState(false);
  useEffect(()=>{let live=true;request('/api/operations/autopilot/state').then(v=>{if(!live)return;setState(v);if(v.rules){setRules(v.rules);setFrom(hhmm(v.rules.fromMinute));setTo(hhmm(Math.min(v.rules.toMinute,1439)));}setPicked((v.flats||[]).filter((f:Data)=>f.managed||f.ready).map((f:Data)=>f.id));}).catch(e=>live&&setError(e.message));return()=>{live=false;};},[role]);
  async function run(path:string,body:Data={}){setBusy(true);setError('');setMessage('');try{const r=await request('/api/'+path,body);setMessage(r.message||tr('Сохранено.'));const next=r.state||await request('/api/operations/autopilot/state');setState(next);if(next.live&&!path.endsWith('/tier')){setOpen(false);setStep(0);}setConfirmOff(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  if(!state)return <Group title={tr('Тариф')}>{error?<Text accessibilityRole="alert" style={[s.error,{padding:16}]}>{error}</Text>:<View style={{padding:16}}><ThinkingLine style={s.meta} text={tr('Загружаем тариф…')}/></View>}</Group>;
@@ -126,7 +130,7 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
    <Text style={a.note}>{(state.cityDistricts||[]).length===0?tr('Районы появятся, когда в вашем городе будет жильё. Пока ИИ берёт уборки по всему городу.'):rules.districts.length?tr('Только выбранные районы.'):tr('Не выбрано: весь город.')}</Text>
    <Text style={p.h4}>{tr('Когда работаю')}</Text>
    <View style={p.days}>{DAYS.map((d,i)=>chip(d,!!(rules.days>>i&1),()=>setRules({...rules,days:rules.days^(1<<i)}),true))}</View>
-   <View style={p.two}><View style={p.half}><Text style={a.note}>{tr('С')}</Text><TextInput style={s.field} value={from} onChangeText={setFrom} placeholder="10:00"/></View><View style={p.half}><Text style={a.note}>{tr('До')}</Text><TextInput style={s.field} value={to} onChangeText={setTo} placeholder="19:00"/></View></View>
+   <View style={p.two}><View style={p.half}><Text style={a.note}>{tr('С')}</Text><TextInput style={s.field} value={from} onChangeText={setFrom} placeholder="06:00"/></View><View style={p.half}><Text style={a.note}>{tr('До')}</Text><TextInput style={s.field} value={to} onChangeText={setTo} placeholder="23:00"/></View></View>
   </View>,
   <View key="pay" style={p.connect}>
    <View style={p.two}><View style={p.half}><Text style={a.note}>{tr('Не меньше, ₸')}</Text><TextInput style={s.field} keyboardType="number-pad" value={String(rules.minFee||'')} placeholder="0" onChangeText={v=>setRules({...rules,minFee:Number(num(v)||0)})}/></View><View style={p.half}><Text style={a.note}>{tr('Уборок в день')}</Text><TextInput style={s.field} keyboardType="number-pad" value={String(rules.maxPerDay)} onChangeText={v=>setRules({...rules,maxPerDay:Math.max(1,Math.min(20,Number(num(v)||1)))})}/></View></View>
@@ -166,12 +170,23 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
   <PayWay state={state} owner={owner}/>
  </>;
  const n=state.today?.length||0;
+ // «Не могу сегодня» (Q-564): one tap only opens what will be given back; the swipe confirms. A cleaning whose time has
+ // come stays: it is given up through «Есть проблема» in the job, as the server says.
+ const clockNow=now||Date.now()/1000,leaving=((state.today||[]) as Data[]).filter(j=>Number(j.start)>clockNow);
+ const awayRow=away?<View style={[a.body,{gap:12,paddingTop:12}]}>
+  <Text style={a.title}>{tr('Не выйду сегодня')}</Text>
+  <Text style={a.note}>{leaving.length?tr('Вернутся владельцам, ИИ найдёт замену: {list}.',{list:leaving.map(j=>j.from+' '+j.title).join(', ')}):tr('Начатые уборки этим не снимаются: откройте задание и нажмите «Есть проблема».')}</Text>
+  <Text style={a.note}>{tr('До завтра новые уборки вам не предлагаем.')}</Text>
+  <SwipeConfirm label={tr('Проведите: не выйду сегодня')} disabled={busy} onConfirm={()=>{setAway(false);void run('operations/autopilot/away');}}/>
+  {btn(tr('Отмена'),()=>setAway(false),'line')}
+ </View>:<Row title={tr('Не могу сегодня, найти замену')} note={tr('ИИ вернёт уборки владельцам и найдёт замену')} disabled={busy} onPress={()=>setAway(true)}/>;
+ const weekday=(Math.floor((clockNow+5*3600)/86400)+3)%7,dayOff=!(Number(rules.days)>>weekday&1);
  // The performer's screen (2026-11-27), as the owner's (concept autopilot-v2): the state in one card with the switch,
  // the week as one number with bars by day, three numbers in a row, then tabs: what the AI did, today's plan, the rules.
  if(!owner&&journal){
   // The number and the bars speak of the same: cleanings the autopilot took (lib/ai-move-marks.ts «took») in the last
   // seven days, today the last bar, as week.taken of lib/autopilot-plans.ts counts them.
-  const zone=5*3600,day=86400,clock=now||Date.now()/1000,midnight=Math.floor((clock+zone)/day)*day-zone,from=midnight-6*day,took=journal.filter(e=>/взял уборку/.test(e.text));
+  const zone=5*3600,day=86400,clock=clockNow,midnight=Math.floor((clock+zone)/day)*day-zone,weekFrom=midnight-6*day,took=journal.filter(e=>/взял уборку/.test(e.text));
   const taken=Number(state.week?.taken)||0,place=rules.districts.length?String(rules.districts.length):tr('все');
   const cell=(value:string,label:string,last=false)=><View style={[p.cell,last&&p.cellLast]}><Text style={p.cellValue}>{value}</Text><Text style={p.stateNote}>{label}</Text></View>;
   return <>
@@ -185,13 +200,13 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
    {notice}
    <View style={p.week}>
     <View><Text style={p.weekLabel}>{tr('Последние 7 дней')}</Text><Text style={p.weekValue}>{tr(forms(taken,'{n} уборка','{n} уборки','{n} уборок'),{n:taken})}<Text style={p.weekSub}>{'  '+tr('ИИ взял без вас')}</Text></Text></View>
-    <Bars from={from} journal={took} now={clock}/>
+    <Bars from={weekFrom} journal={took} now={clock}/>
     <View style={p.cells}>{cell(money(state.week?.earned||0),tr('заработано'))}{cell(String(n),tr('на сегодня'))}{cell(place,rules.districts.length?tr(forms(rules.districts.length,'район','района','районов')):tr('районы'),true)}</View>
    </View>
    <View style={{marginTop:20,marginBottom:4}}><SheetTabs value={tab} onChange={setTab} tabs={[{id:'done',title:tr('Что сделал')},{id:'today',title:tr('Сегодня'),count:n||undefined},{id:'rules',title:tr('Правила')}]}/></View>
    {tab==='done'&&<Group><AiJournal entries={journal} now={clock} onOpen={onOpen} icons/></Group>}
-   {tab==='today'&&<Group>{n?state.today.map((j:Data)=><View key={j.id} style={a.row}><View style={a.wide}><Text style={a.title}>{j.from}–{j.to} · {j.title}</Text><Text style={a.note}>{[j.district,j.address].filter(Boolean).join(', ')} · {money(j.fee)}</Text></View></View>):<View style={a.row}><Text style={a.note}>{tr('На сегодня уборок нет')}</Text></View>}
-    {n>0&&<Row title={tr('Не могу сегодня, найти замену')} note={tr('ИИ вернёт уборки владельцам и найдёт замену')} disabled={busy} onPress={()=>void run('operations/autopilot/away')}/>}</Group>}
+   {tab==='today'&&<Group>{dayOff&&<View style={a.row}><Text style={a.note}>{tr('Сегодня выходной по вашим условиям: ИИ уборки не берёт.')}</Text></View>}{n?state.today.map((j:Data)=><View key={j.id} style={a.row}><View style={a.wide}><Text style={a.title}>{j.from}–{j.to} · {j.title}</Text><Text style={a.note}>{[j.district,j.address].filter(Boolean).join(', ')} · {money(j.fee)}</Text></View></View>):<View style={a.row}><Text style={a.note}>{tr('На сегодня уборок нет')}</Text></View>}
+    {n>0&&awayRow}</Group>}
    {tab==='rules'&&<Group>{open?<View style={[a.body,{paddingTop:12}]}>{wizard}</View>:<>
     {([[tr('Районы'),rules.districts.length?rules.districts.join(', '):tr('весь город')],[tr('Дни и часы'),DAYS.filter((_,i)=>rules.days>>i&1).join(', ')+' · '+from+'–'+to],[tr('Оплата'),tr('{v} · до {maxPerDay} в день',{v:(rules.minFee?tr('от {v}',{v:money(rules.minFee)}):tr('любая')),maxPerDay:rules.maxPerDay})],[tr('Новый владелец'),rules.askNewOwner?tr('спросить меня'):tr('брать сразу')]] as [string,string][]).map(([k,v])=><View key={k} style={a.row}><View style={a.wide}><Text style={a.note}>{k}</Text><Text style={a.title}>{v}</Text></View></View>)}
     <Row title={tr('Изменить правила')} onPress={()=>{setOpen(true);setStep(0);}}/></>}</Group>}
@@ -209,7 +224,7 @@ export function NativeAutopilotPlan({role,journal,now,onOpen}:{role:'owner'|'cle
   <Text accessibilityRole="header" style={a.label}>{tr('За эту неделю')}</Text>
   <View style={p.stats}>{(owner?[[state.week.answered,tr('ответов гостям')],[state.week.bookings,tr('броней')],[state.week.cleanings,tr('уборок принято')]]:[[state.week.taken,tr('уборок взял ИИ')],[money(state.week.earned),tr('заработано')]]).map(([v,l])=><View key={String(l)} style={p.stat}><Text style={p.statValue}>{v}</Text><Text style={a.note}>{l}</Text></View>)}</View>
   {!owner&&<Group title={tr('План на сегодня')}>{n?state.today.map((j:Data)=><View key={j.id} style={a.row}><View style={a.wide}><Text style={a.title}>{j.from}–{j.to} · {j.title}</Text><Text style={a.note}>{[j.district,j.address].filter(Boolean).join(', ')} · {money(j.fee)}</Text></View></View>):<View style={a.row}><Text style={a.title}>{tr('На сегодня уборок нет')}</Text></View>}
-   {n>0&&<Row title={tr('Не могу сегодня, найти замену')} note={tr('ИИ вернёт уборки владельцам и найдёт замену')} disabled={busy} onPress={()=>void run('operations/autopilot/away')}/>}</Group>}
+   {n>0&&awayRow}</Group>}
   <Group title={tr('Настройки автопилота')}>
    <Row title={owner?tr('Объекты'):tr('Правила')} value={owner?tr('{units} на автопилоте',{units:state.units}):(rules.districts.length?tr('{length} р-на',{length:rules.districts.length}):tr('весь город'))} open={open} onPress={()=>{setOpen(v=>!v);setStep(0);}}/>
    {open&&<View style={a.body}>{wizard}</View>}

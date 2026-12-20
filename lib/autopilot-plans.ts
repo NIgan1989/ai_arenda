@@ -174,22 +174,28 @@ export async function saveCleanerRules(service:RentalService,body:Row){
  return {message:'Правила сохранены.'};
 }
 
-// The cleaner cannot work today: the AI stops accepting until tomorrow and gives back today's cleanings,
-// so each owner's AI looks for a replacement at once.
+// The cleaner cannot work today: the AI stops accepting until tomorrow and gives back today's cleanings that have not
+// started yet, so each owner's AI looks for a replacement at once. A cleaning whose time has come is not dropped this
+// way (Q-564): the guest is leaving, so the cleaner reports it through «Опаздываю» or «Есть проблема».
 export async function awayToday(service:RentalService){
  await service.requireRole('cleaner');
  const at=epoch(),end=dayStart(at)+DAY;
- await q(service.db,'UPDATE cleaner_autopilot SET paused_until=?,updated_at=? WHERE user_id=?',end,at,service.userId).run();
- // Today's offers already accepted but not yet assigned are taken back too, so nobody assigns them after this.
+ // A cleaner who never opened the rules has no row yet: the pause needs one (Q-562), with the defaults of «Условия».
+ await q(service.db,'INSERT INTO cleaner_autopilot(user_id,districts,days,from_minute,to_minute,min_fee,max_per_day,ask_new_owner,paused_until,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET paused_until=excluded.paused_until,updated_at=excluded.updated_at',service.userId,'[]',127,360,1380,0,4,1,end,at).run();
+ // Today's offers already accepted but not yet assigned are taken back too, so nobody assigns them after this; the
+ // response is the cleaner's own refusal ('released'), so the same cleaning is not offered to her again.
  const todayOpen="SELECT id FROM cleaning_jobs WHERE status='open' AND start<? AND end>?";
  await service.db.batch([
   q(service.db,`UPDATE cleaning_offers SET status='declined',decided_at=? WHERE worker_id=? AND status='accepted' AND job_id IN (${todayOpen})`,at,service.userId,end,at),
-  q(service.db,`UPDATE applications SET status='rejected' WHERE user_id=? AND status='pending' AND job_id IN (${todayOpen})`,service.userId,end,at)
+  q(service.db,`UPDATE applications SET status='released' WHERE user_id=? AND status='pending' AND job_id IN (${todayOpen})`,service.userId,end,at)
  ]);
- const jobs=await rows(service.db,"SELECT id FROM cleaning_jobs WHERE assigned_to=? AND status='assigned' AND start<? AND end>?",service.userId,end,at);
+ const jobs=await rows(service.db,"SELECT id,start FROM cleaning_jobs WHERE assigned_to=? AND status='assigned' AND start>? AND start<? ORDER BY start",service.userId,at,end);
+ const me=await one(service.db,'SELECT name FROM profiles WHERE id=?',service.userId),who=String(me?.name||'').trim()||'Исполнитель';
  let released=0;
- for(const j of jobs){try{await declineAssignment(service,{jobId:j.id,reason:'Исполнитель не может выйти сегодня. ИИ-администратор ищет замену.'});released++;}catch(e){if(!(e instanceof DomainError))throw e;}}
- return {message:released?`Сегодняшние уборки (${released}) возвращены владельцам, ИИ-администратор ищет замену. До завтра новые уборки не берём.`:'До завтра ИИ не берёт для вас новые уборки.',released};
+ for(const j of jobs){try{await declineAssignment(service,{jobId:j.id,reason:'Не может выйти сегодня.'},{ownerText:`${who} не выйдет сегодня. ИИ-администратор ищет замену на ${timeText(Number(j.start))}.`});released++;}catch(e){if(!(e instanceof DomainError))throw e;}}
+ const started=Number((await one(service.db,"SELECT COUNT(*) n FROM cleaning_jobs WHERE assigned_to=? AND status IN ('assigned','in_progress') AND start<=? AND end>?",service.userId,at,at))?.n||0);
+ const rest=started?' Уборку, которая уже началась, отмените в задании через «Есть проблема».':'';
+ return {message:released?`Сегодняшние уборки (${released}) возвращены владельцам, ИИ-администратор ищет замену. До завтра новые уборки не предлагаем.${rest}`:`До завтра новые уборки вам не предлагаем.${rest}`,released,started};
 }
 
 const kindsOf=(text:unknown):string[]=>{try{const v=JSON.parse(String(text||'[]'));return Array.isArray(v)?v:[];}catch{return [];}};
