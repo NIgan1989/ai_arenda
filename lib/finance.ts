@@ -118,7 +118,7 @@ export async function acceptPaymentEvent(db:D1Database,raw:string,serviceForOwne
 // the guest says «Я оплатил», the owner confirms. A bank, once connected, takes only top-ups of the service balance.
 export async function paymentMode(_db:D1Database,_config:OperationConfig):Promise<'direct'>{return 'direct';}
 export async function testPayment(_service:RentalService,_body:Row,_config:OperationConfig,_serviceForOwner:(id:string)=>RentalService):Promise<Row>{
- throw new DomainError('Оплата идёт напрямую владельцу: переведите по реквизитам из брони и нажмите «Я оплатил».',409);
+ throw new DomainError('Оплата идёт напрямую владельцу: переведите по реквизитам из брони и проведите «Я оплатил».',409);
 }
 export async function setTestPayments(_service:RentalService,_body:Row):Promise<Row>{
  throw new DomainError('Гости платят владельцам напрямую, поэтому тестовая оплата брони больше не используется.',409);

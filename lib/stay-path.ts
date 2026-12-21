@@ -63,7 +63,7 @@ export function stayPath(b: Row | null | undefined, now: number): PathStep[] {
           requested ? t('Пока владелец не подтвердил, платить не нужно.') : '',
           atDoor && !arrivalOpen
             ? t('Платите на месте: номер Kaspi владельца откроется здесь за 15 минут до заезда.')
-            : requested ? '' : t('Переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».'),
+            : requested ? '' : t('Переведите владельцу в Kaspi по номеру из этой карточки и проведите «Я оплатил».'),
           t('Карту привязывать не нужно.'),
         ].filter(Boolean).join(' ');
   const steps: Omit<PathStep, 'state'>[] = [

@@ -38,7 +38,7 @@ test('a guest who said «я заселился» before the money: the owner\'s 
 test('a guest who has not paid is told to pay, and is not checked in',async()=>{
  const f=await fixture();try{
   f.db.raw.prepare('UPDATE bookings SET start=? WHERE id=?').run(now()-60,f.booking);
-  assert.match((await f.guest.bookingAction(f.booking,{action:'report_checkin'})).message,/Осталось перевести владельцу оплату по реквизитам из карточки брони и нажать «Я оплатил»/);
+  assert.match((await f.guest.bookingAction(f.booking,{action:'report_checkin'})).message,/Осталось перевести владельцу оплату по реквизитам из карточки брони и провести «Я оплатил»/);
   f.db.raw.prepare('UPDATE booking_terms SET checkin_reported_at=? WHERE booking_id=?').run(now()-3600,f.booking);
   assert.deepEqual(await sweepSilence(f.db,config),{checkedIn:0,checkedOut:0,accepted:0,told:0,escalated:0});
  }finally{f.db.close();}
@@ -249,7 +249,7 @@ test('a guest at the door with a transfer on review is not asked to pay again, c
 test('«Не могу попасть» is only for a transfer on review',async()=>{
  const f=await fixture();try{
   f.db.raw.prepare('UPDATE bookings SET start=? WHERE id=?').run(now()+300,f.booking);
-  await assert.rejects(f.guest.bookingAction(f.booking,{action:'door_help'}),/нажмите «Я оплатил»/);
+  await assert.rejects(f.guest.bookingAction(f.booking,{action:'door_help'}),/проведите «Я оплатил»/);
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'door_help'}),e=>e.status===403);
  }finally{f.db.close();}
 });

@@ -36,6 +36,8 @@ test('the slider: the price is asked without the range and applied on the phone,
   assert.equal(count.bars.length, 16);
   assert.equal(count.bars.reduce((a, b) => a + b, 0), 6);
   assert.equal(formCount({...draft, minPrice: ''}, list).total, 4);
+  // Q-604: the number by a class is what «Показать» finds with it, the price included.
+  assert.deepEqual(count.classes, {standard: 2, comfort: 1});
 });
 
 test('«Сбросить» keeps the day, the guests and the city', () => {

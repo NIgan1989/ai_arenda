@@ -30,6 +30,22 @@ test('dispatch offers the cleaning to the best cleaner and tells the owner why',
  }finally{f.db.close();}
 });
 
+test('the same cleaning offered again to the same cleaner within the hour tells the owner once (Q-613)',async()=>{
+ const f=await fixture();try{
+  await saveOperationRules(f.owner,{propertyId:f.property,autoOffers:true,offerMinutes:10,expectedVersion:0});
+  await saveWorkerDispatch(f.cleaner,{receiveOffers:true});
+  assert.equal((await coordinateDispatch(f.owner)).offered,1);
+  const first=f.db.raw.prepare('SELECT * FROM cleaning_offers').get();
+  // The offer ran out and the cleaning changed (a new version): the same cleaner is asked again.
+  f.db.raw.prepare("UPDATE cleaning_offers SET status='expired',expires_at=? WHERE id=?").run(now()-1,first.id);
+  f.db.raw.prepare('UPDATE cleaning_jobs SET version=version+1 WHERE id=?').run(first.job_id);
+  assert.equal((await coordinateDispatch(f.owner)).offered,1);
+  const offers=f.db.raw.prepare('SELECT worker_id FROM cleaning_offers').all();
+  assert.equal(offers.length,2);assert.equal(offers[1].worker_id,first.worker_id);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:offer:%'").get().n,1);
+ }finally{f.db.close();}
+});
+
 test('the cleaning price: refused again and again, or well below similar flats in the city',()=>{
  assert.deepEqual(adviseCleaningFee({fee:3000,typical:0,samples:0,refused:2,accepted:0}),{to:4000,reason:'refused'});
  assert.deepEqual(adviseCleaningFee({fee:3000,typical:5000,samples:4,refused:3,accepted:0}),{to:5000,reason:'refused'});

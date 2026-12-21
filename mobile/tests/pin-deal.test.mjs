@@ -16,6 +16,8 @@ const state = (bookings, jobs, user = owner) => ({user, ownProperties: [flat], b
 
 test('the time left is short enough for a tag and shown only within three hours', () => {
   assert.equal(leftShort(45 * 60), '45 мин');
+  // Q-610: 14 min 50 s is «14 мин» on the pin, as on the ring of the feed.
+  assert.equal(leftShort(14 * 60 + 50), '14 мин');
   assert.equal(leftShort(90 * 60), '1,5 ч');
   assert.equal(leftShort(120 * 60), '2 ч');
   assert.equal(leftShort(4 * 3600), '');

@@ -56,8 +56,8 @@ export function EditRow({icon,title,line,dot,onPress,label,disabled=false,last=f
 }
 
 // A row with a black and white switch at its end.
-export function EditSwitch({icon,title,line,value,onChange,disabled=false,last=false,dot}:{icon?:MenuIcon;title:string;line?:string;value:boolean;onChange:(v:boolean)=>void;disabled?:boolean;last?:boolean;dot?:string|false}){
- return <EditRow icon={icon} title={title} line={line} dot={dot} last={last} right={<Switch accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/>}/>;
+export function EditSwitch({icon,title,line,value,onChange,disabled=false,last=false,dot,lines}:{icon?:MenuIcon;title:string;line?:string;value:boolean;onChange:(v:boolean)=>void;disabled?:boolean;last?:boolean;dot?:string|false;lines?:number}){
+ return <EditRow icon={icon} title={title} line={line} dot={dot} last={last} lines={lines} right={<Switch accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/>}/>;
 }
 
 // A number in a row: the name on the left, the count with «−» and «+» on the right.

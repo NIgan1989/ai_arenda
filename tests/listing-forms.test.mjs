@@ -114,3 +114,14 @@ test('a price per room is not read as a number of rooms (Codex, PR #382)',async(
  assert.equal(unitsFromText(story,'hotel'),4);
  assert.equal(unitsFromText('Гостиница, цена 9500 за номер','hotel'),0);
 });
+
+test('the unconfirmed cleaning price follows the rooms and stops at the owner\'s own (Q-609)',async()=>{
+ const {withCleaningGuess,cleaningGuessed}=await load('listing-forms');
+ const {emptyDraft}=await load('listing-draft');
+ const one=withCleaningGuess({...emptyDraft('Павлодар'),type:'apartment',rooms:1});
+ assert.equal(one.cleaningFee,6000);assert.equal(cleaningGuessed(one),true);
+ assert.equal(withCleaningGuess({...one,rooms:3}).cleaningFee,10000);
+ const said={...one,rooms:3,cleaningFee:4000,known:[...one.known,'cleaningFee']};
+ assert.equal(withCleaningGuess(said).cleaningFee,4000);assert.equal(cleaningGuessed(said),false);
+ assert.equal(withCleaningGuess({...one,ownStaff:true,cleaningFee:0}).cleaningFee,0);
+});

@@ -12,6 +12,8 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Platform,View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
 import {Thinking} from './Thinking';
 import {AddressField} from './AddressSuggest';
+import {request} from './api';
+import {houseNumber,splitAddress} from '../../lib/address-text';
 import {C,type} from './styles';
 import {AiMark} from './AiMark';
 import {T} from './tokens';
@@ -27,7 +29,7 @@ import {classLabel,hasClass,suggestClass,type ClassGuess} from '../../lib/stay-c
 import {RightDocs} from './RightDocs';
 import {needsReview,reviewRequest} from '../../lib/listing-edit';
 import {DRAFT_EXAMPLE,DRAFT_EXAMPLE_BATH,draftDescription,draftRules,draftTitle,emptyDraft,mergeModelDraft,readListingText,type ListingDraft} from '../../lib/listing-draft';
-import {formKind,formPlan,missingFields,publishedLine,startExtras,type FormExtras} from '../../lib/listing-forms';
+import {formKind,formPlan,missingFields,withCleaningGuess,publishedLine,startExtras,type FormExtras} from '../../lib/listing-forms';
 import {feeOf,useOwnerFee} from './RecordCard';
 type Row=Record<string,any>;
 // pinned: every card has its pin on the map (false: the address was not found; undefined: the pin was not asked for).
@@ -68,6 +70,22 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   return()=>{live=false;};},[step,classKey]);
  // A field the owner sets himself is known: it loses its «Проверьте».
  const patch=(value:Partial<ListingDraft>)=>{setDraft(d=>({...d,...value,known:[...new Set([...d.known,...Object.keys(value)])]}));};
+ // Q-609: the unconfirmed cleaning price follows the rooms until the owner types it.
+ useEffect(()=>{setDraft(d=>withCleaningGuess(d));},[draft.rooms,draft.ownStaff,draft.known.length]);
+ // Q-594: an address read from the story leaves «Район» empty; the address book knows the district of a found house.
+ // It is put in unconfirmed (the section says «Проверьте»); a district the owner typed is never replaced.
+ useEffect(()=>{
+  const address=String(draft.address||'').trim();
+  if(step!==2||!address||String(draft.district||'').trim())return;
+  let live=true;
+  const q=new URLSearchParams({kind:'street',q:address.slice(0,120),...(draft.city?{city:String(draft.city).trim()}:{}),...(place?{place}:{})});
+  // Only the very house of the address: «Абая 6» also suggests 60, whose district is not this one.
+  const house=splitAddress(address).house;
+  if(!house)return;
+  request('/api/public/address?'+q.toString()).then((data:any)=>{const hit=(Array.isArray(data?.items)?data.items:[]).find((x:any)=>x?.kind==='house'&&x?.district&&houseNumber(x.house)===house);
+   if(live&&hit)setDraft(d=>String(d.district||'').trim()||String(d.address||'').trim()!==address?d:{...d,district:String(hit.district)});}).catch(()=>{/* the owner types it */});
+  return ()=>{live=false;};
+ },[step,draft.address,draft.city,place]);
  // «Проверьте» marks what the AI guessed from a story; a kind picked from the list with no story has nothing guessed.
  const guessed=(key:string)=>found.length>0&&!draft.known.includes(key);
  const ex=extras&&extras.type===draft.type?extras:startExtras(draft,extras);
@@ -90,13 +108,13 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
    const rules=readListingText(text,emptyDraft(city));let read_=rules;setReading(true);
    try{const ai=onUnderstand?await onUnderstand(text.slice(0,2000)):null;if(ai?.status==='ok')read_=mergeModelDraft(rules.draft,rules.found,ai.fields);}catch{/* the rules' reading stays */}
    setReading(false);setFound(read_.found);setReadText(text);
-   const d=withKind(read_.draft,picked,read_.found.includes('ownStaff'));setDraft(d);
+   const d=withCleaningGuess(withKind(read_.draft,picked,read_.found.includes('ownStaff')));setDraft(d);
    if(!d.known.includes('type')){setListOpen(true);setError(t('Не понял, что это за объект. Выберите тип из списка.'));return;}
    setExtras(startExtras(d,null,text));setStep(1);setOpen('');onTop?.();return;
   }
   const kind=picked||(draft.known.includes('type')?draft.type:'');
   if(!kind){setListOpen(true);setError(t('Выберите тип из списка или расскажите об объекте.'));return;}
-  const d=withKind(text.trim()||draft.known.includes('type')?draft:emptyDraft(city),kind,found.includes('ownStaff'));setDraft(d);setExtras(e=>startExtras(d,e,text));setStep(1);setOpen('');onTop?.();
+  const d=withCleaningGuess(withKind(text.trim()||draft.known.includes('type')?draft:emptyDraft(city),kind,found.includes('ownStaff')));setDraft(d);setExtras(e=>startExtras(d,e,text));setStep(1);setOpen('');onTop?.();
  }
  const missing=missingFields(draft,ex);
  function toPlace(){const left=missing.filter(m=>m.step===1);if(left.length){setError(t('Заполните: {v}.',{v:left.map(m=>m.label).join(', ')}));return;}setError('');setStep(2);onTop?.();}
@@ -182,7 +200,8 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
     <View style={{flex:1,minWidth:0}}><Text style={q.kindName}>{kindName}</Text><Text style={q.hint}>{picked?t('Выбрано вами'):t('Понял из рассказа')}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>setListOpen(true)} hitSlop={8}><Text style={q.rowGo}>{t('Другой тип')}</Text></Pressable>
    </View>}
-   {!kindName&&!listOpen&&<Pressable accessibilityRole="button" onPress={()=>setListOpen(true)} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Или')}{' '}<Text style={q.homeLinkGo}>{t('выберите тип из списка ›')}</Text></Text></Pressable>}
+   {/* Q-612: the link to the list is only for the story; under the list of kinds it would be a second «или». */}
+   {!kindName&&!listOpen&&(describe||!!text.trim())&&<Pressable accessibilityRole="button" onPress={()=>setListOpen(true)} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Или')}{' '}<Text style={q.homeLinkGo}>{t('выберите тип из списка ›')}</Text></Text></Pressable>}
    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
    {listOpen&&<View style={q.listBox}><KindPicker inline staff={false} kind={shownKind} ownStaff={false} only={familyOf(family)} onChange={v=>{if(v.type){setPicked(v.type);setListOpen(false);setFamily('');setError('');}}}/><Pressable accessibilityRole="button" onPress={()=>{setListOpen(false);setFamily('');}} hitSlop={8} style={q.homeLink}><Text style={q.homeLinkGo}>{t('‹ Все типы')}</Text></Pressable></View>}
    {!!onHome&&!homeAsk&&!listOpen&&<Pressable accessibilityRole="button" accessibilityLabel={t('Не сдаёте жильё, нужна только уборка? Заказать уборку дома')} onPress={()=>onHome()} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Не сдаёте, нужна только уборка?')}{' '}<Text style={q.homeLinkGo}>{t('Заказать уборку дома ›')}</Text></Text></Pressable>}
@@ -208,6 +227,7 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
     <AddressField kind="city" label={t('Город или село')} value={String(draft.city||'')} max={80} labelStyle={q.tileLabel} inputStyle={q.input} style={q.field} onChange={v=>{setPlace('');patch({city:v});}} onPick={c=>setPlace(c.id||'')}/>
     <AddressField kind="street" label={t('Точный адрес · только для гостя с бронью')} value={String(draft.address||'')} city={String(draft.city||'')} place={place} max={300} placeholder={t('Улица, дом, номер')} labelStyle={q.tileLabel} inputStyle={q.input} style={q.field} onChange={v=>patch({address:v})} onPick={c=>{if(c.district&&!String(draft.district||'').trim())patch({district:c.district});}}/>
     <AddressField kind="district" label={t('Район')} value={String(draft.district||'')} city={String(draft.city||'')} place={place} max={120} placeholder={t('Например, Центр')} labelStyle={q.tileLabel} inputStyle={q.input} style={q.field} onChange={v=>patch({district:v})}/>
+    {!!error&&!String(draft.district||'').trim()&&<Text accessibilityRole="alert" style={q.error}>{t('Укажите район: начните вводить и выберите из списка.')}</Text>}
    </View>
    <View style={q.sec}><Text style={q.secTitle}>{t('Фото')}</Text><PhotoGrid photos={photos} onChange={setPhotos} onBusy={setUploading} slots={roomKinds.includes(draft.type)?[t('Номер'),t('Санузел'),t('Вид из окна'),t('Ресепшн'),t('Вход')]:undefined}/>{!photos.length&&<Text style={q.hint}>{t(['Без фото зал сохранится черновиком.','Без фото объект сохранится черновиком.','Без фото жильё сохранится черновиком.'][sort])}</Text>}</View>
    <View style={q.preview}>
