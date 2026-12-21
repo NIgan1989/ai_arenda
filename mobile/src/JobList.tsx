@@ -27,7 +27,7 @@ export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row
    const v=jobPlace(j),sent=applied(j.id),clash=sent?undefined:clashOf(j),m=metres(j),km=m==null?'':kmLabel(m);
    const rooms=v.facts.find(f=>f.id==='rooms'),area=v.facts.find(f=>f.id==='area');
    const size=[rooms?rooms.value+' '+t('комн.'):v.kind,area?.value].filter(Boolean).join(' · ');
-   const hours=Math.max(0,Number(j.end)-Number(j.start))/3600,long=hours?t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}):'';
+   const hours=(jobPlace(j).minutes||0)/60,long=hours?t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}):'';
    const line=clash?(clash.status==='open'?t('пересекается с вашим откликом {time}',{time:clock(clash.start)}):t('занято вашей уборкой {time}',{time:clock(clash.start)})):[sent?t('Отклик отправлен'):'',v.where.split(', ').pop()||'',km].filter(Boolean).join(' · ');
    return <Pressable key={j.id} accessibilityRole="button" accessibilityLabel={[clock(j.start),long,size,feeLabel(j.fee),line].filter(Boolean).join(', ')+'. '+t('Открыть объект')} onPress={()=>onOpen(j)} style={({pressed})=>[l.row,clash&&l.clash,pressed&&l.dim]}>
     <View style={l.when}><Text style={l.time}>{clock(j.start)}</Text>{!!long&&<Text style={l.line}>{long}</Text>}</View>

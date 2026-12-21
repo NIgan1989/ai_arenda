@@ -22,7 +22,8 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  const days=DAYS.map((_,i)=>done.filter(j=>dayOf(Number(j.completed_at||j.end))===monday+i).reduce((s,j)=>s+(Number(j.fee)||0),0));
  const rated=done.filter(j=>Number(j.rating)>0),late=done.filter(j=>Number(j.submitted_at)>Number(j.end)).length;
  const got=done.filter(j=>j.payment_received_at||j.guarantee==='paid').reduce((s,j)=>s+(Number(j.fee)||0),0);
- const paid=mine.filter(j=>j.status==='completed'&&(j.payment_received_at||j.guarantee==='paid')).length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
+ // The count goes with the amount beside it: this week's cleanings paid (Codex, PR #388).
+ const paid=done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
  const tomorrow=mine.filter(j=>j.status==='assigned'&&dayOf(Number(j.start))===today+1).sort((a,b)=>a.start-b.start);
  const owed=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),hours=done.reduce((s,j)=>s+Math.max(0,Number(j.end)-Number(j.start)),0)/3600;
  return {monday,owed,hours,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};

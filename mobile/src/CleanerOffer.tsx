@@ -30,8 +30,9 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  useEffect(()=>{if(offer&&rest<=0)onExpire?.();},[offer?.id,rest<=0]);
  const fee=feeLabel(offer?Number(offer.fee):job.fee),when=offer?recordSpan(Number(offer.start),Number(offer.end)):recordSpan(job.start,job.end);
  // D-008: the three facts to decide by in one frame: the window and its day, the hours of work, how far and how long to go.
- const start=Number(offer?.start??job.start),end=Number(offer?.end??job.end),hours=Math.max(0,end-start)/3600;
- const km=distance?Number(String(distance).replace(',','.').replace(/[^\d.]/g,''))*(/км/.test(distance)?1:.001):0,drive=km>0?Math.max(1,Math.round(km*4)):0;
+ // The hours of work are the owner's estimate (jobPlace.minutes), not the window: a window cut at the next arrival would hide a shortfall.
+ const start=Number(offer?.start??job.start),end=Number(offer?.end??job.end),hours=(jobPlace(job).minutes||0)/60;
+ const km=distance?Number(String(distance).replace(',','.').replace(/[^\d.]/g,''))*(/(км|km)/i.test(distance)?1:.001):0,drive=km>0?Math.max(1,Math.round(km*4)):0;
  const facts:[string,string][]=[[clock(start)+'–'+clock(end),dayTitle(start,now).toLocaleLowerCase('ru')],...(hours?[[t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}),t('работа')] as [string,string]]:[]),...(distance?[[distance,drive?t('≈ {n} мин',{n:drive}):''] as [string,string]]:[])];
  return <View style={o.card}>
   {offer&&<View accessible accessibilityLabel={t('На ответ осталось {v}',{v:mm+':'+ss})}>
