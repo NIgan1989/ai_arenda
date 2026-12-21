@@ -216,3 +216,31 @@ test('«Не могу сегодня» gives back an assigned cleaning that has 
   assert.equal(f.db.raw.prepare('SELECT status FROM cleaning_jobs WHERE id=?').get(f.job.id).status,'assigned');
  }finally{f.db.close();}
 });
+
+test('after «Не могу сегодня» no offers come for other days either, and a live offer goes out (Q-616)',async()=>{
+ const f=await fixture();try{
+  await auto(f);
+  f.db.raw.prepare("INSERT OR REPLACE INTO worker_dispatch(user_id,receive_offers,updated_at) VALUES ('cleaner',1,?)").run(now());
+  daytime(f);
+  // A live offer that came just before the pause.
+  await coordinateDispatch(f.owner);
+  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE worker_id='cleaner'").get().status,'offered');
+  await awayToday(f.cleaner);
+  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE worker_id='cleaner'").get().status,'expired');
+  // A new version of tomorrow's cleaning is not offered while the pause lasts.
+  f.db.raw.prepare('UPDATE cleaning_jobs SET version=version+1 WHERE id=?').run(f.job.id);
+  await coordinateDispatch(f.owner);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM cleaning_offers WHERE worker_id='cleaner' AND status='offered'").get().n,0);
+ }finally{f.db.close();}
+});
+
+test('a cleaner who withdrew a response is not offered the same cleaning (Q-615)',async()=>{
+ const f=await fixture();try{
+  await auto(f);
+  f.db.raw.prepare("INSERT OR REPLACE INTO worker_dispatch(user_id,receive_offers,updated_at) VALUES ('cleaner',1,?)").run(now());
+  daytime(f);
+  f.db.raw.prepare("INSERT INTO applications(id,job_id,user_id,status,created_at) VALUES ('a-w',?,'cleaner','withdrawn',?)").run(f.job.id,now());
+  await coordinateDispatch(f.owner);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM cleaning_offers WHERE worker_id='cleaner'").get().n,0);
+ }finally{f.db.close();}
+});

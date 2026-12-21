@@ -1577,6 +1577,10 @@ export class RentalService {
       // Busy with an assigned cleaning at this time (Q-426): the owner would only hit 409 on «Выбрать».
       const busy=await this.one("SELECT p.title,j.start,j.end FROM cleaning_jobs j LEFT JOIN properties p ON p.id=j.property_id WHERE j.id<>? AND j.assigned_to=? AND j.status IN ('assigned','in_progress','submitted') AND j.start<? AND j.end>? ORDER BY j.start LIMIT 1",jobId,this.userId,j.end,j.start);
       if(busy)throw new DomainError('Это время занято вашей уборкой «'+(busy.title||'жильё')+'» '+clockLabel(busy.start)+'–'+clockLabel(busy.end)+'.',409);
+      // Nor by a waiting response to another open cleaning at this time (Q-614): «Все задания» let a second response
+      // through, and when the owner chose the first one the second went quietly to «Отменённые».
+      const held=await this.one("SELECT oj.start FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>? ORDER BY oj.start LIMIT 1",this.userId,jobId,j.end,j.start);
+      if(held)throw new DomainError('Это время пересекается с вашим откликом на '+clockLabel(held.start)+'. Сначала отзовите его.',409);
       const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn')",id(),this.userId,now(),jobId,now(),this.userId),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
       return {message:'Отклик отправлен. Назначение появится после подтверждения владельцем.'};

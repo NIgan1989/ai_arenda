@@ -94,10 +94,27 @@ test('a cleaner with a name, a photo and an ID goes to a person, who admits for 
   const review=f.db.raw.prepare("SELECT * FROM participant_reviews WHERE user_id='cleaner'").get();
   assert.equal(review.status,'pending');assert.equal(JSON.parse(review.ai_checks).find(c=>c.key==='identity').state,'ok');
   await assert.rejects(writePlatformAdmin(f.guest,'reviews/decide',{id:review.id,status:'approved',expectedVersion:review.version,confirmed:true,method:'Администратор',notes:'ok',validUntil:new Date(Date.now()+180*86400000).toISOString()},{PLATFORM_ADMIN_IDS:'guest'}),/ФИО в удостоверении/);
-  await writePlatformAdmin(f.guest,'reviews/decide',{id:review.id,status:'approved',expectedVersion:review.version,confirmed:true,namesMatch:true,method:'Администратор',notes:'ok',validUntil:new Date(Date.now()+180*86400000).toISOString()},{PLATFORM_ADMIN_IDS:'guest'});
+  // Q-621: the ID is confirmed with the approval because its photos were opened in the card (identityOnly).
+  const seen=f.db.raw.prepare("SELECT id FROM identity_docs WHERE user_id='cleaner'").all().map(r=>r.id);
+  await writePlatformAdmin(f.guest,'reviews/decide',{id:review.id,status:'approved',expectedVersion:review.version,confirmed:true,namesMatch:true,identityOnly:seen,method:'Администратор',notes:'ok',validUntil:new Date(Date.now()+180*86400000).toISOString()},{PLATFORM_ADMIN_IDS:'guest'});
   assert.equal(f.db.raw.prepare("SELECT status FROM participant_reviews WHERE user_id='cleaner'").get().status,'approved');
   const id=f.db.raw.prepare("SELECT data,checked_by FROM identity_docs WHERE user_id='cleaner'").get();
   assert.equal(id.data,'','the photo is deleted after the check');assert.equal(id.checked_by,'guest');
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id='cleaner' AND dedupe LIKE '%identity-checked:cleaner'").get().n,1,'the person is told');
+ }finally{f.db.close();}
+});
+test('an approval without opening the ID photos leaves the ID waiting (Q-621)',async()=>{
+ const f=await fixture();try{
+  await strict(f);f.db.raw.prepare("INSERT OR REPLACE INTO profile_details(user_id,avatar_id,revision,updated_at) VALUES ('cleaner','a1','r',?)").run(now());
+  await requestParticipantReview(f.cleaner,'cleaner',{reference:'Отклик'},{PLATFORM_ADMIN_IDS:'admin'});
+  const review=f.db.raw.prepare("SELECT * FROM participant_reviews WHERE user_id='cleaner'").get();
+  await writePlatformAdmin(f.guest,'reviews/decide',{id:review.id,status:'approved',expectedVersion:review.version,confirmed:true,namesMatch:true,method:'Администратор',notes:'ok',validUntil:new Date(Date.now()+180*86400000).toISOString()},{PLATFORM_ADMIN_IDS:'guest'});
+  assert.equal(f.db.raw.prepare("SELECT status FROM participant_reviews WHERE user_id='cleaner'").get().status,'approved');
+  const id=f.db.raw.prepare("SELECT data,checked_at FROM identity_docs WHERE user_id='cleaner'").get();
+  assert.equal(id.checked_at,null,'the ID nobody looked at stays in «Ждут вас»');assert.ok(id.data);
+  // Q-622: «Решено» lists the person's own decisions too, with who decided.
+  const page=await readPlatformAdmin(f.guest,'reviews',{},{PLATFORM_ADMIN_IDS:'guest'});
+  const mine=page.decided.find(r=>r.id===review.id);assert.equal(mine.by,'you');assert.equal(mine.status,'approved');
  }finally{f.db.close();}
 });
 test('a flat changed after the request still reaches the administrator instead of hiding',async()=>{

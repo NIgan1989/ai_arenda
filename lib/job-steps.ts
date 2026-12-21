@@ -23,6 +23,14 @@ export function busyWith(job: Row | null | undefined, jobs: Row[] | undefined, u
   return (jobs || []).find(o => o.id !== job.id && o.assigned_to === userId && ['assigned', 'in_progress', 'submitted'].includes(o.status) && Number(o.start) < Number(job.end) && Number(o.end) > Number(job.start));
 }
 
+// An open cleaning that overlaps the cleaner's own waiting response to another open one (Q-614): the server answers 409
+// («Это время пересекается с вашим откликом…»), so «Все задания» says it instead of «Можно откликнуться».
+export function heldBy(job: Row | null | undefined, jobs: Row[] | undefined, applications: Row[] | undefined, userId: string): Row | undefined {
+  if (!job || job.status !== 'open' || !userId) return undefined;
+  const pending = new Set((applications || []).filter(a => a.user_id === userId && a.status === 'pending').map(a => String(a.job_id)));
+  return (jobs || []).filter(o => o.id !== job.id && o.status === 'open' && pending.has(String(o.id)) && Number(o.start) < Number(job.end) && Number(o.end) > Number(job.start)).sort((a, b) => Number(a.start) - Number(b.start))[0];
+}
+
 // What the owner does next with a cleaning: choose among those who answered, accept the report.
 export function ownerJobStep(job: Row | null | undefined, pending: number): JobStep | null {
   if (!job) return null;
