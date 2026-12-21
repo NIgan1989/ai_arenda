@@ -32,8 +32,10 @@ export function Reviews({go,start}:Nav&{start?:string}){
  // five tabs over the edge; places and IDs in their own groups of «Ждут вас», an empty group says «Нет ожидающих».
  const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity');
  if(!d.data)return <Loading error={d.error}/>;
- const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=d.data.aiDecided||[];
- const yours=waitingReviews(d.data),waiting=auto?pending.filter(r=>!r.synthetic&&r.ai_verdict==='fix'):[],ready=yours.filter(clean);
+ const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=(d.data.decided||d.data.aiDecided||[]).filter((r:Row)=>showTest||!Number(r.synthetic));
+ // Q-622: turned down with a remark and not sent again yet: the participant is fixing it, so it waits for them too.
+ const fixing=decided.filter(r=>r.status==='rejected'&&!Number(r.resubmitted)),who=(r:Row)=>r.by==='you'?t('вы'):r.by==='admin'?t('администратор'):t('ИИ');
+ const yours=waitingReviews(d.data),fixWaiting=auto?pending.filter(r=>!r.synthetic&&r.ai_verdict==='fix'):[],waiting=[...fixWaiting,...fixing],ready=yours.filter(clean);
  const allIds:Row[]=ids.data?.queue||[],realIds=allIds.filter(q=>!q.synthetic),testIds=allIds.filter(q=>q.synthetic),test=pending.filter(r=>r.synthetic&&r.ai_verdict!=='fix');
  const places=yours.filter((r:Row)=>r.role==='owner'),people=yours.filter((r:Row)=>r.role!=='owner');
  const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={[r.role==='owner'&&r.address,mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
@@ -49,8 +51,8 @@ export function Reviews({go,start}:Nav&{start?:string}){
    <Group title={t('Жильё')}>{places.length?places.map(line):yours.length||realIds.length?none:<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group>
    <Group title={t('Удостоверения и исполнители')}>{!ids.data&&!people.length?<Loading error={ids.error}/>:people.length||realIds.length?<>{people.map(line)}{realIds.map(idLine)}</>:none}</Group>
    {mode==='decide'&&realIds.length>0&&<Note text={t('ИИ смотрит удостоверения сам и подтверждает, если ФИО совпадает и сомнений нет. Здесь остаются те, в которых он сомневается.')}/>}</>}
-  {tab==='waiting'&&<><Group>{waiting.length?waiting.map(line):<Line title={t('Никто не дорабатывает заявку')}/>}</Group><Note text={t('ИИ уже написал, что добавить, и проверит снова сам, когда всё будет на месте.')}/></>}
-  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}
+  {tab==='waiting'&&<><Group>{waiting.length?<>{fixWaiting.map(line)}{fixing.map(r=><Line key={'fix:'+r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={[t('Отклонено')+' · '+who(r)+' · '+when(r.reviewed_at),String(r.notes||'').trim()].filter(Boolean).join('\n')}/>)}</>:<Line title={t('Никто не дорабатывает заявку')}/>}</Group>{fixWaiting.length>0&&<Note text={t('ИИ уже написал, что добавить, и проверит снова сам, когда всё будет на месте.')}/>}</>}
+  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={[(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+who(r)+' · '+when(r.reviewed_at),r.status==='rejected'?String(r.notes||'').trim():''].filter(Boolean).join('\n')}/>):<Line title={t('За неделю решений нет')}/>}</Group>}
   {showTest&&tab!=='done'&&<>
    {(test.length+testIds.length)>0&&<Group title={t('Тестовые')}><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить всех тестовых')} disabled={d.busy} onConfirm={()=>void bulk('test')}/></View></Group>}
@@ -69,6 +71,8 @@ async function docsOf(path:string,photo:string):Promise<Row>{
 // Under each photo: which one it is and what the rules found (camera or gallery, the same picture elsewhere); above them
 // what is missing in the set and what the AI helper said. «Проверить фото ИИ» asks the AI only on the administrator's tap.
 // open: shown at once (the page of one ID). onState: the parent hears whether anything waits for a decision.
+// The ID photos the administrator opened in a card (Q-621): sent with an approval so it confirms exactly those.
+export const seenIds=(v:Row)=>!v?.checked&&Array.isArray(v?.docs)&&v.docs.length?v.docs.map((x:Row)=>String(x.id)):undefined;
 export function Docs({path,photo,title,ai,open:start=false,onState}:{path:string;photo:string;title:string;ai?:{route:string;body:Row};open?:boolean;onState?:(v:Row)=>void}){
  const [open,setOpen]=useState(start),[v,setV]=useState<Row|null>(null),[error,setError]=useState(''),[big,setBig]=useState(''),[asking,setAsking]=useState(false);
  const failed=(e:unknown)=>setError(e instanceof Error?e.message:t('Не получилось.'));
@@ -109,14 +113,14 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 }
 
 export function Review({review:r,back}:{review:Row}&Nav){
- const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
   <IdentityDecide userId={r.user_id} onDone={back}/></View>;
  const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].map(c=>String(c.note))];
  const decide=async(status:'approved'|'rejected',reason='')=>{
-  const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
+  const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,identityOnly:status==='approved'?idSeen:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
   // The answer stays on the screen until the administrator goes back (Q-076, 2026-12-09): «одобрено, покажется после
   // трёх фото и адреса» must not read as «уже на карте».
   if(ok)setDone(true);
@@ -132,7 +136,8 @@ export function Review({review:r,back}:{review:Row}&Nav){
    {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
    {(!owner||!r.property_id)&&<Line title={t('Подана')} value={when(r.created_at)}/>}
    {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')} ai={{route:'rights/ai',body:{propertyId:r.property_id}}}/>}
-   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/>
+   {/* Q-621: the approval confirms the ID only when its photos were opened here (seenIds). */}
+   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}} onState={v=>setIdSeen(seenIds(v))}/>
   </Group>
   <Note text={t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в документах совпадает с профилем и получателем Kaspi.')}/>
   {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/><Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>

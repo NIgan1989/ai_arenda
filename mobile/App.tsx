@@ -10,7 +10,7 @@ import {LegalAccept,type LegalState} from './src/LegalAccept';
 import {JobPhotos,JobPhotoPair,JobRating,DamageClaim} from './src/JobPhotos';
 import {groupRecords,recordGroupLabels,recordGroup} from '../lib/record-groups';
 import {isLiveApplication,canReapply} from '../lib/application-status';
-import {busyWith} from '../lib/job-steps';
+import {busyWith,heldBy} from '../lib/job-steps';
 import {receiptMemo,guestMemo} from '../lib/payout-words';
 import {bookingTab,bookingTabs,ownerRequestTab,ownerRequestTabs} from '../lib/booking-filters';
 import {historyOf,pruneHistory,splitAt} from '../lib/conversation-history';
@@ -1007,7 +1007,7 @@ function Chat(){
     if(m.block==='jobs')return <View>{byTime(payload.ids,data.jobs).map(({id,title}:{id:string;title:string})=>{
       const j=data.jobs.find((j:Row)=>j.id===id);if(!j)return null;const owner=j.owner_id===userId&&payload.role==='owner',assigned=j.assigned_to===userId&&!owner;
       const applied=data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
-      const busyAt=!owner?busyWith(j,data.jobs,userId||''):undefined,found=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId),application=found&&busyAt?{...found,busy:busyAt}:found;
+      const busyAt=!owner?busyWith(j,data.jobs,userId||''):undefined,found=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId),held=!owner&&!found?heldBy(j,data.jobs,data.applications,userId||''):undefined,application=found&&busyAt?{...found,busy:busyAt}:found||(held?{status:'held',held}:undefined);
       const home=j.booking_id===null&&!!homeOrderOf(j.description),hired=!!j.assigned_to&&j.assigned_to!==j.owner_id,lateDue=j.status==='cancelled'&&j.cancel_fee>0?Math.max(0,j.cancel_fee-(j.settlement_paid||0)):0,gotSum=j.status==='cancelled'?Number(j.cancel_fee)||0:Number(j.fee)||0,stars=(n:number)=>'★'.repeat(n)+'☆'.repeat(5-n);
       const clock=data.serverTime||Date.now()/1000,running=j.status==='in_progress',reported=['submitted','completed'].includes(j.status),canClaim=owner&&hired&&(j.status==='submitted'||j.status==='completed'&&(j.completed_at||0)>=clock-HOME_DAMAGE_WINDOW),thread=owner?cleaningThread(j,data,clock):assigned?jobThread(j,data,clock):null;
       // Q-323: an open appeal about this cleaning stays in its card as one line, for both sides.
@@ -1041,7 +1041,7 @@ function Chat(){
           // Nowhere to pay yet: the way to say it is one tap away (cleaner audit 2026-12-02: «Меню, «Настройки»…» as text).
           assigned&&!owner&&j.status==='completed'&&!j.settled_at&&j.fee>0&&!data.payout&&{title:tr('Указать Kaspi'),kind:'main',onPress:()=>{dropSheets();setMenuStart('payout');openPage('account');}},
           assigned&&j.status==='completed'&&!j.settled_at&&!j.guarantee&&j.fee>(j.settlement_paid||0)&&{title:tr('Не получил оплату'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'issue',issue:'Исполнитель не получил оплату '+money(j.fee-(j.settlement_paid||0))+' за уборку.'},tr('Сообщить, что оплата за уборку не пришла'),'my-jobs',tr('Владелец и администратор сервиса получат сообщение.'))},
-          !owner&&j.status==='open'&&!applied&&!busyAt&&(!application||canReapply(application.status,application.owner_rejected))&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
+          !owner&&j.status==='open'&&!applied&&!busyAt&&!held&&(!application||canReapply(application.status,application.owner_rejected))&&{title:tr('Откликнуться'),kind:'main',swipe:tr('Проведите, чтобы откликнуться'),onPress:()=>void cardAct('jobs/'+id,{action:'apply'})},
           !owner&&j.status==='open'&&application?.status==='pending'&&{title:tr('Отозвать отклик'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'withdraw'},tr('Отозвать отклик на эту уборку'),'jobs')},
           // After guests the performer never decides that the guest left (2026-11-28): the owner or the owner's autopilot
           // confirms the checkout and the performer gets «Можно начинать». At the door the performer only says what they see.

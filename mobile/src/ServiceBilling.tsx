@@ -1,4 +1,5 @@
 import {dateText,t as tr} from '../../lib/i18n';
+import {cardChanged} from './billing-events';
 import React,{useCallback,useEffect,useState} from 'react';
 import {View,Text,Pressable,StyleSheet} from 'react-native';
 import {request} from './api';
@@ -24,7 +25,7 @@ export function ServiceBilling({role}:{role:'owner'|'cleaner'}){
  useEffect(()=>{void load();},[load]);
  async function act(action:'link'|'pay'|'unlink'){
   if(busy)return;setBusy(true);setError('');setMessage('');
-  try{const r=await request('/api/operations/service-billing',{action},undefined,undefined,role);setMessage(r?.message||'');if(r?.state)setState(r.state);}
+  try{const r=await request('/api/operations/service-billing',{action},undefined,undefined,role);setMessage(r?.message||'');if(r?.state){setState(r.state);if(action!=='pay')cardChanged(!!r.state.card);}}
   catch(e:any){setError(e?.message||tr('Не получилось.'));}finally{setBusy(false);}
  }
  if(!state)return error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:<ThinkingLine style={s.meta} text={tr('Загружаем…')}/>;

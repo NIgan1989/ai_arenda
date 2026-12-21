@@ -12,6 +12,8 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
   return null;
  }
  if(!application)return null;
+ // Overlaps the cleaner's own waiting response elsewhere (Q-614, lib/job-steps.ts heldBy).
+ if(application.status==='held'&&application.held)return {title:t('Время занято вашим откликом'),text:t('В это время вы откликнулись на уборку «{title}» {from}–{to}. Отзовите тот отклик, чтобы откликнуться сюда.',{title:String(application.held.title||t('жильё')),from:clock(Number(application.held.start)),to:clock(Number(application.held.end))}),tone:'info'};
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='released')return {title:t('Вы отказались от задания'),text:t('Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'info'};

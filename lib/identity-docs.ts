@@ -99,6 +99,17 @@ export const IDENTITY_WAITING="SELECT COUNT(DISTINCT d.user_id) count FROM ident
 export async function identityQueue(db:D1Database,syntheticOnly=false){
  return rows(db,"SELECT d.user_id,u.name,u.roles,u.synthetic,COUNT(*) photos,MIN(d.created_at) since FROM identity_docs d JOIN profiles u ON u.id=d.user_id WHERE d.checked_at IS NULL"+(syntheticOnly?" AND u.synthetic=1":"")+" AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) GROUP BY d.user_id ORDER BY since LIMIT 300");
 }
+// An approval of a place or a participant confirms the ID too only when the administrator opened its photos in that card
+// (Q-621: the swipe on a place silently confirmed an ID nobody had looked at). `only` are the photos that were shown;
+// if the person changed them meanwhile, the ID stays in «Ждут вас». The person is told, as after «Принять».
+export async function confirmSeenIdentity(s:RentalService,userId:string,only:unknown,config:OperationConfig={}){
+ if(!Array.isArray(only)||!only.length)return false;
+ const state=await identityOf(s.db,userId);if(!state.attached||state.checked)return false;
+ let left=0;try{left=await settleIdentity(s.db,userId,s.userId,config,only.map(String));}catch(e){if(e instanceof DomainError&&e.status===409)return false;throw e;}
+ const t=epoch(),role=await participantRole(s.db,userId);
+ await s.db.batch([q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),userId,left?'Администратор подтвердил вашу личность. Фото удостоверения больше никому не показывается и будет удалено из хранилища в течение часа.':'Администратор подтвердил вашу личность. Фото удостоверения удалено.',role+':identity-checked:'+userId,t),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,'identity.checked',t)]);
+ return true;
+}
 /** The administrator confirms the ID (the photos are deleted) or turns it down (the photos are deleted, the person is told why). */
 export async function decideIdentity(s:RentalService,body:Row,config:OperationConfig={}){
  const userId=required(body.userId,'Участник',100),state=await identityOf(s.db,userId);

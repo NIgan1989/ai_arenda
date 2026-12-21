@@ -1,4 +1,5 @@
 import {t as tr} from '../../lib/i18n';
+import {onCardChange} from './billing-events';
 import {background} from './loading';
 import {ReliabilityBadge} from './Reliability';
 import type {Reliability} from '../../lib/reliability-text';
@@ -639,6 +640,7 @@ function PilotFeed({role='owner',onOpenProcess,onOpenPage}:{role?:'owner'|'clean
 function ReadyLine({payout,onOpenPage,unpinned,onPin,refused,onRefused,head=false}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;head?:boolean}){
  const [card,setCard]=useState<boolean|null>(null);
  usePoll(async()=>{try{const v:Row=await request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner');setCard(!!v?.card);}catch{/* Unknown: the row asks only for Kaspi. */}},120000,true);
+ useEffect(()=>onCardChange(setCard),[]);
  const noKaspi=!payout?.phone,noCard=card===false;
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
@@ -999,7 +1001,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
    <Text style={h.note}>{fitting.length?[plural(fitting.length,'Рядом сейчас {n} задание','Рядом сейчас {n} задания','Рядом сейчас {n} заданий').replace('{n}',String(fitting.length)),cheapest?tr('от {v}',{v:money(cheapest)}):''].filter(Boolean).join(' · '):tr('Рядом сейчас заданий нет')}</Text>
    {!!own0&&<IconRow icon="clock" title={timeLabel(own0.start,clock)+' · '+own0.title} value={money(own0.fee)} onPress={()=>onOpenProcess('job',own0.id)}/>}
    <DarkButton title={tr('Выйти на линию')} disabled={plate.busy||!plate.can} onPress={()=>plate.onSwitch(true)}/>
-   <Text style={[h.note,{textAlign:'center'}]}>{tr('На линии предложения придут пушем, ответ за 2 минуты')}</Text>
+   <Text style={[h.note,{textAlign:'center'}]}>{tr('На линии предложения придут пушем, время на ответ видно в предложении')}</Text>
   </View>;
   const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
   return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{offline?offCard:<>{nowCard}{lead!=='offer'&&offerCard}</>}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;

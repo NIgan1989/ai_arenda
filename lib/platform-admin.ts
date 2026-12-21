@@ -23,7 +23,7 @@ import {adminLiveMap} from './admin-map';
 import {AI_REVIEWER,sweepReviews,reviewChecks,verdictOf} from './admin-autocheck';
 import {safetyAction} from './account-safety';
 import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} from './property-rights';
-import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity} from './identity-docs';
+import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity,confirmSeenIdentity} from './identity-docs';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
 import {bypassWatch,warnBypass} from './bypass-watch';
 import {adminClassList,adminSetClass} from './stay-class-db';
@@ -59,8 +59,11 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
    return {...rest,ai_checks:checks,...(r.property_id?{property_type:details.type||'',price_line:ownerPrice({price:r.price,details,policy:{hourly_price,extra_guest_price}}).line}:{})};};
   const pendingReviews=(await service.all("SELECT r.*,u.name,u.synthetic,p.title,p.city,p.district,p.address,p.price,(SELECT d.details FROM property_details d WHERE d.property_id=p.id) details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=r.property_id AND rd.checked_at IS NULL) rights_waiting FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status='pending' ORDER BY COALESCE(u.synthetic,0),CASE r.ai_verdict WHEN 'escalate' THEN 0 WHEN '' THEN 1 WHEN 'approve' THEN 1 ELSE 2 END,r.created_at LIMIT 300")).map(parse);
   const aiDecided=(await service.all("SELECT r.id,r.role,r.status,r.reviewed_at,r.valid_until,r.ai_checks,u.name,p.title,p.city FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.reviewer_id=? AND r.reviewed_at>? ORDER BY r.reviewed_at DESC LIMIT 30",AI_REVIEWER,Math.floor(Date.now()/1000)-7*86400)).map(parse);
+  // Every decision of the week, by the AI or by a person (Q-622: «Решено» listed only the AI and the administrator could
+  // not find what he had turned down). `resubmitted`: the participant has sent the same thing again since.
+  const decided=(await service.all("SELECT r.id,r.user_id,r.role,r.property_id,r.status,r.reviewed_at,r.reviewer_id,r.notes,u.name,u.synthetic,p.title,p.city,EXISTS(SELECT 1 FROM participant_reviews n WHERE n.user_id=r.user_id AND n.role=r.role AND COALESCE(n.property_id,'')=COALESCE(r.property_id,'') AND n.created_at>r.reviewed_at) resubmitted FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status IN ('approved','rejected') AND r.reviewer_id IS NOT NULL AND r.reviewed_at>? ORDER BY r.reviewed_at DESC LIMIT 60",Math.floor(Date.now()/1000)-7*86400)).map(r=>({...r,by:r.reviewer_id===AI_REVIEWER?'ai':r.reviewer_id===service.userId?'you':'admin'}));
   const policy=await service.one("SELECT ai_review,ai_decides,require_owner_review,require_cleaner_review,version FROM pilot_policy WHERE id='global'");
-  await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,policy};
+  await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,decided,policy};
  }
  if(route==='reports'){
   // Message text stays behind an audited «Открыть»; the list carries only who reported, why, and what the AI concluded.
@@ -186,7 +189,7 @@ export async function writePlatformAdmin(service:RentalService,route:string,body
   return {message:decide?'Теперь ИИ-администратор сам одобряет заявки и проверяет документы. Спорное приходит вам.':on?'Теперь заявки проверяет ИИ-администратор, спорные приходят вам.':'Теперь все заявки решаете вы. ИИ только показывает свои проверки.'};
  }
  if(route==='reviews/approve-all')return approveAll(service,body,config);
- if(route==='properties/approve'){if(body.confirmed!==true)throw new DomainError('Подтвердите, что проверили жильё и владельца.');namesChecked(body);const r=await adminApproveProperty(service,body);await settleRightDocs(service.db,String(body.propertyId),service.userId,config);const owner=await one(service.db,'SELECT owner_id FROM properties WHERE id=?',String(body.propertyId));if(owner)await settleIdentity(service.db,owner.owner_id,service.userId,config);return r;}
+ if(route==='properties/approve'){if(body.confirmed!==true)throw new DomainError('Подтвердите, что проверили жильё и владельца.');namesChecked(body);const r=await adminApproveProperty(service,body);await settleRightDocs(service.db,String(body.propertyId),service.userId,config);const owner=await one(service.db,'SELECT owner_id FROM properties WHERE id=?',String(body.propertyId));if(owner)await confirmSeenIdentity(service,owner.owner_id,body.identityOnly,config);return r;}
  if(route==='identity/decide')return decideIdentity(service,body,config);
  if(route==='identity/ai')return lookIdentity(service,body,config);
  if(route==='rights/ai')return lookRightDocs(service,body,config);
@@ -203,7 +206,8 @@ export async function writePlatformAdmin(service:RentalService,route:string,body
   // A document of the right turned down (a review of the document alone, or the administrator said the document is the
   // reason): its photos go and the owner attaches another one; the reason reached the owner with the decision.
   if(body.status==='rejected'&&review?.property_id&&(String(review.reference||'').startsWith(RIGHTS_REVIEW)||body.rejectRights===true))await dropRightDocs(service.db,review.property_id,config);
-  if(approving){const who=await one(service.db,'SELECT user_id FROM participant_reviews WHERE id=?',String(body.id));if(who)await settleIdentity(service.db,who.user_id,service.userId,config);}
+  // Q-621: the ID is confirmed with the place only when its photos were opened in this card (identityOnly).
+  if(approving){const who=await one(service.db,'SELECT user_id FROM participant_reviews WHERE id=?',String(body.id));if(who)await confirmSeenIdentity(service,who.user_id,body.identityOnly,config);}
   return r;
  }
  if(route==='governance/policy'){

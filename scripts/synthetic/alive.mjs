@@ -101,10 +101,12 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  const known=await db.query(`SELECT p.id,a.phone,p.name,p.roles,
    (SELECT COUNT(*) FROM bookings b WHERE b.status IN ('requested','confirmed') AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('open','assigned','in_progress','submitted') AND (j.owner_id=p.id OR j.assigned_to=p.id))
-  +(CASE WHEN substr(a.phone,9,1)='1' AND (SELECT COUNT(*) FROM properties x WHERE x.owner_id=p.id AND x.published=1)<${OBJECTS_PER_OWNER} THEN 1 ELSE 0 END) busy
+  +(CASE WHEN substr(a.phone,9,1)='1' AND (SELECT COUNT(*) FROM properties x WHERE x.owner_id=p.id AND x.published=1)<${OBJECTS_PER_OWNER} THEN 1 ELSE 0 END) busy,
+  (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'') THEN 1 ELSE 0 END) nokaspi
   FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at`,[Math.floor(now()-keepDays*DAY)]);
  const slot=Math.floor(now()/3600),turn=id=>createHmac('sha256','turn').update(id+':'+slot).digest().readUInt32BE(0);
- known.sort((a,b)=>(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
+ // Владельцы без Kaspi — первыми (Q-578): без реквизитов сервис не подтверждает их заявки, и брони гостей истекают.
+ known.sort((a,b)=>Number(b.nokaspi)-Number(a.nokaspi)||(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
  let skipped=0;
  for(const k of known){
   if(accounts.some(a=>a.id===k.id))continue;
@@ -119,6 +121,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  const of=role=>accounts.filter(a=>a.role===role);
  // Реквизиты Kaspi участника (Q-559): ставятся один раз, первые реквизиты сервис принимает без пароля (lib/payout.ts).
  report.noKaspi=0;
+ report.ownersNoKaspi=Number((await db.query("SELECT COUNT(*) n FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'')"))[0]?.n)||0;
  async function kaspi(account,role){
   if((await db.query("SELECT 1 FROM payout_details WHERE user_id=? AND phone<>''",[account.id])).length)return;
   if(!await step(account,'реквизиты Kaspi','/api/operations/payout',{phone:account.phone,recipient:String(account.name||'Тестовый').split(' ')[0]+' Т.'},role))report.noKaspi++;
@@ -227,8 +230,12 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   }
   if(mine.some(b=>['requested','confirmed'].includes(b.status)))continue;
   const catalog=(await call(guest,'/api/catalog',undefined,'guest')).data;
-  const list=catalog?.properties||[];
-  if(!list.length){note(guest.label,'поиск жилья',true,'тестовых объектов на карте пока нет');continue;}
+  const all=catalog?.properties||[];
+  if(!all.length){note(guest.label,'поиск жилья',true,'тестовых объектов на карте пока нет');continue;}
+  // Только объекты владельцев, которые могут подтвердить заявку (Q-578): с Kaspi и живым «Автопилотом».
+  const ready=new Set((await db.query(`SELECT x.id FROM properties x WHERE x.published=1 AND EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=x.owner_id AND d.phone<>'') AND EXISTS(SELECT 1 FROM autopilot_plans ap WHERE ap.user_id=x.owner_id AND ap.role='owner' AND ap.status IN ('trial','active','grace')) AND EXISTS(SELECT 1 FROM profiles o WHERE o.id=x.owner_id AND o.synthetic=1)`)).map(r=>r.id));
+  const list=all.filter(p=>ready.has(p.id));
+  if(!list.length){note(guest.label,'поиск жилья',false,'нет объектов владельцев с Kaspi и «Автопилотом»');continue;}
   // Сутки с 14:00 завтра до 12:00 послезавтра (Алматы): у суток длинное окно заселения, ходы по расписанию GitHub
   // опаздывают на часы, а почасовая бронь успевала бы закончиться между ходами.
   const place=pick(list,Number(guest.phone.slice(-4))),local=Math.floor((now()+ZONE)/DAY)*DAY-ZONE,start=local+DAY+14*3600,end=local+2*DAY+12*3600;

@@ -195,7 +195,10 @@ export async function awayToday(service:RentalService){
  const todayOpen="SELECT id FROM cleaning_jobs WHERE status='open' AND start<? AND end>?";
  await service.db.batch([
   q(service.db,`UPDATE cleaning_offers SET status='declined',decided_at=? WHERE worker_id=? AND status='accepted' AND job_id IN (${todayOpen})`,at,service.userId,end,at),
-  q(service.db,`UPDATE applications SET status='released' WHERE user_id=? AND status='pending' AND job_id IN (${todayOpen})`,service.userId,end,at)
+  q(service.db,`UPDATE applications SET status='released' WHERE user_id=? AND status='pending' AND job_id IN (${todayOpen})`,service.userId,end,at),
+  // An offer still waiting for an answer goes out too (Q-616: one that came 14 s before the pause stayed with its swipe).
+  q(service.db,"UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE worker_id=? AND status='offered' AND expires_at>?)",service.userId,service.userId,at),
+  q(service.db,"UPDATE cleaning_offers SET status='expired',decided_at=? WHERE worker_id=? AND status='offered' AND expires_at>?",at,service.userId,at)
  ]);
  const jobs=await rows(service.db,"SELECT id,start FROM cleaning_jobs WHERE assigned_to=? AND status='assigned' AND start>? AND start<? ORDER BY start",service.userId,at,end);
  const me=await one(service.db,'SELECT name FROM profiles WHERE id=?',service.userId),who=String(me?.name||'').trim()||'Исполнитель';
