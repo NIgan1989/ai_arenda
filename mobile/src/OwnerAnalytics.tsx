@@ -74,8 +74,8 @@ export function OwnerAnalytics({tint=C.accent}:{tint?:string}){
 } 
 const st=StyleSheet.create({
  group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:20,marginBottom:4},
- sumRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingVertical:6},sumTitle:{...type.body,color:C.ink,flex:1},sumValue:{...type.body,color:C.ink,fontVariant:['tabular-nums']},
- sumTotal:{borderTopWidth:1,borderTopColor:C.line,marginTop:4,paddingTop:10},bold:{fontWeight:'700'},
+ sumRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingVertical:8},sumTitle:{...type.body,color:C.ink,flex:1},sumValue:{...type.body,color:C.ink,fontVariant:['tabular-nums']},
+ sumTotal:{borderTopWidth:1,borderTopColor:C.line,marginTop:4,paddingTop:8},bold:{fontWeight:'700'},
  adviceRow:{marginTop:12,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderTopWidth:1,borderTopColor:C.line},
  earned:{gap:4,marginTop:16},earnedTitle:{...type.body,color:C.muted},earnedValue:{...type.title,fontSize:40,lineHeight:48,fontWeight:'700',color:C.ink,fontVariant:['tabular-nums']},earnedChange:{...type.label,color:C.muted},
  months:{flexDirection:'row',alignItems:'stretch',gap:8,height:72,marginTop:12},monthSlot:{flex:1,alignSelf:'stretch',justifyContent:'flex-end'},monthBar:{width:'100%',borderRadius:8,backgroundColor:C.accentSoft},

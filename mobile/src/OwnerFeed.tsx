@@ -59,8 +59,8 @@ export function UndoBar({said,onUndo}:{said:string;onUndo:()=>void}){
 const f=StyleSheet.create({
  wrap:{marginHorizontal:-16,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingHorizontal:16,paddingVertical:8,backgroundColor:C.surface},dim:{opacity:.6},
- badge:{width:44,height:44,borderRadius:22,borderWidth:1,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},badgeStrong:{borderWidth:2},badgeText:{...type.caption,fontWeight:'700'},
- act:{minHeight:36,paddingHorizontal:14,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center',backgroundColor:C.surface},actDark:{backgroundColor:C.ink,borderColor:C.ink},actText:{...type.label,color:C.ink,fontWeight:'600'},actTextDark:{color:C.surface},
+ badge:{width:44,height:44,borderRadius:24,borderWidth:1,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},badgeStrong:{borderWidth:2},badgeText:{...type.caption,fontWeight:'700'},
+ act:{minHeight:36,paddingHorizontal:12,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center',backgroundColor:C.surface},actDark:{backgroundColor:C.ink,borderColor:C.ink},actText:{...type.label,color:C.ink,fontWeight:'600'},actTextDark:{color:C.surface},
  words:{flex:1,minWidth:0,gap:2},title:{...type.body,color:C.ink,fontWeight:'600'},line:{...type.caption,color:C.muted},
  meta:{...type.caption,color:C.muted,fontWeight:'600'},
  head:{...type.caption,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,marginTop:12,marginBottom:4},

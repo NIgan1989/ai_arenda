@@ -297,13 +297,13 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
 }
 const x=StyleSheet.create({
  block:{gap:8,paddingVertical:8},
- ready:{borderWidth:1,borderColor:C.line,borderRadius:14,padding:14,gap:8,marginTop:12},
+ ready:{borderWidth:1,borderColor:C.line,borderRadius:16,padding:12,gap:8,marginTop:12},
  readyHead:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:8},
  readyTitle:{...type.body,color:C.ink,fontWeight:'700',flex:1},readyCount:{...type.label,color:C.muted},
  bar:{height:4,borderRadius:2,backgroundColor:C.line,overflow:'hidden'},barFill:{height:4,borderRadius:2,backgroundColor:C.ink},
  readyLine:{...type.label,color:C.muted},
  strip:{gap:8,paddingVertical:12},
- thumb:{width:72,height:72,borderRadius:10,overflow:'hidden',backgroundColor:C.line},
+ thumb:{width:72,height:72,borderRadius:12,overflow:'hidden',backgroundColor:C.line},
  thumbAdd:{backgroundColor:'transparent',borderWidth:1,borderColor:C.line,borderStyle:'dashed',alignItems:'center',justifyContent:'center'},
  thumbPlus:{fontSize:22,color:C.ink,lineHeight:24},thumbText:{...type.label,color:C.muted},
  groupTitle:{...type.label,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,marginTop:16,marginBottom:2},

@@ -39,6 +39,6 @@ export function GuestMode({flat,busy,onChange,toggle=false}:{flat:Row;busy:boole
  </>;
 }
 const m=StyleSheet.create({
- row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:10,borderBottomWidth:1,borderBottomColor:C.line},
- copy:{flex:1,gap:2},title:{fontSize:16,lineHeight:21,color:C.ink,fontWeight:'500'},line:{fontSize:13,lineHeight:18,color:C.muted},
+ row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},
+ copy:{flex:1,gap:2},title:{fontSize:16,lineHeight:20,color:C.ink,fontWeight:'500'},line:{fontSize:14,lineHeight:20,color:C.muted},
 });

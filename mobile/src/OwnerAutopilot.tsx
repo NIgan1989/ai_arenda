@@ -52,6 +52,6 @@ export function OwnerAutopilot({journal,now,tint,onOpen}:{journal:JournalEntry[]
 const o=StyleSheet.create({
  sum:{fontSize:22,lineHeight:28,fontWeight:'700',color:C.ink,marginTop:8,marginBottom:4},
  group:{fontSize:12,lineHeight:16,fontWeight:'600',letterSpacing:.5,color:C.muted,marginTop:20,marginBottom:4},
- rules:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:10,borderBottomWidth:1,borderBottomColor:C.line},
- copy:{flex:1,gap:2},rulesTitle:{fontSize:16,lineHeight:21,color:C.ink,fontWeight:'500'},chev:{fontSize:20,color:C.muted},
+ rules:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},
+ copy:{flex:1,gap:2},rulesTitle:{fontSize:16,lineHeight:20,color:C.ink,fontWeight:'500'},chev:{fontSize:22,color:C.muted},
 });

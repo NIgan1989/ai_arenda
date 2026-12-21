@@ -256,7 +256,7 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
 
 // Monochrome as the apps on Mobbin: ink for what is chosen and for the main button, neutral lines, no tinted boxes.
 const q=StyleSheet.create({
- family:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},familyIcon:{width:40,height:40,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
+ family:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},familyIcon:{width:40,height:40,borderRadius:24,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  or:{flexDirection:'row',alignItems:'center',gap:12,marginVertical:12},orLine:{flex:1,height:StyleSheet.hairlineWidth,backgroundColor:C.lineStrong},
  describe:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingHorizontal:16,borderRadius:T.radius.md,borderWidth:1,borderColor:C.lineStrong},
  sheet:{backgroundColor:C.surface,borderRadius:R.xl,padding:16,gap:16,borderWidth:1,borderColor:C.line},

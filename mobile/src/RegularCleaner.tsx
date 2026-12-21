@@ -63,6 +63,6 @@ const f=StyleSheet.create({
  radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:R.full,backgroundColor:C.ink},
  // The gains open under their row, in line with its title (icon 24 + gap 12).
  group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:16,marginBottom:4},
- check:{flexDirection:'row',alignItems:'flex-start',gap:10,paddingVertical:4},tick:{...type.body,color:C.ink,width:16},
+ check:{flexDirection:'row',alignItems:'flex-start',gap:8,paddingVertical:4},tick:{...type.body,color:C.ink,width:16},
  more:{gap:4,paddingLeft:36,paddingBottom:12,borderBottomWidth:1,borderBottomColor:C.line},
 });
