@@ -1,9 +1,10 @@
 import {t} from '../../../lib/i18n';
 import React,{useState} from 'react';
-import {View,Text,Switch,Share,Pressable} from 'react-native';
+import {View,Text,Switch,Share,Pressable,StyleSheet} from 'react-native';
 import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
-import {C} from '../styles';
+import {C,type} from '../styles';
+import {T} from '../tokens';
 import {useAdmin,Said,Loading,Tabs,Line,Sum,Big,Note,Title,Empty,Link,Bottom,TextSheet,FormSheet,money,day,when,percent,monthName,monthIn,today,type Row,type Field} from './kit';
 import type {Go} from './AdminHub';
 
@@ -48,23 +49,25 @@ export function Revenue(_:Nav){
   <Said error={d.error}/>
  </View>;
  return <View>
-  <Big label={t('Комиссия за 30 дней')} value={money(l.projected)} note={t('Оборот {a} · заселений {b} · списано {c}',{a:money(l.turnover),b:l.bookings||0,c:money(l.charged)})}/>
+  {/* Board D-020: the three figures in one frame (Stripe «Today»), the steps of «Условия» as rows, not centred links. */}
+  <View accessible accessibilityLabel={t('За 30 дней: комиссия {a}, оборот {b}, заселений {c}',{a:money(l.projected),b:money(l.turnover),c:l.bookings||0})} style={m.trio}>
+   {([[t('Комиссия'),money(l.projected)],[t('Оборот'),money(l.turnover)],[t('Заселений'),String(l.bookings||0)]] as [string,string][]).map(([k,v],i)=><View key={k} style={[m.cell,i>0&&m.cellLine]}><Text numberOfLines={1} style={a.note}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={m.cellValue}>{v}</Text></View>)}
+  </View>
+  <Text style={[a.note,{marginTop:8}]}>{t('За 30 дней · списано с карт {v}',{v:money(l.charged)})}</Text>
   <Group title={t('Условия')}>
-   <Line icon="zap" title={t(phases[b.phase]||'Плата')} value={b.phase==='scheduled'?day(st.starts_at):b.phase==='active'?t('с {v}',{v:day(st.starts_at)}):undefined} dot={b.phase==='active'?'ink':'grey'}/>
-   <Line icon="wallet" title={t('С заселения')} value={percent(st.rate_bp)+(st.max_fee?' · '+t('до {v}',{v:money(st.max_fee)}):'')}/>
-   <Line icon="brush" title={t('С уборки')} value={percent(st.cleaning_rate_bp)}/>
+   <Line icon="zap" title={t('Плата с участников')} note={t(phases[b.phase]||'Плата')+(b.phase==='scheduled'?' · '+day(st.starts_at):b.phase==='active'?' · '+t('с {v}',{v:day(st.starts_at)}):'')} dot={b.phase==='active'?'ink':'grey'} value={st.enabled?t('Выключить'):t('Включить')} onPress={()=>st.enabled?ask(t('Плата выключится для всех владельцев'),t('Проведите, чтобы выключить'),'billing/settings',body(initial,false)):ask(t('Владельцы начнут платить {v} с заселения',{v:percent(st.rate_bp)}),t('Проведите, чтобы включить плату'),'billing/settings',body(initial,true))}/>
+   <Line icon="wallet" title={t('С заселения')} value={percent(st.rate_bp)+(st.max_fee?' · '+t('до {v}',{v:money(st.max_fee)}):'')} onPress={()=>setEditing(true)}/>
+   <Line icon="brush" title={t('С уборки')} value={percent(st.cleaning_rate_bp)} onPress={()=>setEditing(true)}/>
    <Line icon="star" title={t('Бесплатный старт')} value={t('{n} дней',{n:st.free_days||14})}/>
+   {yes(!!plans.charge,t('Плата за «Автопилот»'),t('Владелец {a} · исполнитель {b} в мес.',{a:money(plans.ownerPrice),b:money(plans.cleanerPrice)}),()=>ask(plans.charge?t('Тариф станет бесплатным'):t('Участники с тарифом начнут платить'),t('Проведите, чтобы применить'),'billing/plans',{charge:!plans.charge,confirmed:true}),d.busy)}
   </Group>
-  <Link title={t('Изменить условия')} onPress={()=>setEditing(true)}/>
-  {st.enabled?<Link title={t('Выключить плату')} danger onPress={()=>ask(t('Плата выключится для всех владельцев'),t('Проведите, чтобы выключить'),'billing/settings',body(initial,false))}/>:<Link title={t('Включить плату')} onPress={()=>ask(t('Владельцы начнут платить {v} с заселения',{v:percent(st.rate_bp)}),t('Проведите, чтобы включить плату'),'billing/settings',body(initial,true))}/>}
   <Group title={t('Списания с карт')}>
-   <Line icon="lock" title={ch.stoppedAt?t('Остановлены'):t('Идут раз в неделю')} dot={ch.stoppedAt?'red':'ink'} value={t('сегодня {v}',{v:money(ch.today)})}/>
+   <Line icon="lock" title={ch.stoppedAt?t('Остановлены'):t('Раз в неделю')} dot={ch.stoppedAt?'red':'ink'} value={t('сегодня {v}',{v:money(ch.today)})}/>
    <Line title={t('Подтверждать от')} value={money(ch.confirmAbove)} onPress={()=>setLimits(true)}/>
    <Line title={t('Предел в день')} value={money(ch.dailyLimit)} onPress={()=>setLimits(true)}/>
    {open.map(c=><Line key={c.id} icon="alert" dot={c.status==='unknown'||c.status==='started'?'red':'grey'} title={c.name||t('Участник')} note={[t(chargeState[c.status]||'Списание'),t(chargeWhy[c.reason]||'Списание'),when(c.created_at)].join(' · ')} value={money(c.amount)} onPress={c.status==='unknown'||c.status==='started'?()=>setCharge(c):undefined}/>)}
   </Group>
   {ch.stoppedAt?<Link title={t('Включить списания')} onPress={()=>ask(t('Списания с карт снова пойдут'),t('Проведите, чтобы включить'),'billing/charges',{action:'resume'})}/>:<Link title={t('Остановить все списания')} danger onPress={()=>ask(t('Ни одна карта не будет списана, долги копятся'),t('Проведите, чтобы остановить'),'billing/charges',{action:'stop'})}/>}
-  <Group title={t('«Автопилот»')}>{yes(!!plans.charge,t('Брать плату за тариф'),t('Владелец {a}/мес · исполнитель {b}/мес',{a:money(plans.ownerPrice),b:money(plans.cleanerPrice)}),()=>ask(plans.charge?t('Тариф станет бесплатным'):t('Участники с тарифом начнут платить'),t('Проведите, чтобы применить'),'billing/plans',{charge:!plans.charge,confirmed:true}),d.busy)}</Group>
   {!!due.length&&<Group title={t('Выплатить исполнителям · {v}',{v:money(cl.dueTotal)})}>{due.map(x=><Line key={x.job_id} icon="send" title={x.cleaner_name} note={x.title+(x.withhold?' · '+t('удержать {v}',{v:money(x.withhold)}):'')} value={money(x.amount-(x.withhold||0))} onPress={()=>ask(t('Отправлено {a}: {b}',{a:money(x.amount-(x.withhold||0)),b:x.cleaner_name}),t('Проведите: деньги отправлены'),'billing/payout',{jobId:x.job_id,withhold:x.withhold||0,confirmed:true})}/>)}</Group>}
   <Group title={t('Владельцы · {n}',{n:b.ownersTotal||owners.length})}>{owners.length?owners.map(o=><Line key={o.id} icon="user" dot={o.balance<0?'red':undefined} title={o.name} note={t('Жильё {a} · заселений {b}',{a:o.properties,b:o.bookings})+(o.freeLeft?' · '+t('бесплатно ещё {n}',{n:o.freeLeft}):'')} value={money(o.projected)}/>):<Empty text={t('Пока нет')}/>}</Group>
   {/* Q-586: the two limits of the card charges, checked in a sheet and swiped like every other money setting. */}
@@ -204,3 +207,9 @@ export function FinanceSettings(_:Nav){
   <Said error={d.error} note={d.note}/>
  </View>;
 }
+
+const m=StyleSheet.create({
+ trio:{flexDirection:'row',borderWidth:1,borderColor:C.line,borderRadius:T.radius.lg,backgroundColor:C.surface,marginTop:4},
+ cell:{flex:1,minWidth:0,paddingHorizontal:12,paddingVertical:12,gap:2},cellLine:{borderLeftWidth:1,borderLeftColor:C.line},
+ cellValue:{...type.label,color:C.ink,fontWeight:'600'},
+});
