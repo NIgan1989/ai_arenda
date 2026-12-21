@@ -143,7 +143,9 @@ export async function billingState(service:RentalService){
  const db=service.db,at=epoch(),month=at-30*86400;
  const settings=await billingSettings(db);
  const totals=(since:number)=>one(db,`SELECT COUNT(*) bookings,COALESCE(SUM(c.booking_amount),0) turnover,COALESCE(SUM(c.amount),0) projected,COALESCE(SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END),0) charged,COALESCE(SUM(CASE WHEN c.mode='free' THEN c.amount ELSE 0 END),0) waived FROM platform_commissions c WHERE c.created_at>=? AND ${live}`,since);
- const [last30,allTime,monthly,owners,topups,ai,history,debtors,cleaners]=await Promise.all([
+ // The period switch of «Доход и балансы» (board D-020): 7 days, 30 days and the calendar month in Almaty (UTC+5).
+ const local=new Date((at+18000)*1000),monthStart=Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),1)/1000-18000;
+ const [last30,allTime,monthly,owners,topups,ai,history,debtors,cleaners,last7,thisMonth]=await Promise.all([
   totals(month),totals(0),
   rows(db,`SELECT strftime('%Y-%m',c.created_at+18000,'unixepoch') month,COUNT(*) bookings,SUM(c.booking_amount) turnover,SUM(c.amount) projected,SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END) charged FROM platform_commissions c WHERE c.created_at>=? AND ${live} GROUP BY month ORDER BY month DESC`,at-183*86400),
   billingOwners(service,{}),
@@ -152,10 +154,11 @@ export async function billingState(service:RentalService){
   rows(db,"SELECT action,created_at at FROM audit_events WHERE entity_id='platform-billing' ORDER BY created_at DESC,rowid DESC LIMIT 10"),
   one(db,`SELECT COUNT(*) count FROM profiles o WHERE ${ownerFilter} AND ${balanceSql}<0`),
   cleanerPayouts(db),
+  totals(at-7*86400),totals(monthStart),
  ]);
  return {
   settings,phase:billingPhase(settings,at),serverTime:at,
-  last30,allTime,monthly,
+  last30,last7,thisMonth,allTime,monthly,
   owners:owners.owners,ownersTotal:owners.total,ownersLimit:owners.limit,
   debtors:debtors?.count||0,
   cleaners,
