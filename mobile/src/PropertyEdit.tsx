@@ -1,8 +1,9 @@
 import {dateText,L,t} from '../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {C,type} from './styles';
 import {PhotoGrid} from './PhotoGrid';
+import {Photo} from './ListingMedia';
 import {FlatCalendars} from './FlatCalendars';
 import {RegularCleaner} from './RegularCleaner';
 import {PropertyStaff} from './PropertyStaff';
@@ -116,7 +117,19 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   return <EditSheet title={title} onBack={back(open,toList)} onClose={onClose} busy={busy||uploading} foot={foot}>
    {open==='photos'&&<>
     <PhotoGrid photos={draft.photos} onChange={photos=>set({photos})} onBusy={setUploading} disabled={busy} pickRef={photoPick} slots={roomKinds.includes(d.type)?SLOTS.rooms:SLOTS[kindCategory(d.type) as keyof typeof SLOTS]||SLOTS.stay}/>
-    {!!done&&!error&&<EditNote text={done} tone="done"/>}
+    {/* D-015: how ready the listing is, what is missing, and the photos in one strip. */}
+  {(()=>{const miss=EDIT_STEPS.filter(s=>stepNeeds(base,s.key)||(s.key==='place'&&unmapped)),ok=EDIT_STEPS.length-miss.length,pct=Math.round(ok/EDIT_STEPS.length*100),few=base.photos.length>0&&base.photos.length<5?5-base.photos.length:0;
+   const lack=[...(few?[t('ещё {n} фото',{n:few})]:[]),...miss.map(s=>stepTitle(base.details.type,s.key).toLowerCase())];
+   return <View style={x.ready} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(lack.length?'. '+t('Не хватает: {list}',{list:lack.join(', ')}):'')}>
+    <View style={x.readyHead}><Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text><Text style={x.readyCount}>{t('{n} из {m}',{n:ok,m:EDIT_STEPS.length})}</Text></View>
+    <View style={x.bar}><View style={[x.barFill,{width:`${pct}%`}]}/></View>
+    {!!lack.length&&<Text style={x.readyLine}>{t('Не хватает: {list}',{list:lack.join(' · ')})}</Text>}
+   </View>;})()}
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={x.strip}>
+   {base.photos.slice(0,8).map((id,i)=><Pressable key={id} accessibilityRole="button" accessibilityLabel={i===0?t('Обложка'):t('Фото {v}',{v:i+1})} onPress={()=>go('photos')} style={x.thumb}><Photo id={id} alt={i===0?t('Обложка'):t('Фото {v}',{v:i+1})} fill/></Pressable>)}
+   <Pressable accessibilityRole="button" accessibilityLabel={t('Добавить фото')} onPress={()=>go('photos')} style={({pressed})=>[x.thumb,x.thumbAdd,pressed&&{opacity:.6}]}><Text style={x.thumbPlus}>+</Text><Text style={x.thumbText}>{base.photos.length?t('Ещё'):t('Фото')}</Text></Pressable>
+  </ScrollView>
+  {!!done&&!error&&<EditNote text={done} tone="done"/>}
    </>}
    {open==='flat'&&<View>
     <EditRow icon="properties" title={t('Тип объекта')} line={kindLabel(d.type)} onPress={()=>setSub('kind')}/>
@@ -272,8 +285,10 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   </View>
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}
+  <Text style={x.groupTitle}>{t('Для гостей')}</Text>
   <View>{EDIT_STEPS.map((s,i)=>{const needs=stepNeeds(base,s.key)||(s.key==='place'&&unmapped)||fix===s.key,soon=next===s.key;
    return <EditRow key={s.key} icon={ICONS[s.key]} title={stepTitle(base.details.type,s.key)} line={s.key==='place'&&unmapped?t('Нет метки на карте'):stepLine(base,s.key)} dot={needs?editDot.missing:soon?editDot.wait:false} label={[stepTitle(base.details.type,s.key)+': '+stepLine(base,s.key),s.key==='place'&&unmapped?t('нет метки на карте'):needs?t('нужно заполнить'):''].filter(Boolean).join(', ')} onPress={()=>go(s.key)} last={i===EDIT_STEPS.length-1}/>;})}</View>
+  {(extra.length>0||rights)&&<Text style={x.groupTitle}>{t('Работа')}</Text>}
   {(extra.length>0||rights)&&<View style={x.group}>
    {extra.map((row,i)=><EditRow key={row.key} icon={row.icon} title={row.title} line={row.line} onPress={()=>{setDone('');setSub(row.key);}} last={i===extra.length-1&&!rights}/>)}
    {rights&&<RightsRow propertyId={p.id} approved={!!p.verified} onPress={()=>{setDone('');setSub('rights');}} last/>}
@@ -282,6 +297,16 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
 }
 const x=StyleSheet.create({
  block:{gap:8,paddingVertical:8},
+ ready:{borderWidth:1,borderColor:C.line,borderRadius:14,padding:14,gap:8,marginTop:12},
+ readyHead:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:8},
+ readyTitle:{...type.body,color:C.ink,fontWeight:'700',flex:1},readyCount:{...type.label,color:C.muted},
+ bar:{height:4,borderRadius:2,backgroundColor:C.line,overflow:'hidden'},barFill:{height:4,borderRadius:2,backgroundColor:C.ink},
+ readyLine:{...type.label,color:C.muted},
+ strip:{gap:8,paddingVertical:12},
+ thumb:{width:72,height:72,borderRadius:10,overflow:'hidden',backgroundColor:C.line},
+ thumbAdd:{backgroundColor:'transparent',borderWidth:1,borderColor:C.line,borderStyle:'dashed',alignItems:'center',justifyContent:'center'},
+ thumbPlus:{fontSize:22,color:C.ink,lineHeight:24},thumbText:{...type.label,color:C.muted},
+ groupTitle:{...type.label,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,marginTop:16,marginBottom:2},
  label:{...type.label,color:C.ink,fontWeight:'600'},hint:{...type.label,color:C.muted,fontWeight:'400'},
  pair:{flexDirection:'row',gap:12},half:{flex:1},
  group:{marginTop:12,borderTopWidth:8,borderTopColor:C.bg,marginHorizontal:-16,paddingHorizontal:16},
