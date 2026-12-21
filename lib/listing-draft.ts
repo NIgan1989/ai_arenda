@@ -248,7 +248,8 @@ export function draftDescription(d:ListingDraft){
   parts.push('Точный адрес гость получит после подтверждения брони.');
   return parts.join(' ').slice(0,2500);
  }
- parts.push('До '+d.capacity+' '+plural(d.capacity,'гостя','гостей','гостей')+', '+d.beds+' '+plural(d.beds,'спальное место','спальных места','спальных мест')+'.');
+ // The beds only when the owner spoke of them (Q-593): «4 спальных места» made from «до 4 гостей» reads as a promise.
+ parts.push('До '+d.capacity+' '+plural(d.capacity,'гостя','гостей','гостей')+(d.known.includes('beds')?', '+d.beds+' '+plural(d.beds,'спальное место','спальных места','спальных мест'):'')+'.');
  if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenities[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
  if(d.pets)parts.push('Питомцы разрешены.');
  parts.push('Заселение с '+d.checkinTime+', выезд до '+d.checkoutTime+'.');

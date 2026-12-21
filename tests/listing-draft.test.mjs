@@ -92,3 +92,12 @@ test('the model\'s counts agree with what the save checks: guests from rooms get
  const big=mergeModelDraft(emptyDraft('Павлодар'),[],{type:'house',capacity:300});assert.ok(big.draft.capacity<=50&&big.draft.beds<=50);
  assert.doesNotThrow(()=>listingInput(draftListingBody(m.draft,[],false)));
 });
+
+test('the text promises beds only when the owner spoke of them (queue Q-593)',()=>{
+ const {draftDescription}=lib;
+ const plain=read('Сдаю двухкомнатную, 4 этаж, до 4 гостей, 15 000 в сутки').draft;
+ assert.ok(!plain.known.includes('floors'));
+ assert.match(draftDescription(plain),/До 4 гостей\./);assert.doesNotMatch(draftDescription(plain),/спальн/);
+ const beds=read('Сдаю двухкомнатную, 3 спальных места, 15 000 в сутки').draft;
+ assert.match(draftDescription(beds),/3 спальных места/);
+});

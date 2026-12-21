@@ -10,7 +10,7 @@ import {IDENTITY_WAITING} from './identity-docs';
 export const SIGNAL_DAYS=3;
 // Notices of the administrator that are not signals: reviews, appeals and complaints have their own lists,
 // the morning digest and the sign-in notices of the administrator's own account ask nothing.
-const NOT_SIGNALS=['review','identity','issue','issue-urgent','issue-overdue','objection','digest','factor-ok','factor-failed'];
+const NOT_SIGNALS=['review','identity','issue','issue-urgent','issue-overdue','objection','digest','factor-ok','factor-failed','charge-unknown'];
 const notSignal=NOT_SIGNALS.map(()=>"n.dedupe NOT LIKE ?").join(' AND ');
 const notArgs=NOT_SIGNALS.map(k=>'admin:'+k+':%');
 // A signal about the test world (0123_admin_test_signals.sql) starts with «Тест · »: it came with no push and is not in «Ждут вас»,

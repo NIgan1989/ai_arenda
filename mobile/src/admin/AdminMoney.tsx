@@ -19,9 +19,12 @@ function Confirm({text,label,busy,onConfirm,onCancel}:{text:string;label:string;
 }
 
 // ── Доход и балансы ─────────────────────────────────────────────────────────────────────────────────────────────
+// A charge in the list: what it was for and where it stands, in words (queue Q-584), not the codes «week»/«now».
+const chargeWhy:Row={week:'Еженедельное',now:'Оплатить сейчас'};
+const chargeState:Row={unknown:'Нет ответа банка',started:'Нет ответа банка',held:'Ждёт участника',failed:'Не прошло'};
 const phases:Row={off:'Плата выключена',scheduled:'Плата начнётся',active:'Плата идёт'};
 export function Revenue(_:Nav){
- const d=useAdmin('billing'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null);
+ const d=useAdmin('billing'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null),[notTaken,setNotTaken]=useState(false);
  if(!d.data)return <Loading error={d.error}/>;
  const b=d.data,st=b.settings||{},l=b.last30||{},ch=b.charges||{},cl=b.cleaners||{},plans=b.plans?.settings||{};
  const owners:Row[]=b.owners||[],due:Row[]=cl.due||[],open:Row[]=ch.open||[];
@@ -34,8 +37,14 @@ export function Revenue(_:Nav){
  if(charge)return <View>
   <Title title={charge.name||t('Участник')} note={t('Списание {v} · {w}',{v:money(charge.amount),w:when(charge.created_at)})}/>
   <Note text={t('Банк не ответил, списал ли он деньги. Проверьте операцию в выписке Kaspi Pay.')}/>
-  <Bottom><SwipeConfirm label={t('Проведите: банк списал')} disabled={d.busy} onConfirm={async()=>{if(await d.save('billing/charges',{action:'resolve',id:charge.id,outcome:'succeeded',confirmed:true}))setCharge(null);}}/>
-   <Link title={t('Банк не списал')} disabled={d.busy} onPress={async()=>{if(await d.save('billing/charges',{action:'resolve',id:charge.id,outcome:'failed',confirmed:true}))setCharge(null);}}/><Link title={t('Отмена')} onPress={()=>setCharge(null)}/></Bottom>
+  <Group>
+   <Line icon="file" title={t('Операция')} value={String(charge.id||'').slice(0,8)} onPress={()=>void Share.share({message:String(charge.id||'')}).catch(()=>undefined)}/>
+   <Line icon="wallet" title={t('Карта оплаты')} value={String(charge.card_mask||'')+(Number(charge.test)?' · '+t('тестовая'):'')}/>
+   <Line icon="zap" title={t('Почему')} value={t(chargeWhy[charge.reason]||'Списание')}/>
+  </Group>
+  {notTaken?<Bottom><Text style={[a.title,{textAlign:'center'}]}>{t('Деньги не сняты, участнику можно списать снова')}</Text><SwipeConfirm label={t('Проведите: банк не списал')} disabled={d.busy} onConfirm={async()=>{if(await d.save('billing/charges',{action:'resolve',id:charge.id,outcome:'failed',confirmed:true})){setNotTaken(false);setCharge(null);}}}/><Link title={t('Отмена')} onPress={()=>setNotTaken(false)}/></Bottom>
+  :<Bottom><SwipeConfirm label={t('Проведите: банк списал')} disabled={d.busy} onConfirm={async()=>{if(await d.save('billing/charges',{action:'resolve',id:charge.id,outcome:'succeeded',confirmed:true}))setCharge(null);}}/>
+   <Link title={t('Банк не списал')} disabled={d.busy} onPress={()=>setNotTaken(true)}/><Link title={t('Отмена')} onPress={()=>setCharge(null)}/></Bottom>}
   <Said error={d.error}/>
  </View>;
  return <View>
@@ -52,7 +61,7 @@ export function Revenue(_:Nav){
    <Line icon="lock" title={ch.stoppedAt?t('Остановлены'):t('Идут раз в неделю')} dot={ch.stoppedAt?'red':'ink'} value={t('сегодня {v}',{v:money(ch.today)})}/>
    <Line title={t('Подтверждать от')} value={money(ch.confirmAbove)}/>
    <Line title={t('Предел в день')} value={money(ch.dailyLimit)}/>
-   {open.map(c=><Line key={c.id} icon="alert" dot={c.status==='unknown'||c.status==='started'?'red':'grey'} title={c.name||t('Участник')} note={[c.reason,when(c.created_at)].filter(Boolean).join(' · ')} value={money(c.amount)} onPress={c.status==='unknown'||c.status==='started'?()=>setCharge(c):undefined}/>)}
+   {open.map(c=><Line key={c.id} icon="alert" dot={c.status==='unknown'||c.status==='started'?'red':'grey'} title={c.name||t('Участник')} note={[t(chargeState[c.status]||'Списание'),t(chargeWhy[c.reason]||'Списание'),when(c.created_at)].join(' · ')} value={money(c.amount)} onPress={c.status==='unknown'||c.status==='started'?()=>setCharge(c):undefined}/>)}
   </Group>
   {ch.stoppedAt?<Link title={t('Включить списания')} onPress={()=>ask(t('Списания с карт снова пойдут'),t('Проведите, чтобы включить'),'billing/charges',{action:'resume'})}/>:<Link title={t('Остановить все списания')} danger onPress={()=>ask(t('Ни одна карта не будет списана, долги копятся'),t('Проведите, чтобы остановить'),'billing/charges',{action:'stop'})}/>}
   <Group title={t('«Автопилот»')}>{yes(!!plans.charge,t('Брать плату за тариф'),t('Владелец {a}/мес · исполнитель {b}/мес',{a:money(plans.ownerPrice),b:money(plans.cleanerPrice)}),()=>ask(plans.charge?t('Тариф станет бесплатным'):t('Участники с тарифом начнут платить'),t('Проведите, чтобы применить'),'billing/plans',{charge:!plans.charge,confirmed:true}),d.busy)}</Group>

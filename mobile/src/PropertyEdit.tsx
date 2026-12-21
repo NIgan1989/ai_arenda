@@ -242,7 +242,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  }
 
  const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:unmapped?{dot:editDot.missing,text:t('Не на карте: поставьте метку в «Адрес»')}:{dot:editDot.ok,text:t('Гости видят на карте')})
-  :sent?{dot:editDot.wait,text:t('На проверке у администратора')}:{dot:editDot.off,text:t('Скрыто от гостей')};
+  :sent?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:t('Скрыто от гостей')};
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[
   ...(p.id&&call&&unitKinds.includes(base.details.type)?[{key:'rooms' as Sub,icon:'building' as MenuIcon,title:t(unitWords(base.details.type).title),line:roomsLine(p)}]:[]),
@@ -268,7 +268,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>
   </View>:undefined}>
   <View>
-   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} dot={status.dot} value={base.published} disabled={busy} onChange={v=>void commit({...(held?draft:base),published:v},'publish')} last/>
+   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} dot={status.dot} value={base.published} disabled={busy||(sent&&!base.published)} onChange={v=>void commit({...(held?draft:base),published:v},'publish')} last/>
   </View>
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}

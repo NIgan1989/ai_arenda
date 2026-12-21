@@ -37,6 +37,8 @@ export function cleanerPin(job:Row,stop:Stop|undefined,now:number,applied:boolea
  if(status==='in_progress'&&Number(job.end)<=now)return {label:t('Срок вышел'),tone:'alert',order:stop?.order};
  if(status==='in_progress'){const until=soon(Number(job.end),now);return {label:until?t('Уборка до {until}',{until}):t('Уборка идёт'),tone:'active',order:stop?.order,progress:progress(job.startedAt??job.started_at,job.end,now)};}
  if(status==='submitted')return {label:t('На приёмке'),tone:'booking'};
+ // Accepted: the pin waits for the owner's transfer, then says it is done (Q-596), never the open job's price again.
+ if(status==='completed'){const paid=Number(job.settlement_paid)>=Number(job.fee)||!!job.settled_at||job.guarantee==='paid';return {label:paid?t('Готово'):t('Ждём перевод'),tone:paid?'job':'booking'};}
  if(status==='assigned'){
   // Not started and the window is over: the day's route has dropped it, the pin still says so.
   if(Number(job.end)<=now)return {label:t('Срок вышел'),tone:'alert'};

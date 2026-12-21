@@ -174,6 +174,14 @@ export async function saveCleanerRules(service:RentalService,body:Row){
  return {message:'Правила сохранены.'};
 }
 
+// «Вернуться на линию» after «Не могу сегодня» (Q-597): the pause ends now; the cleanings given back stay with their owners.
+export async function backToday(service:RentalService){
+ await service.requireRole('cleaner');
+ const at=epoch();
+ await q(service.db,'UPDATE cleaner_autopilot SET paused_until=0,updated_at=? WHERE user_id=? AND paused_until>?',at,service.userId,at).run();
+ return {message:'Вы снова на линии: новые уборки предлагаем.',state:await planState(service,'cleaner')};
+}
+
 // The cleaner cannot work today: the AI stops accepting until tomorrow and gives back today's cleanings that have not
 // started yet, so each owner's AI looks for a replacement at once. A cleaning whose time has come is not dropped this
 // way (Q-564): the guest is leaving, so the cleaner reports it through «Опаздываю» or «Есть проблема».
@@ -352,11 +360,13 @@ export async function sweepPlans(db:D1Database,at=epoch(),config:{PLATFORM_ADMIN
  }
  // Monday after 9:00: the owner's week under the autopilot.
  if(weekday(at)===0&&minuteOfDay(at)>=9*60){
-  const owners=await rows(db,`SELECT user_id FROM autopilot_plans WHERE role='owner' AND status IN ${LIVE} LIMIT 500`),week=at-7*DAY;
+  // A plan younger than the week has no week to report, and a week with nothing in it is not news (queue Q-592).
+  const owners=await rows(db,`SELECT user_id FROM autopilot_plans WHERE role='owner' AND status IN ${LIVE} AND started_at<=? LIMIT 500`,at-7*DAY);
   for(const o of owners){
    // The same seven days the owner sees in «Автопилот» (lib/autopilot-week.ts): the notice goes to Telegram as well.
    const w=await autopilotWeek(db,o.user_id,at,true);
-   const r=await notice(db,o.user_id,w.summary+' Подробнее: меню → Автопилот.','owner:autopilot-week:'+o.user_id+':'+isoDay(at),at).run();
+   if(!w.assigned&&!w.confirmed&&!w.decisions&&!w.arrivals)continue;
+   const r=await notice(db,o.user_id,w.summary+' Подробнее: строка «Автопилот» на главном экране.','owner:autopilot-week:'+o.user_id+':'+isoDay(at),at).run();
    if(r.meta.changes)result.reports++;
   }
  }
