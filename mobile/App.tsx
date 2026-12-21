@@ -270,11 +270,12 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
       <TextInput accessibilityLabel={t('Пароль')} style={au.big} placeholder={t('От 10 символов')} placeholderTextColor={C.lineStrong} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" maxLength={128} editable={!locked} autoFocus returnKeyType="go" onSubmitEditing={()=>{if(password&&!locked)login();}}/>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       {/* A new person types a number and any password: the error alone does not say an account is needed (Q-034). */}
-      {!!error&&<Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>}
       <Button title={t('Войти')} disabled={locked||!password} onPress={login}/>
       <Pressable accessibilityRole="button" disabled={locked} onPress={()=>go('forgot')} style={au.link}><Text style={au.linkText}>{t('Забыли пароль?')}</Text></Pressable>
+      {/* D-034 (Дулат 2026-12-21): one way in. The number goes on to the password; a new person creates the account from
+          here with the same number. The server still never says which numbers have an account (lib/native-auth.ts). */}
+      <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>
     </>}
-    <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Создать новый аккаунт')}</Text></Pressable>
   </View>;
   const title=mode==='register'?t('Регистрация'):forgot?t('Новый пароль'):t('С возвращением');
   // A new password goes the way sign-in goes: one question, large fields, the other ways as plain links.
