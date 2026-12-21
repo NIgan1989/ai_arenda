@@ -1,10 +1,10 @@
-import {t} from '../../../lib/i18n';
+import {t,plural} from '../../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {View,TextInput,Pressable,Text,Switch} from 'react-native';
 import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {s,C} from '../styles';
-import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,money,day,roleName,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,Toggle,money,day,roleName,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {Docs,IdentityDecide} from './AdminWork';
 import {usePlace,PlaceView,Blocking} from './Place';
@@ -15,9 +15,17 @@ type Nav={go:Go;back:()=>void};
 // A place in a list: its price in the words of its kind (lib/place-words.ts), the state of its check in one word.
 const placePrice=(p:Row)=>p.price_line||money(p.price);
 const checkWord=(status:unknown)=>status==='approved'?t('проверено'):status==='pending'?t('ждёт проверки'):status==='rejected'?t('отклонено'):'';
+// Three lines (board D-019): the title, the city once and the owner, the state of showing with a coloured dot, so a place
+// with a problem is seen without opening it.
+const placeState=(p:Row):{text:string;tone:'red'|'amber'|'green'|'grey'}=>p.restriction?{text:t('Владелец ограничен'),tone:'red'}:p.review_status==='pending'?{text:t('Ждёт проверки'),tone:'amber'}:!p.published?{text:t('Скрыт владельцем'),tone:'grey'}:!Number(p.has_location)?{text:t('Без точки на карте'),tone:'amber'}:{text:t('На карте')+(p.review_status==='approved'?' · '+t('проверено'):''),tone:'green'};
 export function PlaceLine({p,go}:{p:Row;go:Go}){
- return <Line icon="building" dot={p.restriction?'red':p.review_status==='pending'?'ink':!p.published?'grey':undefined} title={p.title} note={[!!Number(p.synthetic)&&t('Тестовый'),p.city,p.owner_name,!p.has_location&&t('без точки'),!p.published&&t('скрыто'),checkWord(p.review_status)].filter(Boolean).join(' · ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
+ const st=placeState(p);
+ return <Line icon="building" title={p.title} note={[p.city,p.owner_name].filter(Boolean).join(' · ')} status={{...st,text:[st.text,!!Number(p.synthetic)&&t('Тест'),p.review_status==='rejected'&&checkWord(p.review_status)].filter(Boolean).join(' · ')}} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
 }
+// A person in a list (board D-010): the role letters in a circle, a short count on the right.
+const roleLetters=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>x==='guest'?t('Г'):x==='owner'?t('В'):x==='cleaner'?t('И'):'').join('').slice(0,2)||'·';
+const shortCount=(u:Row)=>{const p=Number(u.property_count)||0,c=Number(u.assignment_count)||0,b=Number(u.booking_count)||0;
+ return p?p+' '+plural(p,['объект','объекта','объектов'],['place','places'],'нысан'):c?c+' '+plural(c,['уборка','уборки','уборок'],['cleaning','cleanings'],'тазалау'):b?b+' '+plural(b,['бронь','брони','броней'],['booking','bookings'],'брондау'):undefined;};
 const roles=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>t(roleName[x]||x)).join(', ');
 
 function Search({value,onChange,placeholder}:{value:string;onChange:(v:string)=>void;placeholder:string}){
@@ -49,13 +57,13 @@ export function Users({go}:Nav){
  const n:Row=d.data?.counts||{};
  const held:Row[]=r.data?.restrictions||[],heldIds=new Set(held.map(x=>x.user_id));
  return <View>
-  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Имя или контакт')}/>
+  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Имя, номер или город')}/>
   <Tabs value={role} onChange={v=>{setRole(v);setPage(0);}} items={[['',t('Все')],['guest',t('Гости')],['owner',t('Владельцы')],['cleaner',t('Исполнители')],['blocked',t('Ограничены'),held.length]]}/>
-  {!blocked&&<Tabs value={kind} onChange={v=>{setKind(v);setPage(0);}} items={[['real',t('Настоящие'),n.real],['test',t('Тестовые'),n.test],['',t('Вместе с тестовыми')]]}/>}
-  {!blocked&&kind==='real'&&!!d.data&&<Text style={[a.note,{marginBottom:8}]}>{t('Новых за сутки: {d} · за неделю: {w}',{d:n.realDay||0,w:n.realWeek||0})}</Text>}
+  {/* One strip of roles and a «Тестовые» switch instead of a second row of tabs (board D-010). */}
+  {!blocked&&<Toggle title={t('Тестовые')+(n.test!==undefined?' · '+n.test:'')} value={kind==='test'} onChange={v=>{setKind(v?'test':'real');setPage(0);}} note={kind!=='test'&&d.data?t('Новых: сутки {d} · неделя {w}',{d:n.realDay||0,w:n.realWeek||0}):undefined}/>}
   {blocked?<Group>{held.length?held.map(x=><Line key={x.user_id} icon="lock" dot="red" title={x.name||t('Участник')} note={x.reason} value={x.kind==='blocked'?t('заблокирован'):t('пауза')} onPress={()=>go({id:'user',title:'Участник',param:{id:x.user_id,name:x.name}})}/>):<Line title={t('Ограничений нет')}/>}</Group>
   :!d.data?<Loading error={d.error}/>:<>
-   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{(d.data.users||[]).length?(d.data.users as Row[]).map(u=><Line key={u.id} icon="user" dot={heldIds.has(u.id)?'red':undefined} title={u.name||t('Участник')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),u.city].filter(Boolean).join(' · ')} value={u.property_count?t('жильё: {n}',{n:u.property_count}):u.assignment_count?t('уборок: {n}',{n:u.assignment_count}):u.booking_count?t('броней: {n}',{n:u.booking_count}):undefined} onPress={()=>go({id:'user',title:'Участник',param:u})}/>):<Empty text={t('Никого не нашли')}/>}</Group>
+   <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{(d.data.users||[]).length?(d.data.users as Row[]).map(u=><Line key={u.id} badge={roleLetters(u.roles)} dot={heldIds.has(u.id)?'red':undefined} title={u.name||t('Участник')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),u.city].filter(Boolean).join(' · ')} value={shortCount(u)} onPress={()=>go({id:'user',title:'Участник',param:u})}/>):<Empty text={t('Никого не нашли')}/>}</Group>
    <Pages page={page} total={d.data.total||0} limit={d.data.limit||25} onPage={setPage}/>
   </>}
  </View>;
@@ -89,14 +97,15 @@ export function User({user:u,go,back}:{user:Row}&Nav){
 
 type PlaceTab='all'|'waiting'|'check'|'nomap'|'hidden';
 export function Properties({go}:Nav){
- const [search,setSearch]=useState(''),[page,setPage]=useState(0),[tab,setTab]=useState<PlaceTab>('all');
+ const [search,setSearch]=useState(''),[page,setPage]=useState(0),[tab,setTab]=useState<PlaceTab>('all'),[test,setTest]=useState(false);
  // The server counts each tab over the whole base and sends the places waiting for a check first (audit 2026-12-02).
- const d=useAdmin('properties?'+new URLSearchParams({search,page:String(page),filter:tab}).toString());
+ const d=useAdmin('properties?'+new URLSearchParams({search,page:String(page),filter:tab,kind:test?'test':'real'}).toString());
  const items:Row[]=d.data?.items||[],c:Row=d.data?.counts||{};
  const empty:Record<PlaceTab,string>={all:t('Ничего не нашли'),waiting:t('Заявок на проверку нет'),check:t('Все объекты проверены'),nomap:t('У всех объектов есть точка'),hidden:t('Скрытых нет')};
  return <View>
-  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, адрес, город или владелец')}/>
-  <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['waiting',t('Ждут проверки'),c.waiting],['check',t('Без проверки'),c.check],['nomap',t('Без точки'),c.nomap],['hidden',t('Скрыты'),c.hidden]]}/>
+  <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, город, владелец')}/>
+  <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['nomap',t('Без точки'),c.nomap],['waiting',t('Ждут'),c.waiting],['hidden',t('Скрыты'),c.hidden],['check',t('Без проверки'),c.check]]}/>
+  <Toggle title={t('Тестовые')} value={test} onChange={v=>{setTest(v);setPage(0);}}/>
   {!d.data?<Loading error={d.error}/>:<>
    <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{items.length?items.map(p=><PlaceLine key={p.id} p={p} go={go}/>):<Empty text={empty[tab]}/>}</Group>
    <Pages page={page} total={d.data.total||0} limit={d.data.limit||25} onPage={setPage}/>
