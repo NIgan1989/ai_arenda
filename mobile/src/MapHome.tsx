@@ -305,7 +305,12 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const stayOf=(property:Row):MapStay=>({mode:tariffOf(draft,property),start:draft.start,end:draft.end,guests:draft.guests,...(draft.occasion?{occasion:draft.occasion}:{})});
  // The owner's reliability found by the search goes with it: the page says it too, as the short card did.
  // A card of many alike may show a free room while the first one is taken: its page is the page of the first (lead).
- const openFlat=(property:Row)=>onIntent('property:'+(property.lead||property.id),{...stayOf(property),...(Number(property.estimate?.amount)>0?{amount:Number(property.estimate.amount)}:{}),...(property.host?{host:property.host}:{})});
+ // Q-602: the card of a home the guest already asked for or booked opens that booking, not the page with «Забронировать».
+ const openFlat=(property:Row)=>{const own=heldRows.find((b:Row)=>String(b.property_id)===String(property.id)||String(b.property_id)===String(property.lead||''));if(own){onOpenProcess('booking',String(own.id));return;}openListing(property);};
+ // Q-603: a home opened from «Избранное» or the list carries no owner's rating: it is taken from the same home elsewhere
+ // in what the guest already has, so the owner reads the same on every way in.
+ const hostFor=(property:Row)=>property.host||[...(mapData?.properties||[]),...(data.properties||[])].find((x:Row)=>x.id===property.id&&x.host)?.host;
+ const openListing=(property:Row)=>onIntent('property:'+(property.lead||property.id),{...stayOf(property),...(Number(property.estimate?.amount)>0?{amount:Number(property.estimate.amount)}:{}),...(hostFor(property)?{host:hostFor(property)}:{})});
  // What narrows a search beyond the place, the time and the guests. An empty result offers to drop these and look again.
  const narrowed=!!(draft.district||draft.maxPrice||draft.features.length||draft.priority!=='balanced'||draft.near||(categoryOf(draft)!=='stay'?draft.kinds.length<allKinds(categoryOf(draft)).length:draft.kinds.length)||draft.rooms||draft.now);
  const retry=(next:GuestDraft)=>{setHint(null);setError('');setDraft(next);setPreview(null);void find(next);};
@@ -787,12 +792,13 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   :null;
  // A place with no point is not shown to guests, published or still waiting for its check (Q-589): the check itself asks
  // for the point, so the row is there before the approval too. A refused check is a row of its own (Q-590).
- const unpinned=mapData?.properties?flats.find(f=>!f.demo_owner&&f.review_refused==null&&!pointOf(placeOf(f))):undefined;
+ // Q-608: a refused object without a pin keeps «Поставьте метку»: the administrator usually asks for the pin itself.
+ const unpinned=mapData?.properties?flats.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
  const setup=flats.length>0?<ReadyLine payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
- const placeStep=!live.length&&!unready?(refusedFlat?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
+ const placeStep=!live.length&&!unready?(refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
   :unpinned&&onEdit?<DayLine border={false} icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} onPress={()=>onEdit(String(unpinned.id),'place')}/>:null):null;
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');

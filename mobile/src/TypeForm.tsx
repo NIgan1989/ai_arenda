@@ -10,7 +10,7 @@ import {T} from './tokens';
 import {Stepper} from './SheetParts';
 import {VenueHoursRows} from './VenueHours';
 import {amenities,categoryAmenities,checkinMethods,isAuto,isBath,kindCategory,unitKinds,unitWords} from '../../lib/listings';
-import {formKind,MAX_HALLS,MAX_ROOM_TYPES,MAX_UNITS,type FormExtras} from '../../lib/listing-forms';
+import {cleaningGuessed,formKind,MAX_HALLS,MAX_ROOM_TYPES,MAX_UNITS,type FormExtras} from '../../lib/listing-forms';
 import {MAX_SERVICES} from '../../lib/venue-services';
 import type {ListingDraft} from '../../lib/listing-draft';
 const R=T.radius,H=T.control;
@@ -42,7 +42,7 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
  // Who cleans after the guests: an executor of the service for a fee, or the place's own people.
  const cleaning=sec('cleaning',form==='rooms'||form==='stay'?t('Уборка'):t('Уборка и персонал'),<>
   <View style={f.chips} accessibilityRole="radiogroup">{chip('service',t('Исполнитель сервиса'),!d.ownStaff,()=>patch({ownStaff:false}),true)}{chip('own',t('Свой персонал'),d.ownStaff,()=>patch({ownStaff:true}),true)}</View>
-  {!d.ownStaff?<View style={f.grid}>{num('cleaningFee',t('Уборка после гостя, ₸'),1000000)}</View>:<Text style={f.hint}>{t('Сервис не ищет исполнителей: после гостей готовят ваши люди.')}</Text>}
+  {!d.ownStaff?<><View style={f.grid}>{num('cleaningFee',t('Уборка после гостя, ₸'),1000000)}</View>{cleaningGuessed(d)&&<Text style={f.hint}>{t('Проверьте: цена по сетке сервиса для {n} комн.',{n:d.rooms||1})}</Text>}</>:<Text style={f.hint}>{t('Сервис не ищет исполнителей: после гостей готовят ваши люди.')}</Text>}
  </>,guessed('ownStaff'));
  const hours=x.hours?<View key="hours" style={f.sec}><VenueHoursRows kind={d.type} value={x.hours} busy={false} cleaningMinutes={d.cleaningMinutes} onChange={v=>onExtras({hours:v})}/></View>:null;
  const entry=sec('entry',t('Заезд и ключи'),<>

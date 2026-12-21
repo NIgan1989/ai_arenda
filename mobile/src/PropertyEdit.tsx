@@ -81,7 +81,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]);}
   catch(e:any){const message=e?.message||t('Не удалось сохранить.');errorRu.current=String(e?.ru||message);
    // Publishing waits for the administrator: the place is sent for review instead of failing, and is shown once approved.
-   if(what==='publish'&&next.published&&onReview&&needsReview(errorRu.current)){try{const kept={...next,published:false};if(held){const fresh=await onSave(editRequest(kept,p));setP(fresh||p);const b=fresh?editBody(fresh):kept;setBase(b);setDraft(b);}await onReview(reviewRequest({id:p.id,title:next.title,city:next.city,address:next.address}));if(call&&p.id){try{const now=await call('map/spot',{propertyId:p.id});setP((o:Row)=>({...o,mapped:!!now.saved}));}catch{}}setSent(true);setHeld(false);setDone('');setError('');setOpen(null);return;}catch(r:any){setError(r?.message||message);setHeld(true);setOpen(null);return;}}
+   if(what==='publish'&&next.published&&onReview&&needsReview(errorRu.current)){try{const kept={...next,published:false};if(held){const fresh=await onSave(editRequest(kept,p));setP(fresh||p);const b=fresh?editBody(fresh):kept;setBase(b);setDraft(b);}await onReview(reviewRequest({id:p.id,title:next.title,city:next.city,address:next.address}));if(call&&p.id){try{const now=await call('map/spot',{propertyId:p.id});setP((o:Row)=>({...o,mapped:!!now.saved}));}catch{}}setSent(true);setHeld(false);setDone(t('Отправлено на проверку. Объявление покажется гостям само после одобрения администратора.'));setError('');setOpen(null);return;}catch(r:any){setError(r?.message||message);setHeld(true);setOpen(null);return;}}
    setError(message);setHeld(true);if(!stay)setOpen(null);}finally{setBusy(false);}
  }
  // The photos are saved by themselves once the uploads are done: a new set is tried once, so a refusal is not repeated.
@@ -281,7 +281,8 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>
   </View>:undefined}>
   <View>
-   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} dot={status.dot} value={base.published} disabled={busy||(sent&&!base.published)} onChange={v=>void commit({...(held?draft:base),published:v},'publish')} last/>
+   {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}
+   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(sent&&!base.published)} onChange={v=>{if(sent&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
   </View>
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}

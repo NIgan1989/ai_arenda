@@ -17,8 +17,9 @@ export type PinChain={states:ChainState[];progress?:number};
 const SOON=3*3600,HOT=3600;
 export function leftShort(seconds:number){
  if(!(seconds>0)||seconds>SOON)return '';
- const m=Math.max(1,Math.round(seconds/60));
- return m<60?tr('{m} мин',{m}):tr('{h} ч',{h:String(Math.round(m/30)/2).replace('.',',')});
+ // Q-610: whole minutes left, as the ring of the feed counts them (time-left.ts): the pin and the row never differ by one.
+ const m=Math.max(1,Math.round(seconds/60)),whole=Math.max(1,Math.floor(seconds/60));
+ return whole<60?tr('{m} мин',{m:whole}):m<60?tr('{m} мин',{m}):tr('{h} ч',{h:String(Math.round(m/30)/2).replace('.',',')});
 }
 
 // The next arrival at the place: a confirmed booking nobody has checked into yet. A cleaning must be accepted before it.

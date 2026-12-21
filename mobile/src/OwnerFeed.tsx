@@ -26,7 +26,7 @@ export type FeedItem={
 function Face({item,onPress,onMain}:{item:FeedItem;onPress?:()=>void;onMain?:(item:FeedItem)=>void}){
  const [ring,ink]=TONE[item.tone];
  return <Pressable accessibilityRole="button" accessibilityLabel={[item.title,item.line,item.meta].filter(Boolean).join('. ')} onPress={onPress} style={({pressed})=>[f.row,pressed&&f.dim]}>
-  <View style={[f.badge,{borderColor:ring},(item.tone==='wait'||item.tone==='alert')&&f.badgeStrong]}><Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{item.badge}</Text></View>
+  <View style={[f.badge,{borderColor:ring},(item.tone==='wait'||item.tone==='alert')&&f.badgeStrong]}>{badgeParts(item.badge)?<View style={f.badgeTwo}><Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{badgeParts(item.badge)![0]}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[f.badgeUnit,{color:ink}]}>{badgeParts(item.badge)![1]}</Text></View>:<Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{item.badge}</Text>}</View>
   <View style={f.words}><Text numberOfLines={1} style={f.title}>{item.title}</Text>{!!item.line&&<Text numberOfLines={1} style={f.line}>{item.line}</Text>}</View>
   {/* One thing, one row, one button (D-005): the main step is a button in the row; a pull to the right still does it. */}
   {item.main&&onMain?<Pressable accessibilityRole="button" accessibilityLabel={item.main.label+': '+item.title} hitSlop={6} onPress={()=>onMain(item)} style={({pressed})=>[f.act,(item.tone==='wait'||item.tone==='alert')&&f.actDark,pressed&&f.dim]}><Text numberOfLines={1} style={[f.actText,(item.tone==='wait'||item.tone==='alert')&&f.actTextDark]}>{item.main.label}</Text></Pressable>
@@ -44,6 +44,8 @@ export function useDeferred(){
  return {held,hold,undo};
 }
 
+// Q-610: «14 мин» does not fit the ring in one line: the number above, the unit small under it («1 ч 5 мин» stays one line).
+const badgeParts=(badge:string)=>{const m=/^(\d+)\s(\S+)$/.exec(badge);return m?[m[1],m[2]] as [string,string]:null;};
 export function FeedHead({title}:{title:string}){return <Text accessibilityRole="header" style={f.head}>{title}</Text>;}
 
 export function FeedRow({item,open,onOpen,onMain}:{item:FeedItem;open:string;onOpen:(id:string)=>void;onMain?:(item:FeedItem)=>void}){
@@ -59,7 +61,7 @@ export function UndoBar({said,onUndo}:{said:string;onUndo:()=>void}){
 const f=StyleSheet.create({
  wrap:{marginHorizontal:-16,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingHorizontal:16,paddingVertical:8,backgroundColor:C.surface},dim:{opacity:.6},
- badge:{width:44,height:44,borderRadius:24,borderWidth:1,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},badgeStrong:{borderWidth:2},badgeText:{...type.caption,fontWeight:'700'},
+ badge:{width:44,height:44,borderRadius:24,borderWidth:1,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},badgeStrong:{borderWidth:2},badgeText:{...type.caption,fontWeight:'700'},badgeTwo:{alignItems:'center'},badgeUnit:{...type.caption},
  act:{minHeight:36,paddingHorizontal:12,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center',backgroundColor:C.surface},actDark:{backgroundColor:C.ink,borderColor:C.ink},actText:{...type.label,color:C.ink,fontWeight:'600'},actTextDark:{color:C.surface},
  words:{flex:1,minWidth:0,gap:2},title:{...type.body,color:C.ink,fontWeight:'600'},line:{...type.caption,color:C.muted},
  meta:{...type.caption,color:C.muted,fontWeight:'600'},

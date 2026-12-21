@@ -48,7 +48,7 @@ test('autopilot journey: booking, direct payment, check-in, chat, checkout, clea
   // Arrival day. The guest arrives before paying: they are asked to transfer to the owner, the owner to check the bank.
   move(id,job.id,-(86400+600));
   await f.guest.bookingAction(id,{action:'report_checkin'});await tick();
-  assert.match(notice('guest','guest:administrator-checkin-pay:'+id),/Переведите владельцу оплату по реквизитам из карточки брони и нажмите «Я оплатил»/);
+  assert.match(notice('guest','guest:administrator-checkin-pay:'+id),/Переведите владельцу оплату по реквизитам из карточки брони и проведите «Я оплатил»/);
   assert.match(notice('owner','owner:administrator-checkin-payment:'+id),/Проверьте поступление в банке и подтвердите в брони/);
   await f.guest.bookingAction(id,{action:'report_paid'});assert.match(notice('owner','owner:paid-reported:'+id+':%'),/Гость сообщил, что перевёл вам 20\s000 ₸/);
   await f.owner.bookingAction(id,{action:'received'});

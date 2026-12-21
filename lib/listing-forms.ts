@@ -7,6 +7,7 @@ import {isAuto,isBanquet,isHourlyVenue,isVenue,kindCategory,roomKinds,unitKinds}
 import {SERVICE_STARTERS,type VenueService} from './venue-services';
 import {venueHours,hhmm} from './venue-hours';
 import {draftListingBody,draftTitle,type ListingDraft} from './listing-draft';
+import {homePrice} from './home-cleaning';
 type Row=Record<string,any>;
 
 /** The forms: a home, a place sold by the room, a bath, a hall, a place taken by the hour, a car place. */
@@ -73,6 +74,13 @@ export function unitsFromText(text:string,type:string):number{
 }
 
 /** What still has to be filled, in the order of the form: step 1 is the kind's form, step 2 the address. */
+/** Q-609: a story rarely names the price of the cleaning after a guest. With the service's executor chosen, the field is
+ * filled from the service's own grid by rooms (lib/home-cleaning.ts) and left unconfirmed: the form marks it «Проверьте». */
+export function withCleaningGuess(d:ListingDraft):ListingDraft{
+ if(d.ownStaff||d.cleaningFee>=100||d.known.includes('cleaningFee'))return d;
+ return {...d,cleaningFee:homePrice({rooms:d.rooms||1})};
+}
+export const cleaningGuessed=(d:ListingDraft)=>!d.ownStaff&&d.cleaningFee>=100&&!d.known.includes('cleaningFee');
 export function missingFields(d:ListingDraft,x:FormExtras):{step:1|2;label:string}[]{
  const out:{step:1|2;label:string}[]=[],form=formKind(d.type);
  if(form==='rooms'){

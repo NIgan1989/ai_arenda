@@ -28,14 +28,16 @@ const quartile = (sorted: number[], q: number) => sorted[Math.min(sorted.length 
 /** The count of an answer found for countDraft(draft): a matching search returns every match (lib/service.ts publicSearch). */
 export function formCount(draft: GuestDraft, properties: Row[]): FormCount {
   const classes: Record<string, number> = {};
-  for (const p of properties) if (p.stay_class) classes[p.stay_class] = (classes[p.stay_class] || 0) + 1;
   const asked = draft.classes || [];
   // The price of one day (hour, guest) of the places found; the price the guest chose is applied here, as the server
   // does (smart-matching.ts rankMatches compares the whole stay, which is the price of one day times the days).
   const per = categoryOf(draft) === 'banquet' ? Math.max(1, draft.guests) : Math.max(1, draftUnits(draft));
   const each = (p: Row) => Number(p.estimate?.amount) / per;
   const whole = draft.perUnit ? 1 : per, top = Number(draft.maxPrice) / whole || Infinity, bottom = Number(draft.minPrice) / whole || 0;
-  const total = properties.filter(p => (!asked.length || asked.includes(p.stay_class)) && (!Number.isFinite(top) || each(p) <= top) && each(p) >= bottom).length;
+  const priced = (p: Row) => (!Number.isFinite(top) || each(p) <= top) && each(p) >= bottom;
+  // Q-604: the number by each class counts what «Показать» would find with that class: the price applies to it too.
+  for (const p of properties) if (p.stay_class && priced(p)) classes[p.stay_class] = (classes[p.stay_class] || 0) + 1;
+  const total = properties.filter(p => (!asked.length || asked.includes(p.stay_class)) && priced(p)).length;
   const prices = properties.map(each).filter(v => v > 0).sort((a, b) => a - b);
   const enough = prices.length >= 5;
   const min = prices.length ? Math.floor(prices[0]) : null, max = prices.length ? Math.ceil(prices[prices.length - 1]) : null;

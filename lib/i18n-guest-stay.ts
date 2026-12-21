@@ -13,7 +13,7 @@ export const GUEST_STAY:Words={
  'Предоплата {percent}% после подтверждения, остаток на месте.':['Растаудан кейін {percent}% алдын ала төлем, қалғаны орнында.','{percent}% prepayment after confirmation, the rest on site.'],
  'Пока владелец не подтвердил, платить не нужно.':['Иесі растағанша төлеудің қажеті жоқ.','No need to pay until the owner confirms.'],
  'Платите на месте: номер Kaspi владельца откроется здесь за 15 минут до заезда.':['Орнында төлейсіз: иесінің Kaspi нөмірі кіруге 15 минут қалғанда осында ашылады.','Pay on site: the owner\'s Kaspi number opens here 15 minutes before arrival.'],
- 'Переведите владельцу в Kaspi по номеру из этой карточки и нажмите «Я оплатил».':['Осы карточкадағы нөмір бойынша иесіне Kaspi-ге аударып, «төледім» деп сырғытыңыз.','Transfer to the owner in Kaspi by the number in this card and press «I paid».'],
+ 'Переведите владельцу в Kaspi по номеру из этой карточки и проведите «Я оплатил».':['Осы карточкадағы нөмір бойынша иесіне Kaspi-ге аударып, «төледім» деп сырғытыңыз.','Transfer to the owner in Kaspi by the number in this card and swipe «I paid».'],
  'Карту привязывать не нужно.':['Картаны байлаудың қажеті жоқ.','No need to link a card.'],
  'Владелец отвечает в течение 15 минут. Без ответа заявка отменится сама.':['Иесі 15 минут ішінде жауап береді. Жауап болмаса, өтінім өзі тоқтатылады.','The owner answers within 15 minutes. Without an answer the request is cancelled by itself.'],
  'Ключи в «Как заселиться» ниже.':['Кілттер төмендегі «Қалай орналасуға болады» бөлімінде.','The keys are in «How to check in» below.'],

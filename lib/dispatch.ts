@@ -159,7 +159,8 @@ export async function coordinateDispatch(service:RentalService){
    ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?)",uuid(),worker.id,workerText,'cleaner:offer:'+id,0,at,id)]),
    // The owner sees whom the cleaning went to first and why. With the cleaner's autopilot the «yes» comes at once and
    // tells the owner itself (Q-563: two notices for one cleaning), so the offer is told only if that does not happen.
-   ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id)])
+   // Q-613: a new version of the same cleaning offered again to the same cleaner within the hour is not told twice.
+   ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=? AND o.worker_id=? AND o.id<>? AND o.created_at>?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id,job.id,worker.id,id,at-3600)])
   ]);offered+=Number(results[0].meta.changes>0);
   if(auto&&results[0].meta.changes)await autopilotAccept(service,id,worker.id,job,workerText,at,ownerText);
  }

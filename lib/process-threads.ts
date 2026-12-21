@@ -295,7 +295,7 @@ export function tripThread(b: Row, now: number, paymentMode?: string): ProcessTh
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: 'owner', at: b.created_at, note: confirmed ? tr('Бронь подтверждена') : tr('Ждём ответа владельца') },
     { key: 'pay', label: tr('Оплата'), by: owed ? 'you' : 'owner',
-      note: paid && !depositDue ? tr('Оплата подтверждена') : later ? tr('Платите на месте: номер Kaspi откроется за 15 минут до {arriveGen}',{arriveGen:w.arriveGen}) : canPay ? (left > 0 && depositDue ? tr('Переведите владельцу оплату и депозит и нажмите «Я оплатил»') : left > 0 ? tr('Переведите оплату владельцу и нажмите «Я оплатил»') : tr('Переведите депозит владельцу, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) : tr('Владелец проверяет перевод и подтвердит') },
+      note: paid && !depositDue ? tr('Оплата подтверждена') : later ? tr('Платите на месте: номер Kaspi откроется за 15 минут до {arriveGen}',{arriveGen:w.arriveGen}) : canPay ? (left > 0 && depositDue ? tr('Переведите владельцу оплату и депозит и проведите «Я оплатил»') : left > 0 ? tr('Переведите оплату владельцу и проведите «Я оплатил»') : tr('Переведите депозит владельцу, он вернётся {afterLeave}',{afterLeave:w.afterLeave})) : tr('Владелец проверяет перевод и подтвердит') },
     { key: 'checkin', label: w.arrive, by: 'you', at: b.start,
       note: inside ? w.youIn : over ? tr('Срок брони закончился') : terms.checkin_reported_at ? (paid && !depositDue ? tr('Ждём, когда владелец отметит готовность') : tr('Ждём, когда владелец увидит перевод')) : labelAt(w.arrive, b.start, now) },
     { key: 'stay', label: w.stay, by: 'you', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined, note: w.youInside },
