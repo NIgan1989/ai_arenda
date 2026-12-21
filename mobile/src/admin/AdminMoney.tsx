@@ -24,10 +24,11 @@ function Confirm({text,label,busy,onConfirm,onCancel}:{text:string;label:string;
 const chargeWhy:Row={week:'Еженедельное',now:'Оплатить сейчас'};
 const chargeState:Row={unknown:'Нет ответа банка',started:'Нет ответа банка',held:'Ждёт участника',failed:'Не прошло'};
 const phases:Row={off:'Плата выключена',scheduled:'Плата начнётся',active:'Плата идёт'};
+const periodName=(p:'7'|'30'|'month')=>p==='7'?t('За 7 дней'):p==='month'?t('За месяц'):t('За 30 дней');
 export function Revenue(_:Nav){
- const d=useAdmin('billing'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null),[notTaken,setNotTaken]=useState(false),[limits,setLimits]=useState(false);
+ const d=useAdmin('billing'),[period,setPeriod]=useState<'7'|'30'|'month'>('30'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null),[notTaken,setNotTaken]=useState(false),[limits,setLimits]=useState(false);
  if(!d.data)return <Loading error={d.error}/>;
- const b=d.data,st=b.settings||{},l=b.last30||{},ch=b.charges||{},cl=b.cleaners||{},plans=b.plans?.settings||{};
+ const b=d.data,st=b.settings||{},l=(period==='7'?b.last7:period==='month'?b.thisMonth:b.last30)||b.last30||{},ch=b.charges||{},cl=b.cleaners||{},plans=b.plans?.settings||{};
  const owners:Row[]=b.owners||[],due:Row[]=cl.due||[],open:Row[]=ch.open||[];
  const ask=(text:string,label:string,route:string,body:Row)=>setPending({text,label,route,body});
  const run=async()=>{if(!pending)return;const p=pending;if(await d.save(p.route,p.body))setPending(null);};
@@ -50,10 +51,11 @@ export function Revenue(_:Nav){
  </View>;
  return <View>
   {/* Board D-020: the three figures in one frame (Stripe «Today»), the steps of «Условия» as rows, not centred links. */}
-  <View accessible accessibilityLabel={t('За 30 дней: комиссия {a}, оборот {b}, заселений {c}',{a:money(l.projected),b:money(l.turnover),c:l.bookings||0})} style={m.trio}>
+  <Tabs value={period} onChange={setPeriod} items={[['7',t('7 дней')],['30',t('30 дней')],['month',t('Месяц')]]}/>
+  <View accessible accessibilityLabel={t('{p}: комиссия {a}, оборот {b}, заселений {c}',{p:periodName(period),a:money(l.projected),b:money(l.turnover),c:l.bookings||0})} style={m.trio}>
    {([[t('Комиссия'),money(l.projected)],[t('Оборот'),money(l.turnover)],[t('Заселений'),String(l.bookings||0)]] as [string,string][]).map(([k,v],i)=><View key={k} style={[m.cell,i>0&&m.cellLine]}><Text numberOfLines={1} style={a.note}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={m.cellValue}>{v}</Text></View>)}
   </View>
-  <Text style={[a.note,{marginTop:8}]}>{t('За 30 дней · списано с карт {v}',{v:money(l.charged)})}</Text>
+  <Text style={[a.note,{marginTop:8}]}>{t('{p} · списано с карт {v}',{p:periodName(period),v:money(l.charged)})}</Text>
   <Group title={t('Условия')}>
    <Line icon="zap" title={t('Плата с участников')} note={t(phases[b.phase]||'Плата')+(b.phase==='scheduled'?' · '+day(st.starts_at):b.phase==='active'?' · '+t('с {v}',{v:day(st.starts_at)}):'')} dot={b.phase==='active'?'ink':'grey'} value={st.enabled?t('Выключить'):t('Включить')} onPress={()=>st.enabled?ask(t('Плата выключится для всех владельцев'),t('Проведите, чтобы выключить'),'billing/settings',body(initial,false)):ask(t('Владельцы начнут платить {v} с заселения',{v:percent(st.rate_bp)}),t('Проведите, чтобы включить плату'),'billing/settings',body(initial,true))}/>
    <Line icon="wallet" title={t('С заселения')} value={percent(st.rate_bp)+(st.max_fee?' · '+t('до {v}',{v:money(st.max_fee)}):'')} onPress={()=>setEditing(true)}/>

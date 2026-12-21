@@ -87,3 +87,17 @@ test('terms text says the service is free until billing starts',()=>{
  assert.match(pairTermsText({rate:1000,pairRate:500,cap:2000,active:false}),/^Сейчас сервис бесплатный/);
  assert.match(pairTermsText({rate:1000,pairRate:500,cap:2000,active:true}),/5% вместо 10%, не больше 2\s000 ₸ в месяц/);
 });
+
+// D-032 (2026-12-21): the owner finds a cleaner by the whole number; a part of it, a guest or too many looks find nobody.
+test('find a cleaner by the whole number: a name only, never a guest, twenty looks a day',async()=>{
+ const f=await fixture(),{findRegular}=await load('regular-cleaner');try{
+  f.db.raw.prepare("INSERT OR REPLACE INTO auth_accounts(id,phone,name,password_hash,recovery_hash,created_at) VALUES ('cleaner','+77001112233','C','x','y',?)").run(now());
+  f.db.raw.prepare("INSERT OR REPLACE INTO auth_accounts(id,phone,name,password_hash,recovery_hash,created_at) VALUES ('guest','+77004445566','G','x','y',?)").run(now());
+  const r=await findRegular(f.owner,{propertyId:f.property,phone:'8 700 111 22 33'});
+  assert.equal(r.cleaner.id,'cleaner');assert.equal(r.cleaner.phone,undefined,'the number is not sent back');
+  assert.equal((await findRegular(f.owner,{propertyId:f.property,phone:'+77004445566'})).cleaner,null,'a guest is not a cleaner');
+  await assert.rejects(findRegular(f.owner,{propertyId:f.property,phone:'700111'}),/полностью/);
+  for(let i=0;i<18;i++)await findRegular(f.owner,{propertyId:f.property,phone:'+77009999999'});
+  await assert.rejects(findRegular(f.owner,{propertyId:f.property,phone:'+77001112233'}),e=>e.status===429);
+ }finally{f.db.close();}
+});

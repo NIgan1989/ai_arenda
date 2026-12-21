@@ -3,6 +3,7 @@ import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,type Row} from './operation-core';
 import {stayedSql} from './stay-result';
 import {cleanerStats,rankCleaners} from './cleaner-match';
+import {phoneDigits,digitsSql} from './phone-search';
 
 // «Моя уборщица»: an owner and a cleaner who work together keep doing it through the service, because the
 // service makes it easier than a messenger: her cleanings come to her by themselves, her pay is reserved in
@@ -68,6 +69,23 @@ export async function regularState(service:RentalService,propertyId:string){
   guarantee:{available,fee,covered:fee>0?Math.floor(Math.max(0,available)/fee):0},
   terms:{...terms,text:pairTermsText(terms),monthCommission:Number(month?.paid||0)},
  };
+}
+
+// D-032 (Дулат 2026-12-21: «доработай»): the owner finds a cleaner they know by the full number. Only a whole number
+// matches (no part of it), only a participant with the cleaner role, a test participant only for a test owner; the
+// answer is a name, never the number, and each look is in the audit.
+export async function findRegular(service:RentalService,body:Row){
+ await service.requireRole('owner');const p=await ownFlat(service,required(body.propertyId,'Жильё',100)),digits=phoneDigits(String(body.phone||''));
+ if(digits.length!==11)throw new DomainError('Введите номер полностью: +7 и 10 цифр.');
+ // Twenty looks a day: a number is checked, not guessed.
+ const looks=await one(service.db,"SELECT COUNT(*) n FROM audit_events WHERE actor_id=? AND created_at>? AND instr(action,'regular_cleaner.searched')>0",service.userId,epoch()-86400);
+ if(Number(looks?.n)>=20)throw new DomainError('Поиск по номеру доступен 20 раз в сутки. Попробуйте завтра.',429);
+ const me=await one(service.db,'SELECT COALESCE(synthetic,0) synthetic FROM profiles WHERE id=?',service.userId);
+ const c=await one(service.db,`SELECT c.id,c.name FROM auth_accounts a JOIN profiles c ON c.id=a.id WHERE ${digitsSql('a.phone')}=? AND c.id<>? AND EXISTS(SELECT 1 FROM json_each(c.roles) WHERE value='cleaner') AND (COALESCE(c.synthetic,0)=0 OR ?=1) LIMIT 1`,digits,service.userId,Number(me?.synthetic)||0);
+ await service.audit(p.id,JSON.stringify({action:'regular_cleaner.searched',found:!!c})).run();
+ if(!c)return {cleaner:null,message:'Исполнителя с таким номером нет. Попросите его зарегистрироваться как исполнитель уборки.'};
+ const done=await one(service.db,"SELECT COUNT(*) n FROM cleaning_jobs WHERE assigned_to=? AND status='completed'",c.id);
+ return {cleaner:{id:c.id,name:c.name,completed:Number(done?.n)||0}};
 }
 
 export async function pinRegular(service:RentalService,body:Row){

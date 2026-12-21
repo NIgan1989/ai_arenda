@@ -5,6 +5,7 @@ import {menuIcons,type MenuIcon} from './AccountRows';
 import {JOB_PROBLEMS} from './JobProblem';
 import {SwipeConfirm} from './SwipeConfirm';
 import {SheetPane} from './PopSheet';
+import {JobPhotos} from './JobPhotos';
 import {money} from './model';
 import {s,C} from './styles';
 
@@ -14,25 +15,26 @@ import {s,C} from './styles';
 // «Есть проблема»: what happened, to the other side of the booking or the cleaning; the AI administrator follows the answer.
 // preset: the start of the text (a quick problem that still needs words, Q-321); choices: the cleaner's quick list before
 // the start too, a tap puts its text in the field (Q-323). A prefix alone is not a message.
-export function IssueForm({lead,busy,onSubmit,preset='',choices=false}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean}){
- const [text,setText]=useState(preset);
- if(choices)return <IssueChoices lead={lead} busy={busy} onSubmit={onSubmit} preset={preset}/>;
+export function IssueForm({lead,busy,onSubmit,preset='',choices=false,photoJob=''}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean;photoJob?:string}){
+ const [text,setText]=useState(preset),[shots,setShots]=useState(0);
+ if(choices)return <IssueChoices lead={lead} busy={busy} onSubmit={onSubmit} preset={preset} photoJob={photoJob}/>;
  const own=text.trim(),bare=JOB_PROBLEMS.some(p=>p.ask&&own===p.issue.trim());
- return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit(own)}/>}>
+ return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit((own+(shots?' '+t('Фото: {n}, в отчёте уборки.',{n:shots}):'')).slice(0,1500))}/>}>
   <Text style={s.text}>{lead}</Text>
   <TextInput accessibilityLabel={t('Что случилось?')} placeholder={t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
+  {!!photoJob&&<JobPhotos jobId={photoJob} phase="damage" role="cleaner" title={t('Фото, если есть')} disabled={busy} limit={3} onCount={setShots}/>}
  </SheetPane>;
 }
 // D-018: the reasons as a list with line icons and a round mark (Dott, DoorDash), «Другое» last, one field for the
 // details, who sees it over the swipe. A reason that needs words (damage) waits for them.
-function IssueChoices({lead,busy,onSubmit,preset}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset:string}){
+function IssueChoices({lead,busy,onSubmit,preset,photoJob}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset:string;photoJob:string}){
  const start=JOB_PROBLEMS.find(p=>preset&&p.issue===preset)?.key||(preset?'other':'');
- const [pick,setPick]=useState(start),[details,setDetails]=useState(start==='other'?preset:'');
+ const [pick,setPick]=useState(start),[details,setDetails]=useState(start==='other'?preset:''),[shots,setShots]=useState(0);
  const item=JOB_PROBLEMS.find(p=>p.key===pick),more=details.trim();
  const issue=item?(item.ask?item.issue+more:[item.issue,more].filter(Boolean).join(' ')):more;
  const ready=!!pick&&issue.trim().length>=3&&!(item?.ask&&!more)&&!(pick==='other'&&!more);
  const rows:[string,string,MenuIcon][]=[...JOB_PROBLEMS.map(p=>[p.key,t(p.title),p.icon] as [string,string,MenuIcon]),['other',t('Другое'),'messages']];
- return <SheetPane style={{gap:8}} footer={<View style={{gap:8}}><Text style={[s.meta,{textAlign:'center'}]}>{t('Увидят владелец и администратор сервиса')}</Text><SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||!ready} onConfirm={()=>onSubmit(issue.trim())}/></View>}>
+ return <SheetPane style={{gap:8}} footer={<View style={{gap:8}}><Text style={[s.meta,{textAlign:'center'}]}>{t('Увидят владелец и администратор сервиса')}</Text><SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||!ready} onConfirm={()=>onSubmit((issue.trim()+(shots?' '+t('Фото: {n}, в отчёте уборки.',{n:shots}):'')).slice(0,1500))}/></View>}>
   <Text accessibilityRole="header" style={[s.eventTitle,{marginBottom:4}]}>{t('Что случилось?')}</Text>
   {!!lead&&<Text style={s.meta}>{lead}</Text>}
   <View accessibilityRole="radiogroup">{rows.map(([key,title,icon])=>{const on=pick===key;return <Pressable key={key} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(key)} style={({pressed})=>[{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,borderBottomWidth:1,borderBottomColor:C.line},pressed&&{opacity:.7}]}>
@@ -42,6 +44,8 @@ function IssueChoices({lead,busy,onSubmit,preset}:{lead:string;busy:boolean;onSu
   </Pressable>;})}</View>
   <Text style={[s.meta,{fontWeight:'600',marginTop:8}]}>{t('ПОДРОБНОСТИ')}</Text>
   <TextInput accessibilityLabel={t('Подробности')} placeholder={item?.ask||pick==='other'?t('Что и где, обязательно'):t('Подробности, если нужно')} placeholderTextColor={C.muted} value={details} onChangeText={setDetails} maxLength={1400} multiline style={[s.field,{minHeight:72,textAlignVertical:'top'}]} editable={!busy}/>
+  {/* D-018: a photo of what happened, during the cleaning (the photos go into the report as «damage», the owner sees them). */}
+  {!!photoJob&&<JobPhotos jobId={photoJob} phase="damage" role="cleaner" title={t('Фото, если есть')} disabled={busy} limit={3} onCount={setShots}/>}
  </SheetPane>;
 }
 

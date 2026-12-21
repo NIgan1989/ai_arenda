@@ -270,11 +270,12 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
       <TextInput accessibilityLabel={t('Пароль')} style={au.big} placeholder={t('От 10 символов')} placeholderTextColor={C.lineStrong} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" maxLength={128} editable={!locked} autoFocus returnKeyType="go" onSubmitEditing={()=>{if(password&&!locked)login();}}/>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       {/* A new person types a number and any password: the error alone does not say an account is needed (Q-034). */}
-      {!!error&&<Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>}
       <Button title={t('Войти')} disabled={locked||!password} onPress={login}/>
       <Pressable accessibilityRole="button" disabled={locked} onPress={()=>go('forgot')} style={au.link}><Text style={au.linkText}>{t('Забыли пароль?')}</Text></Pressable>
+      {/* D-034 (Дулат 2026-12-21): one way in. The number goes on to the password; a new person creates the account from
+          here with the same number. The server still never says which numbers have an account (lib/native-auth.ts). */}
+      <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>
     </>}
-    <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Создать новый аккаунт')}</Text></Pressable>
   </View>;
   const title=mode==='register'?t('Регистрация'):forgot?t('Новый пароль'):t('С возвращением');
   // A new password goes the way sign-in goes: one question, large fields, the other ways as plain links.
@@ -358,7 +359,8 @@ function Chat(){
     const open=(data.administrator?.issues||[]).find((i:Row)=>i.status==='open'&&i.entity_kind===kind&&i.entity_id===entityId&&i.opened_by===userId);
     const lead=open?tr('Обращение уже открыто: «{v}». ИИ-администратор следит за ответом. Что добавить?',{v:String(open.description).slice(0,200)}):kind==='job'?tr('Что произошло? Сообщение увидят другой участник задания и администратор сервиса.'):tr('Что произошло? Сообщение увидят другая сторона брони и администратор сервиса.');
     const damage=!!preset&&!open;
-    setActor(role);pop(tr('Есть проблема'),'issue',{endpoint,lead:damage?tr('Что сломано и где? Фото пришлите владельцу в чате уборки.'):lead,preset,choices:kind==='job'&&role==='cleaner'&&!open&&!preset,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});
+    setActor(role);const photoJob=kind==='job'&&role==='cleaner'&&(data.jobs||[]).some((j:Row)=>j.id===entityId&&j.status==='in_progress')?entityId:'';
+    pop(tr('Есть проблема'),'issue',{endpoint,lead:damage?(photoJob?tr('Что сломано и где? Добавьте фото ниже.'):tr('Что сломано и где? Фото пришлите владельцу в чате уборки.')):lead,preset,choices:kind==='job'&&role==='cleaner'&&!open&&!preset,photoJob,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});
   }
   // A booking, a cleaning or a task opened from the map, the calendar or a link: the sheet shows that one card and what
   // was done from it, not the whole overview. `after` is the last message before it was opened.
@@ -1071,7 +1073,7 @@ function Chat(){
       </Fragment>;
     })}{payload.role==='owner'&&m.id!=='deal'&&<Button title={tr('Создать уборку')} secondary disabled={busy} onPress={()=>run(cleaningFlat&&cleanable(data).some((p:Row)=>String(p.id)===cleaningFlat)?'job:'+cleaningFlat:'job')}/>}</View>;
     if(m.block==='rate')return m.done?null:<JobRating busy={busy} onSubmit={(rating,note)=>act(m,'jobs/'+payload.id,{action:'rate',rating,note},'owner-jobs')}/>;
-    if(m.block==='issue')return m.done?null:<IssueForm lead={payload.lead} preset={payload.preset||''} choices={!!payload.choices} busy={busy} onSubmit={issue=>act(m,payload.endpoint,{action:'issue',issue},payload.after)}/>;
+    if(m.block==='issue')return m.done?null:<IssueForm lead={payload.lead} preset={payload.preset||''} choices={!!payload.choices} photoJob={String(payload.photoJob||'')} busy={busy} onSubmit={issue=>act(m,payload.endpoint,{action:'issue',issue},payload.after)}/>;
     if(m.block==='keep-deposit')return m.done?null:<KeepDepositForm balance={Number(payload.balance)||0} busy={busy} onSubmit={body=>act(m,'bookings/'+payload.id,{action:'keep_deposit',...body},'owner-bookings')}/>;
     if(m.block==='damage')return m.done?null:<DamageClaim jobId={payload.id} busy={busy} onSubmit={text=>act(m,'jobs/'+payload.id,{action:'damage',text},'owner-jobs')}/>;
     if(m.block==='report')return <Report items={reportItems(data.jobs.find((j:Row)=>j.id===payload.id))} jobId={payload.id} job={data.jobs.find((j:Row)=>j.id===payload.id)} photos={!!data.jobs.find((j:Row)=>j.id===payload.id)?.photos_required} busy={busy||!!m.done} onSubmit={(body:Row)=>act(m,'jobs/'+payload.id,{action:'submit',...body},'my-jobs')} onProblem={issue=>void(m.id===stepRef.current?.id?stepNote('jobs/'+payload.id,{action:'issue',issue}):perform('jobs/'+payload.id,{action:'issue',issue},uid()))} onOther={(preset?:string)=>{if(m.id===stepRef.current?.id)setStep(null);raiseIssue('job',payload.id,'cleaner',preset);}} onOwner={()=>{if(m.id===stepRef.current?.id)setStep(null);setChatInitial({kind:'job',entityId:payload.id,channel:'cleaning'});setPageId('chats');}}/>;
