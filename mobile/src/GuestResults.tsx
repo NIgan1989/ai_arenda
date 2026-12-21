@@ -168,7 +168,7 @@ export function emptyAnswer(empty: Row | undefined, draft: GuestDraft, narrowed:
     return {
       title: t('В пределах бюджета свободного нет'),
       note: units > 1 ? t('Самое доступное на это время — {sum} за всё ({each} за {unit}).',{sum:money(cheapest),each:money(Math.round(cheapest / units)),unit}) : t('Самое доступное на это время — {sum}.',{sum:money(cheapest)}),
-      action: { title: draft.perUnit ? t('Показать до {sum} за {unit}',{sum:money(limit),unit}) : t('Показать до {sum}',{sum:money(limit)}), patch: { maxPrice: String(limit) } }
+      action: { title: draft.perUnit ? t('Показать до {sum} за {unit}',{sum:money(limit),unit}) : t('Показать до {sum}',{sum:money(limit)}), patch: { maxPrice: String(limit), minPrice: '' } }
     };
   }
   if (empty?.reason === 'filters') {

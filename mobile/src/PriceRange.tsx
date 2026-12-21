@@ -30,20 +30,20 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
   const low = from ? Math.min(Math.max(Number(from), min), max) : min;
   const high = to ? Math.max(Math.min(Number(to), max), min) : max;
   const at = (v: number) => ((v - min) / span) * Math.max(0, width - THUMB);
-  const valueAt = (x: number) => min + (Math.min(Math.max(0, x), Math.max(1, width - THUMB)) / Math.max(1, width - THUMB)) * span;
   // The handlers read the latest values through a ref: the responders are made once.
-  const latest = useRef({ low, high, width, from, to, onChange, disabled });
-  latest.current = { low, high, width, from, to, onChange, disabled };
+  // The geometry (width, min, max) is read there too: the first render has no width yet.
+  const latest = useRef({ low, high, width, from, to, onChange, disabled, min, max, span });
+  latest.current = { low, high, width, from, to, onChange, disabled, min, max, span };
   const start = useRef({ x: 0 });
   const thumb = (which: 'low' | 'high') => PanResponder.create({
     onStartShouldSetPanResponder: () => !latest.current.disabled,
     onMoveShouldSetPanResponder: () => !latest.current.disabled,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => { const l = latest.current; start.current.x = ((which === 'low' ? l.low : l.high) - min) / span * Math.max(0, l.width - THUMB); },
+    onPanResponderGrant: () => { const l = latest.current; start.current.x = ((which === 'low' ? l.low : l.high) - l.min) / l.span * Math.max(0, l.width - THUMB); },
     onPanResponderMove: (_e, g) => {
-      const l = latest.current, v = snap(valueAt(start.current.x + g.dx));
-      if (which === 'low') { const next = Math.min(v, l.high); l.onChange(next <= min ? '' : String(next), l.to); }
-      else { const next = Math.max(v, l.low); l.onChange(l.from, next >= max ? '' : String(next)); }
+      const l = latest.current, room = Math.max(1, l.width - THUMB), x = Math.min(Math.max(0, start.current.x + g.dx), room), v = snap(l.min + (x / room) * l.span);
+      if (which === 'low') { const next = Math.min(v, l.high); l.onChange(next <= l.min ? '' : String(next), l.to); }
+      else { const next = Math.max(v, l.low); l.onChange(l.from, next >= l.max ? '' : String(next)); }
     }
   });
   const lowPan = useRef(thumb('low')).current, highPan = useRef(thumb('high')).current;
