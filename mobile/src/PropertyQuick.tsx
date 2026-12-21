@@ -18,7 +18,7 @@ import {T} from './tokens';
 import {Photo} from './ListingMedia';
 import {PhotoGrid} from './PhotoGrid';
 import {KindIcon} from './KindIcon';
-import {defaultOwnStaff,isBanquet,isHourlyVenue,isVenue,propertyTypes,roomKinds} from '../../lib/listings';
+import {defaultOwnStaff,isBanquet,isHourlyVenue,isVenue,kindCategory,propertyTypes,roomKinds} from '../../lib/listings';
 import {KindPicker} from './KindPicker';
 import {TitleField} from './TitleField';
 import {StayClassPicker} from './StayClassPicker';
@@ -38,10 +38,14 @@ const digits=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
 const money=(n:number)=>digits(n)+' ₸';
 const percent=(bp:number)=>String(bp/100).replace('.',',')+'%';
 
+// D-014: the first choice of a new place, as rows with line icons (Lemonade): a family of kinds, then its list.
+const FAMILIES:[string,string,string,string][]=[['stay',/* i18n */'Жильё','на часы и сутки','apartment'],['bath','Баня или сауна','по часам','banya'],['hall','Зал или площадка','банкеты, мероприятия','banquet'],['rooms','Гостиница или база','номера по типам и количеству','hotel'],['other','Другое','спорт, отдых, авто','other']];
+const familyOf=(id:string):((kind:string)=>boolean)|undefined=>!id?undefined:id==='stay'?k=>kindCategory(k)==='stay'&&!roomKinds.includes(k):id==='rooms'?k=>roomKinds.includes(k):id==='bath'?k=>kindCategory(k)==='bath':id==='hall'?k=>kindCategory(k)==='banquet':k=>['leisure','sport','auto'].includes(kindCategory(k));
 export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onPlace,onReview,onClose,onMap,onPin,onDone,onHome,onUnderstand,onTop,onClassGuess,onClass}:{onReady?:(id:string)=>Promise<unknown>;onClassGuess?:(body:Row)=>Promise<Row>;onClass?:(body:Row)=>Promise<unknown>;city:string;onHome?:(ask?:HomeAsk)=>void;onSave:(body:Row)=>Promise<Row>;onUpdate?:(id:string,body:Row)=>Promise<unknown>;call?:(path:string,body:Row)=>Promise<any>;onGuestMode:(body:Row)=>Promise<unknown>;onPlace?:(body:Row)=>Promise<unknown>;onReview?:(body:Row)=>Promise<unknown>;onClose:()=>void;onMap?:(id:string)=>void;onPin?:(id:string)=>void;onDone:(saved:Saved)=>void;onUnderstand?:(text:string)=>Promise<Row|null>;onTop?:()=>void;onPriceHint?:(body:Row)=>Promise<Row>}){
  const [step,setStep]=useState(0),[text,setText]=useState(''),[draft,setDraft]=useState<ListingDraft>(()=>emptyDraft(city)),[found,setFound]=useState<string[]>([]);
  const [extras,setExtras]=useState<FormExtras|null>(null);
  const [photos,setPhotos]=useState<string[]>([]),[uploading,setUploading]=useState(false),[mode,setMode]=useState<'auto'|'manual'>('auto'),[open,setOpen]=useState('');
+ const [family,setFamily]=useState(''),[describe,setDescribe]=useState(false);
  const [busy,setBusy]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState<Saved|null>(null);
  const [place,setPlace]=useState('');
  // «Жильё готово к заезду?» right after publishing (owner audit 2026-12-04, 1): a new place starts «Требует проверки»,
@@ -166,9 +170,13 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   {/* One close (the ✕ of the sheet) and no «Шаг N из 3» over the step bars (audit 2026-12-02). */}
 
   {step===0&&<View style={q.body}>
-   {heading(t('Что вы сдаёте?'),t('Пара слов — ИИ поймёт тип и подготовит форму под него'))}
-   <View style={q.line}><TextInput accessibilityLabel={t('Расскажите об объекте')} style={q.lineInput} multiline editable={!reading} value={text} onChangeText={setText} maxLength={2000} placeholder={t('Например: баня на дровах в Зелёной роще, до 8 человек, 6 000 в час')} placeholderTextColor={C.muted} textAlignVertical="top"/>
-    <View style={q.lineBar}><View style={q.grid}><Pressable accessibilityRole="button" onPress={()=>setText(DRAFT_EXAMPLE)} style={q.chip}><Text style={q.chipText}>{t('Пример: жильё')}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setText(DRAFT_EXAMPLE_BATH)} style={q.chip}><Text style={q.chipText}>{t('Пример: баня')}</Text></Pressable></View><Text style={q.hint}>{text.length?text.length+' / 2000':''}</Text></View></View>
+   {/* D-014: the kind in one tap, as rows with line icons; telling about it in words for the AI is the line under them. */}
+   {heading(t('Что вы сдаёте?'),t('Выберите тип — форма подстроится под него'))}
+   {!text.trim()&&!picked&&!listOpen&&!describe&&<View accessibilityRole="radiogroup">{FAMILIES.map(([id,rawTitle,rawLine,icon])=>{const title=t(rawTitle),line=t(rawLine);return <Pressable key={id} accessibilityRole="button" accessibilityLabel={title+', '+line} onPress={()=>{setFamily(id);setListOpen(true);}} style={({pressed})=>[q.family,pressed&&{opacity:.6}]}><View style={q.familyIcon}><KindIcon id={icon} size={22} color={C.ink}/></View><View style={{flex:1,minWidth:0}}><Text style={q.kindName}>{title}</Text><Text style={q.hint}>{line}</Text></View><Text style={q.rowGo}>›</Text></Pressable>;})}
+    <View style={q.or}><View style={q.orLine}/><Text style={q.hint}>{t('или')}</Text><View style={q.orLine}/></View>
+    <Pressable accessibilityRole="button" onPress={()=>setDescribe(true)} style={({pressed})=>[q.describe,pressed&&{opacity:.6}]}><AiMark/><Text style={[q.hint,{flex:1}]}>{t('Опишите словами — ИИ заполнит форму')}</Text></Pressable></View>}
+   {(describe||!!text.trim())&&!listOpen&&<View style={q.line}><TextInput accessibilityLabel={t('Расскажите об объекте')} style={q.lineInput} multiline editable={!reading} value={text} onChangeText={setText} maxLength={2000} placeholder={t('Например: баня на дровах в Зелёной роще, до 8 человек, 6 000 в час')} placeholderTextColor={C.muted} textAlignVertical="top"/>
+    <View style={q.lineBar}><View style={q.grid}><Pressable accessibilityRole="button" onPress={()=>setText(DRAFT_EXAMPLE)} style={q.chip}><Text style={q.chipText}>{t('Пример: жильё')}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setText(DRAFT_EXAMPLE_BATH)} style={q.chip}><Text style={q.chipText}>{t('Пример: баня')}</Text></Pressable></View><Text style={q.hint}>{text.length?text.length+' / 2000':''}</Text></View></View>}
    {!!kindName&&!listOpen&&<View accessibilityLiveRegion="polite" style={q.kind}>
     {picked?<KindIcon id={shownKind} size={24} color={C.ink}/>:<AiMark/>}
     <View style={{flex:1,minWidth:0}}><Text style={q.kindName}>{kindName}</Text><Text style={q.hint}>{picked?t('Выбрано вами'):t('Понял из рассказа')}</Text></View>
@@ -176,10 +184,10 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
    </View>}
    {!kindName&&!listOpen&&<Pressable accessibilityRole="button" onPress={()=>setListOpen(true)} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Или')}{' '}<Text style={q.homeLinkGo}>{t('выберите тип из списка ›')}</Text></Text></Pressable>}
    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
-   {listOpen&&<View style={q.listBox}><KindPicker inline staff={false} kind={shownKind} ownStaff={false} onChange={v=>{if(v.type){setPicked(v.type);setListOpen(false);setError('');}}}/></View>}
+   {listOpen&&<View style={q.listBox}><KindPicker inline staff={false} kind={shownKind} ownStaff={false} only={familyOf(family)} onChange={v=>{if(v.type){setPicked(v.type);setListOpen(false);setFamily('');setError('');}}}/><Pressable accessibilityRole="button" onPress={()=>{setListOpen(false);setFamily('');}} hitSlop={8} style={q.homeLink}><Text style={q.homeLinkGo}>{t('‹ Все типы')}</Text></Pressable></View>}
    {!!onHome&&!homeAsk&&!listOpen&&<Pressable accessibilityRole="button" accessibilityLabel={t('Не сдаёте жильё, нужна только уборка? Заказать уборку дома')} onPress={()=>onHome()} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Не сдаёте, нужна только уборка?')}{' '}<Text style={q.homeLinkGo}>{t('Заказать уборку дома ›')}</Text></Text></Pressable>}
    {!!homeAsk&&<View accessibilityLiveRegion="polite" style={q.homeAsk}><Text style={q.homeAskTitle}>{t('Похоже, вам нужна уборка своего жилья')}</Text><Text style={q.homeAskText}>{homeAsk.address?t('Объявление не нужно: закажем уборку по адресу {address}. Цену поставите сами, ИИ подскажет.',{address:homeAsk.address}):t('Объявление не нужно: закажем уборку. Цену поставите сами, ИИ подскажет.')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Нет, это объявление для сдачи')} onPress={()=>setListing(text)} hitSlop={8}><Text style={q.homeLinkGo}>{t('Нет, это объявление ›')}</Text></Pressable></View>}
-   {foot(null,homeAsk?t('Заказать уборку'):t('Далее'),()=>void next(),!text.trim()&&!picked,reading?t('ИИ читает рассказ…'):undefined)}
+   {(!!text.trim()||!!picked||describe)&&foot(null,homeAsk?t('Заказать уборку'):t('Далее'),()=>void next(),!text.trim()&&!picked,reading?t('ИИ читает рассказ…'):undefined)}
   </View>}
 
   {step===1&&<View style={q.body}>
@@ -248,6 +256,9 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
 
 // Monochrome as the apps on Mobbin: ink for what is chosen and for the main button, neutral lines, no tinted boxes.
 const q=StyleSheet.create({
+ family:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},familyIcon:{width:40,height:40,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
+ or:{flexDirection:'row',alignItems:'center',gap:12,marginVertical:12},orLine:{flex:1,height:StyleSheet.hairlineWidth,backgroundColor:C.lineStrong},
+ describe:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingHorizontal:16,borderRadius:T.radius.md,borderWidth:1,borderColor:C.lineStrong},
  sheet:{backgroundColor:C.surface,borderRadius:R.xl,padding:16,gap:16,borderWidth:1,borderColor:C.line},
  top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
  pill:{minHeight:36,paddingHorizontal:16,borderRadius:R.full,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,justifyContent:'center'},pillText:{color:C.ink,...type.label,fontWeight:'600'},

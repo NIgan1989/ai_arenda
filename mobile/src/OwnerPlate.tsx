@@ -59,14 +59,15 @@ export function WeekPick({days,value,onPick}:{days:{label:string;date:number;cou
 }
 
 /** A row of a dropped card: a place or a request, with what it is on the left and one more way on the right. */
-export function PlateRow({photo,blank,title,note,dot,mark,right,onPress,onRight,strong=false}:{photo?:string|null;blank?:string;title:string;note?:string;dot?:string;mark?:boolean;right?:string;onPress:()=>void;onRight?:()=>void;strong?:boolean}){
+// pill (D-013): the step on the right is a dark button («Ответить»), not a quiet word.
+export function PlateRow({photo,blank,title,note,dot,mark,right,onPress,onRight,strong=false,pill=false,noteTone}:{photo?:string|null;blank?:string;title:string;note?:string;dot?:string;mark?:boolean;right?:string;onPress:()=>void;onRight?:()=>void;strong?:boolean;pill?:boolean;noteTone?:string}){
  return <View style={o.row}>
   <Pressable accessibilityRole="button" accessibilityLabel={title+(note?'. '+note:'')} accessibilityState={mark===undefined?undefined:{selected:mark}} onPress={onPress} style={({pressed})=>[o.rowMain,pressed&&h.dim]}>
    {(photo!==undefined||!!blank)&&<View style={o.thumb}>{blank?<Text style={o.blank}>{blank}</Text>:<Photo id={photo} fill alt={tr('Фото: {title}',{title})}/>}</View>}
-   <View style={o.words}><Text numberOfLines={1} style={[o.title,strong&&{fontWeight:'600'}]}>{title}</Text>{!!note&&<Text numberOfLines={1} style={o.note}>{!!dot&&<Text style={{color:dot}}>● </Text>}{note}</Text>}</View>
+   <View style={o.words}><Text numberOfLines={1} style={[o.title,strong&&{fontWeight:'600'}]}>{title}</Text>{!!note&&<Text numberOfLines={1} style={[o.note,!!noteTone&&{color:noteTone}]}>{!!dot&&<Text style={{color:dot}}>● </Text>}{note}</Text>}</View>
    {mark&&<Text style={o.mark}>✓</Text>}
   </Pressable>
-  {!!right&&!!onRight&&<Pressable accessibilityRole="button" accessibilityLabel={right+': '+title} onPress={onRight} hitSlop={8} style={({pressed})=>[o.right,pressed&&h.dim]}><Text style={o.rightText}>{right} ›</Text></Pressable>}
+  {!!right&&!!onRight&&<Pressable accessibilityRole="button" accessibilityLabel={right+': '+title} onPress={onRight} hitSlop={8} style={({pressed})=>[o.right,pill&&o.pill,pressed&&h.dim]}><Text style={pill?o.pillText:o.rightText}>{pill?right:right+' ›'}</Text></Pressable>}
  </View>;
 }
 
@@ -88,7 +89,7 @@ const o=StyleSheet.create({
  blank:{fontSize:22,lineHeight:24,color:C.inkSoft},
  words:{flex:1,minWidth:0,gap:2},title:{...type.body,color:C.ink},note:{...type.caption,color:C.muted},
  mark:{...type.body,color:C.ink,fontWeight:'600'},
- right:{minHeight:44,justifyContent:'center',paddingLeft:8},rightText:{...type.label,color:C.muted},
+ right:{minHeight:44,justifyContent:'center',paddingLeft:8},pill:{minHeight:40,paddingHorizontal:16,borderRadius:999,backgroundColor:C.ink},pillText:{...type.label,color:C.surface,fontWeight:'600'},rightText:{...type.label,color:C.muted},
  week:{flexDirection:'row',gap:4,paddingVertical:8},day:{flex:1,alignItems:'center',gap:4},
  bar:{alignSelf:'stretch',height:32,borderRadius:R.sm,backgroundColor:C.surfaceAlt,justifyContent:'flex-end',overflow:'hidden'},fill:{backgroundColor:C.accent},
  dayText:{...type.caption,color:C.muted},busyText:{color:C.ink,fontWeight:'600'},dayDate:{...type.label,color:C.ink,fontWeight:'600'},
