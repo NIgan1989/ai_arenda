@@ -168,7 +168,7 @@ export function emptyAnswer(empty: Row | undefined, draft: GuestDraft, narrowed:
     return {
       title: t('В пределах бюджета свободного нет'),
       note: units > 1 ? t('Самое доступное на это время — {sum} за всё ({each} за {unit}).',{sum:money(cheapest),each:money(Math.round(cheapest / units)),unit}) : t('Самое доступное на это время — {sum}.',{sum:money(cheapest)}),
-      action: { title: draft.perUnit ? t('Показать до {sum} за {unit}',{sum:money(limit),unit}) : t('Показать до {sum}',{sum:money(limit)}), patch: { maxPrice: String(limit) } }
+      action: { title: draft.perUnit ? t('Показать до {sum} за {unit}',{sum:money(limit),unit}) : t('Показать до {sum}',{sum:money(limit)}), patch: { maxPrice: String(limit), minPrice: '' } }
     };
   }
   if (empty?.reason === 'filters') {
@@ -316,6 +316,9 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
   };
 
   const why = (flat: Row) => reasonsOf(flat).slice(0, 3).join(' · ');
+  // The same readiness on every row is said once, under the list's head (D-003).
+  const saids = list.map(flat => readiness?.(flat)), firstSaid = saids[0];
+  const commonReady = list.length > 1 && !!firstSaid && !firstSaid.check && saids.every(x => !!x && !x.check && x.text === firstSaid.text) ? firstSaid.text : '';
   const what = (flat: Row) => [venueName(flat), mark(flat), perGuest(flat) ? t('{v} за гостя',{v:money(perGuest(flat))}) : '', bathSum(flat), roomsLeft(flat), homeLine(flat), bathSum(flat) ? '' : flat.district].filter(Boolean).join(' · ');
   const bestWords = quiet ? t('Подходит лучше других') : t('Лучший выбор');
   const trail = steps.length > 0 && !!onBack && <HelperTrail words={stepWords(steps, draft)} count={flats.length + ' ' + plural(flats.length, 'вариант', 'варианта', 'вариантов')} onBack={onBack} busy={busy} />;
@@ -367,11 +370,13 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
     // Every found place at once: the guest who wants the whole list pulls the sheet up.
     // A row opens the place's own page with «Забронировать» (2026-11-26): no short card in between that says the same.
     return (
-      <>{!favOnly && trail}{!favOnly && tips}<View style={r.listHead}><Text accessibilityRole="header" style={[h.cardTitle, h.grow]}>{favOnly ? t('Избранное: {n}',{n:saved.length}) : t('Свободно на {stay}: {n}',{stay:stayWords(draft),n:flats.length})}</Text>{!!mine && <Pressable accessibilityRole="button" accessibilityState={{ selected: favOnly }} accessibilityLabel={favOnly ? t('Показать все варианты') : t('Показать избранное: {n}',{n:saved.length})} hitSlop={4} onPress={() => setFavOnly(!favOnly)} style={({ pressed }) => [r.favToggle, favOnly && r.favToggleOn, pressed && h.dim]}><Text style={[r.favToggleText, favOnly && r.favToggleTextOn]}>{favOnly ? '♥\uFE0E' : '♡'}{saved.length ? ' ' + saved.length : ''}</Text></Pressable>}{!!onMap && <Pressable accessibilityRole="button" onPress={onMap} style={({ pressed }) => [r.onMap, pressed && h.dim]}><Text style={r.onMapText}>{t('На карте')}</Text></Pressable>}</View>{favOnly ? <View>{saved.length ? saved.map(flat => {
+      <>{!favOnly && trail}{!favOnly && tips}<View style={r.listHead}><View style={h.grow}><Text accessibilityRole="header" style={h.cardTitle}>{favOnly ? t('Избранное: {n}',{n:saved.length}) : flats.length + ' ' + plural(flats.length, 'вариант', 'варианта', 'вариантов') + ' ' + t('на {stay}',{stay:stayWords(draft)})}</Text>{!favOnly && !!commonReady && <Text style={h.note}>{/^Готово/.test(commonReady) ? commonReady.replace(/^Готово/, t('Все готовы')) : t('У всех: {v}',{v:commonReady})}</Text>}</View>{!!mine && <Pressable accessibilityRole="button" accessibilityState={{ selected: favOnly }} accessibilityLabel={favOnly ? t('Показать все варианты') : t('Показать избранное: {n}',{n:saved.length})} hitSlop={4} onPress={() => setFavOnly(!favOnly)} style={({ pressed }) => [r.favToggle, favOnly && r.favToggleOn, pressed && h.dim]}><Text style={[r.favToggleText, favOnly && r.favToggleTextOn]}>{favOnly ? '♥\uFE0E' : '♡'}{saved.length ? ' ' + saved.length : ''}</Text></Pressable>}{!!onMap && <Pressable accessibilityRole="button" onPress={onMap} style={({ pressed }) => [r.onMap, pressed && h.dim]}><Text style={r.onMapText}>{t('На карте')}</Text></Pressable>}</View>{favOnly ? <View>{saved.length ? saved.map(flat => {
             const here = !!flat.estimate;
             return <Pressable key={flat.id} accessibilityRole="button" accessibilityLabel={flat.title + (here ? ', ' + money(flat.estimate.amount) : '')} onPress={() => { if (here) onFocus?.(flat.id); onOpen(flat); }} style={({ pressed }) => [r.line, pressed && r.cardPressed]}><View style={r.lineThumb}><Photo id={flat.photos?.[0]} alt={t('{title}, фото',{title:flat.title})} fill /></View><View style={h.grow}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{here ? <Text style={h.rowPrice}>{money(flat.estimate.amount)}</Text> : typeof flat.price === 'number' && <Text style={h.rowPrice}>{flat.details?.type ? placeWords(flat).price : money(flat.price)}</Text>}</View><Text numberOfLines={1} style={h.note}>{here ? (what(flat) || t('за {v}',{v:stayWords(draft)})) : [flat.district, typeof flat.price === 'number' ? (flat.details?.type ? placeWords(flat).priceNote.toLocaleLowerCase('ru') : t('за сутки')) : ''].filter(Boolean).join(' · ')}</Text><Text numberOfLines={1} style={here ? r.why : h.note}>{here ? t('Свободно на {v}',{v:stayWords(draft)}) : t('Не нашлось на эти условия')}</Text></View>{!!onFavorite && <Heart plain on title={flat.title} onPress={() => onFavorite(flat.id)} />}</Pressable>;
           }) : <Text style={[h.note, r.favEmpty]}>{t('Пока пусто. Нажмите ♡ на карточке жилья, и оно появится здесь.')}</Text>}</View> : <View>{list.map(flat => (
-            <Pressable key={flat.id} accessibilityRole="button" accessibilityLabel={flat.title + ', ' + money(flat.estimate.amount)} onPress={() => { onFocus?.(flat.id); onOpen(flat); }} style={({ pressed }) => [r.line, pressed && r.cardPressed]}><View style={r.lineThumb}><Photo id={flat.photos?.[0]} alt={t('{title}, фото',{title:flat.title})} fill /></View><View style={h.grow}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text><Text style={h.rowPrice}>{money(flat.estimate.amount)}</Text></View><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}{!!why(flat) && <Text numberOfLines={1} style={r.why}>{why(flat)}</Text>}</View></Pressable>
+            // D-003: a row of the list is a photo with its heart, the name on two lines, what tells the place apart and
+            // the price for the stay at the bottom; what every row would repeat («Готово к 14:00») is said once above.
+            <Pressable key={flat.id} accessibilityRole="button" accessibilityLabel={flat.title + ', ' + money(flat.estimate.amount)} onPress={() => { onFocus?.(flat.id); onOpen(flat); }} style={({ pressed }) => [r.row, pressed && r.cardPressed]}><View style={r.rowPhoto}><Photo id={flat.photos?.[0]} alt={t('{title}, фото',{title:flat.title})} fill />{!!mine && !!onFavorite && <View style={r.rowHeart}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}</View><View style={r.rowBody}><Text numberOfLines={2} style={r.rowTitle}>{flat.title}</Text><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{!commonReady && ready(flat)}{!!why(flat) && <Text numberOfLines={1} style={r.why}>{why(flat)}</Text>}<View style={r.rowPrice}><Text style={r.rowAmount}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{t('за {v}',{v:stayWords(draft)})}</Text></View></View></Pressable>
           ))}</View>}</>
     );
   }
@@ -402,8 +407,8 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
               onOpen(flat);
             }}
             disabled={busy}
-            style={({ pressed }) => [r.card, { width: card }, pressed && r.cardPressed]}
-          ><View style={r.cardRow}><View style={r.cardPhoto}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View>{heldWhen[flat.id] ? <Text numberOfLines={2} style={h.note}>{heldWhen[flat.id]}</Text> : <><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{freeTag(draft)}</Text></View></>}</View></View></Pressable>{!!mine && !!onFavorite && <View style={[r.heartOnPhoto, r.heartOnCard]}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}</View>
+            style={({ pressed }) => [r.card, float && r.cardFlat, { width: card }, pressed && r.cardPressed]}
+          ><View style={[r.cardRow, float && r.cardRowSide]}><View style={[r.cardPhoto, float && r.cardPhotoSide]}><Photo id={Math.abs(i - index) <= 2 || i <= seen + 2 ? flat.photos?.[0] : null} alt={t('{title}, фото',{title:flat.title})} fill />{held[flat.id] ? <Text style={[r.bestTag, r.bestOnPhoto]}>{held[flat.id]}</Text> : !!flat.match?.best && <Text style={[r.bestTag, r.bestOnPhoto]}>{bestWords}</Text>}</View><View style={r.cardBody}><View style={r.cardTop}><Text numberOfLines={1} style={[h.eventTitle, h.grow]}>{flat.title}</Text>{Number(flat.rating?.count) > 0 && <Text style={r.rating}>★ {Number(flat.rating.average).toFixed(1).replace('.', ',')} ({flat.rating.count})</Text>}</View>{heldWhen[flat.id] ? <Text numberOfLines={2} style={h.note}>{heldWhen[flat.id]}</Text> : <><Text numberOfLines={1} style={h.note}>{what(flat) || t('за {v}',{v:stayWords(draft)})}</Text>{ready(flat)}<View style={r.priceRow}><Text style={r.cardPrice}>{money(flat.estimate.amount)}</Text><Text style={h.note}>{flat.estimate.unitLabel === 'услуга' ? t('за самую простую услугу') : t('за {stay}',{stay:stayWords(draft)})}</Text>{!!flat.estimate.window && <Text style={r.window}>−{flat.estimate.window.percent}%</Text>}<Text style={r.freeTag}>{freeTag(draft)}</Text></View></>}</View></View></Pressable>{!!mine && !!onFavorite && <View style={[r.heartOnPhoto, r.heartOnCard]}><Heart on={mine.favorites.includes(flat.id)} title={flat.title} onPress={() => onFavorite(flat.id)} /></View>}</View>
         ))}</ScrollView>{list.length > 1 && !float && (
         <View style={r.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: Math.min(DOTS, list.length) }, (_, i) => {
             // More cards than dots: the dots follow the card in view like a window over the strip.
@@ -426,6 +431,10 @@ const r = StyleSheet.create({
   carouselContent: { paddingHorizontal: 16, paddingVertical: 8, gap: GAP },
   card: { borderRadius: T.radius.lg, backgroundColor: C.surface, padding: 8, gap: 8, shadowColor: C.ink, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 14, elevation: 4 },
   cardPressed: { opacity: 0.85 },
+  // In the sheet under the map (D-001) the card is flat with a frame, its photo on the left: half as tall, so more map shows.
+  cardFlat: { shadowOpacity: 0, elevation: 0, borderWidth: 1, borderColor: C.line },
+  cardRowSide: { flexDirection: 'row', alignItems: 'stretch' },
+  cardPhotoSide: { width: 104, height: 104 },
   // The photo comes first and wide, as on the big rental apps (Mobbin, Airbnb): the guest chooses by the picture,
   // then reads the name and the price under it.
   cardRow: { gap: 10 },
@@ -457,6 +466,13 @@ const r = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.lineStrong },
   dotOn: { width: 18, backgroundColor: C.accent },
+  row: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  rowPhoto: { width: 96, height: 96, borderRadius: T.radius.md, overflow: 'hidden', backgroundColor: C.surfaceAlt },
+  rowHeart: { position: 'absolute', right: 0, top: 0 },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { ...type.body, color: C.ink, fontWeight: '600' },
+  rowPrice: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 'auto' },
+  rowAmount: { ...type.body, color: C.ink, fontWeight: '700' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   lineThumb: { width: 56, height: 56, borderRadius: T.radius.md, overflow: 'hidden', backgroundColor: C.surfaceAlt },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

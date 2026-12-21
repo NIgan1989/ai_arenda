@@ -36,7 +36,7 @@ function verb(role:'owner'|'cleaner'|'guest',t:ProcessThread,data:Row,now:number
   if(t.kind==='booking'){
    const b=((data.bookings||[]) as Row[]).find(x=>x.id===t.id)||{};
    // The pin counts down to the end of the time to answer, not to the arrival (Q-063).
-   if(key==='request')return {label:tr('Ответить на заявку'),until:Number(b.expires_at)||Number(b.start)||0};
+   if(key==='request')return {label:tr('Заявка'),until:Number(b.expires_at)||Number(b.start)||0};
    if(key==='pay')return {label:tr('Проверить оплату'),until:Number(b.start)||0};
    if(key==='checkout')return {label:tr('Подтвердить {leaveLow}',{leaveLow:wordsOf(b).leaveLow}),until:Number(b.end)||0};
    if(key==='deposit')return {label:tr('Вернуть депозит')};

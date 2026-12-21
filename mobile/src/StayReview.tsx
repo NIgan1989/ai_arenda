@@ -10,19 +10,30 @@ import {stayWords,isHome} from '../../lib/stay-words';
 // black stars, an optional note (public since 2026-12-04, without the name) and «Отправить» at the bottom (board «Экраны старой версии», 2026-11-26).
 const words=L(['Выберите оценку','Плохо','Так себе','Нормально','Хорошо','Отлично']);
 // The words follow the place (Q-405): a bath is «Оцените отдых», not «проживание».
-export function StayReview({busy,type,onSubmit}:{busy:boolean;type?:string|null;onSubmit:(rating:number,text:string)=>void}){
- const home=isHome({property_type:type}),[open,setOpen]=useState(false),[rating,setRating]=useState(0),[text,setText]=useState('');
+// D-022: the place and the dates on top, after the stars what was liked as chips (they go into the text of the review),
+// a few words if the guest wants, the dark «Отправить отзыв» at the bottom.
+const LIKES=L(['Чисто','Как на фото','Тихо','Быстрое заселение','Владелец на связи','Удобное место']);
+export function StayReview({busy,type,subject,when,onSubmit}:{busy:boolean;type?:string|null;subject?:string;when?:string;onSubmit:(rating:number,text:string)=>void}){
+ const home=isHome({property_type:type}),[open,setOpen]=useState(false),[rating,setRating]=useState(0),[text,setText]=useState(''),[likes,setLikes]=useState<string[]>([]);
+ const said=()=>[likes.length?likes.join(', ')+'.':'',text.trim()].filter(Boolean).join(' ');
  return <>
   <LineRow title={stayWords(type).rate} disabled={busy} onPress={()=>setOpen(true)}/>
-  <PopSheet visible={open} title={home?t('Как прошло проживание?'):t('Как всё прошло?')} onClose={()=>setOpen(false)} footer={<Send title={t('Отправить')} disabled={busy||!rating} busy={busy} onPress={()=>{setOpen(false);onSubmit(rating,text.trim());}}/>}>
+  <PopSheet visible={open} title={t('Отзыв')} onClose={()=>setOpen(false)} footer={<><Text style={[r.note,r.center]}>{t('Отзыв увидят владелец и гости. Имя не показываем.')}</Text><Send title={t('Отправить отзыв')} disabled={busy||!rating} busy={busy} onPress={()=>{setOpen(false);onSubmit(rating,said().slice(0,1000));}}/></>}>
+   {!!subject&&<View style={r.place}><Text numberOfLines={1} style={r.placeTitle}>{subject}</Text>{!!when&&<Text numberOfLines={1} style={r.note}>{when}</Text>}</View>}
+   <Text accessibilityRole="header" style={r.ask}>{home?t('Как прошло проживание?'):t('Как всё прошло?')}</Text>
    <View accessibilityRole="radiogroup" accessibilityLabel={home?t('Оценка проживания'):t('Оценка')} style={r.stars}>{[1,2,3,4,5].map(n=><Pressable key={n} accessibilityRole="radio" accessibilityLabel={t('{n} из 5',{n})} accessibilityState={{checked:rating===n,disabled:busy}} disabled={busy} onPress={()=>setRating(n)} hitSlop={4} style={r.star}><Text style={[r.starText,{color:n<=rating?C.ink:C.lineStrong}]}>★</Text></Pressable>)}</View>
    <Text style={r.word}>{words[rating]}</Text>
-   <TextInput accessibilityLabel={t('Отзыв')} placeholder={t('Что понравилось или что улучшить (необязательно)')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1000} multiline style={[s.input,r.input]} editable={!busy}/>
-   <Text style={r.note}>{t('Текст увидят владелец и другие гости. Имя не показываем.')}</Text>
+   {rating>0&&<><Text style={r.label}>{t('Что понравилось?')}</Text><View style={r.likes}>{LIKES.map(like=>{const on=likes.includes(like);return <Pressable key={like} accessibilityRole="checkbox" accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setLikes(on?likes.filter(x=>x!==like):[...likes,like])} style={[r.like,on&&r.likeOn]}><Text style={[r.likeText,on&&r.likeTextOn]}>{like}</Text></Pressable>;})}</View></>}
+   <Text style={r.label}>{t('Пару слов')}<Text style={r.note}>{' · '+t('по желанию')}</Text></Text>
+   <TextInput accessibilityLabel={t('Отзыв')} placeholder={t('Что улучшить владельцу')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1000} multiline style={[s.input,r.input]} editable={!busy}/>
   </PopSheet>
  </>;
 }
 const r=StyleSheet.create({
- stars:{flexDirection:'row',justifyContent:'center',gap:8},star:{padding:4},starText:{fontSize:40,lineHeight:44},
- word:{...type.label,textAlign:'center',color:C.inkSoft},note:{...type.caption,color:C.muted},input:{minHeight:96,padding:12,borderWidth:1,borderColor:C.line,borderRadius:12,textAlignVertical:'top'},
+ stars:{flexDirection:'row',gap:8},star:{padding:2},starText:{fontSize:40,lineHeight:44},
+ word:{...type.label,color:C.inkSoft},center:{textAlign:'center',marginBottom:8},
+ place:{paddingBottom:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,gap:2},placeTitle:{...type.body,color:C.ink,fontWeight:'600'},
+ ask:{...type.subtitle,color:C.ink,fontWeight:'700',marginTop:4},label:{...type.body,color:C.ink,fontWeight:'600',marginTop:8},
+ likes:{flexDirection:'row',flexWrap:'wrap',gap:8},like:{minHeight:40,paddingHorizontal:16,borderRadius:999,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},likeOn:{backgroundColor:C.ink,borderColor:C.ink},
+ likeText:{...type.label,color:C.ink},likeTextOn:{color:C.surface,fontWeight:'600'},note:{...type.caption,color:C.muted},input:{minHeight:96,padding:12,borderWidth:1,borderColor:C.line,borderRadius:12,textAlignVertical:'top'},
 });

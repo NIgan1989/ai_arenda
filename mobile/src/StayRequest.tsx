@@ -116,7 +116,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   const idx=sessions.reduce((best,x,i)=>Math.abs(x.from-minute)<Math.abs((sessions[best]?.from??1e9)-minute)?i:best,0);return settleSession(day,idx,opened,sessions);});
  const [occasion,setOccasion]=useState(()=>OCCASIONS.some(([id])=>id===initial?.occasion)?String(initial!.occasion):'');
  const [guests,setGuests]=useState(()=>Math.min(cap,Math.max(1,Number(initial?.guests)||(hall?Math.min(cap,least||20):1))));
- const [quote,setQuote]=useState<Row|null>(null),[checking,setChecking]=useState(false),[error,setError]=useState(''),[sheet,setSheet]=useState<''|'price'|'risk'|'how'|'when'|'occasion'|'start'|'service'>('');
+ const [quote,setQuote]=useState<Row|null>(null),[checking,setChecking]=useState(false),[error,setError]=useState(''),[sheet,setSheet]=useState<''|'price'|'risk'|'how'|'when'|'occasion'|'start'|'rules'|'service'>('');
  // A car place (2026-11-28): the guest picks a service, it takes its own minutes, and names the car and its number.
  const services=useMemo<VenueService[]>(()=>servicesOf(property.details),[property.details]);
  const [serviceIdx,setServiceIdx]=useState(0),[car,setCar]=useState(''),service=services[serviceIdx]||null;
@@ -162,15 +162,26 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
    <View style={p.field}><Text style={p.label}>{tr('Машина и номер')}</Text><TextInput accessibilityLabel={tr('Машина и номер')} style={[p.input,p.line]} value={car} onChangeText={setCar} editable={!busy} maxLength={60} autoCapitalize="words" placeholder={tr('Например, Toyota Camry, 123 ABC 14')} placeholderTextColor={C.muted}/></View>
   </>:<StayWhen choice={choice} modes={modes} policy={policy} now={now} disabled={busy} onChange={change} rate={mode=>stayRate(property,mode)} shown={kept||undefined}/>}
   {cap>1&&<GuestsRow value={guests} max={cap} step={guestStep} disabled={busy} onChange={setGuests}/>}
-  {quote?<LineRow title={tr('Цена')} value={priceLine} disabled={checking} onPress={()=>setSheet('price')}/>
+  {/* D-012: the price written out, as Airbnb and Rover do: the days × the rate, the deposit, the total in bold. A tap opens the details. */}
+  {quote&&!hall?<Pressable accessibilityRole="button" accessibilityLabel={tr('Цена')+', '+priceLine} disabled={checking} onPress={()=>setSheet('price')} style={({pressed})=>[p.bill,(pressed||checking)&&{opacity:.6}]}>
+   <Text style={p.section}>{tr('Цена')}</Text>
+   <View style={p.billRow}><Text style={p.billText}>{Number(quote.beds)>1?priceLine.split(' · ')[0]:quote.unitLabel==='начатый час'?tr('{n} ч × {price}',{n:quote.periods,price:money(quote.price)}):quote.periods+' '+tr(quote.unitLabel)+' × '+money(quote.price)}</Text><Text style={p.billText}>{money(quote.amount)}</Text></View>
+   {Number(quote.policy?.deposit)>0&&<View style={p.billRow}><Text style={p.billText}>{tr('Депозит, вернётся после выезда')}</Text><Text style={p.billText}>{money(Number(quote.policy.deposit))}</Text></View>}
+   <View style={[p.billRow,p.billTotal]}><Text style={p.billSum}>{Number(quote.policy?.deposit)>0?tr('Итого с депозитом'):tr('Итого')}</Text><Text style={p.billSum}>{money(quote.amount+(Number(quote.policy?.deposit)||0))}</Text></View>
+  </Pressable>
+  :quote?<LineRow title={tr('Цена')} value={priceLine} disabled={checking} onPress={()=>setSheet('price')}/>
    :error?<Text accessibilityRole="alert" style={p.error}>{error}</Text>
    :<View style={p.wait}><Thinking size="sm"/><Text style={p.fact}>{tr('Проверяем свободное время и цену…')}</Text></View>}
   {!!perk&&<Text style={p.note}>{perk}</Text>}
   {/* 2026-12-01: a guest must understand payment and keys before sending, without asking the chat. */}
-  {!hall&&!bath&&<LineRow title={tr('Оплата и ключи')} value={tr('Перевод владельцу в Kaspi, карта не нужна')} onPress={()=>setSheet('how')}/>}
+  {!hall&&!bath&&<LineRow title={tr('Оплата')} value={tr('Перевод владельцу в Kaspi, карта не нужна')} onPress={()=>setSheet('how')}/>}
+  {!!quote?.policy?.house_rules&&<LineRow title={tr('Правила дома')} value={String(quote.policy.house_rules)} onPress={()=>setSheet('rules')}/>}
+  {!hall&&<LineRow title={tr('Отмена')} value={tr('Бесплатно, пока владелец не подтвердил')} onPress={()=>setSheet('how')}/>}
   {hall&&guests<least&&<Text style={p.note}>{tr('Наименьший заказ зала: {least} гостей.',{least})}</Text>}
-  <Text style={p.note}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места. Деньги сейчас не списываются.'):tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами проживания. Сейчас платить не нужно.'))}</Text>
+  {!!quote&&<Text style={p.lead}>{quote.policy?.auto_confirm?tr('Сейчас платить не нужно. Бронь подтвердится сразу.'):tr('Сейчас платить не нужно. Владелец ответит за 15 минут.')}</Text>}
   <SwipeConfirm label={tr('Проведите: отправить заявку')} disabled={!ready} onConfirm={()=>{if(quote)onConfirm({...body(),expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true});}}/>
+  <Text style={[p.note,p.center]}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места.'):tr('Проводя, вы соглашаетесь с датами, ценой, депозитом и правилами.'))}</Text>
+  <PopSheet visible={sheet==='rules'&&!!quote?.policy?.house_rules} title={tr('Правила дома')} onClose={()=>setSheet('')}><Text style={p.fact}>{String(quote?.policy?.house_rules||'')}</Text></PopSheet>
   <PopSheet visible={sheet==='when'} title={tr('Когда')} onClose={()=>setSheet('')} footer={<Send title={tr('Готово')} disabled={false} busy={false} onPress={()=>setSheet('')}/>}>
    <Days label={tr('Дата')} value={when.day} now={now} disabled={busy} onChange={day=>setWhen(settleSession(day,when.idx,now,sessions))}/>
    <HallTimes label={tr("Время")} value={when.idx} sessions={sessions} day={when.day} now={now} disabled={busy} onChange={idx=>setWhen(settleSession(when.day,idx,now,sessions))}/>
@@ -244,6 +255,11 @@ export function HomeCleaningOrder({places,deals=[],city,propertyId,initial,busy,
 }
 const R=T.radius,H=T.control;
 const p=StyleSheet.create({
+ bill:{gap:8,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line},
+ section:{...type.caption,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5},
+ billRow:{flexDirection:'row',justifyContent:'space-between',gap:12},billText:{...type.body,color:C.ink},
+ billTotal:{paddingTop:4},billSum:{...type.body,color:C.ink,fontWeight:'700'},
+ lead:{...type.label,color:C.inkSoft,textAlign:'center'},center:{textAlign:'center'},
  unverified:{...type.caption,color:C.warning,backgroundColor:C.warningSoft,borderRadius:8,padding:8},
  window:{...type.label,marginTop:8,paddingHorizontal:12,paddingVertical:4,alignSelf:'flex-start',borderRadius:T.radius.full,overflow:'hidden',backgroundColor:C.surface,borderWidth:1,borderColor:C.accentLine,color:C.accent,fontWeight:'600'},
  form:{gap:16},
