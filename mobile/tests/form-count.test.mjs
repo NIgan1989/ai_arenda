@@ -19,12 +19,23 @@ test('the count asks without the class and applies the class on the phone', () =
   assert.equal(formCount(draft, Array.from({length: 80}, (_, i) => place('comfort', 10000 + i))).total, 80);
 });
 
-test('the usual price is the middle half per day, and only without a budget', () => {
+test('the usual price is the middle half per day, counted without the price the guest chose', () => {
   const draft = newDraft(now), units = 1;
   const count = formCount(draft, list);
   assert.equal(units, 1);
   assert.deepEqual([count.low, count.high], [12000, 22000]);
-  assert.deepEqual([formCount({...draft, maxPrice: '15000'}, list).low, formCount(draft, list.slice(0, 4)).low], [null, null]);
+  assert.deepEqual([formCount({...draft, maxPrice: '15000'}, list).low, formCount(draft, list.slice(0, 4)).low], [12000, null]);
+});
+
+test('the slider: the price is asked without the range and applied on the phone, with the bars of every price', () => {
+  const draft = {...newDraft(now), minPrice: '10000', maxPrice: '21000'};
+  assert.deepEqual([countDraft(draft).minPrice, countDraft(draft).maxPrice], ['', '']);
+  const count = formCount(draft, list);
+  assert.equal(count.total, 3);
+  assert.deepEqual([count.min, count.max], [8000, 40000]);
+  assert.equal(count.bars.length, 16);
+  assert.equal(count.bars.reduce((a, b) => a + b, 0), 6);
+  assert.equal(formCount({...draft, minPrice: ''}, list).total, 4);
 });
 
 test('«Сбросить» keeps the day, the guests and the city', () => {

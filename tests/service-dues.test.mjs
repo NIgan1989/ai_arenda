@@ -203,3 +203,16 @@ test('a day before the Monday charge the card holder is told the sum, once; a la
   await sweepDues(f.db,noPlans,monday+WEEK-DAY+120);assert.ok(remind(1));
  }finally{f.db.close();}
 });
+
+test('«Банк не списал» tells the person the outcome and that the debt stays (queue Q-580)',async()=>{
+ const f=await fixture();try{
+  await serviceBillingAction(f.cleaner,{action:'link'});owe(f,'cleaner',1900);
+  const bank=async op=>{throw new Error('timeout '+op.id);};
+  await sweepDues(f.db,noPlans,now(),admins,bank);
+  const id=charges(f,'cleaner')[0].id;
+  assert.match((await cardChargesAction(f.db,'owner',{action:'resolve',id,outcome:'failed',confirmed:true})).message,/уведомление/);
+  const told=notes(f,'cleaner','service:not-taken:%');
+  assert.equal(told.length,1);assert.match(told[0],/не прошло, деньги с карты .* не сняты/);assert.match(told[0],new RegExp(id.slice(0,8)));assert.match(told[0],/при следующем автоматическом списании/);
+  assert.equal(await dueOf(f.db,'cleaner'),1900);
+ }finally{f.db.close();}
+});

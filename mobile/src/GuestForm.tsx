@@ -11,6 +11,7 @@ import { SECTION_TITLES, sectionWords, type Section } from './guest-tokens';
 import { hasChoices, resetDraft, type FormCount } from './form-count';
 import { wishIcons } from './wish-icons';
 import { DayCalendar } from './DayCalendar';
+import { PriceRange } from './PriceRange';
 import { stayClassNotes, isStayClass } from '../../lib/stay-class';
 import { BANQUET_SLOTS, addDays, kzToday, plural, type BanquetSlot } from '../../lib/map-search-request';
 
@@ -105,7 +106,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const usualPrice = usual.current?.key === priceKey ? usual.current : null;
   // «Другой день»: a month calendar under the chips, up to three months ahead.
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [open, setOpen] = useState<Part[]>(only === 'rest' ? ['guests', 'price', 'class'] : ['when', 'class', 'price']);
+  const [open, setOpen] = useState<Part[]>(only === 'rest' ? [] : ['when', 'class', 'price']);
   const [allKindsShown, setAllKindsShown] = useState(false), [allWishesShown, setAllWishesShown] = useState(false);
   const toggleWish = (id: string) =>
     onChange({ ...draft, features: draft.features.includes(id) ? draft.features.filter(v => v !== id) : [...draft.features, id] });
@@ -116,6 +117,11 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const more = (shown: boolean, set: (v: boolean) => void, total: number, title: string) => <Pressable accessibilityRole="button" disabled={busy} onPress={() => set(!shown)} style={({ pressed }) => [f.more, pressed && h.dim]}><Text style={f.moreText}>{shown ? t('Свернуть') : title + ' (' + total + ')'}</Text></Pressable>;
   const classNote = (draft.classes || []).filter(isStayClass).map(id => STAY_CLASS_LIST.find(([k]) => k === id)?.[1] + ': ' + stayClassNotes[id].toLocaleLowerCase('ru')).join('\n');
 
+  // The slider «от — до» needs the prices of the places found (D-002); until they come, or for a budget for the whole
+  // stay named in the line, the quick budgets stay.
+  const slider = !!count && count.min !== null && count.max !== null && count.max > count.min && (draft.perUnit || !draft.maxPrice);
+  const unitWords = hall ? t('на гостя') : hourly ? t('в час') : draft.mode === 'night' ? t('за ночь') : t('в сутки');
+  const thousands = (v: number) => (v >= 10000 ? String(Math.round(v / 1000)) : money(v));
   const parts: Record<Part, React.ReactNode> = {
     when: <>{hall && <Chips label={t('Повод')} value={draft.occasion || ''} options={OCCASIONS} onChange={occasion => onChange({ ...draft, occasion })} disabled={busy} />}{!venue && (
         <Chips
@@ -159,7 +165,9 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           onChange={guests => onChange({ ...draft, guests })}
           disabled={busy}
         /></>,
-    price: <><View style={f.picks} accessibilityRole="radiogroup" accessibilityLabel={budgetLabel}>{[['', t('Любая')] as [string, string], ...budgets.map(v => [String(v), t('до {sum}', { sum: money(v) })] as [string, string])].map(([v, title]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: budgetChosen === v, disabled: busy }} disabled={busy} onPress={() => { setTypedPrice(''); onChange({ ...draft, maxPrice: v, perUnit: true }); }} style={[h.chip, budgetChosen === v && h.chipOn]}><Text style={[h.chipText, budgetChosen === v && h.chipTextOn]}>{title}</Text></Pressable>)}</View><View><Text style={h.label}>{budgetChosen === 'own' ? budgetLabel : t('Или своя цена')}</Text><TextInput
+    price: slider ? <PriceRange min={count!.min!} max={count!.max!} bars={count!.bars} from={draft.minPrice || ''} to={draft.perUnit ? draft.maxPrice : ''} unit={unitWords} disabled={busy}
+        onChange={(minPrice, maxPrice) => onChange({ ...draft, minPrice, maxPrice: minPrice && maxPrice && Number(maxPrice) < Number(minPrice) ? minPrice : maxPrice, perUnit: true })} />
+      : <><View style={f.picks} accessibilityRole="radiogroup" accessibilityLabel={budgetLabel}>{[['', t('Любая')] as [string, string], ...budgets.map(v => [String(v), t('до {sum}', { sum: money(v) })] as [string, string])].map(([v, title]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: budgetChosen === v, disabled: busy }} disabled={busy} onPress={() => { setTypedPrice(''); onChange({ ...draft, maxPrice: v, perUnit: true }); }} style={[h.chip, budgetChosen === v && h.chipOn]}><Text style={[h.chipText, budgetChosen === v && h.chipTextOn]}>{title}</Text></Pressable>)}</View><View><Text style={h.label}>{budgetChosen === 'own' ? budgetLabel : t('Или своя цена')}</Text><TextInput
             accessibilityLabel={budgetLabel.replace(', ₸', ' в тенге')}
             style={h.input}
             keyboardType="number-pad"
@@ -211,13 +219,21 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     : id === 'class' ? classWords(draft.classes) || t('Любой') : id === 'rooms' ? roomOptions[roomAt][1] : id === 'where' && whole ? (draft.near ? t('Рядом с точкой') : draft.district || t('Любой')) : sectionWords(draft, id);
   const partsOf = (section: Section) => PARTS[section].filter(id => (!venue || (id !== 'class' && id !== 'rooms')) && !(car && id === 'guests'));
   // «Комнаты» is one line with its counter: there is nothing to fold.
-  const rooms = <View style={f.roomsRow}><Text style={f.title}>{t('Комнаты')}</Text><View style={f.counter}>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: меньше', { label: t('Комнаты') })} disabled={busy || roomAt === 0} onPress={() => onChange({ ...draft, rooms: roomOptions[roomAt - 1][0] })} style={[f.round, (busy || roomAt === 0) && f.roundOff]}><Text style={[f.roundText, roomAt === 0 && f.roundTextOff]}>−</Text></Pressable>
-    <Text accessibilityLiveRegion="polite" style={f.counterValue}>{roomOptions[roomAt][1]}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше', { label: t('Комнаты') })} disabled={busy || roomAt === roomOptions.length - 1} onPress={() => onChange({ ...draft, rooms: roomOptions[roomAt + 1][0] })} style={[f.round, (busy || roomAt === roomOptions.length - 1) && f.roundOff]}><Text style={[f.roundText, roomAt === roomOptions.length - 1 && f.roundTextOff]}>+</Text></Pressable>
+  const rooms = <View style={f.roomsRow}><Text style={f.title}>{t('Комнаты')}</Text><View style={f.roomChips} accessibilityRole="radiogroup" accessibilityLabel={t('Комнаты')}>
+    {roomOptions.map(([id, title], at) => <Pressable key={id || 'any'} accessibilityRole="radio" accessibilityLabel={t('Комнаты') + ': ' + title} accessibilityState={{ checked: at === roomAt, disabled: busy }} disabled={busy} onPress={() => onChange({ ...draft, rooms: id })} style={[f.roomChip, at === roomAt && f.roomChipOn]}><Text style={[f.roomChipText, at === roomAt && f.roomChipTextOn]}>{title}</Text></Pressable>)}
   </View></View>;
+  // «Гости» is one line with its counter, as «Комнаты» with its chips (D-002): there is nothing to fold.
+  const guestRow = <View style={f.roomsRow}><Text style={f.title}>{partTitle('guests')}</Text><View style={f.counter}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: меньше', { label: t('Гостей') })} disabled={busy || draft.guests <= 1} onPress={() => onChange({ ...draft, guests: Math.max(1, draft.guests - (hall ? 10 : 1)) })} style={[f.round, (busy || draft.guests <= 1) && f.roundOff]}><Text style={[f.roundText, draft.guests <= 1 && f.roundTextOff]}>−</Text></Pressable>
+    <Text accessibilityLiveRegion="polite" style={f.counterValue}>{draft.guests}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше', { label: t('Гостей') })} disabled={busy || draft.guests >= maxGuestsOf(category)} onPress={() => onChange({ ...draft, guests: Math.min(maxGuestsOf(category), draft.guests + (hall ? 10 : 1)) })} style={[f.round, (busy || draft.guests >= maxGuestsOf(category)) && f.roundOff]}><Text style={[f.roundText, draft.guests >= maxGuestsOf(category) && f.roundTextOff]}>+</Text></Pressable>
+  </View></View>;
+  const priceHead = <View accessibilityRole="header" style={f.head}><Text style={f.title}>{partTitle('price')}{slider ? ' ' + unitWords : ''}</Text>
+    {!!usualPrice && <Text numberOfLines={1} style={f.value}>{t('обычно {low}–{high} тыс. ₸', { low: thousands(usualPrice.low), high: thousands(usualPrice.high) })}</Text>}</View>;
   const sections = (list: Part[], fold: boolean) => <View>{list.map((id, at) => {
     if (id === 'rooms') return <View key={id} style={at > 0 && f.sectionNext}>{rooms}</View>;
+    if (id === 'guests' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{guestRow}</View>;
+    if (id === 'price' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{priceHead}<View style={f.body}>{parts.price}</View></View>;
     const on = !fold || open.includes(id), title = partTitle(id), words = partWords(id);
     const head = <><Text style={f.title}>{title}</Text><Text numberOfLines={1} style={f.value}>{words}</Text>{fold && <Image source={chevron} style={[f.chevron, on && f.chevronOpen]} accessibilityIgnoresInvertColors />}</>;
     return <View key={id} style={at > 0 && f.sectionNext}>
@@ -232,7 +248,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   // The pinned bar lives in the parent's state: it calls the latest handlers through refs, so it is handed up only when what it shows changes.
   const latest = useRef({ onChange, onSubmit, draft });
   latest.current = { onChange, onSubmit, draft };
-  const bar = <View style={f.bar}>{reset && <Pressable accessibilityRole="button" disabled={busy} onPress={() => latest.current.onChange(resetDraft(latest.current.draft))} style={({ pressed }) => [f.reset, (pressed || busy) && h.dim]}><Text style={f.resetText}>{t('Сбросить')}</Text></Pressable>}<View style={h.grow}><Action title={busy ? t('Ищем…') : found} disabled={busy} onPress={() => latest.current.onSubmit()} /></View></View>;
+  const bar = <View style={f.bar}>{<Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !reset }} disabled={busy || !reset} onPress={() => latest.current.onChange(resetDraft(latest.current.draft))} style={({ pressed }) => [f.reset, (pressed || busy || !reset) && h.dim]}><Text style={f.resetText}>{t('Сбросить')}</Text></Pressable>}<View style={h.grow}><Action title={busy ? t('Ищем…') : found} disabled={busy} onPress={() => latest.current.onSubmit()} /></View></View>;
   // As Airbnb's «Show 305 places»: the button stays at the bottom of the sheet however far the form is scrolled.
   useEffect(() => { onFoot?.(bar); }, [onFoot, found, reset, busy]);
   useEffect(() => () => onFoot?.(null), [onFoot]);
@@ -278,6 +294,11 @@ const f = StyleSheet.create({
   roundOff: { borderColor: C.line },
   roundText: { fontSize: 20, lineHeight: 22, color: C.ink },
   roundTextOff: { color: C.lineStrong },
+  roomChips: { flexDirection: 'row', gap: 8 },
+  roomChip: { minWidth: 40, height: 36, paddingHorizontal: 12, borderRadius: T.radius.full, borderWidth: 1, borderColor: C.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  roomChipOn: { backgroundColor: C.ink, borderColor: C.ink },
+  roomChipText: { ...type.label, color: C.ink },
+  roomChipTextOn: { color: C.surface, fontWeight: '600' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   reset: { minHeight: T.control.touch, justifyContent: 'center' },
   resetText: { ...type.body, color: C.ink, fontWeight: '600', textDecorationLine: 'underline' }
