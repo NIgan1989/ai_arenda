@@ -75,9 +75,14 @@ export async function adminClassList(s:RentalService,params:Row){
  const asked=String(params.city||'').trim().slice(0,80),city=asked==='*'?'':asked||String((await s.profile())?.city||'');
  const list=await rows(s.db,`SELECT p.id,p.title,p.city,p.district,p.price,p.rooms,p.capacity,p.description,p.stay_class,p.stay_class_by,d.details FROM properties p LEFT JOIN property_details d ON d.property_id=p.id
   WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) ORDER BY CASE WHEN p.stay_class_by='admin' THEN 1 ELSE 0 END,p.created_at DESC LIMIT 100`,city,city);
- return {items:list.filter(p=>hasClass(JSON.parse(p.details||'{}').type||'apartment')).map(p=>({id:p.id,title:p.title,city:p.city,district:p.district,price:p.price,stayClass:classOfRow(p),by:p.stay_class_by||'estimate',
+ const items=list.filter(p=>hasClass(JSON.parse(p.details||'{}').type||'apartment')).map(p=>({id:p.id,title:p.title,city:p.city,district:p.district,price:Number(p.price)||0,stayClass:classOfRow(p),by:p.stay_class_by||'estimate',
   // The rules' own estimate (board D-029): a class set by the owner that the estimate does not share is «спорный».
-  estimate:classOfRow({...p,stay_class:null})}))};
+  estimate:classOfRow({...p,stay_class:null})}));
+ // «Цена выше класса» (board D-029): over one and a half times the median price of the same class in the same city,
+ // counted when the class has at least three places there to compare with.
+ const median=(v:number[])=>{const a=[...v].sort((x,y)=>x-y),m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2;};
+ const groups=new Map<string,number[]>();for(const p of items){if(!p.stayClass||!p.price)continue;const k=p.city+'|'+p.stayClass;groups.set(k,[...(groups.get(k)||[]),p.price]);}
+ return {items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){
  return writeClass(s,required(body.propertyId,'Жильё',100),body.stayClass,'admin');
