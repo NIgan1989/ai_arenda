@@ -47,7 +47,8 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
     // left the plate, so the owner's menu has «Уведомления» in the place where the cleaner's has «Автопилот».
     assert.match(text, /active!=='guest'&&\(active==='owner'\?<Row icon="bell" tint=\{ink\} title=\{t\('Уведомления'\)\}[^\n]*?:<Row icon="shanyrak" tint=\{ink\} title=\{t\('Автопилот'\)\}/);
     const pilot = read('mobile/src/OwnerAutopilot.tsx');
-    assert.match(pilot, /<AiJournal [^\n]*icons\/><\/Group>:<NativeDecisionRules /);
+    assert.match(pilot, /<AiJournal [^\n]*icons\/><\/Group>/);
+    assert.match(pilot, /{rules&&<NativeDecisionRules /);
     // The profile opens with the reliability card: the score, its word and up to three facts.
     assert.match(text, /view==='profile'&&<>\s*<View accessible accessibilityLabel=\{[^\n]*scoreText,trustLabel/);
     assert.match(text, /view==='settings'&&[\s\S]*title=\{t\('Данные и безопасность'\)\} onPress=\{\(\)=>go\('safety'\)\}\/>\{join\.map/);

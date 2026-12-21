@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {dateText,forms,t} from '../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {ThinkingLine} from './Thinking';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
@@ -6,7 +6,7 @@ import {C,type} from './styles';
 import {T} from './tokens';
 import {request} from './api';
 import {regularBenefits,regularSince} from '../../lib/regular-cleaner-text';
-import {EditButton,EditNote,EditRow,EditSheet,editStyles as e,type EditMenuItem} from './EditSheet';
+import {EditButton,EditNote,EditSheet,editStyles as e,type EditMenuItem} from './EditSheet';
 type Row=Record<string,any>;
 const R=T.radius;
 // The three gains named when «Что даёт закрепление» opens: short titles only, the long texts stay on the site.
@@ -15,8 +15,13 @@ const SHORT=['first','backup','proof'];
 // «Постоянный исполнитель» for one flat (same screen as components/regular-cleaner.tsx), as one sheet (board «Экраны
 // старой версии»): the pinned cleaner is one card with what they did here; without one, the people to pin are rows to
 // choose from and «Закрепить» is pinned at the bottom. «Снять закрепление» is rare, so it lives in «⋯» and asks first.
+// «3 уборки у вас · последняя 18 дек.» and any no-shows: picking by more than a name (D-032).
+function candidateLine(c:Row){
+ const last=Number(c.last)?dateText(Number(c.last)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short'}):'';
+ return [c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
+}
 export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;onBack:()=>void;onClose:()=>void}){
- const [state,setState]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[confirm,setConfirm]=useState(false),[pick,setPick]=useState(''),[more,setMore]=useState(false);
+ const [state,setState]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[confirm,setConfirm]=useState(false),[pick,setPick]=useState('');
  async function load(){try{setState(await request('/api/operations/regular/state',{propertyId}));}catch(x:any){setError(x?.message||t('Не удалось загрузить.'));}}
  useEffect(()=>{load();},[propertyId]);
  async function run(path:string,body:Row){if(busy)return;setBusy(true);setError('');setNote('');try{const r=await request(path,{propertyId,...body});setNote(r?.message||'');setConfirm(false);await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
@@ -26,21 +31,23 @@ export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;on
  const avatar=(name:string,big=false)=><View style={[f.avatar,big&&f.avatarBig]} accessibilityElementsHidden importantForAccessibility="no"><Text style={f.avatarText}>{(name||'?').slice(0,1).toUpperCase()}</Text></View>;
  const menu:EditMenuItem[]=r&&!confirm?[{title:t('Снять закрепление'),danger:true,onPress:()=>setConfirm(true)}]:[];
  const foot=r&&confirm?<><EditButton title={t('Снять')} busy={busy&&t('Снимаем…')} onPress={()=>run('/api/operations/regular/unpin',{})}/><EditButton line title={t('Отмена')} disabled={busy} onPress={()=>setConfirm(false)}/></>
-  :chosen?<EditButton title={t('Закрепить {name}',{name:chosen.name})} busy={busy&&t('Закрепляем…')} onPress={()=>run('/api/operations/regular/pin',{cleanerId:chosen.id})}/>:undefined;
+  :chosen?<EditButton dark title={t('Закрепить исполнителя')} busy={busy&&t('Закрепляем…')} onPress={()=>run('/api/operations/regular/pin',{cleanerId:chosen.id})}/>:undefined;
  return <EditSheet title={t('Постоянный исполнитель')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
   {!state&&!error&&<ThinkingLine style={e.note} text={t('Загружаем…')}/>}
   {r&&<View accessible accessibilityLabel={[r.name,regularSince(r)].filter(Boolean).join('. ')} style={f.card}>{avatar(r.name,true)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{r.name}</Text>{!!regularSince(r)&&<Text numberOfLines={1} style={e.rowLine}>{regularSince(r)}</Text>}</View></View>}
   {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся за ним, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
   {state&&!r&&(candidates.length?<>
-   <EditNote text={t('Закрепите исполнителя, с которым уже работаете, и уборки этого жилья будут сами приходить к нему.')}/>
-   <View accessibilityRole="radiogroup">{candidates.map((c,i)=>{const on=chosen?.id===c.id,line=regularSince(c);return <Pressable key={c.id} accessibilityRole="radio" accessibilityLabel={[c.name,line].filter(Boolean).join('. ')} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(c.id)} style={({pressed})=>[e.row,i<candidates.length-1&&e.rowLineBottom,pressed&&e.pressed]}>
+   {!!state.property?.title&&<Text numberOfLines={1} style={e.note}>{state.property.title}</Text>}
+   <Text style={f.group}>{t('РАБОТАЛИ С ВАМИ')}</Text>
+   <View accessibilityRole="radiogroup">{candidates.map((c,i)=>{const on=chosen?.id===c.id,line=candidateLine(c);return <Pressable key={c.id} accessibilityRole="radio" accessibilityLabel={[c.name,line].filter(Boolean).join('. ')} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(c.id)} style={({pressed})=>[e.row,i<candidates.length-1&&e.rowLineBottom,pressed&&e.pressed]}>
     {avatar(c.name)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{c.name}</Text>{!!line&&<Text numberOfLines={1} style={e.rowLine}>{line}</Text>}</View>
     <View style={[f.radio,on&&f.radioOn]}>{on&&<View style={f.radioDot}/>}</View>
    </Pressable>;})}</View>
   </>:<EditNote text={t('Пока закрепить некого. После первой уборки через сервис здесь появится тот, кто её сделал.')}/>)}
+  {/* D-032: what pinning gives, open at once as three checked lines. */}
   {state&&!confirm&&<View>
-   <EditRow icon="star" title={t('Что даёт закрепление')} onPress={()=>setMore(v=>!v)} last={!more}/>
-   {more&&<View style={f.more}>{benefits.map(b=><Text key={b.key} style={e.note}>{b.title}</Text>)}</View>}
+   <Text style={f.group}>{t('ЧТО ДАЁТ')}</Text>
+   {benefits.map(b=><View key={b.key} style={f.check}><Text style={f.tick}>✓</Text><Text style={[e.note,{flex:1,color:C.ink}]}>{b.title}</Text></View>)}
   </View>}
   {!!note&&<EditNote tone="done" text={note}/>}
   {!!error&&<EditNote tone="error" text={error}/>}
@@ -55,5 +62,7 @@ const f=StyleSheet.create({
  radio:{width:24,height:24,borderRadius:R.full,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},
  radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:R.full,backgroundColor:C.ink},
  // The gains open under their row, in line with its title (icon 24 + gap 12).
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:16,marginBottom:4},
+ check:{flexDirection:'row',alignItems:'flex-start',gap:8,paddingVertical:4},tick:{...type.body,color:C.ink,width:16},
  more:{gap:4,paddingLeft:36,paddingBottom:12,borderBottomWidth:1,borderBottomColor:C.line},
 });

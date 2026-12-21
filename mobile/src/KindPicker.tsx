@@ -15,10 +15,11 @@ const R=T.radius;
 // a hotel, a hostel or an apart-hotel turns «Свой персонал» on, the owner can change it.
 // `inline`: the list is already inside a line or a sheet that names the kind, so it shows at once.
 // `staff={false}`: the switch is shown elsewhere (the editor's own row), so it is left out here.
-export function KindPicker({kind,ownStaff,onChange,inline=false,staff=true}:{inline?:boolean;kind:string;ownStaff:boolean;onChange:(v:{type?:string;ownStaff?:boolean})=>void;staff?:boolean}){
+// only: the kinds of one category, when the category was chosen first (D-014).
+export function KindPicker({kind,ownStaff,onChange,inline=false,staff=true,only}:{inline?:boolean;kind:string;ownStaff:boolean;onChange:(v:{type?:string;ownStaff?:boolean})=>void;staff?:boolean;only?:(id:string)=>boolean}){
  const [opened,setOpen]=useState(false),open=inline||opened,name=propertyTypes[kind as keyof typeof propertyTypes];
  // The groups of the list (board «Тип», 2026-11-26): homes, places sold by the room, places taken for a few hours.
- const ids=Object.keys(propertyTypes),groups:[string,string[]][]=[
+ const ids=Object.keys(propertyTypes).filter(id=>!only||only(id)),groups:[string,string[]][]=[
   [t('Жильё'),ids.filter(id=>kindCategory(id)==='stay'&&!roomKinds.includes(id))],
   [t('Гостиница и база'),ids.filter(id=>roomKinds.includes(id))],
   [t('Баня и зал'),ids.filter(id=>kindCategory(id)==='bath'||kindCategory(id)==='banquet')],
