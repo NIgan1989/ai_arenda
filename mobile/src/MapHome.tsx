@@ -954,7 +954,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
    <Text accessibilityRole="header" style={h.label}>{shownDay.count?plural(shownDay.count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(shownDay.count))+' · '+money(shownDay.sum):tr('Свободно')}</Text>
    {shownDay.list.map((j,i,list)=>dayRow(j,i,list,true))}
    {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
-  :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}}/>:null;
+  :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}} onShow={shut(()=>{setPilotTab('near');expand(2);})}/>:null;
  // The plate says what the day holds, the same as its calendar (cleaner audit 2026-12-02: «Сегодня заданий нет» over a
  // day with a cleaning accepted that morning). A personal offer is said shortly, with its time to answer.
  const todayDone=weekDays[0]?.count?plural(weekDays[0].count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(weekDays[0].count))+' · '+money(weekDays[0].sum):'';
@@ -991,8 +991,18 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the
  // autopilot did by itself and the open jobs nearby. The deal of the folded sheet stays on top.
  if(plate){
+  // D-026: off the line the sheet says so in large type with how many jobs are near, the nearest own cleaning as a row,
+  // and one dark «Выйти на линию»; the small line of the plate alone did not explain why nothing comes.
+  const offline=!plate.on&&!away,cheapest=fitting.length?Math.min(...fitting.map(j=>Number(j.fee)||0).filter(Boolean)):0,own0=ahead[0];
+  const offCard=<View style={{gap:8}}>
+   <Text accessibilityRole="header" style={h.offTitle}>{tr('Вы не на линии')}</Text>
+   <Text style={h.note}>{fitting.length?[plural(fitting.length,'Рядом сейчас {n} задание','Рядом сейчас {n} задания','Рядом сейчас {n} заданий').replace('{n}',String(fitting.length)),cheapest?tr('от {v}',{v:money(cheapest)}):''].filter(Boolean).join(' · '):tr('Рядом сейчас заданий нет')}</Text>
+   {!!own0&&<IconRow icon="clock" title={timeLabel(own0.start,clock)+' · '+own0.title} value={money(own0.fee)} onPress={()=>onOpenProcess('job',own0.id)}/>}
+   <DarkButton title={tr('Выйти на линию')} disabled={plate.busy||!plate.can} onPress={()=>plate.onSwitch(true)}/>
+   <Text style={[h.note,{textAlign:'center'}]}>{tr('На линии предложения придут пушем, ответ за 2 минуты')}</Text>
+  </View>;
   const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
-  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{nowCard}{lead!=='offer'&&offerCard}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;
+  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{offline?offCard:<>{nowCard}{lead!=='offer'&&offerCard}</>}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;
  }
  return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}{objectSheet}</View>;
 }

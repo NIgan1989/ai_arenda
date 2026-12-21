@@ -76,10 +76,12 @@ export function Receipts({kind,id,role,count=0,canAdd=false,title,from,nudge=fal
 /** «Реквизиты для оплаты» in the settings of the owner and the performer. The first details go into use at once; a
  *  change of details in use asks for the account password and waits 24 hours, with a notice and «Отменить замену»
  *  (lib/payout.ts), so whoever took over the account cannot redirect the next transfer at once. */
-export function PayoutForm({initial,pending:initialPending,role,onSaved}:{initial:Payout|null;pending?:PendingPayout|null;role:'owner'|'cleaner';onSaved?:(value:Payout|null,pending:PendingPayout|null)=>void}){
+export function PayoutForm({initial,pending:initialPending,role,onSaved,accountPhone=''}:{initial:Payout|null;pending?:PendingPayout|null;role:'owner'|'cleaner';onSaved?:(value:Payout|null,pending:PendingPayout|null)=>void;accountPhone?:string}){
  const [current,setCurrent]=useState<Payout|null>(initial),[editing,setEditing]=useState(!initial);
- const [phone,setPhone]=useState(initial?phoneText(initial.phone):'+7 '),[recipient,setRecipient]=useState(initial?.recipient||''),[link,setLink]=useState(initial?.link||''),[password,setPassword]=useState(''),[pending,setPending]=useState<PendingPayout|null>(initialPending||null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState('');
+ const [phone,setPhone]=useState(initial?phoneText(initial.phone):accountPhone?phoneText(accountPhone):'+7 '),[linkOpen,setLinkOpen]=useState(!!initial?.link),[recipient,setRecipient]=useState(initial?.recipient||''),[link,setLink]=useState(initial?.link||''),[password,setPassword]=useState(''),[pending,setPending]=useState<PendingPayout|null>(initialPending||null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState('');
  const digits=(v:string)=>v.replace(/\D/g,'').slice(-10),changed=!!current&&(digits(phone)!==digits(current.phone)||recipient.trim().replace(/\s+/g,' ')!==current.recipient||link.trim()!==(current.link||''));
+ const own=!!accountPhone&&digits(phone)===digits(accountPhone);
+ const masked=(v:string)=>{const d=digits(v);return '+7 '+d.slice(0,3)+' ••• '+d.slice(6,8)+' '+d.slice(8,10);};
  const reset=(v:Payout|null)=>{setPhone(v?phoneText(v.phone):'+7 ');setRecipient(v?.recipient||'');setLink(v?.link||'');setPassword('');setError('');};
  async function send(body:Record<string,unknown>,ok:string){
   if(busy)return;setBusy(true);setError('');setDone('');
@@ -98,12 +100,19 @@ export function PayoutForm({initial,pending:initialPending,role,onSaved}:{initia
    </View>
    <Pressable accessibilityRole="button" onPress={()=>{reset(current);setDone('');setEditing(true);}} style={({pressed})=>[pf.btn,pf.btnLine,pressed&&{opacity:.6}]}><Text style={[pf.btnText,{color:C.ink}]}>{t('Изменить реквизиты')}</Text></Pressable>
   </>:<>
-   <View><Text style={s.fieldLabel}>{t('Номер Kaspi')}</Text><TextInput accessibilityLabel={t('Номер Kaspi')} value={phone} onChangeText={v=>{setPhone(v);setDone('');}} keyboardType="phone-pad" maxLength={20} placeholder="+7 7XX XXX XX XX" placeholderTextColor={C.muted} style={s.field}/></View>
-   <View><Text style={s.fieldLabel}>{t('Имя получателя, как в Kaspi')}</Text><TextInput accessibilityLabel={t('Имя получателя')} value={recipient} onChangeText={v=>{setRecipient(v);setDone('');}} maxLength={60} placeholder={t('Айгерим К.')} placeholderTextColor={C.muted} style={s.field}/></View>
-   <View><Text style={s.fieldLabel}>{t('Ссылка Kaspi Pay, если есть')}</Text><TextInput accessibilityLabel={t('Ссылка Kaspi Pay')} value={link} onChangeText={v=>{setLink(v);setDone('');}} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} placeholder="https://pay.kaspi.kz/…" placeholderTextColor={C.muted} style={s.field}/></View>
+   {/* D-033: the account's number is put in by itself with «Другой» beside it; the name hint is grey «Например, …»;
+     the Kaspi Pay link is one row «по желанию»; a card shows what the payer will see. */}
+   <View><Text style={s.fieldLabel}>{t('Номер Kaspi')}</Text><View style={pf.phoneBox}><TextInput accessibilityLabel={t('Номер Kaspi')} value={phone} onChangeText={v=>{setPhone(v);setDone('');}} keyboardType="phone-pad" maxLength={20} placeholder="+7 7XX XXX XX XX" placeholderTextColor={C.muted} style={[s.field,{flex:1,paddingRight:88}]}/>{own&&<Pressable accessibilityRole="button" accessibilityLabel={t('Другой номер')} onPress={()=>{setPhone('+7 ');setDone('');}} hitSlop={8} style={pf.other}><Text style={pf.textLink}>{t('Другой')}</Text></Pressable>}</View>
+    {own&&<Text style={[s.meta,{marginTop:4}]}>{t('Номер вашего аккаунта, подставлен сам')}</Text>}</View>
+   <View><Text style={s.fieldLabel}>{t('Имя получателя, как в Kaspi')}</Text><TextInput accessibilityLabel={t('Имя получателя')} value={recipient} onChangeText={v=>{setRecipient(v);setDone('');}} maxLength={60} placeholder={t('Например, Айгерим К.')} placeholderTextColor={C.muted} style={s.field}/></View>
+   {linkOpen?<View><Text style={s.fieldLabel}>{t('Ссылка Kaspi Pay, по желанию')}</Text><TextInput accessibilityLabel={t('Ссылка Kaspi Pay')} value={link} onChangeText={v=>{setLink(v);setDone('');}} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} placeholder="https://pay.kaspi.kz/…" placeholderTextColor={C.muted} style={s.field}/></View>
+    :<Pressable accessibilityRole="button" accessibilityLabel={t('Добавить ссылку Kaspi Pay, по желанию')} onPress={()=>setLinkOpen(true)} style={({pressed})=>[pf.addRow,pressed&&{opacity:.6}]}><Text style={pf.plus}>+</Text><Text style={[pf.lineTitle,{flex:1}]}>{t('Ссылка Kaspi Pay')}</Text><Text style={s.meta}>{t('по желанию')}</Text></Pressable>}
+   {digits(phone).length===10&&<View style={{gap:8}}><Text style={pf.group}>{t('ТАК УВИДИТ {who}',{who:role==='owner'?t('ГОСТЬ'):t('ВЛАДЕЛЕЦ')})}</Text>
+    <View style={[pf.card,{padding:12}]}><View style={pf.head}><View style={pf.logo}><Text style={pf.logoText}>Kaspi</Text></View><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={[pf.lineTitle,{fontWeight:'600'}]}>{'Kaspi · '+(recipient.trim()||t('имя получателя'))}</Text><Text numberOfLines={1} style={s.meta}>{masked(phone)+' · '+(role==='owner'?t('после подтверждения брони'):t('после приёмки уборки'))}</Text></View></View></View>
+   </View>}
    {changed&&<View><Text style={s.fieldLabel}>{t('Пароль от аккаунта')}</Text><TextInput accessibilityLabel={t('Пароль от аккаунта')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={128} style={s.field}/>
     <Text style={[s.meta,{marginTop:8}]}>{t('Новые реквизиты вступят в силу через 24 часа. Мы пришлём оповещение, чтобы замену можно было отменить, если это не вы.')}</Text></View>}
-   <Pressable accessibilityRole="button" disabled={busy||(changed&&!password)} onPress={()=>void send({phone,recipient,link,...(changed?{password}:{})},t('Сохранено'))} style={[pf.btn,(busy||(changed&&!password))&&s.disabled]}><Text style={pf.btnText}>{busy?t('Сохраняем…'):changed?t('Заменить реквизиты'):t('Сохранить реквизиты')}</Text></Pressable>
+   <Pressable accessibilityRole="button" disabled={busy||(changed&&!password)} onPress={()=>void send({phone,recipient,link,...(changed?{password}:{})},t('Сохранено'))} style={[pf.btn,{backgroundColor:C.ink},(busy||(changed&&!password))&&s.disabled]}><Text style={pf.btnText}>{busy?t('Сохраняем…'):changed?t('Заменить реквизиты'):t('Сохранить реквизиты')}</Text></Pressable>
    {!!current&&<Pressable accessibilityRole="button" disabled={busy} onPress={()=>{reset(current);setEditing(false);}} style={({pressed})=>[pf.text,pressed&&{opacity:.6}]}><Text style={pf.textLink}>{t('Отмена')}</Text></Pressable>}
   </>}
   {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
@@ -112,6 +121,9 @@ export function PayoutForm({initial,pending:initialPending,role,onSaved}:{initia
  </View>;
 }
 const pf=StyleSheet.create({
+ phoneBox:{flexDirection:'row',alignItems:'center'},other:{position:'absolute',right:16,minHeight:44,justifyContent:'center'},
+ addRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48},plus:{...type.subtitle,color:C.ink,width:20,textAlign:'center'},
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5},
  card:{borderRadius:R.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,padding:16,gap:12},
  head:{flexDirection:'row',alignItems:'center',gap:12},
  logo:{width:44,height:44,borderRadius:R.md,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},logoText:{...type.caption,color:C.ink,fontWeight:'600'},

@@ -49,17 +49,17 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
 // a tap opens «Снять фото / Выбрать из галереи», a filled place shows its photos and how many. readOnly is the owner's
 // view of the same report: the places without a plus, a tap on a photo opens it over the whole screen.
 // only: one of the two places, where the report asks for it (the photos before open the report, those after close it).
-export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after'}){
+export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only,tiles=false}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after';tiles?:boolean}){
  const [counts,setCounts]=useState({before:-1,after:-1});
  const seen=(phase:'before'|'after',fn?:(n:number)=>void)=>(n:number)=>{setCounts(c=>({...c,[phase]:n}));fn?.(n);};
  const onB=useCallback(seen('before',onBefore),[onBefore]),onA=useCallback(seen('after',onAfter),[onAfter]); // eslint-disable-line react-hooks/exhaustive-deps
  if(readOnly&&counts.before===0&&counts.after===0)return null;
  return <View style={q.pair}>
-  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB}/>}
-  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA}/>}
+  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} tiles={tiles}/>}
+  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} tiles={tiles}/>}
  </View>;
 }
-function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void}){
+function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tiles=false}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void;tiles?:boolean}){
  const [photos,setPhotos]=useState<Shot[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[asking,setAsking]=useState(false),[open,setOpen]=useState(-1);
  const fetchPhotos=useCallback(async()=>{
   const list=((await request('/api/operations/evidence/'+jobId,undefined,undefined,undefined,role))?.photos||[]).filter((x:{phase:string;mime:string})=>x.phase===phase&&x.mime==='image/jpeg');
@@ -78,6 +78,19 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount}:{jo
   {photos.length?mosaic:<View style={q.empty}><View style={q.plus}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/></View></View>}
   <View style={[q.caption,!!photos.length&&q.captionOver]}><Text numberOfLines={1} style={[q.captionText,!!photos.length&&{color:C.onAccent}]}>{busy?t('Сохраняем…'):title}</Text>{!!photos.length&&!busy&&<Text style={q.count}>{photos.length}</Text>}</View>
  </>;
+ // D-017: the cleaner's report shows the photos as small tiles with «Камера» and «Галерея» right in the row,
+ // not a half-screen frame that opens a second sheet.
+ if(tiles&&!readOnly)return <View style={{gap:4}}>
+  <View style={q.tiles}>
+   {photos.map(x=><View key={x.id} style={q.tile}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}</View>)}
+   {!full&&<>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: снять камерой',{title})} disabled={off} onPress={()=>void add(true)} style={({pressed})=>[q.tile,q.tileAdd,(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={q.tileText}>{busy?t('Сохраняем…'):t('Камера')}</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: выбрать из галереи',{title})} disabled={off} onPress={()=>void add(false)} style={({pressed})=>[q.tile,q.tileAdd,(pressed||off)&&{opacity:.6}]}><Text style={q.tilePlus}>＋</Text><Text style={q.tileText}>{t('Галерея')}</Text></Pressable>
+   </>}
+   {!photos.length&&<View style={[q.tile,q.tileHint]}><Text style={q.tileHintText}>{t('каждая комната')}</Text></View>}
+  </View>
+  {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
+ </View>;
  return <View style={q.place}>
   {readOnly?<View style={q.box}>{body}</View>:<Pressable accessibilityRole="button" accessibilityLabel={photos.length?t('{title}: {n} фото. Добавить ещё',{title,n:photos.length}):t('{title}: добавить фото',{title})} accessibilityState={{disabled:off}} disabled={off} onPress={()=>setAsking(true)} style={({pressed})=>[q.box,!photos.length&&q.boxEmpty,pressed&&{opacity:.8}]}>{body}</Pressable>}
   {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
@@ -87,7 +100,10 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount}:{jo
  </View>;
 }
 const q=StyleSheet.create({
- pair:{flexDirection:'row',gap:8},place:{flex:1,gap:4},
+ pair:{flexDirection:'row',gap:8},
+ tiles:{flexDirection:'row',flexWrap:'wrap',gap:8},tile:{width:76,height:76,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
+ tileAdd:{borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},tileText:{...type.caption,color:C.ink},tilePlus:{fontSize:22,lineHeight:24,color:C.ink},
+ tileHint:{borderWidth:1,borderColor:C.line,borderStyle:'dashed',backgroundColor:C.surface,alignItems:'center',justifyContent:'center',padding:4},tileHintText:{...type.caption,color:C.muted,textAlign:'center'},place:{flex:1,gap:4},
  box:{aspectRatio:4/3,borderRadius:T.radius.lg,overflow:'hidden',backgroundColor:C.surfaceAlt},boxEmpty:{borderWidth:1,borderColor:C.lineStrong,borderStyle:'dashed',backgroundColor:C.surface},
  empty:{flex:1,alignItems:'center',justifyContent:'center'},plus:{width:48,height:48,borderRadius:24,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},plusIcon:{width:22,height:22,tintColor:C.ink},
  mosaic:{flex:1,flexDirection:'row',flexWrap:'wrap',gap:2},one:{width:'100%',height:'100%'},half:{flex:1,height:'100%'},quarter:{width:'48.5%',height:'48.5%'},img:{width:'100%',height:'100%'},

@@ -1,5 +1,6 @@
 import {t as tr} from '../../lib/i18n';
-import React from 'react';
+import React,{useState} from 'react';
+import {DarkButton} from './MainParts';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {SIZE_ANY,SIZE_LARGE,SIZE_SMALL,TERM_KINDS,TERM_RADII,type CleanerTerms,type TermKind} from '../../lib/cleaner-terms';
 import {IconRow} from './MainParts';
@@ -27,11 +28,17 @@ export function termsLine(terms:Terms){
 function Chip({title,on,busy,onPress}:{title:string;on:boolean;busy:boolean;onPress:()=>void}){
  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{selected:on,disabled:busy}} disabled={busy} onPress={onPress} hitSlop={4} style={({pressed})=>[c.chip,on&&c.chipOn,pressed&&h.dim]}><Text maxFontSizeMultiplier={1.25} style={[c.chipText,on&&c.chipTextOn]}>{title}</Text></Pressable>;
 }
-function Line({name,children}:{name:string;children:React.ReactNode}){
- return <View style={c.line}><Text style={c.name}>{name}</Text><View style={c.chips}>{children}</View></View>;
+// D-027: a term is a row «название — значение» as in settings; a tap opens its chips under it, one row at a time.
+function Line({name,value,open,onOpen,children}:{name:string;value:string;open:boolean;onOpen:()=>void;children:React.ReactNode}){
+ return <View style={c.line}>
+  <Pressable accessibilityRole="button" accessibilityLabel={name+': '+value} accessibilityState={{expanded:open}} onPress={onOpen} style={({pressed})=>[c.row,pressed&&h.dim]}><Text style={c.rowName}>{name}</Text><Text numberOfLines={1} style={c.rowValue}>{value}</Text><Text style={c.chev}>{open?'⌃':'›'}</Text></Pressable>
+  {open&&<View style={[c.chips,{paddingBottom:8}]}>{children}</View>}
+ </View>;
 }
+const Group=({title}:{title:string})=><Text style={c.group}>{title}</Text>;
 
-export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void}){
+export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry,onShow}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void}){
+ const [open,setOpen]=useState('');
  // Terms that were not read are not shown as chips: a tap would save defaults over what the cleaner chose before.
  if(!terms)return error?<View><Text accessibilityRole="alert" style={h.error}>{error}</Text><IconRow icon="sliders" title={tr('Повторить')} onPress={onRetry}/></View>:<View style={c.wait}><Thinking/></View>;
  const days=[tr('Пн'),tr('Вт'),tr('Ср'),tr('Чт'),tr('Пт'),tr('Сб'),tr('Вс')];
@@ -40,25 +47,34 @@ export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadiu
  const setDay=(i:number)=>{const next=terms.days^(1<<i);if(next)onChange({days:next});};
  const setPart=(id:string)=>{const on=PARTS.filter(p=>p.id===id?!partOn(terms,p):partOn(terms,p));if(on.length)onChange({fromMinute:Math.min(...on.map(p=>p.from)),toMinute:Math.max(...on.map(p=>p.to))});};
  const setSize=(bit:number)=>{const next=terms.sizes^bit;if(next)onChange({sizes:next});};
+ const L=(id:string)=>({open:open===id,onOpen:()=>setOpen(v=>v===id?'':id)});
+ const on=days.map((_,i)=>!!(terms.days>>i&1)),first=on.indexOf(true),last=on.lastIndexOf(true),run=first>=0&&on.slice(first,last+1).every(Boolean);
+ const daysWord=on.every(Boolean)?tr('каждый день'):run&&last>first?days[first].toLocaleLowerCase('ru')+'–'+days[last].toLocaleLowerCase('ru'):days.filter((_,i)=>on[i]).join(', ').toLocaleLowerCase('ru');
  return <View>
   {!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}
-  <Line name={tr('Расстояние от меня')}>{TERM_RADII.filter(Boolean).map(km=><Chip key={km} busy={busy} on={terms.radiusKm===km} title={tr('{n} км',{n:km})} onPress={()=>onRadius(km)}/>)}<Chip busy={busy} on={!terms.radiusKm} title={tr('Весь город')} onPress={()=>onRadius(0)}/></Line>
-  <Line name={tr('Оплата от')}>{FEES.map(v=><Chip key={v} busy={busy} on={terms.minFee===v} title={v?money(v):tr('Любая')} onPress={()=>onChange({minFee:v})}/>)}</Line>
-  <Line name={tr('Дни')}>{days.map((d,i)=><Chip key={i} busy={busy} on={!!(terms.days>>i&1)} title={d} onPress={()=>setDay(i)}/>)}</Line>
-  <Line name={tr('Время')}>{PARTS.map(p=><Chip key={p.id} busy={busy} on={partOn(terms,p)} title={tr(p.title)} onPress={()=>setPart(p.id)}/>)}</Line>
-  <Line name={tr('Что убирать')}>{TERM_KINDS.map(k=><Chip key={k} busy={busy} on={kinds.includes(k)} title={tr(KIND_TITLES[k])} onPress={()=>setKinds(k)}/>)}</Line>
-  <Line name={tr('Размер')}><Chip busy={busy} on={!!(terms.sizes&SIZE_SMALL)} title={tr('До 2 комнат')} onPress={()=>setSize(SIZE_SMALL)}/><Chip busy={busy} on={!!(terms.sizes&SIZE_LARGE)} title={tr('3 и больше')} onPress={()=>setSize(SIZE_LARGE)}/></Line>
-  <Line name={tr('Уборок в день')}>{LOADS.map(n=><Chip key={n} busy={busy} on={terms.maxPerDay===n} title={String(n)} onPress={()=>onChange({maxPerDay:n})}/>)}</Line>
-  <Line name={tr('Чьи заказы берёт автопилот')}><Chip busy={busy} on={!terms.askNewOwner} title={tr('Все')} onPress={()=>onChange({askNewOwner:false})}/><Chip busy={busy} on={terms.askNewOwner} title={tr('Только свои')} onPress={()=>onChange({askNewOwner:true})}/></Line>
+  <Group title={tr('ГДЕ И СКОЛЬКО')}/>
+  <Line {...L('radius')} name={tr('Расстояние')} value={terms.radiusKm?tr('до {n} км',{n:terms.radiusKm}):tr('весь город')}>{TERM_RADII.filter(Boolean).map(km=><Chip key={km} busy={busy} on={terms.radiusKm===km} title={tr('{n} км',{n:km})} onPress={()=>onRadius(km)}/>)}<Chip busy={busy} on={!terms.radiusKm} title={tr('Весь город')} onPress={()=>onRadius(0)}/></Line>
+  <Line {...L('fee')} name={tr('Оплата от')} value={terms.minFee?money(terms.minFee):tr('любая')}>{FEES.map(v=><Chip key={v} busy={busy} on={terms.minFee===v} title={v?money(v):tr('Любая')} onPress={()=>onChange({minFee:v})}/>)}</Line>
+  <Line {...L('load')} name={tr('Уборок в день')} value={tr('до {n}',{n:terms.maxPerDay})}>{LOADS.map(n=><Chip key={n} busy={busy} on={terms.maxPerDay===n} title={String(n)} onPress={()=>onChange({maxPerDay:n})}/>)}</Line>
+  <Group title={tr('КОГДА')}/>
+  <Line {...L('days')} name={tr('Дни')} value={daysWord}>{days.map((d,i)=><Chip key={i} busy={busy} on={!!(terms.days>>i&1)} title={d} onPress={()=>setDay(i)}/>)}</Line>
+  <Line {...L('time')} name={tr('Время')} value={PARTS.filter(p=>partOn(terms,p)).map(p=>tr(p.title).toLocaleLowerCase('ru')).join(', ')||tr('любое')}>{PARTS.map(p=><Chip key={p.id} busy={busy} on={partOn(terms,p)} title={tr(p.title)} onPress={()=>setPart(p.id)}/>)}</Line>
+  <Group title={tr('ЧТО УБИРАЮ')}/>
+  <Line {...L('kinds')} name={tr('Объекты')} value={kinds.length===TERM_KINDS.length?tr('все'):kinds.map(k=>tr(KIND_TITLES[k as TermKind]).toLocaleLowerCase('ru')).join(', ')}>{TERM_KINDS.map(k=><Chip key={k} busy={busy} on={kinds.includes(k)} title={tr(KIND_TITLES[k])} onPress={()=>setKinds(k)}/>)}</Line>
+  <Line {...L('size')} name={tr('Размер')} value={terms.sizes===SIZE_SMALL?tr('до 2 комнат'):terms.sizes===SIZE_LARGE?tr('3 и больше'):tr('любой')}><Chip busy={busy} on={!!(terms.sizes&SIZE_SMALL)} title={tr('До 2 комнат')} onPress={()=>setSize(SIZE_SMALL)}/><Chip busy={busy} on={!!(terms.sizes&SIZE_LARGE)} title={tr('3 и больше')} onPress={()=>setSize(SIZE_LARGE)}/></Line>
+  <Group title={tr('АВТОПИЛОТ')}/>
+  <Line {...L('owners')} name={tr('Чьи заказы берёт')} value={terms.askNewOwner?tr('только свои'):tr('все')}><Chip busy={busy} on={!terms.askNewOwner} title={tr('Все')} onPress={()=>onChange({askNewOwner:false})}/><Chip busy={busy} on={terms.askNewOwner} title={tr('Только свои')} onPress={()=>onChange({askNewOwner:true})}/></Line>
   <IconRow icon="shanyrak" title={tr('Автопилот берёт сам')} value={live?tr('Включён'):tr('Выключен')} onPress={onAutopilot}/>
-  <Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>
+  {onShow?<View style={{paddingTop:12}}><DarkButton title={tr('Показать подходящие · {n}',{n:fitting})} onPress={onShow}/></View>:<Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>}
  </View>;
 }
 
 const R=T.radius;
 const c=StyleSheet.create({
  wait:{minHeight:56,alignItems:'center',justifyContent:'center'},
- line:{paddingVertical:8,gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
+ line:{gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
+ row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48},rowName:{...type.body,color:C.ink,flex:1},rowValue:{...type.body,color:C.muted,flexShrink:1},chev:{...type.body,color:C.muted,width:16,textAlign:'center'},
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:12,marginBottom:4},
  name:{...type.caption,color:C.muted},
  chips:{flexDirection:'row',flexWrap:'wrap',gap:8},
  chip:{minHeight:36,paddingHorizontal:12,borderRadius:R.full,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},
