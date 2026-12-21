@@ -53,10 +53,10 @@ export function Tabs<V extends string>({items,value,onChange}:{items:[V,string,n
 }
 
 /** One line: what, under it who and when, the value on the right; a red dot is urgent or late, a grey one is «not connected». */
-export function Line({title,note,value,dot,icon,onPress,label,count}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number}){
+export function Line({title,note,value,dot,icon,onPress,label,count,badge,status}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number;badge?:string;status?:{text:string;tone?:'red'|'amber'|'green'|'grey'}}){
  const shown=value!==undefined&&value!==null&&value!=='';
- const body=<><RowIcon icon={icon}/>{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>{shown&&<Text numberOfLines={1} style={[k.value,dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
- return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
+ const body=<>{badge?<View style={k.badge}><Text style={k.badgeText}>{badge}</Text></View>:<RowIcon icon={icon}/>}{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}{!!status&&<View style={k.status}><View style={[k.statusDot,{backgroundColor:status.tone==='red'?C.danger:status.tone==='amber'?C.warning:status.tone==='green'?C.success:C.lineStrong}]}/><Text style={a.note}>{status.text}</Text></View>}</View>{shown&&<Text numberOfLines={1} style={[k.value,dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
+ return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
 }
 /** A report line: a total in bold, a part indented under it. */
 export function Sum({title,value,part=false,hint}:{title:string;value:number;part?:boolean;hint?:string}){
@@ -77,6 +77,10 @@ export function Empty({text}:{text:string}){return <Text style={k.empty}>{text}<
 /** A rare or dangerous step: a line of text, not a button in every row (board, «Отклонить с причиной»). */
 export function Link({title,onPress,danger=false,disabled=false}:{title:string;onPress:()=>void;danger?:boolean;disabled?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[k.link,(pressed||disabled)&&{opacity:.5}]}><Text style={[k.linkText,danger&&{color:C.danger}]}>{title}</Text></Pressable>;
+}
+/** A switch line, as «Тестовые» next to a list (board D-010): one tap shows or hides a kind of rows. */
+export function Toggle({title,value,onChange,note}:{title:string;value:boolean;onChange:(v:boolean)=>void;note?:string}){
+ return <View style={k.toggle}>{!!note&&<Text style={[a.note,{flex:1}]}>{note}</Text>}<Pressable accessibilityRole="switch" accessibilityState={{checked:value}} accessibilityLabel={title} onPress={()=>onChange(!value)} style={k.toggleIn}><Text style={a.title}>{title}</Text><View style={[k.sw,value&&k.swOn]}><View style={[k.knob,value&&k.knobOn]}/></View></Pressable></View>;
 }
 export function Bottom({children}:{children:React.ReactNode}){return <View style={k.bottom}>{children}</View>;}
 
@@ -121,4 +125,8 @@ const k=StyleSheet.create({
  empty:{...type.label,color:C.muted,paddingVertical:20,textAlign:'center'},
  link:{minHeight:44,alignItems:'center',justifyContent:'center',marginTop:8},linkText:{...type.label,color:C.ink,fontWeight:'600'},
  bottom:{marginTop:20,gap:4},
+ status:{flexDirection:'row',alignItems:'center',gap:6,marginTop:2},statusDot:{width:6,height:6,borderRadius:3},
+ badge:{width:36,height:36,borderRadius:18,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center',flexShrink:0},badgeText:{...type.caption,color:C.ink,fontWeight:'600'},
+ toggle:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,marginTop:4},toggleIn:{flexDirection:'row',alignItems:'center',gap:10,marginLeft:'auto',minHeight:44},
+ sw:{width:44,height:26,borderRadius:13,backgroundColor:C.lineStrong,padding:3},swOn:{backgroundColor:C.ink},knob:{width:20,height:20,borderRadius:10,backgroundColor:C.surface},knobOn:{transform:[{translateX:18}]},
 });

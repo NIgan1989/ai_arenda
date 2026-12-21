@@ -6,7 +6,7 @@ import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,money,when,span,roleName,upper,uid,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,Toggle,money,when,span,roleName,upper,uid,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {reviewSummary} from './AdminHub';
 import {usePlace,PlaceView,Blocking} from './Place';
@@ -28,28 +28,34 @@ export const modeNote:Record<ReviewMode,string>={self:'ИИ показывает
 const clean=(r:Row)=>r.ai_verdict==='approve'&&!Number(r.rights_waiting)&&!String(r.reference||'').startsWith('Проверка документа о праве');
 
 export function Reviews({go,start}:Nav&{start?:string}){
- const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'ids'|'test'|'done'>(start==='ids'?'ids':'yours'),ids=useAdmin('identity');
+ // Board D-030 (2026-12-21): one strip «Ждут вас / Ждут участника / Решено» and a «Показывать тестовые» switch instead of
+ // five tabs over the edge; places and IDs in their own groups of «Ждут вас», an empty group says «Нет ожидающих».
+ const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity');
  if(!d.data)return <Loading error={d.error}/>;
  const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=d.data.aiDecided||[];
  const yours=waitingReviews(d.data),waiting=auto?pending.filter(r=>!r.synthetic&&r.ai_verdict==='fix'):[],ready=yours.filter(clean);
  const allIds:Row[]=ids.data?.queue||[],realIds=allIds.filter(q=>!q.synthetic),testIds=allIds.filter(q=>q.synthetic),test=pending.filter(r=>r.synthetic&&r.ai_verdict!=='fix');
- const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
- const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
+ const places=yours.filter((r:Row)=>r.role==='owner'),people=yours.filter((r:Row)=>r.role!=='owner');
+ const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={[r.role==='owner'&&r.address,mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} value={r.role==='owner'&&r.price?money(r.price):t('исполнитель')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Удостоверение · фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
+ const none=<Line title={t('Нет ожидающих')}/>;
  return <View>
-  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['ids',t('Удостоверения'),realIds.length],['waiting',t('Ждут участника'),waiting.length],['test',t('Тестовые'),test.length+testIds.length],['done',t('Решено ИИ'),decided.length]]}/>
+  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length+realIds.length],['waiting',t('Ждут участника'),waiting.length],['done',t('Решено'),decided.length]]}/>
+  <Toggle title={t('Показывать тестовые')+((test.length+testIds.length)?' · '+(test.length+testIds.length):'')} value={showTest} onChange={setShowTest}/>
   {tab==='yours'&&<>
    {ready.length>0&&<Group><Line icon="check" title={t('Без замечаний: {n}',{n:ready.length})} note={t('Правила пройдены, документов на сверку нет. Удостоверения подтверждаются отдельно.')}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить {n}',{n:ready.length})} disabled={d.busy} onConfirm={()=>void bulk('clean')}/></View></Group>}
-   <Group space={ready.length>0}>{yours.length?yours.map(line):<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group></>}
+   <Group title={t('Жильё')}>{places.length?places.map(line):yours.length||realIds.length?none:<Line title={auto?t('Всё спокойно: спорных заявок нет'):t('Новых заявок пока нет')}/>}</Group>
+   <Group title={t('Удостоверения и исполнители')}>{!ids.data&&!people.length?<Loading error={ids.error}/>:people.length||realIds.length?<>{people.map(line)}{realIds.map(idLine)}</>:none}</Group>
+   {mode==='decide'&&realIds.length>0&&<Note text={t('ИИ смотрит удостоверения сам и подтверждает, если ФИО совпадает и сомнений нет. Здесь остаются те, в которых он сомневается.')}/>}</>}
   {tab==='waiting'&&<><Group>{waiting.length?waiting.map(line):<Line title={t('Никто не дорабатывает заявку')}/>}</Group><Note text={t('ИИ уже написал, что добавить, и проверит снова сам, когда всё будет на месте.')}/></>}
-  {tab==='ids'&&(!ids.data?<Loading error={ids.error}/>:<><Group>{realIds.length?realIds.map(idLine):<Line title={t('Новых удостоверений нет')}/>}</Group>{mode==='decide'&&realIds.length>0&&<Note text={t('ИИ смотрит удостоверения сам и подтверждает, если ФИО совпадает и сомнений нет. Здесь остаются те, в которых он сомневается.')}/>}</>)}
-  {tab==='test'&&<>
-   {(test.length+testIds.length)>0&&<Group><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
+  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}
+  {showTest&&tab!=='done'&&<>
+   {(test.length+testIds.length)>0&&<Group title={t('Тестовые')}><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить всех тестовых')} disabled={d.busy} onConfirm={()=>void bulk('test')}/></View></Group>}
    <Group space>{test.length?test.map(line):<Line title={t('Тестовых заявок нет')}/>}{testIds.map(idLine)}</Group></>}
-  {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+when(r.reviewed_at)}/>):<Line title={t('За неделю ИИ ничего не решал')}/>}</Group>}
-  <Group space><Line title={t('Кто проверяет')} value={t(modeName[mode])} note={t(modeNote[mode])} onPress={()=>go({id:'policy',title:'Правила допуска'})}/></Group>
+  <Group space><Line icon="zap" title={t('Кто проверяет')} value={t(modeName[mode])} note={t(modeNote[mode])} onPress={()=>go({id:'policy',title:'Правила допуска'})}/></Group>
   <Said error={d.error} note={d.note}/>
  </View>;
 }
@@ -103,11 +109,12 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 }
 
 export function Review({review:r,back}:{review:Row}&Nav){
- const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
   <IdentityDecide userId={r.user_id} onDone={back}/></View>;
+ const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].map(c=>String(c.note))];
  const decide=async(status:'approved'|'rejected',reason='')=>{
   const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
   // The answer stays on the screen until the administrator goes back (Q-076, 2026-12-09): «одобрено, покажется после
@@ -115,19 +122,23 @@ export function Review({review:r,back}:{review:Row}&Nav){
   if(ok)setDone(true);
  };
  return <View>
-  <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('Исполнитель · отклик на уборку')}/>
+  {/* D-009: what keeps the place off the map comes first with its count, the photos are a strip, the text and documents rows;
+    while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
+  <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
+  {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
   {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok text={reviewSummary(r)}/>}
-  {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error}/></View>}
-  {owner&&!!r.property_id&&!done&&<Blocking place={place}/>}
+  {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error} compact/></View>}
   <Group>
    {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
-   <Line title={t('Подана')} value={when(r.created_at)}/>
+   {(!owner||!r.property_id)&&<Line title={t('Подана')} value={when(r.created_at)}/>}
    {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')} ai={{route:'rights/ai',body:{propertyId:r.property_id}}}/>}
    <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/>
   </Group>
   <Note text={t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в документах совпадает с профилем и получателем Kaspi.')}/>
-  {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/><Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>:<Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={rightsOnly?t('Отклонить документ с замечанием'):t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/></Bottom>}
-  <TextSheet visible={rejecting} title={t('Замечание участнику')} note={rightsOnly?t('Владелец получит его пушем, фото документа удалятся, жильё останется на карте без отметки «проверено».'):t('Участник получит его пушем и в уведомлениях.')} initial={[...risks,...fixes].map(c=>c.note).join('. ')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('rejected',v);}}/>
+  {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/><Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>
+   :remarks.length&&!anyway?<Bottom><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejecting(true)} style={({pressed})=>[rv.dark,(pressed||d.busy)&&{opacity:.6}]}><Text style={rv.darkText}>{t(remarks.length===1?'Вернуть владельцу · 1 замечание':remarks.length<5?'Вернуть владельцу · {n} замечания':'Вернуть владельцу · {n} замечаний',{n:remarks.length})}</Text></Pressable><Link title={t('Одобрить без исправлений')} onPress={()=>setAnyway(true)}/></Bottom>
+   :<Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={rightsOnly?t('Отклонить документ с замечанием'):t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/></Bottom>}
+  <TextSheet visible={rejecting} title={t('Замечание участнику')} note={rightsOnly?t('Владелец получит его пушем, фото документа удалятся, жильё останется на карте без отметки «проверено».'):t('Участник получит его пушем и в уведомлениях.')} initial={remarks.join('. ')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('rejected',v);}}/>
   <Said error={d.error}/>
  </View>;
 }
@@ -235,3 +246,5 @@ const w=StyleSheet.create({
  docs:{paddingHorizontal:16,paddingBottom:12,gap:8},photos:{flexDirection:'row',flexWrap:'wrap',gap:12},photo:{width:140,height:100,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
  one:{width:'100%',gap:4},swipe:{paddingHorizontal:12,paddingBottom:12},label:{...type.label,color:C.ink,fontWeight:'600'},big:{width:'100%',height:420,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
 });
+
+const rv=StyleSheet.create({dark:{minHeight:T.control.primary,borderRadius:T.radius.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center',paddingHorizontal:16},darkText:{...type.body,color:C.surface,fontWeight:'600'}});

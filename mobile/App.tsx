@@ -137,9 +137,9 @@ function cancelLine(c:Row|null|undefined,owner:boolean,terms:Row|null|undefined)
  return (owner?tr('Гостю нужно вернуть всю оплату: {back}',{back}):tr('Вам вернут всю оплату: {back}',{back}))+deposit+more;
 }
 
-function Button({title,onPress,secondary=false,disabled=false}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
+function Button({title,onPress,secondary=false,disabled=false,dark=false}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;dark?:boolean}){
   const [focused,setFocused]=useState(false);
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} onFocus={(e:any)=>{if(Platform.OS!=='web'||e?.target?.matches?.(':focus-visible'))setFocused(true);}} onBlur={()=>setFocused(false)} style={({pressed})=>[s.button,secondary&&s.secondary,focused&&s.focusRing,(disabled||pressed)&&s.disabled]}><Text style={[s.buttonText,secondary&&s.secondaryText]}>{title}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} onFocus={(e:any)=>{if(Platform.OS!=='web'||e?.target?.matches?.(':focus-visible'))setFocused(true);}} onBlur={()=>setFocused(false)} style={({pressed})=>[s.button,secondary&&s.secondary,dark&&{backgroundColor:C.ink,borderColor:C.ink},focused&&s.focusRing,(disabled||pressed)&&s.disabled]}><Text style={[s.buttonText,secondary&&s.secondaryText]}>{title}</Text></Pressable>;
 }
 // The free cancellation of a stay as the guest offer says it (lib/cancellation.ts): a request is free until the owner
 // confirms it; a confirmed stay is free until a day before (two hours before an hourly one), a hall always.
@@ -218,6 +218,10 @@ const au=StyleSheet.create({
   box:{gap:12,marginTop:8},
   ask:{...type.subtitle,color:C.ink,fontWeight:'600'},
   sent:{...type.label,color:C.muted},
+  phoneRow:{flexDirection:'row',alignItems:'stretch',minHeight:56,borderRadius:T.radius.lg,borderWidth:1.5,borderColor:C.ink,backgroundColor:C.surface,overflow:'hidden'},
+  code:{...type.body,color:C.ink,fontWeight:'600',paddingHorizontal:12,textAlignVertical:'center',alignSelf:'center'},
+  phone:{flex:1,minWidth:0,borderLeftWidth:1,borderLeftColor:C.line,paddingHorizontal:12,...type.subtitle,color:C.ink,fontVariant:['tabular-nums']},
+  or:{flexDirection:'row',alignItems:'center',gap:12},orLine:{flex:1,height:1,backgroundColor:C.line},orText:{...type.caption,color:C.muted},
   big:{minHeight:64,paddingHorizontal:16,borderRadius:T.radius.lg,borderWidth:2,borderColor:C.accentLine,backgroundColor:C.surface,...type.title,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums'],letterSpacing:.5},
   link:{minHeight:T.control.touch,alignItems:'center',justifyContent:'center'},
   linkText:{...type.label,color:C.accent,fontWeight:'600'},
@@ -230,6 +234,9 @@ let passkeyAsked=false;
 // The number typed on «Вход по номеру» goes on to «Регистрация» (Q-061): the form above may be drawn anew when the
 // title changes, so the number lives outside it until the app closes.
 let typedPhone='';
+// The number field of the sign-in shows the ten digits after «+7» (board D-034): a pasted «8 700…» or «+7 700…» loses its prefix.
+const localDigits=(v:string)=>{let d=String(v||'').replace(/\D/g,'');if(d.length>10&&(d[0]==='7'||d[0]==='8'))d=d.slice(1);return d.slice(0,10);};
+const localPhone=(v:string)=>{const d=localDigits(v);return [d.slice(0,3),d.slice(3,6),d.slice(6,8),d.slice(8,10)].filter(Boolean).join(' ');};
 function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:string)=>void;onSubmit:(mode:string,phone:string,password:string,name?:string,city?:string,recovery?:string)=>Promise<void>;busy:boolean}){
   const [mode,setMode]=useState('login'),[phone,setPhoneState]=useState(()=>typedPhone),setPhone=(v:string)=>{typedPhone=v;setPhoneState(v);},[password,setPassword]=useState(''),[name,setName]=useState(''),[city,setCity]=useState(''),[recovery,setRecovery]=useState(''),[error,setError]=useState('');
   // «Забыли пароль?»: first the number, then the code that came in Telegram or that the administrator dictated, and a new password.
@@ -250,10 +257,12 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
   useEffect(()=>{if(!keys||passkeyAsked||mode!=='login')return;let live=true;void readPasskeyNote('on').then(v=>{if(live&&v&&!passkeyAsked){passkeyAsked=true;withKey();}});return()=>{live=false;};},[]);
   if(mode==='login')return <View style={au.box}>
     {step==='phone'?<>
-      <Text style={au.ask}>{t('Ваш номер телефона')}</Text>
-      <TextInput accessibilityLabel={t('Номер телефона')} style={au.big} placeholder="+7 777 123 45 67" placeholderTextColor={C.lineStrong} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={30} editable={!locked} returnKeyType="next" onSubmitEditing={toPassword}/>
+      {/* Board D-034: «+7» apart from the number, a dark «Продолжить», one spare way under «или». The number is kept as
+          before («+7» and ten digits), so sign-in itself does not change. */}
+      <View style={au.phoneRow}><Text style={au.code}>🇰🇿 +7</Text><TextInput accessibilityLabel={t('Номер телефона')} style={au.phone} placeholder="700 123 45 67" placeholderTextColor={C.lineStrong} value={localPhone(phone)} onChangeText={v=>{const d=localDigits(v);setPhone(d?'+7'+d:'');}} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} editable={!locked} returnKeyType="next" onSubmitEditing={toPassword}/></View>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-      <Button title={t('Продолжить')} disabled={locked||!numberReady} onPress={toPassword}/>
+      <Button dark title={t('Продолжить')} disabled={locked||!numberReady} onPress={toPassword}/>
+      {keys&&<View style={au.or}><View style={au.orLine}/><Text style={au.orText}>{t('или')}</Text><View style={au.orLine}/></View>}
       {keys&&<Pressable accessibilityRole="button" disabled={locked} onPress={withKey} style={({pressed})=>[au.key,(pressed||locked)&&{opacity:.6}]}><Image source={words.icon} style={au.keyIcon}/><Text style={au.keyText}>{words.sign}</Text></Pressable>}
     </>:<>
       <Text style={au.ask}>{t('Введите пароль')}</Text>
