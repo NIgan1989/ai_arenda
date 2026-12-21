@@ -53,7 +53,8 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged,on
  // The first tap picks a day; a second tap on another free day ahead makes a range; a third starts again.
  function pick(d:number,free:boolean){if(free&&chosen!=null&&rangeEnd==null&&d!==chosen&&chosen>=today){setRangeEnd(d);return;}setRangeEnd(null);setChosen(d);}
  const rangeDays=rangeEnd==null?[]:Array.from({length:Math.round((hi-lo)/86400)+1},(_,i)=>lo+i*86400);
- const rangeFree=rangeDays.filter(d=>!entriesOn(entries,d).some(e=>e.kind==='booking')&&!platformOn(d));
+ // As the one-day panel: a day a guest only leaves in the morning can be closed (closed-days.ts starts after the departure).
+ const rangeFree=rangeDays.filter(d=>!entriesOn(entries,d).some(e=>e.kind==='booking'&&(e.start>=d||e.end>=d+86400))&&!platformOn(d));
  async function closeRange(){if(acting||!flat)return;setActing(true);setSaid(null);let shut=0;try{for(const d of rangeFree){if(closed.has(d))continue;const v=await request('/api/operations/calendar/close-day',{propertyId:flat.id,day:d},undefined,uid()+':close-day','owner');if(Array.isArray(v?.closedDays))setClosedNow(v.closedDays);shut++;}setSaid({text:tr('Закрыто дней: {n}.',{n:shut}),error:false});setRangeEnd(null);await onChanged?.();}catch(e){setSaid({text:e instanceof Error?e.message:tr('Не получилось. Обновите экран.'),error:true});}finally{setActing(false);}}
  const range=owner&&flat&&rangeDays.length>1?<View style={c.range}>
   <Text style={c.rangeTitle}>{dayNumber(lo)+'–'+words(hi,{day:'numeric',month:'long'})+' · '+tr('дней: {n}',{n:rangeDays.length})}</Text>
@@ -62,6 +63,7 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged,on
    <Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть дни')} disabled={acting||busy||!rangeFree.length} onPress={()=>void closeRange()} style={({pressed})=>[c.outline,(pressed||acting||!rangeFree.length)&&c.pressed]}><Text numberOfLines={1} style={c.outlineText}>{tr('Закрыть дни')}</Text></Pressable>
    {!!onPrice&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Изменить цену')} disabled={acting||busy} onPress={onPrice} style={({pressed})=>[c.dark,c.inkButton,(pressed||acting)&&c.pressed]}><Text numberOfLines={1} style={c.darkText}>{tr('Изменить цену')}</Text></Pressable>}
   </View>
+  {!!onPrice&&<Text style={c.dayNote}>{tr('Цена объекта одна для всех дней: «Изменить цену» меняет её целиком.')}</Text>}
   {!!said&&<Text accessibilityRole={said.error?'alert':undefined} accessibilityLiveRegion="polite" style={[c.dayNote,said.error&&{color:C.danger}]}>{said.text}</Text>}
  </View>:null;
  const row=(e:CalendarEntry,on:number,withDate=false)=><Pressable key={e.key} accessibilityRole="button" accessibilityLabel={[e.kind==='job'?tr('Уборка'):tr('Бронь'),e.title,dayLine(e,on),e.status].join(', ')} disabled={busy} onPress={()=>onOpen(e.kind,e.id)} style={({pressed})=>[c.entry,pressed&&c.pressed]}><View style={[c.bar,{backgroundColor:dot[e.tone]}]}/><View style={c.copy}><Text style={c.time}>{withDate?words(dayStart(e.start),{day:'numeric',month:'long'})+' · ':''}{dayLine(e,on)}</Text><Text style={c.name}>{e.kind==='job'?tr('Уборка · {what}',{what:e.title}):e.title}</Text><Text style={[c.status,e.tone==='late'&&{color:C.danger}]}>{e.status}</Text></View><Text style={c.chevron}>›</Text></Pressable>;
