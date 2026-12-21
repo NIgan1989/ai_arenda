@@ -16,12 +16,13 @@ import {s,C} from './styles';
 // preset: the start of the text (a quick problem that still needs words, Q-321); choices: the cleaner's quick list before
 // the start too, a tap puts its text in the field (Q-323). A prefix alone is not a message.
 export function IssueForm({lead,busy,onSubmit,preset='',choices=false,photoJob=''}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean;photoJob?:string}){
- const [text,setText]=useState(preset);
+ const [text,setText]=useState(preset),[shots,setShots]=useState(0);
  if(choices)return <IssueChoices lead={lead} busy={busy} onSubmit={onSubmit} preset={preset} photoJob={photoJob}/>;
  const own=text.trim(),bare=JOB_PROBLEMS.some(p=>p.ask&&own===p.issue.trim());
- return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit(own)}/>}>
+ return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit((own+(shots?' '+t('Фото: {n}, в отчёте уборки.',{n:shots}):'')).slice(0,1500))}/>}>
   <Text style={s.text}>{lead}</Text>
   <TextInput accessibilityLabel={t('Что случилось?')} placeholder={t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
+  {!!photoJob&&<JobPhotos jobId={photoJob} phase="damage" role="cleaner" title={t('Фото, если есть')} disabled={busy} limit={3} onCount={setShots}/>}
  </SheetPane>;
 }
 // D-018: the reasons as a list with line icons and a round mark (Dott, DoorDash), «Другое» last, one field for the

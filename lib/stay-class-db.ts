@@ -81,7 +81,10 @@ export async function adminClassList(s:RentalService,params:Row){
  // «Цена выше класса» (board D-029): over one and a half times the median price of the same class in the same city,
  // counted when the class has at least three places there to compare with.
  const median=(v:number[])=>{const a=[...v].sort((x,y)=>x-y),m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2;};
- const groups=new Map<string,number[]>();for(const p of items){if(!p.stayClass||!p.price)continue;const k=p.city+'|'+p.stayClass;groups.set(k,[...(groups.get(k)||[]),p.price]);}
+ // The groups are counted over every published place of the city, not only the hundred shown (Codex PR #392).
+ const all=await rows(s.db,`SELECT p.city,p.price,p.rooms,p.capacity,p.description,p.stay_class,d.details FROM properties p LEFT JOIN property_details d ON d.property_id=p.id
+  WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) LIMIT 5000`,city,city);
+ const groups=new Map<string,number[]>();for(const r of all){const c=hasClass(JSON.parse(r.details||'{}').type||'apartment')?classOfRow(r):null,price=Number(r.price)||0;if(!c||!price)continue;const k=r.city+'|'+c;groups.set(k,[...(groups.get(k)||[]),price]);}
  return {items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){

@@ -359,7 +359,8 @@ function Chat(){
     const open=(data.administrator?.issues||[]).find((i:Row)=>i.status==='open'&&i.entity_kind===kind&&i.entity_id===entityId&&i.opened_by===userId);
     const lead=open?tr('Обращение уже открыто: «{v}». ИИ-администратор следит за ответом. Что добавить?',{v:String(open.description).slice(0,200)}):kind==='job'?tr('Что произошло? Сообщение увидят другой участник задания и администратор сервиса.'):tr('Что произошло? Сообщение увидят другая сторона брони и администратор сервиса.');
     const damage=!!preset&&!open;
-    setActor(role);pop(tr('Есть проблема'),'issue',{endpoint,lead:damage?tr('Что сломано и где? Фото пришлите владельцу в чате уборки.'):lead,preset,choices:kind==='job'&&role==='cleaner'&&!open&&!preset,photoJob:kind==='job'&&role==='cleaner'&&(data.jobs||[]).some((j:Row)=>j.id===entityId&&j.status==='in_progress')?entityId:'',after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});
+    setActor(role);const photoJob=kind==='job'&&role==='cleaner'&&(data.jobs||[]).some((j:Row)=>j.id===entityId&&j.status==='in_progress')?entityId:'';
+    pop(tr('Есть проблема'),'issue',{endpoint,lead:damage?(photoJob?tr('Что сломано и где? Добавьте фото ниже.'):tr('Что сломано и где? Фото пришлите владельцу в чате уборки.')):lead,preset,choices:kind==='job'&&role==='cleaner'&&!open&&!preset,photoJob,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});
   }
   // A booking, a cleaning or a task opened from the map, the calendar or a link: the sheet shows that one card and what
   // was done from it, not the whole overview. `after` is the last message before it was opened.
