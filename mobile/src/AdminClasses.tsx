@@ -46,10 +46,10 @@ export function AdminClasses({tint}:{tint?:string}){
 }
 
 const c=StyleSheet.create({
- tabs:{flexDirection:'row',gap:8,marginBottom:8},tab:{minHeight:36,paddingHorizontal:14,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,justifyContent:'center',backgroundColor:C.surface},on:{backgroundColor:C.ink,borderColor:C.ink},
+ tabs:{flexDirection:'row',gap:8,marginBottom:8},tab:{minHeight:36,paddingHorizontal:12,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,justifyContent:'center',backgroundColor:C.surface},on:{backgroundColor:C.ink,borderColor:C.ink},
  item:{borderBottomWidth:1,borderBottomColor:C.line},line:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8},
  right:{alignItems:'flex-end',maxWidth:'45%'},cls:{...type.label,color:C.ink,fontWeight:'600'},who:{...type.caption,color:C.muted},
  radioRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44,paddingHorizontal:4,borderTopWidth:1,borderTopColor:C.line},radioText:{...type.label,color:C.ink},
- radio:{width:22,height:22,borderRadius:11,borderWidth:1.5,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:6,backgroundColor:C.ink},
+ radio:{width:22,height:22,borderRadius:12,borderWidth:1.5,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:8,backgroundColor:C.ink},
  text:{...type.caption,color:C.inkSoft,fontWeight:'600'},textOn:{color:C.onAccent},
 });
