@@ -95,7 +95,7 @@ const p = StyleSheet.create({
   track: { height: THUMB + 8, justifyContent: 'center' },
   rail: { position: 'absolute', left: THUMB / 2, right: THUMB / 2, height: 2, backgroundColor: C.line },
   railOn: { position: 'absolute', height: 3, backgroundColor: C.ink },
-  thumb: { position: 'absolute', top: 4, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  thumb: { position: 'absolute', top: 4, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, shadowColor: C.ink, shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   fields: { flexDirection: 'row', gap: 12, marginTop: 8 },
   field: { flex: 1, minHeight: 56, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.md, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: C.surface },
   fieldLabel: { ...type.caption, color: C.muted },
