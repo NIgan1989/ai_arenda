@@ -1,0 +1,103 @@
+import { t } from '../../lib/i18n';
+import React, { useRef, useState } from 'react';
+import { PanResponder, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { C, type } from './styles';
+import { T } from './tokens';
+
+// The price of the guest's search as one slider «от — до» over the prices of the places found (design D-002,
+// Turo and Klook filters): the bars show how many places cost each step, the part between the thumbs is dark, and
+// the two fields under it take any number. An empty end means «any».
+type Props = {
+  min: number; // the cheapest and the dearest price found without a price (form-count.ts)
+  max: number;
+  bars: number[];
+  from: string; // '' for no lower end
+  to: string; // '' for no upper end
+  onChange: (from: string, to: string) => void;
+  disabled?: boolean;
+  unit: string; // «за сутки», «в час», «на гостя»: read by a screen reader with the numbers
+};
+
+const THUMB = 28;
+const money = (v: number) => new Intl.NumberFormat('ru-RU').format(v).replace(/\s/g, ' ');
+// A thumb moves by a round step: 500 ₸ under 20 000, 1 000 above.
+const step = (v: number) => (v >= 20000 ? 1000 : v >= 2000 ? 500 : 100);
+const snap = (v: number) => Math.round(v / step(v)) * step(v);
+
+export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit }: Props) {
+  const [width, setWidth] = useState(0);
+  const span = Math.max(1, max - min);
+  const low = from ? Math.min(Math.max(Number(from), min), max) : min;
+  const high = to ? Math.max(Math.min(Number(to), max), min) : max;
+  const at = (v: number) => ((v - min) / span) * Math.max(0, width - THUMB);
+  const valueAt = (x: number) => min + (Math.min(Math.max(0, x), Math.max(1, width - THUMB)) / Math.max(1, width - THUMB)) * span;
+  // The handlers read the latest values through a ref: the responders are made once.
+  const latest = useRef({ low, high, width, from, to, onChange, disabled });
+  latest.current = { low, high, width, from, to, onChange, disabled };
+  const start = useRef({ x: 0 });
+  const thumb = (which: 'low' | 'high') => PanResponder.create({
+    onStartShouldSetPanResponder: () => !latest.current.disabled,
+    onMoveShouldSetPanResponder: () => !latest.current.disabled,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { const l = latest.current; start.current.x = ((which === 'low' ? l.low : l.high) - min) / span * Math.max(0, l.width - THUMB); },
+    onPanResponderMove: (_e, g) => {
+      const l = latest.current, v = snap(valueAt(start.current.x + g.dx));
+      if (which === 'low') { const next = Math.min(v, l.high); l.onChange(next <= min ? '' : String(next), l.to); }
+      else { const next = Math.max(v, l.low); l.onChange(l.from, next >= max ? '' : String(next)); }
+    }
+  });
+  const lowPan = useRef(thumb('low')).current, highPan = useRef(thumb('high')).current;
+  const tallest = Math.max(1, ...bars);
+  const field = (label: string, value: string, set: (v: string) => void, hint: number) => <View style={p.field}>
+    <Text style={p.fieldLabel}>{label}</Text>
+    <TextInput
+      accessibilityLabel={t('Цена {label}, тенге', { label })}
+      style={p.fieldInput}
+      keyboardType="number-pad"
+      maxLength={9}
+      placeholder={money(hint) + ' ₸'}
+      placeholderTextColor={C.muted}
+      value={value ? money(Number(value)) : ''}
+      onChangeText={text => set(text.replace(/[^\d]/g, ''))}
+      editable={!disabled}
+    />
+  </View>;
+  return <View style={p.box}>
+    <View style={p.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{bars.map((n, i) => {
+      const edge = min + (span * (i + 0.5)) / bars.length, inside = edge >= low && edge <= high;
+      return <View key={i} style={[p.bar, { height: 4 + (n / tallest) * 48 }, inside ? p.barIn : p.barOut]} />;
+    })}</View>
+    <View style={p.track} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={p.rail} />
+      {width > 0 && <View style={[p.railOn, { left: at(low) + THUMB / 2, width: Math.max(0, at(high) - at(low)) }]} />}
+      {width > 0 && <View {...lowPan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel={t('Цена от: {v} ₸ {unit}', { v: money(low), unit })}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={e => { const v = snap(low + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * step(low)); onChange(v <= min ? '' : String(Math.min(v, high)), to); }}
+        style={[p.thumb, { left: at(low) }]} />}
+      {width > 0 && <View {...highPan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel={t('Цена до: {v} ₸ {unit}', { v: money(high), unit })}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={e => { const v = snap(high + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * step(high)); onChange(from, v >= max ? '' : String(Math.max(v, low))); }}
+        style={[p.thumb, { left: at(high) }]} />}
+    </View>
+    <View style={p.fields}>
+      {field(t('от'), from, v => onChange(v, to), min)}
+      {field(t('до'), to, v => onChange(from, v), max)}
+    </View>
+  </View>;
+}
+
+const p = StyleSheet.create({
+  box: { gap: 4 },
+  bars: { height: 52, flexDirection: 'row', alignItems: 'flex-end', gap: 3, paddingHorizontal: THUMB / 2 },
+  bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  barIn: { backgroundColor: C.ink },
+  barOut: { backgroundColor: C.line },
+  track: { height: THUMB + 8, justifyContent: 'center' },
+  rail: { position: 'absolute', left: THUMB / 2, right: THUMB / 2, height: 2, backgroundColor: C.line },
+  railOn: { position: 'absolute', height: 3, backgroundColor: C.ink },
+  thumb: { position: 'absolute', top: 4, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  fields: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  field: { flex: 1, minHeight: 56, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.md, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: C.surface },
+  fieldLabel: { ...type.caption, color: C.muted },
+  fieldInput: { ...type.body, color: C.ink, fontWeight: '600', padding: 0 }
+});
