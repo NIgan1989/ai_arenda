@@ -88,7 +88,7 @@ const e=StyleSheet.create({
  statusTag:{...type.caption,color:C.ink,fontWeight:'600',marginLeft:'auto',paddingHorizontal:8,paddingVertical:4,borderRadius:T.radius.full,backgroundColor:C.surfaceAlt,overflow:'hidden'},
  statusText:{...type.label,color:C.inkSoft},
  rowsOld:{borderRadius:T.radius.lg,backgroundColor:C.surface,borderWidth:1,borderColor:C.line,paddingHorizontal:16},
- row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:52,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},
+ row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},
  rowLast:{borderBottomWidth:0},
  grow:{flex:1,minWidth:0,gap:2},
  title:{...type.body,color:C.ink,fontWeight:'600'},

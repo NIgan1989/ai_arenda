@@ -102,7 +102,7 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tile
 const q=StyleSheet.create({
  pair:{flexDirection:'row',gap:8},
  tiles:{flexDirection:'row',flexWrap:'wrap',gap:8},tile:{width:76,height:76,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
- tileAdd:{borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},tileText:{...type.caption,color:C.ink},tilePlus:{fontSize:20,lineHeight:24,color:C.ink},
+ tileAdd:{borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},tileText:{...type.caption,color:C.ink},tilePlus:{fontSize:22,lineHeight:24,color:C.ink},
  tileHint:{borderWidth:1,borderColor:C.line,borderStyle:'dashed',backgroundColor:C.surface,alignItems:'center',justifyContent:'center',padding:4},tileHintText:{...type.caption,color:C.muted,textAlign:'center'},place:{flex:1,gap:4},
  box:{aspectRatio:4/3,borderRadius:T.radius.lg,overflow:'hidden',backgroundColor:C.surfaceAlt},boxEmpty:{borderWidth:1,borderColor:C.lineStrong,borderStyle:'dashed',backgroundColor:C.surface},
  empty:{flex:1,alignItems:'center',justifyContent:'center'},plus:{width:48,height:48,borderRadius:24,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},plusIcon:{width:22,height:22,tintColor:C.ink},
