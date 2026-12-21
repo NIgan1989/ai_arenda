@@ -42,6 +42,9 @@ test('a job pin says what to do now', () => {
   assert.deepEqual(cleanerPin(job('a', 'assigned', at(7), at(9, 30), {checkout_confirmed: true}), undefined, now, false), {label: 'Срок вышел', tone: 'alert'});
   assert.deepEqual(cleanerPin(job('a', 'in_progress', at(9), at(11), {started_at: at(9)}), {...stop, order: 1}, now, false), {label: 'Уборка до 11:00', tone: 'active', order: 1, progress: 0.5});
   assert.deepEqual(cleanerPin(job('a', 'submitted', at(8), at(10)), undefined, now, false), {label: 'На приёмке', tone: 'booking'});
+  // Queue Q-596: an accepted cleaning waits for the transfer, then is done; it never shows the open job's price again.
+  assert.deepEqual(cleanerPin({...job('b', 'completed', at(8), at(10)), fee: 3000}, undefined, now, false), {label: 'Ждём перевод', tone: 'booking'});
+  assert.deepEqual(cleanerPin({...job('c', 'completed', at(8), at(10)), fee: 3000, settled_at: now}, undefined, now, false), {label: 'Готово', tone: 'job'});
   assert.deepEqual(cleanerPin(job('a', 'assigned', at(11, 0, 1), at(14, 0, 1)), undefined, now, false), {label: 'завтра 11:00', tone: 'offer'});
   assert.deepEqual(cleanerPin(job('a', 'open', at(11), at(14)), undefined, now, true), {label: 'Отклик ✓', tone: 'job'});
   assert.deepEqual(cleanerPin(job('a', 'open', at(11), at(14), {fee: 3000}), undefined, now, false), {label: '3 000 ₸', tone: 'home', plain: true, rank: 997000});

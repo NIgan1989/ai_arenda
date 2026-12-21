@@ -40,7 +40,7 @@ import {saveReceipt,listReceipts,readReceipt} from './payment-receipts';
 import {rulesState,saveRule,type RuleRole} from './decision-rules';
 import {inviteState,redeemInvite} from './invites';
 import {guaranteeState,switchStay} from './checkin-guarantee';
-import {planState,startOwnerPlan,startCleanerPlan,stopPlan,saveCleanerRules,awayToday,planRequired,setTier} from './autopilot-plans';
+import {planState,startOwnerPlan,startCleanerPlan,stopPlan,saveCleanerRules,awayToday,backToday,planRequired,setTier} from './autopilot-plans';
 import {saveIdentityDoc,removeIdentityDoc,listIdentityDocs,readIdentityDoc} from './identity-docs';
 import {saveRightDoc,removeRightDoc,listRightDocs,readRightDoc} from './property-rights';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
@@ -169,6 +169,7 @@ export async function writeOperations(service:RentalService,role:Role,path:strin
  if(route==='decision-rules')return saveRule(service.db,service.userId,role as RuleRole,body);
  if(route==='autopilot/rules'){active(role,['cleaner']);await saveCleanerRules(service,body);return {message:'Правила сохранены.',state:await planState(service,'cleaner')};}
  if(route==='autopilot/away'){active(role,['cleaner']);return awayToday(service);}
+ if(route==='autopilot/back'){active(role,['cleaner']);return backToday(service);}
  if(route==='dispatch/offer'){active(role,['cleaner']);const r=await decideOffer(service,body);if(body.action!=='accept'||(r as Row).assigned)return r;
   // A «yes» to an offer is a response too (Q-383): the profile goes to the platform check by itself, as after «Откликнуться»,
   // or the owner sees «Анкета ещё не отправлена» with no way to assign and the cleaner waits for nothing.

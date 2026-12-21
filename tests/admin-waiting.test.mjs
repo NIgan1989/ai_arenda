@@ -34,6 +34,14 @@ test('a charge the bank never answered waits for the administrator; a fresh one 
   const row=(id,status,at,user)=>{const v={id,user_id:user,amount:1000,status,created_at:at,reason:'week',card_mask:'**** 1111'};const keys=[...new Set([...cols,...Object.keys(v)])];f.db.raw.prepare(`INSERT INTO card_charges(${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>v[k]??(k.endsWith('_at')?now():k+id)));};
   row('c1','unknown',now(),'owner');row('c2','started',now(),'guest');row('c3','started',now()-3600,'cleaner');
   assert.equal((await adminWaiting(f.db,'owner')).charges,2);
+  // Queue Q-583: the charge is counted once, by its own line, not again as a signal.
+  notice(f,'owner','admin:charge-unknown:c1:owner','Банк не ответил на списание 1 000 ₸.');
+  const w=await adminWaiting(f.db,'owner');assert.equal(w.charges,2);assert.equal(w.signals,0);
+  // Queue Q-584: a declined charge followed by a successful one of the same person leaves the list.
+  const {cardChargesAdmin}=await load('service-dues');
+  row('c4','failed',now()-600,'guest');row('c5','failed',now()-600,'cleaner');row('c6','succeeded',now()-60,'guest');
+  const open=(await cardChargesAdmin(f.db)).open.map(c=>c.id);
+  assert.ok(open.includes('c5'));assert.ok(!open.includes('c4'));
  }finally{f.db.close();}
 });
 

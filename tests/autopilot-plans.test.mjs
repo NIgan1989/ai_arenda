@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {fixture,load,now} from './helpers/platform.mjs';
 const {setGuestMode}=await load('autopilot');
-const {sweepPlans,stopPlan,startCleanerPlan,autopilotFits,planState,awayToday}=await load('autopilot-plans');
+const {sweepPlans,stopPlan,startCleanerPlan,autopilotFits,planState,awayToday,backToday}=await load('autopilot-plans');
 const {readOperations,writeOperations}=await load('operations-api');
 const {coordinateDispatch}=await load('dispatch');
 const {markCleanerPayout,cleanerPayouts}=await load('regular-cleaner');
@@ -196,6 +196,9 @@ test('after «Не могу сегодня» nobody offers the cleaner today\'s 
   const r=await awayToday(f.cleaner);assert.match(r.message,/До завтра новые уборки вам не предлагаем/);
   await coordinateDispatch(f.owner);
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM cleaning_offers WHERE worker_id='cleaner'").get().n,0);
+  // «Вернуться на линию» (Q-597): the pause ends, the state shows it, and offers come again.
+  assert.ok(Number((await planState(f.cleaner,'cleaner')).rules.pausedUntil)>now());
+  const back=await backToday(f.cleaner);assert.equal(Number(back.state.rules.pausedUntil),0);
  }finally{f.db.close();}
 });
 

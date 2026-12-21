@@ -117,7 +117,7 @@ function Home({go}:{go:Go}){
  </View>;
 }
 // A signal of the autopilot (lib/owner-silence.ts, lib/overdue-cleaning.ts…): its own words, the time, «Понятно».
-const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Гостя не впускают','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий'};
+const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Гостя не впускают','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий','charge-held':'Крупное списание ждёт участника','charge-limit':'Дневной предел списаний'};
 function Signal({signal,busy,onDone}:{signal:Row;busy:boolean;onDone:()=>void}){
  const title=t(signalKinds[signal.kind]||'Сигнал автопилота');
  return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}><RowIcon icon="alert"/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{when(signal.created_at)}</Text></View>

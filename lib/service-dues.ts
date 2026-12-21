@@ -95,11 +95,11 @@ async function charge(db:D1Database,user:string,b:Row,at:number,why:'week'|'now'
  if(why==='week'&&due>rules.confirmAbove){
   // A large week is not taken automatically: the person confirms it, and the administrator sees it.
   const r=await q(db,"INSERT OR IGNORE INTO card_charges(id,user_id,request_key,amount,status,reason,card_mask,test,created_at,finished_at) VALUES (?,?,?,?,'held','week',?,?,?,?)",uuid(),user,key,due,mask,b.card_test?1:0,at,at).run();
-  if(r.meta.changes)await db.batch([waitDays(db,user,at),notice(db,user,`К оплате за услуги сервиса ${money(due)}. Сумма крупная, поэтому сама с карты не спишется: подтвердите её кнопкой «Оплатить сейчас» в «Оплате услуг» до ${dateText(at+PAY_DAYS*DAY)}.`,'service:held:'+key,at),...tellAdmins(db,config,`Крупное списание ждёт подтверждения участника: ${money(due)}. Админка → Доходы → Списания.`,'charge-held:'+key,at)]);
+  if(r.meta.changes)await db.batch([waitDays(db,user,at),notice(db,user,`К оплате за услуги сервиса ${money(due)}. Сумма крупная, поэтому сама с карты не спишется: подтвердите её кнопкой «Оплатить сейчас» в «Оплате услуг» до ${dateText(at+PAY_DAYS*DAY)}.`,'service:held:'+key,at),...tellAdmins(db,config,`Крупное списание ждёт подтверждения участника: ${money(due)}. Управление сервисом → Деньги → Доход и балансы → Списания с карт.`,'charge-held:'+key,at)]);
   return 0;
  }
  if(why==='week'&&await takenToday(db,at)+due>rules.dailyLimit){
-  const r=await db.batch(tellAdmins(db,config,`Дневной предел списаний (${money(rules.dailyLimit)}) достигнут, остальные списания отложены до завтра. Если это не ожидалось, остановите списания: Админка → Доходы → Списания.`,'charge-limit:'+dayStart(at),at));
+  const r=await db.batch(tellAdmins(db,config,`Дневной предел списаний (${money(rules.dailyLimit)}) достигнут, остальные списания отложены до завтра. Если это не ожидалось, остановите списания: Управление сервисом → Деньги → Доход и балансы → Списания с карт.`,'charge-limit:'+dayStart(at),at));
   void r;return 0;
  }
  const id=uuid(),test=b.card_test?1:0;
@@ -110,7 +110,7 @@ async function charge(db:D1Database,user:string,b:Row,at:number,why:'week'|'now'
  catch(e){
   if(e instanceof DomainError&&e.status===503){await q(db,"UPDATE card_charges SET status='failed',error=?,finished_at=? WHERE id=? AND status='started'",e.message.slice(0,200),epoch(),id).run();if(why==='now')throw e;return 0;}
   // The answer is lost: the bank may or may not have taken the money. Never repeat; wait for its status.
-  await db.batch([q(db,"UPDATE card_charges SET status='unknown',error='no_answer',finished_at=? WHERE id=? AND status='started'",epoch(),id),...tellAdmins(db,config,`Банк не ответил на списание ${money(due)} (операция ${id.slice(0,8)}). Повторять не будем. Проверьте операцию в банке и отметьте итог: Админка → Доходы → Списания.`,'charge-unknown:'+id,at)]);
+  await db.batch([q(db,"UPDATE card_charges SET status='unknown',error='no_answer',finished_at=? WHERE id=? AND status='started'",epoch(),id),...tellAdmins(db,config,`Банк не ответил на списание ${money(due)} (операция ${id.slice(0,8)}). Повторять не будем. Проверьте операцию в банке и отметьте итог: Управление сервисом → Деньги → Доход и балансы → Списания с карт.`,'charge-unknown:'+id,at)]);
   if(why==='now')throw new DomainError('Банк не ответил. Повторно списывать не будем: проверим операцию и сообщим итог.',502);
   return 0;
  }
@@ -141,7 +141,7 @@ async function settle(db:D1Database,c:Row,ref:string,at:number,wasPaused:boolean
 // The administrator: the stop switch, and the outcome of an attempt whose answer was lost (after checking the bank).
 export async function cardChargesAdmin(db:D1Database){
  const rules=await chargeRules(db),at=epoch();
- const open=await rows(db,"SELECT c.id,c.user_id,c.amount,c.status,c.reason,c.card_mask,c.test,c.error,c.created_at,c.finished_at,p.name name FROM card_charges c LEFT JOIN profiles p ON p.id=c.user_id WHERE c.status IN ('unknown','started') OR (c.status IN ('held','failed') AND c.created_at>?) ORDER BY c.created_at DESC LIMIT 50",at-14*DAY);
+ const open=await rows(db,"SELECT c.id,c.user_id,c.amount,c.status,c.reason,c.card_mask,c.test,c.error,c.created_at,c.finished_at,p.name name FROM card_charges c LEFT JOIN profiles p ON p.id=c.user_id WHERE c.status IN ('unknown','started') OR (c.status IN ('held','failed') AND c.created_at>? AND NOT EXISTS(SELECT 1 FROM card_charges s WHERE s.user_id=c.user_id AND s.status='succeeded' AND s.created_at>=c.created_at)) ORDER BY c.created_at DESC LIMIT 50",at-14*DAY);
  const recent=await rows(db,"SELECT c.id,c.user_id,c.amount,c.status,c.reason,c.card_mask,c.test,c.created_at,p.name name FROM card_charges c LEFT JOIN profiles p ON p.id=c.user_id ORDER BY c.created_at DESC LIMIT 20");
  return {...rules,today:await takenToday(db,at),open,recent};
 }
@@ -178,7 +178,7 @@ export async function cardChargesAction(db:D1Database,adminId:string,body:Row){
 async function sweepStuck(db:D1Database,config:Admins,at:number){
  for(const c of await rows(db,"SELECT id,amount FROM card_charges WHERE status='started' AND created_at<=? LIMIT 50",at-STUCK)){
   const r=await q(db,"UPDATE card_charges SET status='unknown',error='stuck',finished_at=? WHERE id=? AND status='started'",at,c.id).run();
-  if(r.meta.changes)await db.batch(tellAdmins(db,config,`Списание ${money(Number(c.amount))} (операция ${String(c.id).slice(0,8)}) не завершилось. Повторять не будем. Проверьте в банке и отметьте итог: Админка → Доходы → Списания.`,'charge-unknown:'+c.id,at));
+  if(r.meta.changes)await db.batch(tellAdmins(db,config,`Списание ${money(Number(c.amount))} (операция ${String(c.id).slice(0,8)}) не завершилось. Повторять не будем. Проверьте в банке и отметьте итог: Управление сервисом → Деньги → Доход и балансы → Списания с карт.`,'charge-unknown:'+c.id,at));
  }
 }
 
