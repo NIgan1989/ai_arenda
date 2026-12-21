@@ -1,7 +1,7 @@
 import {dateText,forms,t} from '../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {ThinkingLine} from './Thinking';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {request} from './api';
@@ -21,11 +21,13 @@ function candidateLine(c:Row){
  return [c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
 }
 export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;onBack:()=>void;onClose:()=>void}){
- const [state,setState]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[confirm,setConfirm]=useState(false),[pick,setPick]=useState('');
+ const [state,setState]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[confirm,setConfirm]=useState(false),[pick,setPick]=useState(''),[phone,setPhone]=useState(''),[found,setFound]=useState<Row|null>(null),[looking,setLooking]=useState(false);
  async function load(){try{setState(await request('/api/operations/regular/state',{propertyId}));}catch(x:any){setError(x?.message||t('Не удалось загрузить.'));}}
  useEffect(()=>{load();},[propertyId]);
  async function run(path:string,body:Row){if(busy)return;setBusy(true);setError('');setNote('');try{const r=await request(path,{propertyId,...body});setNote(r?.message||'');setConfirm(false);await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
- const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],candidates:Row[]=state?.candidates||[];
+ const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],candidates:Row[]=[...(found?[found]:[]),...(state?.candidates||[]).filter((c:Row)=>c.id!==found?.id)];
+ // D-032: a cleaner the owner knows, found by the whole number; the server answers with a name only.
+ async function find(){if(looking)return;setLooking(true);setError('');setNote('');try{const r=await request('/api/operations/regular/find',{propertyId,phone});if(r?.cleaner){setFound(r.cleaner);setPick(r.cleaner.id);}else setNote(r?.message||'');}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setLooking(false);}}
  // The best-ranked person is chosen until the owner taps another; the button names who will be pinned.
  const chosen=r?null:candidates.find(c=>c.id===pick)||candidates[0]||null;
  const avatar=(name:string,big=false)=><View style={[f.avatar,big&&f.avatarBig]} accessibilityElementsHidden importantForAccessibility="no"><Text style={f.avatarText}>{(name||'?').slice(0,1).toUpperCase()}</Text></View>;
@@ -44,6 +46,11 @@ export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;on
     <View style={[f.radio,on&&f.radioOn]}>{on&&<View style={f.radioDot}/>}</View>
    </Pressable>;})}</View>
   </>:<EditNote text={t('Пока закрепить некого. После первой уборки через сервис здесь появится тот, кто её сделал.')}/>)}
+  {state&&!r&&!confirm&&<View>
+   <Text style={f.group}>{t('НАЙТИ ПО НОМЕРУ')}</Text>
+   <View style={f.findRow}><TextInput accessibilityLabel={t('Номер исполнителя')} value={phone} onChangeText={setPhone} placeholder="+7 700 123 45 67" placeholderTextColor={C.muted} keyboardType="phone-pad" maxLength={20} editable={!looking&&!busy} returnKeyType="search" onSubmitEditing={()=>void find()} style={f.findField}/><Pressable accessibilityRole="button" disabled={looking||busy||phone.replace(/\D/g,'').length<10} onPress={()=>void find()} style={({pressed})=>[f.findButton,(pressed||looking||phone.replace(/\D/g,'').length<10)&&{opacity:.5}]}><Text style={f.findText}>{looking?t('Ищем…'):t('Найти')}</Text></Pressable></View>
+   <Text style={e.note}>{t('Номер полностью. Исполнитель должен быть зарегистрирован в сервисе.')}</Text>
+  </View>}
   {/* D-032: what pinning gives, open at once as three checked lines. */}
   {state&&!confirm&&<View>
    <Text style={f.group}>{t('ЧТО ДАЁТ')}</Text>
@@ -54,6 +61,8 @@ export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;on
  </EditSheet>;
 }
 const f=StyleSheet.create({
+ findRow:{flexDirection:'row',gap:8,alignItems:'center'},findField:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,...type.body,color:C.ink},
+ findButton:{minHeight:44,paddingHorizontal:16,borderRadius:R.md,backgroundColor:C.ink,justifyContent:'center'},findText:{...type.label,color:C.onAccent,fontWeight:'600'},
  // The pinned cleaner: the whole card, outlined, no «›» because the app has no profile screen to open.
  card:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},
  avatar:{width:40,height:40,borderRadius:R.full,backgroundColor:C.surfaceAlt,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},

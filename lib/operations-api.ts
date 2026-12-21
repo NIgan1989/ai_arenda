@@ -10,7 +10,7 @@ import {RentalService} from './service';
 import {savePayout} from './payout';
 import {financeState,recordFinance,createPaymentIntent,acceptPaymentEvent,testPayment} from './finance';
 import {dispatchState,saveOperationRules,saveWorkerDispatch,decideOffer,declineAssignment} from './dispatch';
-import {regularState,pinRegular,unpinRegular} from './regular-cleaner';
+import {regularState,pinRegular,unpinRegular,findRegular} from './regular-cleaner';
 import {saveHomeRepeat} from './home-repeat';
 import {saveEvidence,saveDamagePhoto,listEvidence,readEvidence} from './evidence';
 import {calendarSources,saveCalendarSource,refreshCalendar,commitCalendarImport,previewCalendarImport,createCalendarExport,exportCalendar,flatCalendars,connectCalendar} from './external-calendar';
@@ -178,6 +178,7 @@ export async function writeOperations(service:RentalService,role:Role,path:strin
  if(route==='dispatch/decline'){active(role,['cleaner']);return declineAssignment(service,body);}
  if(route==='rules'){active(role,['owner']);return saveOperationRules(service,body);}
  if(route==='regular/state'){active(role,['owner']);return regularState(service,required(body.propertyId,'Жильё',100));}
+ if(route==='regular/find'){active(role,['owner']);return findRegular(service,body);}
  if(route==='regular/pin'){active(role,['owner']);return pinRegular(service,body);}
  if(route==='regular/unpin'){active(role,['owner','cleaner']);return unpinRegular(service,role,body);}
  if(route==='evidence'){active(role,['cleaner','owner']);return role==='owner'?saveDamagePhoto(service,body,config):saveEvidence(service,body,config);}
