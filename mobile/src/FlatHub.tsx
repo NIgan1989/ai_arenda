@@ -117,7 +117,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:O
   :!Number(flat.own_staff)&&<Action secondary title={tr('Заказать уборку')} onPress={()=>onEdit('job')}/>}
  </View>;
  if(tab==='calendar')return <View style={f.panel}>
-  <RentalCalendar data={data} role="owner" busy={false} onOpen={(kind,id)=>onOpen(kind as 'booking'|'job',id)} propertyId={flat.id} onChanged={onChanged}/>
+  <RentalCalendar data={data} role="owner" busy={false} onOpen={(kind,id)=>onOpen(kind as 'booking'|'job',id)} propertyId={flat.id} onChanged={onChanged} onPrice={()=>onEdit('prices')}/>
   {/* Airbnb, Booking and Суточно sell homes: a bath, a hall or a car place has no calendar there. */}
   {!isVenue(flat.details?.type)&&row(tr('Календари площадок'),tr('Airbnb, Booking, Суточно: без двойных броней'),()=>onEdit('calendars'))}
  </View>;

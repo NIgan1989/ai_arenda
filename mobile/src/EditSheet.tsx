@@ -39,9 +39,9 @@ export function EditSheet({title,onBack,onClose,menu,foot,children,busy=false}:{
 }
 
 // The main button pinned at the bottom: dark, full width; busy keeps its place and says what is going on.
-export function EditButton({title,onPress,disabled=false,busy,line=false}:{title:string;onPress:()=>void;disabled?:boolean;busy?:string|false;line?:boolean}){
+export function EditButton({title,onPress,disabled=false,busy,line=false,dark=false}:{title:string;onPress:()=>void;disabled?:boolean;busy?:string|false;line?:boolean;dark?:boolean}){
  const off=disabled||!!busy;
- return <Pressable accessibilityRole="button" accessibilityLabel={busy||title} accessibilityState={{disabled:off,busy:!!busy}} disabled={off} onPress={onPress} style={({pressed})=>[e.button,line&&e.buttonLine,(off||pressed)&&e.dim]}><Text style={[e.buttonText,line&&e.buttonLineText]}>{busy||title}</Text></Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={busy||title} accessibilityState={{disabled:off,busy:!!busy}} disabled={off} onPress={onPress} style={({pressed})=>[e.button,dark&&{backgroundColor:C.ink},line&&e.buttonLine,(off||pressed)&&e.dim]}><Text style={[e.buttonText,line&&e.buttonLineText]}>{busy||title}</Text></Pressable>;
 }
 
 // A row of the list: a black line icon, the name, one grey line of what is there, a dot when something is missing, «›».

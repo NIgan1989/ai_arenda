@@ -42,6 +42,7 @@ export type GuestDraft = {
   end: string;
   guests: number;
   maxPrice: string; // budget in tenge; '' when the guest named none
+  minPrice?: string; // the lower end of the price slider (D-002), counted as maxPrice; '' or absent for none
   perUnit: boolean; // maxPrice is a price per day (per hour for an hourly stay), not for the whole stay
   priority: 'balanced' | 'cheaper' | 'closer';
   features: string[]; // amenity ids the flat must have
@@ -134,7 +135,7 @@ export const placeGuests = (category: Category) => (category === 'auto' ? 1 : ca
 export function withCategory(draft: GuestDraft, category: Category, now = Date.now()): GuestDraft {
   if (categoryOf(draft) === category) return draft;
   const { occasion: _left, ...rest } = draft;
-  const clean = { ...rest, district: '', maxPrice: '', perUnit: true, priority: 'balanced' as const, features: [], near: null, rooms: '', now: false, maxFloor: 0 };
+  const clean = { ...rest, district: '', maxPrice: '', minPrice: '', perUnit: true, priority: 'balanced' as const, features: [], near: null, rooms: '', now: false, maxFloor: 0 };
   if (category === 'banquet') return { ...clean, ...defaultBanquet(now), guests: 50, kinds: [...BANQUET_KINDS] };
   if (category === 'bath') return { ...clean, ...defaultStay('hourly', now), guests: Math.min(Math.max(draft.guests, 4), SHARED_MAX_GUESTS), kinds: [...BATH_KINDS] };
   // «Авто» brings one car; «Спорт» a team; «Досуг» a company.
@@ -252,7 +253,7 @@ export function guestRequestFromText(text: string, draft: GuestDraft, cities: st
   const usual = category === 'banquet' ? defaultBanquet(now, kept.occasion) : defaultStay(bath ? 'hourly' : 'daily', now, category === 'auto' ? 1 : 3);
   const base: GuestDraft = refining
     ? kept
-    : { ...kept, ...usual, district: '', guests: venue ? kept.guests : 2, maxPrice: '', perUnit: true, priority: 'balanced', features: [], near: null, kinds: allKinds(category), rooms: '', now: false, maxFloor: 0 };
+    : { ...kept, ...usual, district: '', guests: venue ? kept.guests : 2, maxPrice: '', minPrice: '', perUnit: true, priority: 'balanced', features: [], near: null, kinds: allKinds(category), rooms: '', now: false, maxFloor: 0 };
   const result = guestSearchRequest(text, base, cities, now, { places: true });
   const filters = result.filters;
   const kinds: string[] = Array.isArray(filters.kinds) ? filters.kinds.filter((id: unknown) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(HOME_KINDS, id)) : [];
@@ -408,6 +409,7 @@ export function matchingBody(draft: GuestDraft) {
     // The server compares the price of the whole stay: a price per day or per hour is multiplied out here.
     // In «Банкет» the price named is per guest.
     maxPrice: Number(draft.maxPrice) ? Math.min(Number(NO_BUDGET), Number(draft.maxPrice) * (draft.perUnit ? (categoryOf(draft) === 'banquet' ? draft.guests : draftUnits(draft)) : 1)) : Number(NO_BUDGET),
+    ...(Number(draft.minPrice) ? { minPrice: Number(draft.minPrice) * (draft.perUnit ? (categoryOf(draft) === 'banquet' ? draft.guests : draftUnits(draft)) : 1) } : {}),
     priority: draft.priority,
     features: draft.features,
     near: draft.near ? { longitude: draft.near.longitude, latitude: draft.near.latitude, radius: draft.near.radius } : null,

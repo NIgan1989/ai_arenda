@@ -1,9 +1,11 @@
 import {t as tr,tc} from '../../lib/i18n';
 import React,{useState} from 'react';
-import {View,Text,ScrollView,Pressable,StyleSheet,LayoutAnimation,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
+import {Image,View,Text,ScrollView,Pressable,StyleSheet,LayoutAnimation,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {Photo} from './ListingMedia';
+
+import {menuIcons} from './AccountRows';
 import {PhotoTap} from './PhotoGallery';
 import type {Row} from './model';
 import {cleaningTime,jobPlace} from '../../lib/job-place';
@@ -13,7 +15,7 @@ const R=T.radius;
 // the city with the address hidden until the assignment, its size and what to clean.
 // compact: one row for a list of jobs, with the first photo and the short line.
 // fold: the place in a job's card, high under its title: one row, and a tap opens the photos and all its details below it.
-export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolean;fold?:boolean}){
+export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact?:boolean;fold?:boolean;onRoute?:()=>void}){
  const v=jobPlace(job),alt=tr('Фото жилья: {v}',{v:job.title||v.kind}),[width,setWidth]=useState(0),[page,setPage]=useState(0),[open,setOpen]=useState(false);
  const row=(chevron:boolean)=><>
   <View style={p.thumb}><Photo id={v.photos[0]} fill alt={alt}/>{v.photos.length>1&&<Text style={p.thumbCount}>{v.photos.length}</Text>}</View>
@@ -23,7 +25,22 @@ export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolea
  if(compact)return <View style={p.row}>{row(false)}</View>;
  const shown=v.photos.slice(0,8),onScroll=(e:NativeSyntheticEvent<NativeScrollEvent>)=>{if(width)setPage(Math.round(e.nativeEvent.contentOffset.x/width));};
  const head=fold?<Pressable accessibilityRole="button" accessibilityLabel={tr('Жильё для уборки')+': '+v.summary} accessibilityHint={open?undefined:tr('Открыть подробности')} accessibilityState={{expanded:open}} onPress={()=>{LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);setOpen(x=>!x);}} style={({pressed})=>[p.row,p.foldRow,pressed&&p.pressed]}>{row(true)}</Pressable>:null;
- if(fold&&!open)return <View style={p.card}>{head}</View>;
+ // D-016: in a job's card no frame in a frame and no half-screen tile: a strip of photos, then the address with «Маршрут»,
+ // the size and the time as rows with line icons, and the lists of what to do and what is there.
+ if(fold){
+  const more=v.photos.length-3,span=Number(job.end)>Number(job.start)?clockOf(Number(job.start))+' — '+clockOf(Number(job.end)):'';
+  const icon=(name:keyof typeof menuIcons)=><Image source={menuIcons[name]} style={p.lineIcon} accessibilityElementsHidden importantForAccessibility="no"/>;
+  const rest=[v.facts.find(f=>f.id==='beds'),v.facts.find(f=>f.id==='bath')].filter(Boolean).map(f=>f!.value+' '+f!.label).join(' · ');
+  return <View style={p.flat}>
+   {v.photos.length>0&&<View style={p.strip}>{v.photos.slice(0,3).map((id,i)=><PhotoTap key={id} ids={v.photos} index={i} title={job.title||v.kind} style={[p.stripTile,i===0&&p.stripBig]}><Photo id={id} fill alt={tr('Фото жилья: {v}, {n} из {length}',{v:job.title||v.kind,n:i+1,length:v.photos.length})}/>{i===2&&more>0&&<View style={p.stripMore}><Text style={p.stripMoreText}>+{more}</Text></View>}</PhotoTap>)}</View>}
+   <View style={p.line}>{icon('pin')}<View style={p.rowText}><Text numberOfLines={2} style={p.lineTitle}>{v.address||v.street||v.where||tr('Район не указан')}</Text><Text numberOfLines={2} style={p.rowNote}>{[v.floor,v.address||v.street?v.where:'',!v.exact?(v.street?tr('Квартира и контакт откроются после назначения'):tr('Точный адрес откроется после назначения')):''].filter(Boolean).join(' · ')}</Text></View>
+    {!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Маршрут')} onPress={onRoute} hitSlop={6} style={({pressed})=>[p.route,pressed&&p.pressed]}><Text style={p.routeText}>{tr('Маршрут')}</Text></Pressable>}</View>
+   {!!v.summary&&<View style={p.line}>{icon('properties')}<View style={p.rowText}><Text style={p.lineTitle}>{v.summary}</Text>{!!rest&&<Text style={p.rowNote}>{rest}</Text>}</View></View>}
+   {(v.minutes>0||!!span)&&<View style={p.line}>{icon('clock')}<View style={p.rowText}><Text style={p.lineTitle}>{v.minutes>0?tr('≈ {v} работы',{v:cleaningTime(v.minutes)}):span}</Text>{v.minutes>0&&!!span&&<Text style={p.rowNote}>{span}</Text>}</View></View>}
+   {v.tasks.length>0&&<><Text style={p.group}>{tr('ЧТО СДЕЛАТЬ')}</Text>{v.tasks.map(x=><View key={x} style={p.todo}><View style={p.ring}/><Text style={p.taskText}>{x}</Text></View>)}</>}
+   {v.kit.length>0&&<><Text style={p.group}>{tr('ЕСТЬ НА МЕСТЕ')}</Text><View style={p.kit}>{v.kit.map(k=><Text key={k} style={p.chip}>{k}</Text>)}</View></>}
+  </View>;
+ }
  return <View style={p.card} accessibilityLabel={fold?undefined:tr('Жильё для уборки')}>{head}
   {/* Without photos there is no empty half-screen: the kind of housing opens the first line instead (concept, Wolt). */}
   {shown.length>0&&<View style={p.gallery} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
@@ -46,7 +63,16 @@ export function JobPlace({job,compact=false,fold=false}:{job:Row;compact?:boolea
  </View>;
 }
 
+const clockOf=(at:number)=>{const d=new Date((at+5*3600)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
 const p=StyleSheet.create({
+ flat:{gap:0},
+ strip:{flexDirection:'row',gap:8,height:112,marginBottom:8},stripTile:{flex:1,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surfaceAlt},stripBig:{flex:2},
+ stripMore:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(33,32,28,0.45)',alignItems:'center',justifyContent:'center'},stripMoreText:{...type.body,color:C.onAccent,fontWeight:'600'},
+ line:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},
+ lineIcon:{width:20,height:20,tintColor:C.ink},lineTitle:{...type.body,color:C.ink},
+ route:{minHeight:36,paddingHorizontal:12,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},routeText:{...type.label,color:C.ink,fontWeight:'600'},
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:16,marginBottom:4},
+ todo:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderBottomWidth:1,borderBottomColor:C.line},ring:{width:14,height:14,borderRadius:8,borderWidth:1.5,borderColor:C.ink},
  card:{overflow:'hidden',borderRadius:R.xl,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},
  gallery:{width:'100%',aspectRatio:1.6,backgroundColor:C.surfaceAlt},
  empty:{flex:1,alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.accentSoft},emptyIcon:{fontSize:36,lineHeight:40,color:C.accent},emptyText:{...type.caption,color:C.muted},

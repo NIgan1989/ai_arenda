@@ -10,7 +10,9 @@ import {T} from './tokens';
 // step, a pull to the left shows the rare ones (the chat, a refusal). A step done by a pull waits five seconds under
 // «Отменить» before it is sent.
 export type FeedTone='wait'|'alert'|'ok'|'calm'|'ai';
-const TONE:Record<FeedTone,[string,string]>={wait:[C.warningSoft,C.warning],alert:[C.dangerSoft,C.danger],ok:[C.successSoft,C.success],calm:[C.surfaceAlt,C.ink],ai:[C.goldSoft,C.accent]};
+// D-005 (2026-12-21): no pastel tiles. A thin circle with the time or the sign; what waits for the owner has a dark ring,
+// trouble a red one, the rest a grey one.
+const TONE:Record<FeedTone,[string,string]>={wait:[C.ink,C.ink],alert:[C.danger,C.danger],ok:[C.lineStrong,C.ink],calm:[C.lineStrong,C.ink],ai:[C.lineStrong,C.ink]};
 
 export type FeedItem={
  key:string;badge:string;tone:FeedTone;title:string;line?:string;meta?:string;
@@ -21,12 +23,14 @@ export type FeedItem={
  rare?:SwipeAction[];
 };
 
-function Face({item,onPress}:{item:FeedItem;onPress?:()=>void}){
- const [bg,ink]=TONE[item.tone];
+function Face({item,onPress,onMain}:{item:FeedItem;onPress?:()=>void;onMain?:(item:FeedItem)=>void}){
+ const [ring,ink]=TONE[item.tone];
  return <Pressable accessibilityRole="button" accessibilityLabel={[item.title,item.line,item.meta].filter(Boolean).join('. ')} onPress={onPress} style={({pressed})=>[f.row,pressed&&f.dim]}>
-  <View style={[f.badge,{backgroundColor:bg}]}><Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{item.badge}</Text></View>
+  <View style={[f.badge,{borderColor:ring},(item.tone==='wait'||item.tone==='alert')&&f.badgeStrong]}><Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{item.badge}</Text></View>
   <View style={f.words}><Text numberOfLines={1} style={f.title}>{item.title}</Text>{!!item.line&&<Text numberOfLines={1} style={f.line}>{item.line}</Text>}</View>
-  {!!item.meta&&<Text numberOfLines={1} style={[f.meta,(item.tone==='wait'||item.tone==='alert')&&{color:ink}]}>{item.meta}</Text>}
+  {/* One thing, one row, one button (D-005): the main step is a button in the row; a pull to the right still does it. */}
+  {item.main&&onMain?<Pressable accessibilityRole="button" accessibilityLabel={item.main.label+': '+item.title} hitSlop={6} onPress={()=>onMain(item)} style={({pressed})=>[f.act,(item.tone==='wait'||item.tone==='alert')&&f.actDark,pressed&&f.dim]}><Text numberOfLines={1} style={[f.actText,(item.tone==='wait'||item.tone==='alert')&&f.actTextDark]}>{item.main.label}</Text></Pressable>
+  :!!item.meta&&<Text numberOfLines={1} style={[f.meta,item.tone==='alert'&&{color:C.danger}]}>{item.meta}</Text>}
  </Pressable>;
 }
 
@@ -45,7 +49,7 @@ export function FeedHead({title}:{title:string}){return <Text accessibilityRole=
 export function FeedRow({item,open,onOpen,onMain}:{item:FeedItem;open:string;onOpen:(id:string)=>void;onMain?:(item:FeedItem)=>void}){
  const main=item.main&&onMain?[{key:'main',label:item.main.label,icon:'check' as const,tone:'ok' as const,onPress:()=>onMain(item)}]:[];
  if(!main.length&&!item.rare?.length)return <View style={f.wrap}><Face item={item} onPress={item.onPress}/></View>;
- return <View style={f.wrap}><SwipeRow id={item.key} open={open} onOpen={onOpen} bg={C.surface} size={88} full left={main} right={item.rare||[]}><Face item={item} onPress={item.onPress}/></SwipeRow></View>;
+ return <View style={f.wrap}><SwipeRow id={item.key} open={open} onOpen={onOpen} bg={C.surface} size={88} full left={main} right={item.rare||[]}><Face item={item} onPress={item.onPress} onMain={onMain}/></SwipeRow></View>;
 }
 
 export function UndoBar({said,onUndo}:{said:string;onUndo:()=>void}){
@@ -55,7 +59,8 @@ export function UndoBar({said,onUndo}:{said:string;onUndo:()=>void}){
 const f=StyleSheet.create({
  wrap:{marginHorizontal:-16,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingHorizontal:16,paddingVertical:8,backgroundColor:C.surface},dim:{opacity:.6},
- badge:{width:44,height:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center'},badgeText:{...type.caption,fontWeight:'700'},
+ badge:{width:44,height:44,borderRadius:24,borderWidth:1,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},badgeStrong:{borderWidth:2},badgeText:{...type.caption,fontWeight:'700'},
+ act:{minHeight:36,paddingHorizontal:12,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center',backgroundColor:C.surface},actDark:{backgroundColor:C.ink,borderColor:C.ink},actText:{...type.label,color:C.ink,fontWeight:'600'},actTextDark:{color:C.surface},
  words:{flex:1,minWidth:0,gap:2},title:{...type.body,color:C.ink,fontWeight:'600'},line:{...type.caption,color:C.muted},
  meta:{...type.caption,color:C.muted,fontWeight:'600'},
  head:{...type.caption,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,marginTop:12,marginBottom:4},

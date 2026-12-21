@@ -5,7 +5,7 @@ import {recordSpan} from '../../lib/record-span';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {SwipeConfirm} from './SwipeConfirm';
-import {cleanerKeys,feeLabel} from './cleaner-map';
+import {cleanerKeys,clock,dayTitle,feeLabel} from './cleaner-map';
 import {useActivityClock} from './ActivityTimer';
 import {Photo} from './ListingMedia';
 import {jobPlace} from '../../lib/job-place';
@@ -29,18 +29,26 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  const share=offer?Math.min(1,rest/Math.max(60,until-(Number(offer.created_at)||until-600))):0,mm=Math.floor(rest/60),ss=String(rest%60).padStart(2,'0');
  useEffect(()=>{if(offer&&rest<=0)onExpire?.();},[offer?.id,rest<=0]);
  const fee=feeLabel(offer?Number(offer.fee):job.fee),when=offer?recordSpan(Number(offer.start),Number(offer.end)):recordSpan(job.start,job.end);
+ // D-008: the three facts to decide by in one frame: the window and its day, the hours of work, how far and how long to go.
+ // The hours of work are the owner's estimate (jobPlace.minutes), not the window: a window cut at the next arrival would hide a shortfall.
+ const start=Number(offer?.start??job.start),end=Number(offer?.end??job.end),hours=(jobPlace(job).minutes||0)/60;
+ const km=distance?Number(String(distance).replace(',','.').replace(/[^\d.]/g,''))*(/(км|km)/i.test(distance)?1:.001):0,drive=km>0?Math.max(1,Math.round(km*4)):0;
+ const facts:[string,string][]=[[clock(start)+'–'+clock(end),dayTitle(start,now).toLocaleLowerCase('ru')],...(hours?[[t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}),t('работа')] as [string,string]]:[]),...(distance?[[distance,drive?t('≈ {n} мин',{n:drive}):''] as [string,string]]:[])];
  return <View style={o.card}>
+  {offer&&<View accessible accessibilityLabel={t('На ответ осталось {v}',{v:mm+':'+ss})}>
+   <View style={o.timerRow}><Text style={o.timerTitle}>{t('Вам предлагают уборку')}</Text><Text style={o.timerTime}>{mm}:{ss}</Text></View>
+   <View style={o.timerTrack}><View style={[o.timerFill,{width:`${Math.round(share*100)}%`}]}/></View>
+  </View>}
   <Pressable accessibilityRole="button" accessibilityLabel={(offer?t('Вам предлагают уборку: {title}, {fee}. Подробнее',{title:job.title,fee}):t('Новое задание: {title}, {fee}. Подробнее',{title:job.title,fee}))} onPress={onOpen} style={({pressed})=>[o.head,pressed&&o.dim]}>
-   <View style={o.grow}><Text style={o.caption}>{offer?t('Вам предлагают уборку'):t('Новое задание')}</Text><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind}</Text></View>
-   {offer?<View accessible accessibilityLabel={t('На ответ осталось {v}',{v:mm+':'+ss})} style={o.ring}><View style={[o.arc,o.track]}/><View style={[o.arc,{borderTopColor:share>0?C.ink:'transparent',borderRightColor:share>.25?C.ink:'transparent',borderBottomColor:share>.5?C.ink:'transparent',borderLeftColor:share>.75?C.ink:'transparent'}]}/><Text style={o.ringTime}>{mm}:{ss}</Text><Text style={o.ringNote}>{t('на ответ')}</Text></View>
-   :left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}
+   <View style={o.grow}>{!offer&&<Text style={o.caption}>{t('Новое задание')}</Text>}<View style={o.feeRow}><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind.toLocaleLowerCase('ru')}</Text></View></View>
+   {!offer&&left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}
   </Pressable>
+  <View accessible accessibilityLabel={facts.map(f=>f.join(' ')).join(', ')} style={o.facts}>{facts.map(([v,n],i)=><View key={i} style={[o.fact,i>0&&o.factLine]}><Text numberOfLines={1} style={o.factValue}>{v}</Text>{!!n&&<Text numberOfLines={1} style={o.key}>{n}</Text>}</View>)}</View>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.row,o.place,pressed&&o.dim]}>
    <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/>{place.photos.length>1&&<Text style={o.thumbCount}>{place.photos.length}</Text>}</View>
-   <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text><Text numberOfLines={1} style={o.key}>{[where,distance].filter(Boolean).join(' · ')}</Text></View>
+   <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text><Text numberOfLines={1} style={o.key}>{[where,keys].filter(Boolean).join(' · ')}</Text></View>
    <Text style={o.chevron}>›</Text>
   </Pressable>
-  <View style={[o.row,o.rowLast]}><View style={o.grow}><Text style={o.key}>{t('Когда')}</Text><Text style={o.value}>{when}</Text></View>{!!keys&&<Text style={o.tag}>{keys}</Text>}</View>
   {/* A «yes» assigns only the owner's pinned cleaner; otherwise the owner assigns (lib/dispatch.ts decideOffer), and the card says so
     (cleaner audit 2026-12-04: «Проведите, чтобы взять» left a grey «Отклик ✓» and nothing in the day). */}
   {!!offer&&!takes&&<Text style={o.key}>{t('Назначит владелец, ответ придёт уведомлением')}</Text>}
@@ -51,6 +59,10 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
 
 const o=StyleSheet.create({
  card:{gap:12,padding:16,borderRadius:T.radius.xl,backgroundColor:C.surface,borderWidth:1,borderColor:C.line},
+ timerRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12},timerTitle:{...type.label,color:C.ink,fontWeight:'600'},timerTime:{...type.body,color:C.ink,fontWeight:'700',fontVariant:['tabular-nums']},
+ timerTrack:{height:4,borderRadius:2,backgroundColor:C.surfaceAlt,marginTop:8,overflow:'hidden'},timerFill:{height:4,borderRadius:2,backgroundColor:C.ink},
+ feeRow:{flexDirection:'row',alignItems:'baseline',gap:12,flexWrap:'wrap'},
+ facts:{flexDirection:'row',borderWidth:1,borderColor:C.line,borderRadius:T.radius.lg},fact:{flex:1,minWidth:0,paddingVertical:8,paddingHorizontal:12,gap:2},factLine:{borderLeftWidth:1,borderLeftColor:C.line},factValue:{...type.body,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
  head:{flexDirection:'row',alignItems:'flex-start',gap:12},
  grow:{flex:1,minWidth:0},
  caption:{...type.caption,color:C.muted},
