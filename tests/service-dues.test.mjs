@@ -212,7 +212,7 @@ test('«Банк не списал» tells the person the outcome and that the d
   const id=charges(f,'cleaner')[0].id;
   assert.match((await cardChargesAction(f.db,'owner',{action:'resolve',id,outcome:'failed',confirmed:true})).message,/уведомление/);
   const told=notes(f,'cleaner','service:not-taken:%');
-  assert.equal(told.length,1);assert.match(told[0],/не прошло, деньги с карты .* не сняты/);assert.match(told[0],new RegExp(id.slice(0,8)));
+  assert.equal(told.length,1);assert.match(told[0],/не прошло, деньги с карты .* не сняты/);assert.match(told[0],new RegExp(id.slice(0,8)));assert.match(told[0],/при следующем автоматическом списании/);
   assert.equal(await dueOf(f.db,'cleaner'),1900);
  }finally{f.db.close();}
 });
