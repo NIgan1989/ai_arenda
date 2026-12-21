@@ -306,7 +306,8 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // The owner's reliability found by the search goes with it: the page says it too, as the short card did.
  // A card of many alike may show a free room while the first one is taken: its page is the page of the first (lead).
  // Q-602: the card of a home the guest already asked for or booked opens that booking, not the page with «Забронировать».
- const openFlat=(property:Row)=>{const own=heldRows.find((b:Row)=>String(b.property_id)===String(property.id)||String(b.property_id)===String(property.lead||''));if(own){onOpenProcess('booking',String(own.id));return;}openListing(property);};
+ // The last row, as myHeld and myHeldWhen keep it (Object.fromEntries): the card opens the booking it shows.
+ const openFlat=(property:Row)=>{const own=[...heldRows].reverse().find((b:Row)=>String(b.property_id)===String(property.id)||String(b.property_id)===String(property.lead||''));if(own){onOpenProcess('booking',String(own.id));return;}openListing(property);};
  // Q-603: a home opened from «Избранное» or the list carries no owner's rating: it is taken from the same home elsewhere
  // in what the guest already has, so the owner reads the same on every way in.
  const hostFor=(property:Row)=>property.host||[...(mapData?.properties||[]),...(data.properties||[])].find((x:Row)=>x.id===property.id&&x.host)?.host;

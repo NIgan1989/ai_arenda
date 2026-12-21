@@ -77,8 +77,10 @@ export function unitsFromText(text:string,type:string):number{
 /** Q-609: a story rarely names the price of the cleaning after a guest. With the service's executor chosen, the field is
  * filled from the service's own grid by rooms (lib/home-cleaning.ts) and left unconfirmed: the form marks it «Проверьте». */
 export function withCleaningGuess(d:ListingDraft):ListingDraft{
- if(d.ownStaff||d.cleaningFee>=100||d.known.includes('cleaningFee'))return d;
- return {...d,cleaningFee:homePrice({rooms:d.rooms||1})};
+ // Until the owner confirms it, the guess follows the rooms (a type picked first starts with one room).
+ if(d.ownStaff||d.known.includes('cleaningFee'))return d;
+ const fee=homePrice({rooms:d.rooms||1});
+ return fee===d.cleaningFee?d:{...d,cleaningFee:fee};
 }
 export const cleaningGuessed=(d:ListingDraft)=>!d.ownStaff&&d.cleaningFee>=100&&!d.known.includes('cleaningFee');
 export function missingFields(d:ListingDraft,x:FormExtras):{step:1|2;label:string}[]{

@@ -13,6 +13,7 @@ import {Platform,View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
 import {Thinking} from './Thinking';
 import {AddressField} from './AddressSuggest';
 import {request} from './api';
+import {houseNumber,splitAddress} from '../../lib/address-text';
 import {C,type} from './styles';
 import {AiMark} from './AiMark';
 import {T} from './tokens';
@@ -69,6 +70,8 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   return()=>{live=false;};},[step,classKey]);
  // A field the owner sets himself is known: it loses its «Проверьте».
  const patch=(value:Partial<ListingDraft>)=>{setDraft(d=>({...d,...value,known:[...new Set([...d.known,...Object.keys(value)])]}));};
+ // Q-609: the unconfirmed cleaning price follows the rooms until the owner types it.
+ useEffect(()=>{setDraft(d=>withCleaningGuess(d));},[draft.rooms,draft.ownStaff,draft.known.length]);
  // Q-594: an address read from the story leaves «Район» empty; the address book knows the district of a found house.
  // It is put in unconfirmed (the section says «Проверьте»); a district the owner typed is never replaced.
  useEffect(()=>{
@@ -76,7 +79,10 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   if(step!==2||!address||String(draft.district||'').trim())return;
   let live=true;
   const q=new URLSearchParams({kind:'street',q:address.slice(0,120),...(draft.city?{city:String(draft.city).trim()}:{}),...(place?{place}:{})});
-  request('/api/public/address?'+q.toString()).then((data:any)=>{const hit=(Array.isArray(data?.items)?data.items:[]).find((x:any)=>x?.district);
+  // Only the very house of the address: «Абая 6» also suggests 60, whose district is not this one.
+  const house=splitAddress(address).house;
+  if(!house)return;
+  request('/api/public/address?'+q.toString()).then((data:any)=>{const hit=(Array.isArray(data?.items)?data.items:[]).find((x:any)=>x?.kind==='house'&&x?.district&&houseNumber(x.house)===house);
    if(live&&hit)setDraft(d=>String(d.district||'').trim()||String(d.address||'').trim()!==address?d:{...d,district:String(hit.district)});}).catch(()=>{/* the owner types it */});
   return ()=>{live=false;};
  },[step,draft.address,draft.city,place]);
