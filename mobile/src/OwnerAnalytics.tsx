@@ -44,24 +44,18 @@ export function OwnerAnalytics({tint=C.accent}:{tint?:string}){
   {/* Concept of 2026-11-25: first one big number, then the months as bars, then three rows: stays, cleanings, the
       service's fee. No tables; the details are in the cards under it. */}
   <View accessible accessibilityLabel={tr('Чистая прибыль {sum}',{sum:tenge(m.net)})+(net?', '+net+' '+vs:'')} style={st.earned}>
-   <Text accessibilityRole="header" style={st.earnedTitle}>{tr('Вы заработали')}</Text>
+   <Text accessibilityRole="header" style={st.earnedTitle}>{period==='week'?tr('Чистыми за неделю'):period==='year'?tr('Чистыми за год'):tr('Чистыми за {month}',{month:dateText(Date.now(),{timeZone:'Asia/Almaty',month:'long'})})}</Text>
    <Text style={[st.earnedValue,m.net<0&&{color:C.danger}]} adjustsFontSizeToFit numberOfLines={1}>{tenge(m.net)}</Text>
-   <Text style={st.earnedChange}>{[period==='week'?tr('за неделю'):period==='year'?tr('за год'):tr('за месяц'),net?net+' '+vs:''].filter(Boolean).join(' · ')}</Text>
+   <Text style={st.earnedChange}>{[tr(forms(s.sold,'{n} заселение','{n} заселения','{n} заселений'),{n:s.sold}),tr('загрузка {n}%',{n:s.occupancy}),net?net+' '+vs:''].filter(Boolean).join(' · ')}</Text>
   </View>
   {data.trend.some(t=>t.revenue>0||t.expenses>0)&&<View accessibilityLabel={tr('Выручка и чистая прибыль за шесть месяцев')} style={st.months}>{data.trend.map((t,i)=><View key={t.month} style={st.col}><View style={st.monthSlot}><Grow vertical delay={i*60} value={Math.max(.04,t.revenue/peak)} style={[st.monthBar,i===5&&{backgroundColor:tint}]}/></View><Text style={[st.colLabel,{color:i===5?C.ink:C.muted}]}>{monthName(t.month,t.label)}</Text></View>)}</View>}
-  {/* Three lines and their sums, nothing under them: the details open in the cards below. */}
-  <View style={st.rows}>
-   <View style={st.row}><RowIcon icon="key" tint={C.ink}/><Text style={st.rowTitle}>{tr('Заселения')}</Text><Text style={st.rowSum}>{s.sold}</Text></View>
-   <View style={st.row}><RowIcon icon="brush" tint={C.ink}/><Text style={st.rowTitle}>{tr('Уборки')}</Text><Text style={st.rowSum}>{tenge(m.cleaning)}</Text></View>
-   <View style={[st.row,st.rowLast]}><RowIcon icon="file" tint={C.ink}/><Text style={st.rowTitle}>{tr('Комиссия сервиса')}</Text><Text style={st.rowSum}>{tenge(m.commission)}</Text></View>
-  </View>
-  {/* The AI reads the numbers and says what to do: rules, one line each. */}
-  {data.advice.length>0&&<View style={st.advice}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><RowIcon icon="shanyrak" tint={C.ink}/><Text style={st.adviceTitle}>{tr('Совет ИИ')}</Text></View>{data.advice.map(a=><Text key={a} style={st.adviceText}>{a}</Text>)}</View>}
-  {data.ahead.count>0&&<View style={st.ahead}><Text style={st.aheadText}>{tr(forms(data.ahead.count,'Впереди {n} бронь','Впереди {n} брони','Впереди {n} броней'),{n:data.ahead.count})}</Text><Text style={st.aheadValue}>{tenge(data.ahead.amount)}</Text></View>}
-  <Card title={tr('Расходы')} value={tenge(m.expenses)} open={open==='costs'} onPress={()=>toggle('costs')}>
-   {costs.length?costs.map(([label,v,c])=><Line key={label} label={label} value={tenge(v)} share={m.expenses?v/m.expenses:0} tint={c}/>):<Text style={st.note}>{tr('За этот срок расходов нет.')}</Text>}
-   {m.revenue>0&&<Text style={st.note}>{tr('Из каждых 100 ₸ выручки у вас остаётся {n} ₸.',{n:Math.max(0,Math.round(m.net/m.revenue*100))})}</Text>}
-  </Card>
+  {/* D-025: what the net is made of, as Turo's rows under the chart: stays plus, costs minus, the net in bold. */}
+  <Text style={st.group}>{tr('ИЗ ЧЕГО СЛОЖИЛОСЬ')}</Text>
+  <View style={st.sumRow}><Text style={st.sumTitle}>{tr('Заселения · {n}',{n:s.sold})}</Text><Text style={st.sumValue}>{'+'+tenge(m.revenue)}</Text></View>
+  {([[tr('Уборки'),m.cleaning],[tr('Комиссия сервиса'),m.commission],...(m.autopilot>0?[[tr('Автопилот'),m.autopilot]]:[]),...(m.other>0?[[tr('Свои расходы'),m.other]]:[])] as [string,number][]).map(([label,v])=><View key={label} style={st.sumRow}><Text style={st.sumTitle}>{label}</Text><Text style={st.sumValue}>{v>0?'−'+tenge(v):tenge(0)}</Text></View>)}
+  <View style={[st.sumRow,st.sumTotal]}><Text style={[st.sumTitle,st.bold]}>{tr('Чистыми')}</Text><Text style={[st.sumValue,st.bold,m.net<0&&{color:C.danger}]}>{tenge(m.net)}</Text></View>
+  {m.revenue>0&&<Text style={st.note}>{tr('Из каждых 100 ₸ выручки у вас остаётся {n} ₸.',{n:Math.max(0,Math.round(m.net/m.revenue*100))})}</Text>}
+  {data.ahead.count>0&&<View style={st.ahead}><Text style={st.aheadText}>{tr(forms(data.ahead.count,'Впереди · {n} бронь','Впереди · {n} брони','Впереди · {n} броней'),{n:data.ahead.count})}</Text><Text style={st.aheadValue}>{'+'+tenge(data.ahead.amount)}</Text></View>}
   <Card title={tr('По объектам')} value={data.places.length?String(data.places.length):undefined} open={open==='places'} onPress={()=>toggle('places')}>
    {data.places.length?data.places.map(p=><View key={p.id} style={{gap:8}}><View style={st.line}><Text numberOfLines={1} style={[st.lineLabel,{fontWeight:'600',color:C.ink}]}>{p.title}</Text><Text style={st.lineValue}>{tenge(p.revenue)}</Text></View><View style={st.track}><Grow value={p.occupancy/100} style={[st.fill,{backgroundColor:tint}]}/></View><Text style={st.note}>{tr('загрузка {n}% · броней {bookings} · чистыми {net}',{n:p.occupancy,bookings:p.bookings,net:tenge(p.net)})}</Text></View>):<Text style={st.note}>{tr('Объектов пока нет.')}</Text>}
   </Card>
@@ -73,12 +67,18 @@ export function OwnerAnalytics({tint=C.accent}:{tint?:string}){
    <Line label={tr('Вернулись снова')} value={String(s.repeat)}/>
    <Line label={tr('Отменено заявок')} value={s.requests?tr('{n} из {total}',{n:s.cancelled,total:s.requests}):String(s.cancelled)} share={s.requests?s.cancelled/s.requests:0} tint={C.warning}/>
   </Card>
+  {/* The AI's advice as one row (D-025); a tap shows the rest. */}
+  {data.advice.length>0&&<Pressable accessibilityRole="button" accessibilityState={{expanded:open==='advice'}} onPress={()=>toggle('advice')} style={({pressed})=>[st.adviceRow,pressed&&{opacity:.7}]}><RowIcon icon="shanyrak" tint={C.ink}/><View style={{flex:1,gap:2}}><Text style={st.adviceTitle}>{tr('Совет ИИ')}</Text>{(open==='advice'?data.advice:data.advice.slice(0,1)).map(a=><Text key={a} numberOfLines={open==='advice'?undefined:1} style={st.adviceText}>{a}</Text>)}</View><Text style={[st.chev,open==='advice'&&{transform:[{rotate:'90deg'}]}]}>›</Text></Pressable>}
   <Text style={st.foot}>{data.note}</Text>
  </View>;
 } 
 const st=StyleSheet.create({
- earned:{gap:4,marginTop:16},earnedTitle:{...type.body,color:C.muted},earnedValue:{...type.title,fontSize:40,lineHeight:48,fontWeight:'600',color:C.accent,fontVariant:['tabular-nums']},earnedChange:{...type.label,color:C.muted},
- months:{flexDirection:'row',alignItems:'stretch',gap:8,height:150,marginTop:16},monthSlot:{flex:1,alignSelf:'stretch',justifyContent:'flex-end'},monthBar:{width:'100%',borderRadius:8,backgroundColor:C.accentSoft},
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:20,marginBottom:4},
+ sumRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingVertical:6},sumTitle:{...type.body,color:C.ink,flex:1},sumValue:{...type.body,color:C.ink,fontVariant:['tabular-nums']},
+ sumTotal:{borderTopWidth:1,borderTopColor:C.line,marginTop:4,paddingTop:10},bold:{fontWeight:'700'},
+ adviceRow:{marginTop:12,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderTopWidth:1,borderTopColor:C.line},
+ earned:{gap:4,marginTop:16},earnedTitle:{...type.body,color:C.muted},earnedValue:{...type.title,fontSize:40,lineHeight:48,fontWeight:'700',color:C.ink,fontVariant:['tabular-nums']},earnedChange:{...type.label,color:C.muted},
+ months:{flexDirection:'row',alignItems:'stretch',gap:8,height:72,marginTop:12},monthSlot:{flex:1,alignSelf:'stretch',justifyContent:'flex-end'},monthBar:{width:'100%',borderRadius:8,backgroundColor:C.accentSoft},
  rows:{marginTop:16,paddingHorizontal:16,borderRadius:T.radius.lg,backgroundColor:C.surface,borderWidth:1,borderColor:C.line},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.line},rowLast:{borderBottomWidth:0},rowText:{flex:1,gap:2},rowTitle:{...type.body,flex:1,color:C.ink,fontWeight:'600'},rowSum:{...type.body,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},rowNote:{...type.caption,color:C.muted},
  seg:{flexDirection:'row',padding:4,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt,marginBottom:12},segItem:{flex:1,minHeight:36,borderRadius:T.radius.sm,alignItems:'center',justifyContent:'center'},segOn:{backgroundColor:C.surface},segText:{...type.label,color:C.muted,fontWeight:'500'},segTextOn:{color:C.ink,fontWeight:'600'}, 
  col:{flex:1,alignItems:'center',gap:8}, 
