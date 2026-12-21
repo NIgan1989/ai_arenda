@@ -1,6 +1,7 @@
 import {t} from '../../lib/i18n';
 import React,{useState} from 'react';
-import {Pressable,Text,TextInput,View} from 'react-native';
+import {Image,Pressable,Text,TextInput,View} from 'react-native';
+import {menuIcons,type MenuIcon} from './AccountRows';
 import {JOB_PROBLEMS} from './JobProblem';
 import {SwipeConfirm} from './SwipeConfirm';
 import {SheetPane} from './PopSheet';
@@ -15,11 +16,32 @@ import {s,C} from './styles';
 // the start too, a tap puts its text in the field (Q-323). A prefix alone is not a message.
 export function IssueForm({lead,busy,onSubmit,preset='',choices=false}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean}){
  const [text,setText]=useState(preset);
+ if(choices)return <IssueChoices lead={lead} busy={busy} onSubmit={onSubmit} preset={preset}/>;
  const own=text.trim(),bare=JOB_PROBLEMS.some(p=>p.ask&&own===p.issue.trim());
  return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit(own)}/>}>
   <Text style={s.text}>{lead}</Text>
-  {choices&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{JOB_PROBLEMS.map(p=><Pressable key={p.key} accessibilityRole="button" accessibilityLabel={t(p.title)} disabled={busy} onPress={()=>setText(p.issue)} style={[s.chip,text===p.issue&&{borderColor:C.ink}]}><Text style={s.chipText}>{t(p.title)}</Text></Pressable>)}</View>}
   <TextInput accessibilityLabel={t('Что случилось?')} placeholder={t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
+ </SheetPane>;
+}
+// D-018: the reasons as a list with line icons and a round mark (Dott, DoorDash), «Другое» last, one field for the
+// details, who sees it over the swipe. A reason that needs words (damage) waits for them.
+function IssueChoices({lead,busy,onSubmit,preset}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset:string}){
+ const start=JOB_PROBLEMS.find(p=>preset&&p.issue===preset)?.key||(preset?'other':'');
+ const [pick,setPick]=useState(start),[details,setDetails]=useState(start==='other'?preset:'');
+ const item=JOB_PROBLEMS.find(p=>p.key===pick),more=details.trim();
+ const issue=item?(item.ask?item.issue+more:[item.issue,more].filter(Boolean).join(' ')):more;
+ const ready=!!pick&&issue.trim().length>=3&&!(item?.ask&&!more)&&!(pick==='other'&&!more);
+ const rows:[string,string,MenuIcon][]=[...JOB_PROBLEMS.map(p=>[p.key,t(p.title),p.icon] as [string,string,MenuIcon]),['other',t('Другое'),'messages']];
+ return <SheetPane style={{gap:8}} footer={<View style={{gap:8}}><Text style={[s.meta,{textAlign:'center'}]}>{t('Увидят владелец и администратор сервиса')}</Text><SwipeConfirm label={t('Проведите: сообщить о проблеме')} disabled={busy||!ready} onConfirm={()=>onSubmit(issue.trim())}/></View>}>
+  <Text accessibilityRole="header" style={[s.eventTitle,{marginBottom:4}]}>{t('Что случилось?')}</Text>
+  {!!lead&&<Text style={s.meta}>{lead}</Text>}
+  <View accessibilityRole="radiogroup">{rows.map(([key,title,icon])=>{const on=pick===key;return <Pressable key={key} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(key)} style={({pressed})=>[{flexDirection:'row',alignItems:'center',gap:12,minHeight:52,borderBottomWidth:1,borderBottomColor:C.line},pressed&&{opacity:.7}]}>
+   <Image source={menuIcons[icon]} style={{width:20,height:20,tintColor:C.ink}} accessibilityElementsHidden importantForAccessibility="no"/>
+   <Text style={[s.text,{flex:1},on&&{fontWeight:'600'}]}>{title}</Text>
+   <View style={{width:24,height:24,borderRadius:12,borderWidth:2,borderColor:on?C.ink:C.lineStrong,alignItems:'center',justifyContent:'center'}}>{on&&<View style={{width:12,height:12,borderRadius:8,backgroundColor:C.ink}}/>}</View>
+  </Pressable>;})}</View>
+  <Text style={[s.meta,{fontWeight:'600',marginTop:8}]}>{t('ПОДРОБНОСТИ')}</Text>
+  <TextInput accessibilityLabel={t('Подробности')} placeholder={item?.ask||pick==='other'?t('Что и где, обязательно'):t('Подробности, если нужно')} placeholderTextColor={C.muted} value={details} onChangeText={setDetails} maxLength={1400} multiline style={[s.field,{minHeight:72,textAlignVertical:'top'}]} editable={!busy}/>
  </SheetPane>;
 }
 
