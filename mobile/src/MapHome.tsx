@@ -643,7 +643,8 @@ function ReadyLine({payout,onOpenPage,unpinned,onPin,refused,onRefused,head=fals
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
  if(!noKaspi&&!noCard)return pin||fix?<>{title}{fix}{pin}</>:null;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
- return <>{title}{fix}{pin}<IconRow icon={noKaspi?'bank':'wallet'} title={tr('Перед работой')} value={what} label={tr('Перед работой нужно: {v}',{v:what})} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/></>;
+ // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
+ return <>{title}{fix}{pin}<IconRow icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('без него заявку не принять'):tr('для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/></>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
@@ -746,7 +747,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   main:{label:tr('Готов принять'),said:tr('Ответ «свободно и готово» отправлен гостю'),run:()=>act('respond',{offerId:o.id,decision:'accept',ready:true})},
   rare:[{key:'no',label:tr('Отказать'),icon:'cross',tone:'danger',onPress:()=>void act('respond',{offerId:o.id,decision:'decline'})}]});
  for(const b of asks){const card=cardOf('booking:'+b.id),swipe=!!card&&!card.depositLabel&&!!data.payout?.phone;
-  needs.push({key:'ask:'+b.id,badge:'!',tone:'wait',title:tr('Заявка')+' · '+String(b.title||''),line:[recordSpan(Number(b.start),Number(b.end)),b.guest_name,money(Number(b.amount)||0)].filter(Boolean).join(' · '),meta:timeLeft(Number(b.expires_at)-clock),onPress:()=>onOpenProcess('booking',b.id),
+  needs.push({key:'ask:'+b.id,badge:timeLeft(Number(b.expires_at)-clock)||'!',tone:'wait',title:tr('Заявка')+' · '+String(b.title||''),line:[recordSpan(Number(b.start),Number(b.end)),b.guest_name,money(Number(b.amount)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('booking',b.id),
    main:swipe?{label:tr('Принять'),said:tr('Заявка принята: {title}',{title:String(b.title||'')}),run:()=>decide(card!,'accept')}:undefined,
    rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>void decide(card,'reject')}]:[])]});}
  // A guest asks to change or extend a stay (Q-262): the owner answers here within the 15 minutes, a swipe accepts.
