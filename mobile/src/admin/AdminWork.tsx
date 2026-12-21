@@ -72,7 +72,8 @@ async function docsOf(path:string,photo:string):Promise<Row>{
 // what is missing in the set and what the AI helper said. «Проверить фото ИИ» asks the AI only on the administrator's tap.
 // open: shown at once (the page of one ID). onState: the parent hears whether anything waits for a decision.
 // The ID photos the administrator opened in a card (Q-621): sent with an approval so it confirms exactly those.
-export const seenIds=(v:Row)=>!v?.checked&&Array.isArray(v?.docs)&&v.docs.length?v.docs.map((x:Row)=>String(x.id)):undefined;
+// Only when every photo really loaded (Codex): a placeholder of a failed load is not a look at the ID.
+export const seenIds=(v:Row)=>!v?.checked&&Array.isArray(v?.docs)&&v.docs.length&&v.docs.every((x:Row)=>!!x.uri)?v.docs.map((x:Row)=>String(x.id)):undefined;
 export function Docs({path,photo,title,ai,open:start=false,onState}:{path:string;photo:string;title:string;ai?:{route:string;body:Row};open?:boolean;onState?:(v:Row)=>void}){
  const [open,setOpen]=useState(start),[v,setV]=useState<Row|null>(null),[error,setError]=useState(''),[big,setBig]=useState(''),[asking,setAsking]=useState(false);
  const failed=(e:unknown)=>setError(e instanceof Error?e.message:t('Не получилось.'));
