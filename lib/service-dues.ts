@@ -168,9 +168,11 @@ export async function cardChargesAction(db:D1Database,adminId:string,body:Row){
   if(!c)throw new DomainError('Эта операция уже решена.',409);
   if(c.status==='started'&&Number(c.created_at)+STUCK>at)throw new DomainError('Операция ещё идёт. Подождите 15 минут.',409);
   await q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),adminId,'service-billing:'+c.user_id,JSON.stringify({action:'admin.charge_resolved',operation:id,outcome}),at).run();
-  if(outcome==='succeeded'){await q(db,'UPDATE card_charges SET resolved_by=? WHERE id=?',adminId,id).run();await settle(db,c,String(body.bankRef||'checked'),at,false);return {message:'Отмечено: банк списал деньги. Запись в учёте сделана.',state:await cardChargesAdmin(db)};}
-  await q(db,"UPDATE card_charges SET status='failed',error='admin: not taken',resolved_by=?,finished_at=? WHERE id=? AND status IN ('unknown','started')",adminId,at,id).run();
-  return {message:'Отмечено: банк деньги не списал. Новые списания этому участнику снова возможны.',state:await cardChargesAdmin(db)};
+  if(outcome==='succeeded'){await q(db,'UPDATE card_charges SET resolved_by=? WHERE id=?',adminId,id).run();await settle(db,c,String(body.bankRef||'checked'),at,!!(await billingOf(db,String(c.user_id)))?.paused_at);return {message:'Отмечено: банк списал деньги. Запись в учёте сделана.',state:await cardChargesAdmin(db)};}
+  // The person was told «проверим операцию и сообщим итог»: the outcome reaches them, with what happens to the debt (Q-580).
+  await db.batch([q(db,"UPDATE card_charges SET status='failed',error='admin: not taken',resolved_by=?,finished_at=? WHERE id=? AND status IN ('unknown','started')",adminId,at,id),
+   notice(db,String(c.user_id),`Банк подтвердил: списание ${money(Number(c.amount))} (операция ${id.slice(0,8)}) не прошло, деньги с карты ${c.card_mask} не сняты. Долг остаётся: он спишется в ближайший понедельник в 10:00, или оплатите сами: «Оплата услуг», «Оплатить сейчас».`,'service:not-taken:'+id,at)]);
+  return {message:'Отмечено: банк деньги не списал. Участнику отправлено уведомление; новые списания ему снова возможны.',state:await cardChargesAdmin(db)};
  }
  throw new DomainError('Неизвестное действие.');
 }

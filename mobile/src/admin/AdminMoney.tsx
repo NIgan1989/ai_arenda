@@ -24,7 +24,7 @@ const chargeWhy:Row={week:'Еженедельное',now:'Оплатить се�
 const chargeState:Row={unknown:'Нет ответа банка',started:'Нет ответа банка',held:'Ждёт участника',failed:'Не прошло'};
 const phases:Row={off:'Плата выключена',scheduled:'Плата начнётся',active:'Плата идёт'};
 export function Revenue(_:Nav){
- const d=useAdmin('billing'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null),[notTaken,setNotTaken]=useState(false);
+ const d=useAdmin('billing'),[editing,setEditing]=useState(false),[pending,setPending]=useState<null|{text:string;label:string;route:string;body:Row}>(null),[charge,setCharge]=useState<Row|null>(null),[notTaken,setNotTaken]=useState(false),[limits,setLimits]=useState(false);
  if(!d.data)return <Loading error={d.error}/>;
  const b=d.data,st=b.settings||{},l=b.last30||{},ch=b.charges||{},cl=b.cleaners||{},plans=b.plans?.settings||{};
  const owners:Row[]=b.owners||[],due:Row[]=cl.due||[],open:Row[]=ch.open||[];
@@ -59,14 +59,16 @@ export function Revenue(_:Nav){
   {st.enabled?<Link title={t('Выключить плату')} danger onPress={()=>ask(t('Плата выключится для всех владельцев'),t('Проведите, чтобы выключить'),'billing/settings',body(initial,false))}/>:<Link title={t('Включить плату')} onPress={()=>ask(t('Владельцы начнут платить {v} с заселения',{v:percent(st.rate_bp)}),t('Проведите, чтобы включить плату'),'billing/settings',body(initial,true))}/>}
   <Group title={t('Списания с карт')}>
    <Line icon="lock" title={ch.stoppedAt?t('Остановлены'):t('Идут раз в неделю')} dot={ch.stoppedAt?'red':'ink'} value={t('сегодня {v}',{v:money(ch.today)})}/>
-   <Line title={t('Подтверждать от')} value={money(ch.confirmAbove)}/>
-   <Line title={t('Предел в день')} value={money(ch.dailyLimit)}/>
+   <Line title={t('Подтверждать от')} value={money(ch.confirmAbove)} onPress={()=>setLimits(true)}/>
+   <Line title={t('Предел в день')} value={money(ch.dailyLimit)} onPress={()=>setLimits(true)}/>
    {open.map(c=><Line key={c.id} icon="alert" dot={c.status==='unknown'||c.status==='started'?'red':'grey'} title={c.name||t('Участник')} note={[t(chargeState[c.status]||'Списание'),t(chargeWhy[c.reason]||'Списание'),when(c.created_at)].join(' · ')} value={money(c.amount)} onPress={c.status==='unknown'||c.status==='started'?()=>setCharge(c):undefined}/>)}
   </Group>
   {ch.stoppedAt?<Link title={t('Включить списания')} onPress={()=>ask(t('Списания с карт снова пойдут'),t('Проведите, чтобы включить'),'billing/charges',{action:'resume'})}/>:<Link title={t('Остановить все списания')} danger onPress={()=>ask(t('Ни одна карта не будет списана, долги копятся'),t('Проведите, чтобы остановить'),'billing/charges',{action:'stop'})}/>}
   <Group title={t('«Автопилот»')}>{yes(!!plans.charge,t('Брать плату за тариф'),t('Владелец {a}/мес · исполнитель {b}/мес',{a:money(plans.ownerPrice),b:money(plans.cleanerPrice)}),()=>ask(plans.charge?t('Тариф станет бесплатным'):t('Участники с тарифом начнут платить'),t('Проведите, чтобы применить'),'billing/plans',{charge:!plans.charge,confirmed:true}),d.busy)}</Group>
   {!!due.length&&<Group title={t('Выплатить исполнителям · {v}',{v:money(cl.dueTotal)})}>{due.map(x=><Line key={x.job_id} icon="send" title={x.cleaner_name} note={x.title+(x.withhold?' · '+t('удержать {v}',{v:money(x.withhold)}):'')} value={money(x.amount-(x.withhold||0))} onPress={()=>ask(t('Отправлено {a}: {b}',{a:money(x.amount-(x.withhold||0)),b:x.cleaner_name}),t('Проведите: деньги отправлены'),'billing/payout',{jobId:x.job_id,withhold:x.withhold||0,confirmed:true})}/>)}</Group>}
   <Group title={t('Владельцы · {n}',{n:b.ownersTotal||owners.length})}>{owners.length?owners.map(o=><Line key={o.id} icon="user" dot={o.balance<0?'red':undefined} title={o.name} note={t('Жильё {a} · заселений {b}',{a:o.properties,b:o.bookings})+(o.freeLeft?' · '+t('бесплатно ещё {n}',{n:o.freeLeft}):'')} value={money(o.projected)}/>):<Empty text={t('Пока нет')}/>}</Group>
+  {/* Q-586: the two limits of the card charges, checked in a sheet and swiped like every other money setting. */}
+  <FormSheet visible={limits} title={t('Пределы списаний')} note={t('Списание больше первой суммы ждёт подтверждения участника; за день с карт берётся не больше второй.')} fields={[{key:'confirmAbove',label:t('Подтверждать от, ₸ (от 1 000)'),numeric:true},{key:'dailyLimit',label:t('Предел в день, ₸ (от 10 000)'),numeric:true}]} initial={{confirmAbove:String(ch.confirmAbove||''),dailyLimit:String(ch.dailyLimit||'')}} button={t('Дальше')} onClose={()=>setLimits(false)} onSubmit={v=>{setLimits(false);ask(t('Подтверждать от {a}, в день не больше {b}',{a:money(num(v.confirmAbove)),b:money(num(v.dailyLimit))}),t('Проведите, чтобы сохранить пределы'),'billing/charges',{action:'limits',confirmAbove:num(v.confirmAbove),dailyLimit:num(v.dailyLimit)});}}/>
   <FormSheet visible={editing} title={t('Условия оплаты')} note={t('Новые условия действуют для новых заселений.')} fields={fields} initial={initial} button={t('Дальше')} onClose={()=>setEditing(false)} onSubmit={v=>{setEditing(false);ask(t('{a} с заселения, {b} с уборки',{a:String(v.ratePercent)+'%',b:String(v.cleaningRatePercent)+'%'}),t('Проведите, чтобы применить условия'),'billing/settings',body(v,!!st.enabled));}}/>
   <Said error={d.error} note={d.note}/>
  </View>;
