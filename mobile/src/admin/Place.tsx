@@ -28,8 +28,10 @@ export function PlaceView({place:v,error,compact=false}:{place:Row|null;error?:s
  if(compact&&v){const photos:string[]=v.photos||[],text=String(v.description||'').trim(),tile={width:64,height:64};
   return <View style={p.box}>
    <Text style={p.group}>{t('ПРОВЕРИТЬ')}</Text>
-   <View style={p.strip}>{photos.slice(0,5).map(id=><One key={id} propertyId={v.id} id={id} size={tile} onOpen={setBig}/>)}{Array.from({length:Math.max(0,3-photos.length)},(_,i)=><View key={'e'+i} style={[p.empty,tile]}/>)}</View>
+   {/* Every photo stays reachable: the strip scrolls (a listing has up to 8 photos, Codex PR #389). */}<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={p.strip}>{photos.map(id=><One key={id} propertyId={v.id} id={id} size={tile} onOpen={setBig}/>)}{Array.from({length:Math.max(0,3-photos.length)},(_,i)=><View key={'e'+i} style={[p.empty,tile]}/>)}</ScrollView>
+   {photos.length>0&&<Text style={a.note}>{t('Фото: {n} · нажмите, чтобы открыть крупно',{n:photos.length})}</Text>}
    {!!big&&<Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Свернуть фото')} onPress={()=>setBig('')}><Image source={{uri:big}} style={p.big} resizeMode="contain" alt={t('Фото объекта')}/></Pressable>}
+   {!!v.address&&<Text style={p.text}>{v.address}</Text>}
    <Pressable accessibilityRole="button" accessibilityState={{expanded:more}} disabled={!text} onPress={()=>setMore(m=>!m)} style={({pressed})=>[p.row,pressed&&{opacity:.6}]}><View style={{flex:1,gap:2}}><Text style={p.rowTitle}>{t('Описание')}</Text><Text style={a.note} numberOfLines={more?undefined:1}>{text||t('Описания нет')}</Text></View>{!!text&&<Text style={p.chev}>{more?'⌃':'›'}</Text>}</Pressable>
   </View>;}
  if(!v)return error?<Text style={[a.note,{marginBottom:8}]}>{error}</Text>:<View style={[p.photo,{height:180,marginBottom:8}]}/>;
@@ -59,7 +61,7 @@ const p=StyleSheet.create({
  photo:{borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
  big:{width:'100%',height:420,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
  text:{...type.body,color:C.ink},more:{...type.label,color:C.ink,fontWeight:'600',marginTop:4},
- group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:8},strip:{flexDirection:'row',gap:8,flexWrap:'wrap'},empty:{borderRadius:T.radius.md,borderWidth:1,borderStyle:'dashed',borderColor:C.lineStrong},
+ group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:8},strip:{flexDirection:'row',gap:8},empty:{borderRadius:T.radius.md,borderWidth:1,borderStyle:'dashed',borderColor:C.lineStrong},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,borderBottomWidth:1,borderBottomColor:C.line},rowTitle:{...type.body,color:C.ink},chev:{...type.body,color:C.muted},
  head:{...type.label,color:C.ink,fontWeight:'600',marginTop:4},
 });
