@@ -43,7 +43,8 @@ async function interiorPhotos(count=5){
  return out;
 }
 
-const photos=quick?[]:await interiorPhotos();
+// The quick turn downloads nothing, but a cleaning it starts still needs its photos «до» и «после» (Codex, PR #397).
+const photos=quick?[(await import('../../tests/fixtures/photo.mjs')).photo]:await interiorPhotos();
 const report=await runAlive({api,seed,db,photo:photos[0],photos,avatars,plan,quick,log:line=>console.log(line)});
 report.plan=plan;report.api=api;
 mkdirSync('outputs/synthetic',{recursive:true});
