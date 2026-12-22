@@ -3,6 +3,7 @@ import {onCardChange} from './billing-events';
 import {background} from './loading';
 import {ReliabilityBadge} from './Reliability';
 import type {Reliability} from '../../lib/reliability-text';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React,{createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Thinking} from './Thinking';
 import {AccessibilityInfo,Animated,AppState,BackHandler,Image,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
@@ -166,7 +167,9 @@ function DropForm({only,draft,onChange,onSubmit,busy,count,onNearMe,onPickPoint,
  // D-035 (Turo, Klook): «Условия поиска» take the whole screen under the top bar, with a title and a cross; every
  // condition is in sight and «Показать N» stays at the bottom. The time drop stays a short card.
  const whole=only==='rest';
- return <View style={[h.cityList,h.dropForm,whole?{height:Math.max(320,height-84),maxHeight:Math.max(320,height-84)}:{maxHeight:Math.max(280,Math.min(560,height-240))}]}>{whole&&<View style={w.dropHead}><Text accessibilityRole="header" style={w.dropTitle}>{tr('Условия поиска')}</Text>{!!onClose&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть условия поиска')} hitSlop={8} onPress={onClose} style={({pressed})=>[w.dropClose,pressed&&{opacity:.6}]}><Text style={w.dropCloseText}>✕</Text></Pressable>}</View>}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={h.dropBody}><GuestForm only={only} draft={draft} onChange={onChange} onNearMe={onNearMe} onPickPoint={onPickPoint} onSubmit={onSubmit} busy={busy} count={count} onFoot={setFoot}/></ScrollView>{!!foot&&<View style={h.dropFoot}>{foot}</View>}</View>;
+ // Sized from where the card really starts on screen (desktop header, safe area), so «Показать» never falls below it (Codex).
+ const inset=useSafeAreaInsets(),box=useRef<View>(null),[top,setTop]=useState(84),tall=Math.max(320,height-top-16-inset.bottom);
+ return <View ref={box} onLayout={whole?()=>box.current?.measureInWindow((_x,y)=>{if(Number.isFinite(y)&&y>0)setTop(Math.round(y));}):undefined} style={[h.cityList,h.dropForm,whole?{height:tall,maxHeight:tall}:{maxHeight:Math.max(280,Math.min(560,height-240))}]}>{whole&&<View style={w.dropHead}><Text accessibilityRole="header" style={w.dropTitle}>{tr('Условия поиска')}</Text>{!!onClose&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть условия поиска')} hitSlop={8} onPress={onClose} style={({pressed})=>[w.dropClose,pressed&&{opacity:.6}]}><Text style={w.dropCloseText}>✕</Text></Pressable>}</View>}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={h.dropBody}><GuestForm only={only} draft={draft} onChange={onChange} onNearMe={onNearMe} onPickPoint={onPickPoint} onSubmit={onSubmit} busy={busy} count={count} onFoot={setFoot}/></ScrollView>{!!foot&&<View style={h.dropFoot}>{foot}</View>}</View>;
 }
 function GuestFloatBar({title,when,busy,chips,choice,city,cities,drop,form,kinds,onDrop,onCity}:{title:string;when:string;busy:boolean;chips:ReactNode;choice:{id:string;title:string};city:string;cities:CityRow[];drop:Drop;form:ReactNode;kinds:ReactNode;onDrop:(drop:Drop)=>void;onCity:(city:string)=>void}){
  const [all,setAll]=useState(false),inset=useContext(PlateInset);
