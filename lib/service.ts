@@ -1712,7 +1712,7 @@ export class RentalService {
       if(t<Number(j.start)-(arrived?3600:3*3600))throw new DomainError(arrived?'Отметить «Я на месте» можно не раньше чем за час до уборки.':'Отметить выезд можно не раньше чем за 3 часа до уборки.',409);
       const r=await this.db.batch([
         this.query(arrived?"UPDATE cleaning_jobs SET arrived_at=? WHERE id=? AND assigned_to=? AND status='assigned' AND version=? AND arrived_at IS NULL":"UPDATE cleaning_jobs SET on_way_at=? WHERE id=? AND assigned_to=? AND status='assigned' AND version=? AND on_way_at IS NULL",t,jobId,this.userId,j.version),
-        this.notify(j.owner_id,arrived?'Исполнитель на месте: «'+(j.title||'уборка')+'». Откройте дверь, уборка начнётся с вашего согласия.':'Исполнитель выехал на уборку «'+(j.title||'уборка')+'». Начало в '+clockLabel(Number(j.start))+'.',(arrived?'cleaner-arrived:':'cleaner-on-way:')+jobId+':'+j.version,'owner'),
+        this.notify(j.owner_id,arrived?(homeOrderOf(j.description)?'Исполнитель на месте: «'+(j.title||'уборка')+'». Откройте дверь, и он начнёт уборку.':'Исполнитель на месте: «'+(j.title||'уборка')+'» и сейчас начнёт уборку. Если нужно открыть дверь, напишите ему в карточке уборки.'):'Исполнитель выехал на уборку «'+(j.title||'уборка')+'». Начало в '+clockLabel(Number(j.start))+'.',(arrived?'cleaner-arrived:':'cleaner-on-way:')+jobId+':'+j.version,'owner'),
         this.audit(jobId,arrived?'job.cleaner_arrived':'job.cleaner_on_way')]);
       if(!r[0].meta.changes)throw new DomainError('Задание изменилось. Обновите карточку.',409);
       return {message:arrived?(homeOrderOf(j.description)?'Заказчик':'Владелец')+' знает, что вы на месте. Начните уборку, когда вас впустят.':(homeOrderOf(j.description)?'Заказчик':'Владелец')+' знает, что вы выехали.'};

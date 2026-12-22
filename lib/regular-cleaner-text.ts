@@ -22,9 +22,9 @@ export function regularBenefits(state:Row):Benefit[]{
 }
 // The cleaner's side: the reserves of the old model are gone, so there is nothing to sum up here.
 export function cleanerMoneyLine(_m:Row){return '';}
-// Under the cleaning's sum: who pays.
-export function jobPayNote(item:Row){
+// Under the cleaning's sum: who pays. The owner reads about themselves as «вы», not «владелец» (Q-122).
+export function jobPayNote(item:Row,owner=false){
  if(item.payment_received_at)return t('оплата получена');
- if(item.settled_at)return t('владелец отметил оплату');
- return t('владелец платит напрямую после приёмки');
+ if(item.settled_at)return owner?t('вы отметили оплату'):t('владелец отметил оплату');
+ return owner?t('вы платите напрямую после приёмки'):t('владелец платит напрямую после приёмки');
 }

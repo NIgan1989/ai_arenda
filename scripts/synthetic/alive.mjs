@@ -102,16 +102,23 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    (SELECT COUNT(*) FROM bookings b WHERE b.status IN ('requested','confirmed') AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('open','assigned','in_progress','submitted') AND (j.owner_id=p.id OR j.assigned_to=p.id))
   +(CASE WHEN substr(a.phone,9,1)='1' AND (SELECT COUNT(*) FROM properties x WHERE x.owner_id=p.id AND x.published=1)<${OBJECTS_PER_OWNER} THEN 1 ELSE 0 END) busy,
-  (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'') THEN 1 ELSE 0 END) nokaspi
-  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at`,[Math.floor(now()-keepDays*DAY)]);
+  (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'') THEN 1 ELSE 0 END) nokaspi,
+  (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM autopilot_plans ap WHERE ap.user_id=p.id AND ap.role='owner' AND ap.status IN ('trial','active','grace')) THEN 1 ELSE 0 END) noplan,
+  (SELECT COUNT(*) FROM bookings b WHERE b.status='confirmed' AND b.start-900<? AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id) due
+  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
  const slot=Math.floor(now()/3600),turn=id=>createHmac('sha256','turn').update(id+':'+slot).digest().readUInt32BE(0);
- // Владельцы без Kaspi — первыми (Q-578): без реквизитов сервис не подтверждает их заявки, и брони гостей истекают.
- known.sort((a,b)=>Number(b.nokaspi)-Number(a.nokaspi)||(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
+ // Порядок входа при лимите maxAuth:
+ // 1) у кого бронь в окне заезда или уже после конца без выезда (start−15 мин и позже, Q-357, Q-624) или просроченная
+ //    уборка (Q-579): иначе бронь застревает `confirmed` на сутки, а жильё без уборки не сдаётся;
+ // 2) владельцы без Kaspi (Q-578) и без режима «ИИ» (Q-437): без них заявки гостей истекают за 15 минут;
+ // 3) остальные с делами, затем по кругу.
+ known.sort((a,b)=>(Number(b.due)>0)-(Number(a.due)>0)||Number(b.nokaspi)-Number(a.nokaspi)||Number(b.noplan)-Number(a.noplan)||(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
  let skipped=0;
  for(const k of known){
   if(accounts.some(a=>a.id===k.id))continue;
   const role={1:'owner',2:'cleaner',3:'guest'}[String(k.phone).charAt(8)];if(!role)continue;
-  if(auth>=maxAuth){skipped++;continue;}
+  if(auth>=maxAuth){skipped++;if(Number(k.due))note(role+' '+k.phone,'вход',false,'бронь или уборка в окне пропущена: лимит входов');continue;}
   auth++;
   const r=await call(null,'/api/mobile/auth/login',{phone:k.phone,password:passwordOf(seed,k.phone)});
   if(r.status!==200){note(role+' '+k.phone,'вход',false,r.status+' '+(r.data?.error||''));continue;}
@@ -122,6 +129,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  // Реквизиты Kaspi участника (Q-559): ставятся один раз, первые реквизиты сервис принимает без пароля (lib/payout.ts).
  report.noKaspi=0;
  report.ownersNoKaspi=Number((await db.query("SELECT COUNT(*) n FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'')"))[0]?.n)||0;
+ // Владельцы без режима «ИИ» (Q-437): их заявки истекают, пока владелец не войдёт в ход.
+ report.ownersNoPlan=known.filter(k=>Number(k.noplan)).length;
  async function kaspi(account,role){
   if((await db.query("SELECT 1 FROM payout_details WHERE user_id=? AND phone<>''",[account.id])).length)return;
   if(!await step(account,'реквизиты Kaspi','/api/operations/payout',{phone:account.phone,recipient:String(account.name||'Тестовый').split(' ')[0]+' Т.'},role))report.noKaspi++;
@@ -147,6 +156,14 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   }
   if(missing.length||topped)s=await state(owner,'owner');
   await avatar(owner,'owner',s.profile);
+  // Точка на карте (Q-317): без неё ИИ-проверка отвечает «не нашли дом по адресу», и объект не показывается.
+  // Тестовые адреса вымышленные, поэтому точка — в центре Павлодара со сдвигом по номеру, как метку ставит владелец.
+  for(const p of (s.ownProperties||[]).filter(p=>!p.archived_at)){
+   const at=(await db.query("SELECT version,address_fingerprint FROM property_locations WHERE property_id=?",[p.id]))[0];
+   if(at&&at.address_fingerprint===[p.city||'',p.district||'',p.address||''].join('|'))continue;
+   const n=Number(owner.phone.slice(-3))*7+objectNo(owner,p)*13;
+   await step(owner,'метка объекта на карте','/api/operations/map/location',{propertyId:p.id,latitude:52.27+(n%40)/1000,longitude:76.93+(Math.floor(n/40)%60)/1000,version:Number(at?.version||0),confirmed:true},'owner');
+  }
   for(const p of s.ownProperties||[]){
    // Объект показан и свободен, но не отмечен готовым (первый показ): владелец осматривает и отмечает «Готово».
    const op=p.operation;
@@ -174,10 +191,22 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   for(const b of (s.bookings||[]).filter(b=>b.owner_id===owner.id||(s.ownProperties||[]).some(p=>p.id===b.property_id))){
    if(b.status==='requested')await step(owner,'принять заявку','/api/bookings/'+b.id,{action:'confirm'},'owner');
    else if(b.status==='confirmed'&&b.payment_status!=='owner_verified'&&(b.terms?.payment_reported_at||b.payment_reported_at))await step(owner,'деньги получены','/api/bookings/'+b.id,{action:'received'},'owner');
-   else if(b.status==='confirmed'&&b.end<now())await step(owner,'гость выехал','/api/bookings/'+b.id,{action:'checkout'},'owner');
+   else if(b.status==='confirmed'&&b.end<now()){
+    // Бронь кончилась, гость так и не заселился (его ход пропущен лимитом входов, Q-357): владелец отмечает «Гость не
+    // приехал» (до 48 ч после конца), а не оставляет бронь `confirmed`; иначе и позже — «гость выехал».
+    const t={...b,...(b.terms||{})};
+    if(!t.actual_checkin&&!t.checkin_reported_at&&!t.payment_reported_at&&!t.deposit_reported_at&&now()<Number(b.end)+48*3600&&await step(owner,'гость не приехал','/api/bookings/'+b.id,{action:'no_show'},'owner'))continue;
+    await step(owner,'гость выехал','/api/bookings/'+b.id,{action:'checkout'},'owner');
+   }
   }
   for(const j of (s.jobs||[]).filter(j=>j.owner_id===owner.id)){
    const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
+   // Срок уборки прошёл, исполнителя нет, и ИИ уже отдал решение владельцу (overdue_step=2, Q-579): искать на новое
+   // время. Если нового времени нет (следующий гость уже рядом), владелец закрывает уборку как сделанную сам.
+   if(j.status==='open'&&!j.assigned_to&&Number(j.end)<now()&&Number(j.overdue_step)>=2){
+    if(await step(owner,'уборка переопубликована','/api/jobs/'+j.id,{action:'repost',expectedVersion:j.version},'owner'))continue;
+    await step(owner,'уборка закрыта владельцем','/api/jobs/'+j.id,{action:'close',confirmed:true},'owner');continue;
+   }
    if(j.status==='open'&&app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
    if(j.status==='submitted')await step(owner,'принять уборку','/api/jobs/'+j.id,{action:'approve'},'owner');
   }
