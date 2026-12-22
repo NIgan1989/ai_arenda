@@ -41,7 +41,29 @@ test('a stop of the day says what it waits for', () => {
 
 test('the map of the app takes the cleaner\'s step from the shared rule', () => {
   const app = read('mobile/src/MapHome.tsx');
-  assert.match(app, /cleanerStep\(j,undefined,userId\)/);
+  assert.match(app, /cleanerStep\(j,undefined,userId,clock\)/);
   // «Начать уборку» on the map opens the job, where the start is a swipe (cleaner audit 2026-12-02).
   assert.match(app, /step\?\.id==='start'\?<DarkButton title=\{step\.label\} onPress=\{\(\)=>onOpenProcess\('job',j\.id\)\}/);
+});
+
+test('Q-642: no «Начать уборку» earlier than an hour before the job, the line says from when', () => {
+  const clock = Date.UTC(2026, 11, 22, 5, 0) / 1000; // 10:00 Almaty
+  const job = { status: 'assigned', assigned_to: me, checkout_confirmed: 1, booking_id: null, start: clock + 86400 + 5.5 * 3600 }; // завтра 15:30
+  assert.equal(cleanerStep(job, undefined, me, clock), null);
+  assert.equal(cleanerLine(job, clock), 'Начать можно с завтра 14:30');
+  const soon = { ...job, start: clock + 1800 };
+  assert.equal(cleanerStep(soon, undefined, me, clock)?.id, 'start');
+  assert.equal(cleanerStep(job, undefined, me)?.id, 'start', 'without the clock the old answer stays');
+  assert.doesNotMatch(read('mobile/App.tsx'), /clock<j\.start-3600\)&&\{title:tr\('Начать уборку'\)/);
+});
+
+test('Q-625: a bath, a hall or a box has its own report points, without bed linen and kitchen', async () => {
+  const { VENUE_ITEMS } = await load('cleaning-report');
+  for (const list of Object.values(VENUE_ITEMS)) {
+    assert.ok(list.length >= 4 && list.length <= 12);
+    assert.ok(!list.some(v => /бельё|кухн/i.test(v)));
+  }
+  const app = read('mobile/App.tsx');
+  assert.match(app, /VENUE_ITEMS\[kindCategory\(type\)\]/);
+  assert.match(app, /!Object\.values\(VENUE_ITEMS\)\.includes\(items\)/, 'sent as plain ticks, the server takes 4 to 12');
 });

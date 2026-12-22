@@ -55,7 +55,8 @@ export function SwipeRow({id,open,onOpen,left=[],right=[],bg,size=W,full=false,c
  return <View style={s.wrap}>
   {left.length>0&&buttons(left,'left')}{right.length>0&&buttons(right,'right')}
   <Animated.View {...pan.panHandlers} accessible={false} accessibilityActions={actions.map(a=>({name:a.key,label:a.label}))} onAccessibilityAction={e=>actions.find(a=>a.key===e.nativeEvent.actionName)?.onPress()} style={[s.front,!!bg&&{backgroundColor:bg},{transform:[{translateX:x}]}]}>
-   {React.cloneElement(children,{onPress:(...a:any[])=>{if(Date.now()-dragged.current<400)return;children.props.onPress?.(...a);}})}
+   {/* Q-637: a pull that began on the row's own button (the feed's «Принять») is a pull, not a press of that button. */}
+   {React.cloneElement(children,{onPress:(...a:any[])=>{if(Date.now()-dragged.current<400)return;children.props.onPress?.(...a);},...(children.props.onMain?{onMain:(...a:any[])=>{if(Date.now()-dragged.current<400)return;children.props.onMain(...a);}}:{})})}
    {open===id&&<Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} onPress={()=>snap(0)} style={StyleSheet.absoluteFill}/>}
   </Animated.View>
  </View>;

@@ -8,12 +8,18 @@ export type JobStep = { id: JobStepId; label: string };
 
 // What the cleaner does next with a cleaning: answer an open one, start when the guest has left, send the report.
 // The card of the job, the map of the site and the map of the app all offer this one step as their main button.
-export function cleanerStep(job: Row | null | undefined, application: Row | undefined, userId: string): JobStep | null {
+// With the clock given, «Начать уборку» is not offered earlier than an hour before the start: the server refuses it (Q-642).
+export function cleanerStep(job: Row | null | undefined, application: Row | undefined, userId: string, clock?: number): JobStep | null {
   if (!job) return null;
   if (job.status === 'open') return !application || canReapply(application.status, application.owner_rejected) ? { id: 'apply', label: t('Откликнуться') } : null;
   if (job.assigned_to !== userId) return null;
-  if (job.status === 'assigned') return job.checkout_confirmed ? { id: 'start', label: t('Начать уборку') } : null;
+  if (job.status === 'assigned') return job.checkout_confirmed && !tooEarly(job, clock) ? { id: 'start', label: t('Начать уборку') } : null;
   return job.status === 'in_progress' ? { id: 'report', label: t('Сдать отчёт') } : null;
+}
+
+// The server lets the work start one hour before the job (lib/service.ts, action start).
+export function tooEarly(job: Row, clock?: number): boolean {
+  return clock !== undefined && Number(job.start) - 3600 > clock;
 }
 
 // An open cleaning that overlaps one already assigned to this cleaner (Q-426): a response would only bring the owner a
@@ -39,13 +45,22 @@ export function ownerJobStep(job: Row | null | undefined, pending: number): JobS
 }
 
 // One line about a cleaning of the cleaner's day, in the cleaner's words.
-export function cleanerLine(job: Row): string {
+export function cleanerLine(job: Row, clock?: number): string {
   // A finished cleaning never says «можно начинать» (cleaner audit 2026-12-02): accepted, then paid or waiting for the money.
   // «Оплачено» once the cleaner says the money came; the owner's mark alone is a transfer to check (cleaner audit 2026-12-04).
   if (job.status === 'completed') return job.payment_received_at || job.guarantee === 'paid' ? t('Принята · оплачено') : job.settled_at ? t('Принята · проверьте перевод') : t('Принята · ждёт оплаты');
   if (job.status === 'cancelled') return t('Отменена');
   if (job.status === 'submitted') return t('На приёмке у владельца');
   if (job.status === 'in_progress') return t('Уборка идёт, подготовьте отчёт');
+  if (job.status === 'assigned' && job.checkout_confirmed && tooEarly(job, clock)) return t('Начать можно с {time}', { time: startFrom(Number(job.start) - 3600, clock!) });
   if (job.booking_id === null && job.checkout_confirmed) return t('Можно начинать в назначенное время');
   return job.checkout_confirmed ? t('Гость выехал, можно начинать') : t('Ждём выезда гостя');
+}
+
+// «14:30» today, «завтра 14:30», «24.12 14:30» further on; Almaty time as everywhere in the app.
+function startFrom(at: number, clock: number): string {
+  const d = (x: number) => new Date((x + 5 * 3600) * 1000), a = d(at), c = d(clock);
+  const hm = String(a.getUTCHours()).padStart(2, '0') + ':' + String(a.getUTCMinutes()).padStart(2, '0');
+  const day = (x: Date) => Math.floor(x.getTime() / 86400000), gap = day(a) - day(c);
+  return gap <= 0 ? hm : gap === 1 ? t('завтра {time}', { time: hm }) : String(a.getUTCDate()).padStart(2, '0') + '.' + String(a.getUTCMonth() + 1).padStart(2, '0') + ' ' + hm;
 }

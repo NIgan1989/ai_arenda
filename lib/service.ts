@@ -878,7 +878,9 @@ export class RentalService {
     if(occupied||cleaning) throw new DomainError('Этот интервал уже занят, включая время уборки. Выберите другое время.',409);
     // How this guest pays the owner (lib/prepay.ts): the owner's share, or at the arrival while the place is new.
     const prepay=await placePrepay(this.db,p.id,policy.prepay_percent),payment={prepayPercent:prepay.percent,prepay:prepaySum(pricing.amount,prepay.percent),label:prepayLabel(prepay.percent,isVenue(kind)),newPlace:prepay.left>0};
-    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,...(beds>1?{beds,bedRooms}:{}),currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment};
+    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,...(beds>1?{beds,bedRooms}:{}),currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment,
+      // Q-627: the AI does not confirm a request for a place not marked ready close to the arrival, so the guest is not promised «сразу».
+      unready:!!unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now())};
   }
   async saveProfile(body: Row) {
     const name=required(body.name,'Имя',100), contact=required(body.contact,'Контакт',120), city=required(body.city,'Город',80);

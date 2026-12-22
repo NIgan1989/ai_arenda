@@ -1,7 +1,7 @@
 import {t} from '../../lib/i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Action, Chips, Stepper, h } from './SheetParts';
+import { Chips, Stepper, h } from './SheetParts';
 import { C, type } from './styles';
 import { T } from './tokens';
 import { mapCities } from './map-math';
@@ -207,7 +207,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
         <Pressable accessibilityRole="button" disabled={busy} onPress={onNearMe} style={({ pressed }) => [f.link, { alignSelf: 'flex-end' }, (pressed || busy) && h.dim]}><Text style={f.linkText}>{t('Рядом со мной')}</Text></Pressable>
       )}</>,
     kind: <><View style={f.picks}>{shownKinds.map(([id, title]) => <Pick key={id} title={title} on={draft.kinds.includes(id)} onPress={() => toggleKind(id)} disabled={busy} />)}</View>{kindList.length > SHORT_KINDS + 1 && more(allKindsShown, setAllKindsShown, kindList.length, t('Все типы'))}</>,
-    class: <><Segments name={t('Класс жилья')} multi options={STAY_CLASS_LIST.map(([id, title]) => [id, title, count ? '· ' + (count.classes[id] || 0) : undefined, !!count && !count.classes[id]])} on={id => !!draft.classes?.includes(id)} onPress={toggleClass} disabled={busy} /><Text style={f.hint}>{classNote || t('Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.')}</Text></>,
+    class: <><View style={f.picks} accessibilityLabel={t('Класс жилья')}>{STAY_CLASS_LIST.map(([id, title]) => <Pick key={id} title={count ? title + ' · ' + (count.classes[id] || 0) : title} on={!!draft.classes?.includes(id)} onPress={() => toggleClass(id)} disabled={busy || (!!count && !count.classes[id] && !draft.classes?.includes(id))} />)}</View><Text style={f.hint}>{classNote || t('Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.')}</Text></>,
     rooms: null,
     wishes: <><View style={f.picks}>{shownWishes.map(([id, title]) => <Pick key={id} title={title} icon={wishIcons[id]} on={draft.features.includes(id)} onPress={() => toggleWish(id)} disabled={busy} />)}</View>{wishList.length > SHORT_WISHES + 1 && more(allWishesShown, setAllWishesShown, wishList.length, venue ? t('Показать все') : t('Все удобства и правила'))}</>,
     priority: <Segments name={t('Что важнее')} options={[['balanced', t('Баланс')], ['cheaper', t('Дешевле')], ['closer', t('Ближе')]]} on={id => draft.priority === id} onPress={id => onChange({ ...draft, priority: id as GuestDraft['priority'] })} disabled={busy} />
@@ -219,7 +219,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     : id === 'class' ? classWords(draft.classes) || t('Любой') : id === 'rooms' ? roomOptions[roomAt][1] : id === 'where' && whole ? (draft.near ? t('Рядом с точкой') : draft.district || t('Любой')) : sectionWords(draft, id);
   const partsOf = (section: Section) => PARTS[section].filter(id => (!venue || (id !== 'class' && id !== 'rooms')) && !(car && id === 'guests'));
   // «Комнаты» is one line with its counter: there is nothing to fold.
-  const rooms = <View style={f.roomsRow}><Text style={f.title}>{t('Комнаты')}</Text><View style={f.roomChips} accessibilityRole="radiogroup" accessibilityLabel={t('Комнаты')}>
+  const rooms = <View style={f.roomsBlock}><Text style={f.title}>{t('Комнаты')}</Text><View style={f.roomChips} accessibilityRole="radiogroup" accessibilityLabel={t('Комнаты')}>
     {roomOptions.map(([id, title], at) => <Pressable key={id || 'any'} accessibilityRole="radio" accessibilityLabel={t('Комнаты') + ': ' + title} accessibilityState={{ checked: at === roomAt, disabled: busy }} disabled={busy} onPress={() => onChange({ ...draft, rooms: id })} style={[f.roomChip, at === roomAt && f.roomChipOn]}><Text style={[f.roomChipText, at === roomAt && f.roomChipTextOn]}>{title}</Text></Pressable>)}
   </View></View>;
   // «Гости» is one line with its counter, as «Комнаты» with its chips (D-002): there is nothing to fold.
@@ -234,7 +234,10 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     if (id === 'rooms') return <View key={id} style={at > 0 && f.sectionNext}>{rooms}</View>;
     if (id === 'guests' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{guestRow}</View>;
     if (id === 'price' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{priceHead}<View style={f.body}>{parts.price}</View></View>;
-    const on = !fold || open.includes(id), title = partTitle(id), words = partWords(id);
+    // D-035 (2026-12-22, agreed): «Класс жилья» and «Удобства» are chips in sight, one tap each, not folded under «Любой ⌄».
+    const shown = fold && (id === 'class' || id === 'wishes');
+    const on = !fold || shown || open.includes(id), title = partTitle(id), words = partWords(id);
+    if (shown) return <View key={id} style={at > 0 && f.sectionNext}><View accessibilityRole="header" style={f.headOpen}><Text style={f.title}>{title}</Text></View><View style={f.body}>{parts[id]}</View></View>;
     const head = <><Text style={f.title}>{title}</Text><Text numberOfLines={1} style={f.value}>{words}</Text>{fold && <Image source={chevron} style={[f.chevron, on && f.chevronOpen]} accessibilityIgnoresInvertColors />}</>;
     return <View key={id} style={at > 0 && f.sectionNext}>
       {fold ? <Pressable accessibilityRole="button" accessibilityLabel={title + ': ' + words} accessibilityState={{ expanded: on, disabled: busy }} disabled={busy} onPress={() => setOpen(on ? open.filter(v => v !== id) : [...open, id])} style={({ pressed }) => [f.head, pressed && h.dim]}>{head}</Pressable>
@@ -248,15 +251,17 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   // The pinned bar lives in the parent's state: it calls the latest handlers through refs, so it is handed up only when what it shows changes.
   const latest = useRef({ onChange, onSubmit, draft });
   latest.current = { onChange, onSubmit, draft };
-  const bar = <View style={f.bar}>{<Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !reset }} disabled={busy || !reset} onPress={() => latest.current.onChange(resetDraft(latest.current.draft))} style={({ pressed }) => [f.reset, (pressed || busy || !reset) && h.dim]}><Text style={f.resetText}>{t('Сбросить')}</Text></Pressable>}<View style={h.grow}><Action title={busy ? t('Ищем…') : found} disabled={busy} onPress={() => latest.current.onSubmit()} /></View></View>;
+  const resetLink = <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !reset }} disabled={busy || !reset} onPress={() => latest.current.onChange(resetDraft(latest.current.draft))} style={({ pressed }) => [f.reset, (pressed || busy || !reset) && h.dim]}><Text style={f.resetText}>{t('Сбросить')}</Text></Pressable>;
+  // D-035: «Сбросить» on top of the whole form, the bottom one dark «Показать N вариантов» across the sheet.
+  const bar = <View style={f.bar}>{!whole && resetLink}<Pressable accessibilityRole="button" accessibilityLabel={busy ? t('Ищем…') : found} accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => latest.current.onSubmit()} style={({ pressed }) => [f.show, (pressed || busy) && h.dim]}><Text style={f.showText}>{busy ? t('Ищем…') : found}</Text></Pressable></View>;
   // As Airbnb's «Show 305 places»: the button stays at the bottom of the sheet however far the form is scrolled.
-  useEffect(() => { onFoot?.(bar); }, [onFoot, found, reset, busy]);
+  useEffect(() => { onFoot?.(bar); }, [onFoot, found, reset, busy, whole]);
   useEffect(() => () => onFoot?.(null), [onFoot]);
   const foot = <><Text style={h.note}>{hall ? t('Цена зала считается на гостя. При отмене вся оплата возвращается.') : (hourly ? t('Депозит оплачивается отдельно.') : t('Выезд до 12:00. Депозит оплачивается отдельно.'))}</Text>
     {!onFoot && bar}</>;
   // One token was tapped: only its part of the form, with the way to the rest.
   if (!whole) return <>{sections(partsOf(only), false)}{foot}</>;
-  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind' && !(only === 'rest' && id === 'when')), true)}{foot}</>;
+  return <>{reset && <View style={f.resetTop}>{resetLink}</View>}{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind' && !(only === 'rest' && id === 'when')), true)}{foot}</>;
 }
 
 const f = StyleSheet.create({
@@ -288,13 +293,18 @@ const f = StyleSheet.create({
   segSub: { fontSize: 11, lineHeight: 14, color: C.muted },
   segSubOn: { color: C.surface, opacity: 0.75 },
   roomsRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  roomsBlock: { gap: 12, paddingVertical: 16 },
+  headOpen: { minHeight: 48, flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 4 },
+  resetTop: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -8 },
+  show: { flex: 1, minHeight: T.control.primary, borderRadius: T.radius.full, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  showText: { ...type.body, color: C.surface, fontWeight: '600' },
   counter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   counterValue: { minWidth: 56, textAlign: 'center', ...type.body, color: C.ink, fontWeight: '600' },
   round: { width: 36, height: 36, borderRadius: T.radius.full, borderWidth: 1, borderColor: C.lineStrong, alignItems: 'center', justifyContent: 'center' },
   roundOff: { borderColor: C.line },
   roundText: { fontSize: 20, lineHeight: 22, color: C.ink },
   roundTextOff: { color: C.lineStrong },
-  roomChips: { flexDirection: 'row', gap: 8 },
+  roomChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   roomChip: { minWidth: 40, height: 36, paddingHorizontal: 12, borderRadius: T.radius.full, borderWidth: 1, borderColor: C.lineStrong, alignItems: 'center', justifyContent: 'center' },
   roomChipOn: { backgroundColor: C.ink, borderColor: C.ink },
   roomChipText: { ...type.label, color: C.ink },

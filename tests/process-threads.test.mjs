@@ -97,3 +97,14 @@ test('Q-028: оплаченная бронь до заезда — «Заезд 
  const [b]=ownerThreads({...owner,bookings:[owner.bookings[1]],jobs:[],aiJournal:[]},now);
  assert.equal(b.line,'Заезд в 14:00 · ждём гостя');
 });
+
+test('Q-626: a request the AI left to the owner (not ready, arrival soon) is the owner\'s step, not «ИИ проверяет заявку»', async () => {
+  const { bookingThread: thread } = await load('process-threads');
+  const now = 1_800_000_000;
+  const b = { id: 'b1', property_id: 'p1', status: 'requested', start: now + 3600, end: now + 7200, created_at: now - 60, amount: 1000, terms: {} };
+  const data = (readiness) => ({ ownProperties: [{ id: 'p1', policy: { auto_confirm: 1 }, operation: { readiness } }] });
+  const left = thread(b, data('inspection'), now);
+  assert.equal(left.steps[0].by, 'you');
+  assert.match(left.steps[0].note, /ИИ не подтвердил/);
+  assert.equal(thread(b, data('ready'), now).steps[0].note, 'ИИ проверяет заявку');
+});

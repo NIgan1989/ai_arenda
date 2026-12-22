@@ -5,6 +5,15 @@ import {cleaningTasks} from './job-place';
 // «Чек-лист изменился», and a report after guests could not be sent at all.
 // A bath, a sauna or a hall keeps the usual four points; the app sends them as plain ticks, without their names.
 export const REPORT_ITEMS:string[]=/* i18n */['Постельное бельё заменено','Санузел и кухня убраны','Мусор вынесен','Жильё проверено перед заездом'];
+// Q-625: a place that is not a home has no bed linen and no kitchen; the points are of its own kind. They go as plain ticks,
+// as the four of REPORT_ITEMS do, so the server's check (4 to 12 ticks) stays the same.
+export const VENUE_ITEMS:Record<string,string[]>=/* i18n */{
+ bath:['Парилка и полки убраны','Душ и санузел убраны','Мусор вынесен','Место готово к следующим гостям'],
+ banquet:['Зал и столы убраны','Санузел убран','Мусор вынесен','Место готово к следующим гостям'],
+ leisure:['Помещение убрано','Санузел убран','Мусор вынесен','Место готово к следующим гостям'],
+ sport:['Площадка и раздевалки убраны','Душ и санузел убраны','Мусор вынесен','Место готово к следующим гостям'],
+ auto:['Бокс убран','Инструмент на месте','Мусор вынесен','Бокс готов к следующей машине'],
+};
 // A home after guests is cleaned room by room (concept of 2026-11-25, «Уборка по списку»): the points stand under the room
 // they belong to. The server keeps the ticks of 4 to 12 points, so the longer list goes as it is.
 export const REPORT_ROOMS:[string,string[]][]=/* i18n */[['Спальня',['Сменить бельё','Пыль и пол']],['Кухня',['Посуда и плита','Мусор вынести']],['Санузел',['Сантехника','Полотенца']],['Перед заездом',['Жильё проверено перед заездом']]];
