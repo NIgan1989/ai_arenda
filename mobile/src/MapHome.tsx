@@ -913,6 +913,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const soonOwn=!!coming&&coming.status==='assigned'&&Number(coming.start)-clock<3600;
  const lead=proposal&&offer&&!soonOwn?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
  const offerId=lead==='offer'&&offer?offer.id:'';
+ // A personal offer waiting for an answer draws its way on the map even under the next own cleaning (D-039).
+ const offeredId=proposal&&offer?String(offer.id):'';
  // The job the card on top already leads with keeps its button there only: one «Поехали» on the screen (audit 2026-12-04).
  const leadJob=lead==='doing'?doing?.id:lead==='next'?coming?.id:undefined;
  useEffect(()=>{
@@ -930,8 +932,12 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   }
   // The chosen distance is a ring around the cleaner's point (48 short lines, drawn the same on both maps).
   const ring:MapLine[]=plate&&terms?.radiusKm&&terms.home?Array.from({length:48},(_,i)=>{const at=(k:number):MapPoint=>{const a=k/48*2*Math.PI,lat=terms.home!.latitude+terms.radiusKm/111.32*Math.sin(a);return [terms.home!.longitude+terms.radiusKm/(111.32*Math.cos(terms.home!.latitude*Math.PI/180))*Math.cos(a),lat];};return {key:'reach:'+terms.radiusKm+':'+i,from:at(i),to:at(i+1),tone:'route' as const};}):[];
-  publish(pins,'cleaner:'+(mapData?.processes?.length||0),{lines:[...routeLines(route.map(r=>placed.get(r.id))),...ring]});
- },[mapData,nearbyIds,fittingIds,terms?.radiusKm,terms?.home?.longitude,terms?.home?.latitude,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId]);
+  // D-039 (DoorDash Dasher): an offer shows its way on the map, from the cleaner's point to the offered object, so the
+  // cleaner sees how far it is before swiping; without a live position the line starts at the home point of «Условия», marked «Вы».
+  const offerAt=offeredId?located.get(offeredId)||pointOf((mapData?.processes||[]).find((p:Row)=>p.id===offeredId)||{}):null,offerLine:MapLine[]=offerAt&&from?[{key:'offer:'+offeredId,from,to:offerAt,tone:'nav'}]:[];
+  const meOffer:MapPin[]=offerLine.length&&from&&!hereNow.fix?[{key:'me',point:from,title:tr('Вы'),label:tr('Вы'),tone:'active'}]:[];
+  publish([...pins,...meOffer],'cleaner:'+(mapData?.processes?.length||0)+(offerLine.length?':offer:'+offeredId:''),{lines:[...offerLine,...routeLines(route.map(r=>placed.get(r.id))),...ring]});
+ },[mapData,nearbyIds,fittingIds,terms?.radiusKm,terms?.home?.longitude,terms?.home?.latitude,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId,offeredId,from?.[0],from?.[1]]);
  // The offered job's pin is the chosen one on the map: dark, with the ✦, as the order in a taxi app. It runs after the
  // pins are published, which clears the focus of a new set of pins.
  useEffect(()=>{setFocus(offerId?'job:'+offerId:'');},[offerId,mapData]);
