@@ -93,6 +93,8 @@ export function feeOf(amount:number,fee:OwnerFee,at:number){
 // payout: the owner's Kaspi details (where the guest transfers); onMethod opens «Реквизиты для оплаты».
 export type OwnerAsk={card:Row;onDecide:(body:Row)=>void;onReview:()=>void;payout?:Row|null;onMethod?:(page:'payout')=>void};
 // «•• 45 67»: only the last digits of a Kaspi number, as a bank card shows «•• 0222».
+// D-037: the guest's initials in a round mark, as on the owner's other rows.
+const initials=(name:string)=>String(name||'').replace(/[·,.]/g,' ').split(/\s+/).filter(Boolean).slice(-2).map(w=>w.charAt(0).toUpperCase()).join('')||'Г';
 const tail=(phone:string)=>{const d=String(phone||'').replace(/\D/g,'');return d.length>=4?'•• '+d.slice(-4,-2)+' '+d.slice(-2):'';};
 export function DealCard({kind,item,role,userId,application,thread,line:own,actions,busy,always,details,extra,onMap,compact=false,startOpen=false,request,place,onRoute}:{onRoute?:()=>void;request?:OwnerAsk;kind:'booking'|'job';item:Row;role:string;userId:string;application?:Row;thread?:ProcessThread|null;line?:string|null;actions:Maybe<RecordAction>[];busy:boolean;always?:React.ReactNode;details?:React.ReactNode;extra?:React.ReactNode;onMap?:()=>void;compact?:boolean;startOpen?:boolean;place?:React.ReactNode}){
  const [open,setOpen]=useState(false),[more,setMore]=useState(false),[unfolded,setUnfolded]=useState(startOpen),clock=useActivityClock();
@@ -146,13 +148,20 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
    <Text style={r.payEdit}>{missing?t('Добавить'):t('Изменить')}</Text>
   </Pressable>;
   return <View style={r.card}>
+   {/* D-037 (Rover, Airbnb): the time to answer in words with a thin bar over the card, then the guest with the
+       facts the owner decides by, then the home with its photo and time in one row. */}
+   <View accessible accessibilityLabel={t('Ответить за {v}',{v:timeLeft(left)})} style={r.askTimer}><Text style={r.askTimerText}>{t('Ответить за {v}',{v:timeLeft(left)})}</Text><Text style={r.askTimerNote}>{t('потом заявка истечёт')}</Text></View>
+   <View style={r.askBar}><View style={[r.askBarFill,{width:`${Math.round(share*100)}%` as const}]}/></View>
    <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} accessibilityHint={t('Открыть подробности')} onPress={flip} style={({pressed})=>[r.askHead,pressed&&r.pressed]}>
-    <View style={r.grow}><Text style={r.askCaption}>{t('Новая заявка')}</Text><Text accessibilityRole="header" numberOfLines={2} style={r.askWho}>{(item.guest_name||t('Гость'))+', '+guests+' '+(guests===1?t('гость'):guests<5?t('гостя'):t('гостей'))}</Text>{!!card.reliability?.label&&<Text style={r.rowWhen}>{card.reliability.label}</Text>}</View>
-    <View accessible accessibilityLabel={t('Осталось {v}',{v:timeLeft(left)})} style={r.ring}><View style={[r.ringArc,{borderTopColor:share>0?C.accent:'transparent',borderRightColor:share>0.25?C.accent:'transparent',borderBottomColor:share>0.5?C.accent:'transparent',borderLeftColor:share>0.75?C.accent:'transparent'}]}/><Text numberOfLines={1} style={r.ringText}>{timeLeft(left)}</Text></View>
+    <View style={r.askAvatar}><Text style={r.askAvatarText}>{initials(item.guest_name||t('Гость'))}</Text></View>
+    <View style={r.grow}><Text accessibilityRole="header" numberOfLines={2} style={r.askWho}>{item.guest_name||t('Гость')}</Text><Text numberOfLines={1} style={r.rowWhen}>{[guests+' '+(guests===1?t('гость'):guests<5?t('гостя'):t('гостей')),card.reliability?.label].filter(Boolean).join(' · ')}</Text></View>
     {dots(more,true)}
    </Pressable>
-   <View style={r.askRow}><Text style={r.askKey}>{t('Когда')}</Text><Text style={r.askValue}>{recordSpan(item.start,item.end)}</Text></View>
-   <View style={r.askRow}><Text style={r.askKey}>{t('Жильё')}</Text><Text numberOfLines={2} style={r.askValue}>{item.title}</Text></View>
+   <View style={r.askTrust}>
+    {typeof card.reliability?.identity==='boolean'&&<Text style={[r.trustLine,{color:card.reliability.identity?C.success:C.warning}]}>{card.reliability.identity?t('✓ Личность подтверждена'):t('Личность не подтверждена')}</Text>}
+    <View style={r.state}><View style={[r.dot,{backgroundColor:calm?C.success:C.warning}]}/><Text style={r.stateText}>{calm?t('Надёжный гость'):(risk.label||t('Проверьте гостя'))}{!calm&&Array.isArray(risk.reasons)&&risk.reasons.length>0?' · '+risk.reasons.map((x:string)=>tServer(x)).join(' · '):''}</Text></View>
+   </View>
+   <View style={r.askHome}>{pics[0]?<View style={r.askThumb}><Photo id={pics[0]} alt={item.title} fill/></View>:null}<View style={r.grow}><Text numberOfLines={1} style={r.payTitle}>{item.title}</Text><Text numberOfLines={1} style={r.rowWhen}>{recordSpan(item.start,item.end)}</Text></View></View>
    {/* A car place: the service and the car the guest brings («Комплекс · Toyota Camry, 123 ABC 14»). */}
    {!!item.terms?.service&&<View style={r.askRow}><Text style={r.askKey}>{t('Услуга')}</Text><Text numberOfLines={2} style={r.askValue}>{item.terms.service}</Text></View>}
    <View style={r.askMoney}>
@@ -164,8 +173,6 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
    <View style={r.payBox}>
     {method(request.payout?.phone?t('Kaspi {v}',{v:tail(request.payout.phone)}):t('Kaspi не указан'),request.payout?.phone?t('сюда переведёт гость'):t('гость не увидит, куда платить'),!request.payout?.phone)}
    </View>
-   <View style={r.state}><View style={[r.dot,{backgroundColor:calm?C.success:C.warning}]}/><Text style={r.stateText}>{calm?t('Надёжный гость'):(risk.label||t('Проверьте гостя'))}</Text></View>
-   {!calm&&Array.isArray(risk.reasons)&&risk.reasons.length>0&&<Text style={r.riskWhy}>{risk.reasons.map((x:string)=>tServer(x)).join(' · ')}</Text>}
    {/* The home is not marked ready before the arrival (owner audit 2026-12-07, Q-020), as in ApprovalCard. */}
    {!!card.unready&&<Text accessibilityLabel={card.unready} style={[r.riskWhy,{color:C.warning}]}>{t('{what}. Подтверждайте, если успеете подготовить.',{what:card.unready})}</Text>}
    {always}
@@ -246,7 +253,7 @@ const r=StyleSheet.create({
  waitLinks:{flexDirection:'row',justifyContent:'center',gap:24},waitLink:{minHeight:H.touch,justifyContent:'center',paddingHorizontal:8},waitLinkText:{...type.label,color:C.accentPressed,fontWeight:'600'},
  waitBare:{padding:0,borderWidth:0,backgroundColor:'transparent'},
  waitPlace:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:R.lg,backgroundColor:C.surfaceAlt},waitThumb:{width:56,height:56,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surface},
- askHead:{flexDirection:'row',alignItems:'center',gap:12},askCaption:{...type.caption,color:C.muted},askWho:{...type.title,color:C.ink,fontWeight:'600'},
+ askHead:{flexDirection:'row',alignItems:'center',gap:12},askTimer:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},askTimerText:{...type.label,color:C.warning,fontWeight:'600',fontVariant:['tabular-nums']},askTimerNote:{...type.caption,color:C.muted},askBar:{height:4,borderRadius:R.full,backgroundColor:C.surfaceAlt,overflow:'hidden',marginTop:-4},askBarFill:{height:4,backgroundColor:C.warning},askAvatar:{width:48,height:48,borderRadius:R.full,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},askAvatarText:{...type.label,color:C.ink,fontWeight:'600'},askTrust:{gap:4},trustLine:{...type.label},askHome:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},askThumb:{width:48,height:48,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},askCaption:{...type.caption,color:C.muted},askWho:{...type.title,color:C.ink,fontWeight:'600'},
  ring:{width:88,height:88,alignItems:'center',justifyContent:'center'},ringArc:{position:'absolute',top:0,left:0,width:88,height:88,borderRadius:999,borderWidth:6,transform:[{rotate:'45deg'}]},ringText:{...type.body,fontWeight:'600',color:C.ink,fontVariant:['tabular-nums']},
  askRow:{gap:2,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},askLast:{flexDirection:'row',alignItems:'center',borderBottomWidth:0},askKey:{...type.caption,color:C.muted},askValue:{...type.body,color:C.ink,fontWeight:'600'},askSum:{...type.title,color:C.ink,fontWeight:'600'},
  askMoney:{gap:8,paddingVertical:12},askLine:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},askTotal:{paddingTop:8,borderTopWidth:1,borderTopColor:C.line},askTotalKey:{...type.body,color:C.ink,fontWeight:'600'},askTagAlone:{alignSelf:'flex-start'},payBox:{borderWidth:1,borderColor:C.line,borderRadius:T.radius.lg,paddingHorizontal:12},payRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8},payMark:{width:40,height:28,borderRadius:T.radius.sm,alignItems:'center',justifyContent:'center'},payKaspi:{backgroundColor:C.danger},payMarkText:{...type.label,color:C.onAccent,fontWeight:'600'},payTitle:{...type.body,color:C.ink,fontWeight:'600'},payNote:{...type.caption,color:C.muted},payWarn:{color:C.warning},payEdit:{...type.label,color:C.accent,fontWeight:'600'},

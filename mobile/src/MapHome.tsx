@@ -3,6 +3,7 @@ import {onCardChange} from './billing-events';
 import {background} from './loading';
 import {ReliabilityBadge} from './Reliability';
 import type {Reliability} from '../../lib/reliability-text';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React,{createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Thinking} from './Thinking';
 import {AccessibilityInfo,Animated,AppState,BackHandler,Image,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
@@ -161,9 +162,14 @@ const clockIcon=require('../assets/menu/clock.png');
 // Audit 2026-12-06 (13): «Условия поиска» is the filter's sliders, as on the owner's plate; three bars read as a menu.
 const slidersIcon=require('../assets/menu/sliders.png');
 // A part of the form in the dropped card: it scrolls, its button stays at the bottom.
-function DropForm({only,draft,onChange,onSubmit,busy,count,onNearMe,onPickPoint}:{only:'when'|'rest';draft:GuestDraft;onChange:(next:GuestDraft)=>void;onSubmit:()=>void;busy:boolean;count:FormCount|null;onNearMe?:()=>void;onPickPoint:()=>void}){
+function DropForm({only,draft,onChange,onSubmit,busy,count,onNearMe,onPickPoint,onClose}:{only:'when'|'rest';draft:GuestDraft;onChange:(next:GuestDraft)=>void;onSubmit:()=>void;busy:boolean;count:FormCount|null;onNearMe?:()=>void;onPickPoint:()=>void;onClose?:()=>void}){
  const [foot,setFoot]=useState<ReactNode>(null),{height}=useWindowDimensions();
- return <View style={[h.cityList,h.dropForm,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={h.dropBody}><GuestForm only={only} draft={draft} onChange={onChange} onNearMe={onNearMe} onPickPoint={onPickPoint} onSubmit={onSubmit} busy={busy} count={count} onFoot={setFoot}/></ScrollView>{!!foot&&<View style={h.dropFoot}>{foot}</View>}</View>;
+ // D-035 (Turo, Klook): «Условия поиска» take the whole screen under the top bar, with a title and a cross; every
+ // condition is in sight and «Показать N» stays at the bottom. The time drop stays a short card.
+ const whole=only==='rest';
+ // Sized from where the card really starts on screen (desktop header, safe area), so «Показать» never falls below it (Codex).
+ const inset=useSafeAreaInsets(),box=useRef<View>(null),[top,setTop]=useState(84),tall=Math.max(320,height-top-16-inset.bottom);
+ return <View ref={box} onLayout={whole?()=>box.current?.measureInWindow((_x,y)=>{if(Number.isFinite(y)&&y>0)setTop(Math.round(y));}):undefined} style={[h.cityList,h.dropForm,whole?{height:tall,maxHeight:tall}:{maxHeight:Math.max(280,Math.min(560,height-240))}]}>{whole&&<View style={w.dropHead}><Text accessibilityRole="header" style={w.dropTitle}>{tr('Условия поиска')}</Text>{!!onClose&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть условия поиска')} hitSlop={8} onPress={onClose} style={({pressed})=>[w.dropClose,pressed&&{opacity:.6}]}><Text style={w.dropCloseText}>✕</Text></Pressable>}</View>}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={h.dropBody}><GuestForm only={only} draft={draft} onChange={onChange} onNearMe={onNearMe} onPickPoint={onPickPoint} onSubmit={onSubmit} busy={busy} count={count} onFoot={setFoot}/></ScrollView>{!!foot&&<View style={h.dropFoot}>{foot}</View>}</View>;
 }
 function GuestFloatBar({title,when,busy,chips,choice,city,cities,drop,form,kinds,onDrop,onCity}:{title:string;when:string;busy:boolean;chips:ReactNode;choice:{id:string;title:string};city:string;cities:CityRow[];drop:Drop;form:ReactNode;kinds:ReactNode;onDrop:(drop:Drop)=>void;onCity:(city:string)=>void}){
  const [all,setAll]=useState(false),inset=useContext(PlateInset);
@@ -554,7 +560,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // Audit 2026-12-02 (11): the form over the found list says the list's own number while the conditions are the same, one number on the screen.
  const formCountNow=formCountRaw&&preview&&foundKey.current===JSON.stringify(matchingBody(freshDraft(draft)))?{...formCountRaw,total:shown.length}:formCountRaw;
  const body=requestId?renderLive():snap===0||catOpen?null:preview&&!refine
-  ?<>{/* The arrival as one row over the results; its hours open on their own sheet. */}{snap<2&&!!preview&&!!arrival&&!stay&&!picked&&!formOnly&&counts.some(n=>n>0)&&<ArrivalStrip arrival={arrival} at={at} asked={Date.parse(around.current)/1000} counts={counts} onPick={arriveBy}/>}<GuestResults preview={preview} draft={draft} readiness={readiness} mine={mine} held={myHeld} heldWhen={myHeldWhen} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} onBookEdge={onReach} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full={snap===2&&!selected} catalog={data.properties||[]} onMap={listOpen?()=>{setListOpen(false);expand(0);}:undefined}/></>
+  ?<>{/* The arrival as one row over the results; its hours open on their own sheet. */}{snap<2&&!!preview&&!!arrival&&!stay&&!picked&&!formOnly&&counts.some(n=>n>0)&&<ArrivalStrip arrival={arrival} at={at} asked={Date.parse(around.current)/1000} counts={counts} onPick={arriveBy}/>}<GuestResults preview={preview} draft={draft} readiness={readiness} mine={mine} held={myHeld} heldWhen={myHeldWhen} onFavorite={heart} selected={selected} onSelect={setSelected} onFocus={setFocus} onBook={bookFlat} onOpen={openFlat} onRefine={toggleRefine} onWiden={narrowed?widen:undefined} onTry={patch=>retry({...draft,...patch})} onBookEdge={onReach} busy={working} steps={stepIds} tried={tried} from={from} onStep={stepOn} onBack={stepBack} anchor={anchor} full={snap===2&&!selected} catalog={data.properties||[]} onMap={listOpen?()=>{setListOpen(false);expand(0);}:undefined} onFoot={setFoot}/></>
   :<GuestForm key={refine||'all'} only={refine||'all'} draft={draft} onChange={change} onNearMe={meInCity?()=>change({...draft,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{setPicking(true);expand(0);}} onSubmit={()=>void find()} busy={working} count={formCountNow} onFoot={setFoot}/>;
  // The answer as in the concept of 2026-11-25 (Airbnb, Vrbo): the sheet steps aside, the conditions stand on top of the map
  // with the quick steps under them, one card floats at the bottom. «Список» opens every answer in the sheet, «На карте» returns.
@@ -584,7 +590,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  useEffect(()=>{
   if(!plateShown){setFloat?.(null);return;}
   setFloat?.(<GuestFloatBar title={capsule} when={tokens.find(t=>t.id==='when')?.title||''} busy={working} chips={found?floatChips:null} choice={kindChoice(draft)} city={draft.city} cities={cityRows} drop={drop} onDrop={dropTo} onCity={next=>change({...draft,city:next,district:'',near:null})} kinds={<KindDrop category={categoryOf(draft)} kind={draft.kinds.length===1?draft.kinds[0]:''} busy={working} onPick={(c,k)=>{setDrop('');setSelected('');pickKind(c,k);}}/>}
-   form={pending?<DropForm key={drop} only={drop==='time'?'when':'rest'} draft={pending} onChange={setPending} onSubmit={()=>dropTo('')} busy={working} count={dropCount} onNearMe={meInCity?()=>setPending({...pending,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{dropTo('');setPicking(true);expand(0);}}/>:null}/>);
+   form={pending?<DropForm key={drop} only={drop==='time'?'when':'rest'} draft={pending} onChange={setPending} onSubmit={()=>dropTo('')} busy={working} count={dropCount} onNearMe={meInCity?()=>setPending({...pending,near:nearOf(here.fix!.point)}):undefined} onPickPoint={()=>{dropTo('');setPicking(true);expand(0);}} onClose={()=>dropTo('')}/>:null}/>);
  },[plateShown,capsule,working,floatChips,found,kindChoice(draft).id,draft,cityKey,drop,pending,dropCount]);
  // The plate left the screen (a sheet, a trip, picking a point): nothing stays dropped.
  useEffect(()=>{if(!plateShown&&drop){setDrop('');setPending(null);}},[plateShown]);
@@ -907,6 +913,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const soonOwn=!!coming&&coming.status==='assigned'&&Number(coming.start)-clock<3600;
  const lead=proposal&&offer&&!soonOwn?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
  const offerId=lead==='offer'&&offer?offer.id:'';
+ // A personal offer waiting for an answer draws its way on the map even under the next own cleaning (D-039).
+ const offeredId=proposal&&offer?String(offer.id):'';
  // The job the card on top already leads with keeps its button there only: one «Поехали» on the screen (audit 2026-12-04).
  const leadJob=lead==='doing'?doing?.id:lead==='next'?coming?.id:undefined;
  useEffect(()=>{
@@ -924,8 +932,12 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   }
   // The chosen distance is a ring around the cleaner's point (48 short lines, drawn the same on both maps).
   const ring:MapLine[]=plate&&terms?.radiusKm&&terms.home?Array.from({length:48},(_,i)=>{const at=(k:number):MapPoint=>{const a=k/48*2*Math.PI,lat=terms.home!.latitude+terms.radiusKm/111.32*Math.sin(a);return [terms.home!.longitude+terms.radiusKm/(111.32*Math.cos(terms.home!.latitude*Math.PI/180))*Math.cos(a),lat];};return {key:'reach:'+terms.radiusKm+':'+i,from:at(i),to:at(i+1),tone:'route' as const};}):[];
-  publish(pins,'cleaner:'+(mapData?.processes?.length||0),{lines:[...routeLines(route.map(r=>placed.get(r.id))),...ring]});
- },[mapData,nearbyIds,fittingIds,terms?.radiusKm,terms?.home?.longitude,terms?.home?.latitude,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId]);
+  // D-039 (DoorDash Dasher): an offer shows its way on the map, from the cleaner's point to the offered object, so the
+  // cleaner sees how far it is before swiping; without a live position the line starts at the home point of «Условия», marked «Вы».
+  const offerAt=offeredId?located.get(offeredId)||pointOf((mapData?.processes||[]).find((p:Row)=>p.id===offeredId)||{}):null,offerLine:MapLine[]=offerAt&&from?[{key:'offer:'+offeredId,from,to:offerAt,tone:'nav'}]:[];
+  const meOffer:MapPin[]=offerLine.length&&from&&!hereNow.fix?[{key:'me',point:from,title:tr('Вы'),label:tr('Вы'),tone:'active'}]:[];
+  publish([...pins,...meOffer],'cleaner:'+(mapData?.processes?.length||0)+(offerLine.length?':offer:'+offeredId:''),{lines:[...offerLine,...routeLines(route.map(r=>placed.get(r.id))),...ring]});
+ },[mapData,nearbyIds,fittingIds,terms?.radiusKm,terms?.home?.longitude,terms?.home?.latitude,data.applications,data.jobs,routeIds,nav.trip,nav.here,nav.route,nav.rerouted,offerId,offeredId,from?.[0],from?.[1]]);
  // The offered job's pin is the chosen one on the map: dark, with the ✦, as the order in a taxi app. It runs after the
  // pins are published, which clears the focus of a new set of pins.
  useEffect(()=>{setFocus(offerId?'job:'+offerId:'');},[offerId,mapData]);
@@ -1526,6 +1538,10 @@ const d = StyleSheet.create({
 });
 
 const w = StyleSheet.create({
+  dropHead: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  dropTitle: { fontSize: 17, lineHeight: 22, color: C.ink, fontWeight: '600' },
+  dropClose: { position: 'absolute', right: 8, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surfaceAlt },
+  dropCloseText: { fontSize: 16, lineHeight: 20, color: C.ink },
   foot: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, backgroundColor: C.surface },
   seek: { position: 'absolute', top: 68, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 16, borderRadius: T.radius.full, backgroundColor: C.glassStrong, borderWidth: 1, borderColor: C.glassLine, shadowColor: C.ink, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 8, elevation: 3 },
   seekText: { fontSize: T.font.label[0], lineHeight: T.font.label[1], color: C.ink, fontWeight: '600' },
