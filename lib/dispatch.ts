@@ -69,7 +69,7 @@ export async function decideOffer(service:RentalService,body:Row){
  const job2=await one(service.db,"SELECT p.title,j.start,j.owner_id,COALESCE(pp.auto_assign,0) auto_assign,(SELECT name FROM profiles WHERE id=?) name FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN property_policies pp ON pp.property_id=j.property_id WHERE j.id=?",service.userId,offer.job_id);
  if(job2&&!Number(job2.auto_assign)){const when=new Date(Number(job2.start)*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   await q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),job2.owner_id,'Исполнитель '+(job2.name||'')+' согласен убрать «'+job2.title+'» '+when+'. Назначьте его в карточке уборки.','owner:offer-accepted:'+offer.id,at).run();}
- return {message:job2&&Number(job2.auto_assign)?'Вы согласились. Автопилот владельца назначит вас, уведомление придёт через минуту.':'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
+ return {message:'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
 }
 // «Не могу сегодня» (Q-562, Q-564) passes `away`: the owner's notice says who will not come and when, and the response
 // closes as the cleaner's own refusal ('released'), so the same cleaning is not offered to her again. A refusal through

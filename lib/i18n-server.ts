@@ -211,7 +211,6 @@ export const SERVER:Words={
  'Отказ сохранён. Предложение перейдёт следующему исполнителю.':['Бас тарту сақталды. Ұсыныс келесі орындаушыға өтеді.','Refusal saved. The offer goes to the next cleaner.'],
  'Условия изменились или у вас пересекается другая работа.':['Шарттар өзгерді немесе басқа жұмысыңызбен уақыт сәйкес келеді.','The terms have changed or it overlaps with your other work.'],
  'Уборка ваша. Адрес и контакт владельца в задании.':['Тазалау сіздікі. Мекенжай мен иесінің байланысы тапсырмада.','The cleaning is yours. The address and the owner\'s contact are in the job.'],
- 'Вы согласились. Автопилот владельца назначит вас, уведомление придёт через минуту.':['Сіз келістіңіз. Иесінің автопилоты сізді тағайындайды, хабарлама бір минутта келеді.','You agreed. The owner\'s autopilot will assign you; the notice will come within a minute.'],
  'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.':['Сіз келістіңіз. Иесі орындаушыны тағайындайды, жауап хабарламамен келеді.','You agreed. The owner will assign the cleaner; the answer will come as a notification.'],
  'Отказ доступен до начала назначенной работы.':['Тағайындалған жұмыс басталғанға дейін бас тартуға болады.','You can refuse until the assigned work starts.'],
  'Работа уже началась или условия изменились.':['Жұмыс басталып кетті немесе шарттар өзгерді.','The work has already started or the terms have changed.'],
