@@ -18,6 +18,10 @@ function readyFlat(f,photos=4){
 test('flat rules approve a complete listing, ask the owner for missing parts and hand doubts to the administrator',()=>{
  assert.equal(verdictOf(flatChecks(good)),'approve');
  const missing=flatChecks({...good,photos:1,mapped:false});assert.equal(verdictOf(missing),'fix');assert.deepEqual(missing.filter(c=>c.state==='fix').map(c=>c.key),['photos','map']);
+ // Q-353: sent again after a refusal with nothing fixed — the owner gets «осталось…»; complete, it goes to the admin.
+ assert.equal(verdictOf(flatChecks({...good,photos:1,mapped:false,rejectedBefore:1})),'fix');
+ assert.equal(verdictOf(flatChecks({...good,rejectedBefore:1})),'escalate');
+ assert.equal(verdictOf(flatChecks({...good,photos:1,openComplaints:2})),'escalate');
  assert.equal(verdictOf(flatChecks({...good,price:2000})),'escalate');
  assert.equal(verdictOf(flatChecks({...good,price:60000})),'escalate');
  assert.equal(verdictOf(flatChecks({...good,comparable:[]})),'approve');

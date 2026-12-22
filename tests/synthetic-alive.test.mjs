@@ -72,3 +72,43 @@ test('«Оживление»: owners with a due stay or an overdue cleaning log 
   assert.ok(!calls.some(c=>c.path==='/api/bookings/b1'&&c.body?.action==='checkout'));
  }finally{globalThis.fetch=was;}
 });
+
+test('«Оживление»: participants older than keepDays still log in while they have a live stay or cleaning (Q-664), the hourly turn takes only what is due (Q-436)',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const was=globalThis.fetch,at=Date.now()/1000,day=dayIndex(at)-14,old=at-14*86400;
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(`CREATE TABLE profiles(id TEXT,name TEXT,roles TEXT,synthetic INT,created_at INT);CREATE TABLE auth_accounts(id TEXT,phone TEXT);
+  CREATE TABLE bookings(id TEXT,property_id TEXT,guest_id TEXT,status TEXT,start INT,end INT);CREATE TABLE properties(id TEXT,owner_id TEXT,published INT);
+  CREATE TABLE cleaning_jobs(id TEXT,owner_id TEXT,assigned_to TEXT,status TEXT,start INT,end INT);CREATE TABLE payout_details(user_id TEXT,phone TEXT);
+  CREATE TABLE autopilot_plans(user_id TEXT,role TEXT,status TEXT);`);
+ const owners=[1,2,3].map(n=>({id:'o'+n,phone:phoneOf(day,'owner',n)}));
+ for(const o of owners){sql.prepare('INSERT INTO profiles VALUES(?,?,?,1,?)').run(o.id,'Владелец',"[\"owner\"]",old);sql.prepare('INSERT INTO auth_accounts VALUES(?,?)').run(o.id,o.phone);sql.prepare("INSERT INTO payout_details VALUES(?, '+77990000000')").run(o.id);sql.prepare("INSERT INTO autopilot_plans VALUES(?,'owner','active')").run(o.id);}
+ for(let n=0;n<3;n++)sql.prepare('INSERT INTO properties VALUES(?,?,1)').run('p'+n,'o1');
+ sql.prepare("INSERT INTO cleaning_jobs VALUES('j1','o2',NULL,'open',?,?)").run(at-9000,at-1800);
+ sql.prepare("INSERT INTO properties VALUES('p9','o3',1)").run();
+ sql.prepare("INSERT INTO bookings VALUES('b1','p9','g1','confirmed',?,?)").run(at+86400,at+90000);
+ const db={async query(q,params=[]){
+  if(/FROM profiles p JOIN auth_accounts/.test(q)||/FROM payout_details|autopilot_plans/.test(q)&&!/SELECT synthetic/.test(q))return sql.prepare(q).all(...params);
+  if(/SELECT synthetic FROM profiles/.test(q))return [{synthetic:1}];
+  return [];
+ }};
+ const calls=[];
+ try{
+  globalThis.fetch=async(url,init={})=>{
+   const path=String(url).replace('http://svc',''),body=init.body?JSON.parse(init.body):undefined;calls.push({path,body});
+   const json=v=>({status:200,json:async()=>v});
+   if(path==='/api/mobile/auth/login')return json({token:'t',user:{id:owners.find(o=>o.phone===body.phone).id}});
+   if(path==='/api/state')return json({ownProperties:[],bookings:[],jobs:[],profile:{avatar_id:'a'}});
+   return json({});
+  };
+  await runAlive({api:'http://svc',seed:'s',db});
+  const logins=calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone).sort();
+  assert.deepEqual(logins,[owners[1].phone,owners[2].phone].sort(),'the old owner without anything live stays out of the turn');
+  // The hourly quick turn (Q-436) takes only who has something due now: the overdue cleaning, not tomorrow's stay.
+  calls.length=0;
+  const report=await runAlive({api:'http://svc',seed:'s',db,quick:true});
+  assert.deepEqual(calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone),[owners[1].phone]);
+  assert.ok(!calls.some(c=>c.path==='/api/listings'||c.path==='/api/bookings'),'no new objects or stays in a quick turn');
+  assert.equal(report.quick,true);
+ }finally{globalThis.fetch=was;}
+});

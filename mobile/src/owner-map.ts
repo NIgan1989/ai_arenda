@@ -31,7 +31,10 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  // Cleaning under way fills a strip on the pin, from its start to the end of its window (see cleaner-map.ts).
  const working=of('job','in_progress')[0];if(working){const a=Number(working.startedAt),b=Number(working.end);return {label:t('Уборка идёт'),tone:'active',...(a>0&&b>a?{progress:Math.max(0,Math.min(1,(now-a)/(b-a)))}:{})};}
  // A stay past its end without a confirmed departure still needs the owner: the map keeps it until the checkout is confirmed.
- if(of('booking','confirmed').some(b=>Number(b.start)<=now&&now>=Number(b.end)))return {label:venue?t('Уход не подтверждён'):t('Выезд не подтверждён'),tone:'pending'};
+ // A guest who never checked in is not «Выезд не подтверждён» (Q-062): the owner marks «Гость не приехал».
+ const over=of('booking','confirmed').filter(b=>Number(b.start)<=now&&now>=Number(b.end));
+ if(over.some(b=>b.checkedIn!==false))return {label:venue?t('Уход не подтверждён'):t('Выезд не подтверждён'),tone:'pending'};
+ if(over.length)return {label:t('Гость не заселился'),tone:'pending'};
  // A guest who checked in early (the arrival is allowed 15 minutes before) is inside before the start (Q-309).
  const inside=of('booking','confirmed').find(b=>(Number(b.start)<=now||b.checkedIn===true)&&now<Number(b.end));// Its time has come but nobody marked the arrival (no payment yet, the guest is late): not «Гость до» (audit 2026-12-02).
  if(inside&&inside.checkedIn===false)return {label:venue?t('Ждём гостя'):t('Ждём заезд'),tone:'pending'};

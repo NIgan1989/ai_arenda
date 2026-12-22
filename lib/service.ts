@@ -69,7 +69,7 @@ import {lateUntil,LATE_OPENS,noShowOpensAt,NO_SHOW_AFTER} from './late-arrival';
 import {closeNoShow} from './stay-watch';
 import {reportNotLetIn,BLOCKED_TEXT} from './account-restrictions';
 import {guaranteeReason,GUARANTEE_WAIT} from './guarantee-text';
-import {notLetInWaitedSql} from './checkin-guarantee';
+import {notLetInWaitedSql,guaranteeOptions} from './checkin-guarantee';
 import {verifiedPlaceSql} from './property-rights';
 import {identityOf} from './identity-docs';
 import {ruleFor,minutesLabel} from './decision-rules';
@@ -976,6 +976,16 @@ export class RentalService {
     return {id:bookingId,amount,message:'Заявка отправлена. Интервал зарезервирован на '+minutesLabel(answer)+' до решения владельца.'};
   }
   /** What came in as deposit for a booking, by the journal. */
+  // Q-168: after the owner's cancellation, free places nearby for the same dates, not dearer (lib/checkin-guarantee.ts).
+  async replacementNotice(bookingId:string,title:string,t:number){
+    const b=await this.one(`SELECT b.id,b.property_id,b.guest_id,b.start,b."end",b.guests,b.amount,p.owner_id,p.city,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) type,bt.billing_mode
+      FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN booking_terms bt ON bt.booking_id=b.id WHERE b.id=?`,bookingId);
+    if(!b)return;
+    const options=await guaranteeOptions(this,b,t);
+    const list=options.map(o=>'«'+o.title+'»'+(o.district?' ('+o.district+')':'')+' — '+o.amount.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸').join('; ');
+    const text=list?'Взамен '+title+' свободно рядом и не дороже на те же даты: '+list+'. В брони: «Подобрать другое жильё».':'Взамен '+title+' подберите другое жильё: в брони «Подобрать другое жильё».';
+    await this.notify(b.guest_id,text,'cancelled-options:'+bookingId,'guest').run();
+  }
   async depositIn(bookingId:string){return Number((await this.one("SELECT COALESCE(SUM(amount),0) n FROM finance_entries WHERE booking_id=? AND kind='deposit'",bookingId))?.n)||0;}
   /** «Деньги получены» on a cancelled booking: the transfer the guest reported before cancelling did arrive. It is
    *  recorded as named, and what the cancellation rules return of it is added to what the owner gives back. */
@@ -1364,6 +1374,9 @@ export class RentalService {
         ...(owner&&!moneyNote?[]:[this.notify(b.owner_id,(owner?'Бронь '+title+' отменена. ':who+' '+title+'. ')+forOwner+tariffNote,`cancelled:${bookingId}`,'owner')]),
         this.audit(bookingId,'booking.cancelled')]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
+      // The owner cancelled a confirmed stay that has not ended (Q-168): the guarantee of settling in holds, so the guest
+      // hears of free places nearby, not dearer, for the same dates. A failed search never undoes the cancellation.
+      if(owner&&b.status==='confirmed'&&Number(b.end)>t)try{await this.replacementNotice(bookingId,title,t);}catch{}
       return {message:'Бронь отменена. '+(owner?forOwner+tariffNote:forGuest),cancel:c};
     }
     if(body.action==='paid'&&owner) {

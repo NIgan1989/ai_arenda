@@ -41,7 +41,7 @@ function listingFor(owner,j=0){
  * Один ход оживления. `api` — адрес сервиса, `seed` — секрет для паролей, `db.query(sql,params)` — запрос к базе
  * (боевая D1 через API Cloudflare или база стенда), `plan` — сколько новых участников зарегистрировать.
  */
-export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatars=[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,now=()=>Date.now()/1000,log=()=>{}}){
+export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatars=[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,quick=false,now=()=>Date.now()/1000,log=()=>{}}){
  const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[]};
  const note=(who,what,ok,detail='')=>{const row={who,what,ok,detail:String(detail).slice(0,300)};report.steps.push(row);if(!ok)report.deviations.push(row);log((ok?'✓ ':'✗ ')+who+': '+what+(detail?' — '+row.detail:''));};
  async function call(account,path,body,role){
@@ -98,15 +98,23 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  }
  // 2. Участники прошлых дней входят снова (пароль из секрета). Список — из базы: только помеченные, за keepDays дней.
  // Сначала те, у кого есть дело (заявки, брони, уборки, владельцу не хватает объектов), остальные по кругу.
- const known=await db.query(`SELECT p.id,a.phone,p.name,p.roles,
+ // Старше keepDays входят только те, у кого живое дело (Q-664): иначе брони и уборки участников
+ // прошлых недель стоят «вечно» — сервис ждёт хода, а их никто не открывает. keepDays — только для «по кругу».
+ const known=await db.query(`SELECT * FROM (SELECT p.id,a.phone,p.name,p.roles,p.created_at,
+   (SELECT COUNT(*) FROM bookings b WHERE b.status IN ('requested','confirmed') AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('open','assigned','in_progress','submitted') AND (j.owner_id=p.id OR j.assigned_to=p.id)) live,
    (SELECT COUNT(*) FROM bookings b WHERE b.status IN ('requested','confirmed') AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('open','assigned','in_progress','submitted') AND (j.owner_id=p.id OR j.assigned_to=p.id))
   +(CASE WHEN substr(a.phone,9,1)='1' AND (SELECT COUNT(*) FROM properties x WHERE x.owner_id=p.id AND x.published=1)<${OBJECTS_PER_OWNER} THEN 1 ELSE 0 END) busy,
   (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM payout_details d WHERE d.user_id=p.id AND d.phone<>'') THEN 1 ELSE 0 END) nokaspi,
   (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM autopilot_plans ap WHERE ap.user_id=p.id AND ap.role='owner' AND ap.status IN ('trial','active','grace')) THEN 1 ELSE 0 END) noplan,
   (SELECT COUNT(*) FROM bookings b WHERE b.status='confirmed' AND b.start-900<? AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
-  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id) due
-  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%' AND p.created_at>? ORDER BY p.created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id)
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('assigned','in_progress','submitted') AND j.start-900<? AND (j.assigned_to=p.id OR j.owner_id=p.id)) due
+  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%') WHERE created_at>? OR live>0 OR due>0 ORDER BY created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
+ // Короткий ход раз в час (Q-436): только участники с бронью или уборкой в окне. Сроки сервиса (15 минут на заявку,
+ // неявка, «не начал вовремя») короче промежутка между тремя большими ходами, и дела снимались, пока никто не входил.
+ if(quick)known.splice(0,known.length,...known.filter(k=>Number(k.due)>0));
  const slot=Math.floor(now()/3600),turn=id=>createHmac('sha256','turn').update(id+':'+slot).digest().readUInt32BE(0);
  // Порядок входа при лимите maxAuth:
  // 1) у кого бронь в окне заезда или уже после конца без выезда (start−15 мин и позже, Q-357, Q-624) или просроченная
@@ -142,7 +150,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   await accept(owner,'owner');
   let s=await state(owner,'owner');
   // До пяти объектов у владельца: каждый со своим видом, адресом и фото.
-  const missing=[...Array(OBJECTS_PER_OWNER).keys()].filter(j=>!(s.ownProperties||[]).some(p=>p.address===listingFor(owner,j).address));
+  const missing=quick?[]:[...Array(OBJECTS_PER_OWNER).keys()].filter(j=>!(s.ownProperties||[]).some(p=>p.address===listingFor(owner,j).address));
   for(const j of missing.slice(0,Math.max(0,OBJECTS_PER_OWNER-(s.ownProperties||[]).length))){
    await step(owner,'добавить объект '+(j+1),'/api/listings',{...listingFor(owner,j),photos:await objectPhotos(owner,j),published:false,expectedVersion:0,policyVersion:0},'owner');
   }
@@ -257,7 +265,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    if(b.status==='confirmed'&&b.end<now()&&!t.checkout_reported_at&&!t.actual_checkout)await step(guest,'я выехал','/api/bookings/'+b.id,{action:'report_checkout'},'guest');
    if(b.status==='completed'&&!b.review_rating)await step(guest,'отзыв','/api/operations/review',{bookingId:b.id,rating:4+Number(guest.phone.slice(-1))%2,text:'Чисто, хозяин на связи, заселение без задержек.',public:true},'guest');
   }
-  if(mine.some(b=>['requested','confirmed'].includes(b.status)))continue;
+  if(quick||mine.some(b=>['requested','confirmed'].includes(b.status)))continue;
   const catalog=(await call(guest,'/api/catalog',undefined,'guest')).data;
   const all=catalog?.properties||[];
   if(!all.length){note(guest.label,'поиск жилья',true,'тестовых объектов на карте пока нет');continue;}
@@ -281,6 +289,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    if(app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
   }
  }
+ report.quick=quick;
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;
  report.waiting=skipped;

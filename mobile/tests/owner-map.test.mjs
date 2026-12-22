@@ -35,6 +35,8 @@ test('the most urgent state of an object wins over its price', () => {
   // Q-375: a checkout two days ahead says its day, not a clock that reads as today.
   assert.deepEqual(ownerPin(flat, [booking('confirmed', at(8, 0, -1), at(9, 0, 4))], now), {label: 'Гость до 17 нояб.', tone: 'booking'});
   assert.deepEqual(ownerPin(flat, [booking('confirmed', at(8, 0, -1), at(9))], now), {label: 'Выезд не подтверждён', tone: 'pending'});
+  // Q-062: the stay is over and the guest never checked in: not a checkout to confirm.
+  assert.deepEqual(ownerPin(flat, [{...booking('confirmed', at(8, 0, -1), at(9)), checkedIn: false}], now), {label: 'Гость не заселился', tone: 'pending'});
   assert.deepEqual(ownerPin(flat, [job('submitted')], now), {label: 'Уборка на приёмке', tone: 'job'});
   assert.deepEqual(ownerPin(flat, [booking('requested', at(20), at(12, 0, 1))], now), {label: 'Заявка', tone: 'pending'});
   assert.deepEqual(ownerPin(flat, [booking('confirmed', at(21), at(12, 0, 1))], now), {label: 'Заезд 21:00', tone: 'booking'});

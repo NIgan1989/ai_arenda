@@ -103,3 +103,14 @@ test('a home not marked ready with guests arriving within 6 hours (Q-019)', asyn
   // The cleaning after these guests leave does not make the home ready for them.
   assert.equal(unreadyArrival(places, soon, now, 6, [{property_id: 'p1', status: 'assigned', start: now + 26 * h}])?.property.id, 'p1');
 });
+
+test('Q-401: a place of its own staff after its guests waits for the owner to mark it ready', async () => {
+  const {staffCleanups} = await loadPure('mobile/src/own-place.ts', 'lib/prepay.ts', 'lib/checkin-window.ts');
+  const now = 1_800_000_000, bath = {id: 'b', own_staff: 1, display_status: {code: 'awaiting_cleaning'}};
+  const left = {property_id: 'b', status: 'completed', start: now - 7200, end: now - 3600};
+  assert.deepEqual(staffCleanups([bath], [left], [], now).map(p => p.id), ['b']);
+  assert.deepEqual(staffCleanups([{...bath, display_status: {code: 'ready'}}], [left], [], now), [], 'already marked');
+  assert.deepEqual(staffCleanups([{...bath, own_staff: 0}], [left], [], now), [], 'a cleaner makes it ready');
+  assert.deepEqual(staffCleanups([bath], [left], [{property_id: 'b', status: 'assigned'}], now), [], 'a cleaning is on its way');
+  assert.deepEqual(staffCleanups([bath], [{...left, end: now - 5 * 86400}], [], now), [], 'long ago');
+});

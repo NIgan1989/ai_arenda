@@ -21,7 +21,9 @@ if(!columns.length){console.error('В базе нет profiles.synthetic (миг
 const [o,c,g]=(env.SYNTHETIC_PLAN||'10,10,10').split(',').map(n=>Math.max(0,Math.min(20,Number(n)||0)));
 const today=dayIndex(),prefix='+7799'+String(today%1000).padStart(3,'0');
 const already=(await db.query('SELECT COUNT(*) n FROM auth_accounts a JOIN profiles p ON p.id=a.id WHERE p.synthetic=1 AND a.phone LIKE ?',[prefix+'%']))[0]?.n||0;
-const plan=already?{}:{owner:o,cleaner:c,guest:g};
+// Короткий ход раз в час (Q-436, SYNTHETIC_QUICK=1): без новых участников, броней и объектов, только дела в окне.
+const quick=env.SYNTHETIC_QUICK==='1';
+const plan=already||quick?{}:{owner:o,cleaner:c,guest:g};
 
 // Фото объектов: пять разных свободных фото интерьера (scripts/demo-photos/photos.json), уменьшенных до 640 px.
 async function interiorPhotos(count=5){
@@ -41,8 +43,8 @@ async function interiorPhotos(count=5){
  return out;
 }
 
-const photos=await interiorPhotos();
-const report=await runAlive({api,seed,db,photo:photos[0],photos,avatars,plan,log:line=>console.log(line)});
+const photos=quick?[]:await interiorPhotos();
+const report=await runAlive({api,seed,db,photo:photos[0],photos,avatars,plan,quick,log:line=>console.log(line)});
 report.plan=plan;report.api=api;
 mkdirSync('outputs/synthetic',{recursive:true});
 writeFileSync('outputs/synthetic/report.json',JSON.stringify(report,null,1));

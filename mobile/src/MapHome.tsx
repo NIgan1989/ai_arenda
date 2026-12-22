@@ -53,7 +53,7 @@ import {AutopilotThreads,type FeedNeed} from './AutopilotThreads';
 import {DESK_PANEL,isDesk,useDesk} from './desk';
 import {AutopilotHandoff} from './AutopilotHandoff';
 import {PlacePicker,RolePlate,type PickPlace} from './RolePlate';
-import {arrivalClock,homeState,ownerPlaceLine,placeMark,takenNow,unreadyArrival} from './own-place';
+import {arrivalClock,homeState,ownerPlaceLine,placeMark,staffCleanups,takenNow,unreadyArrival} from './own-place';
 import {cleaningAsk,BATH_TYPES as BATH_KINDS,allKinds,kindCategoryOf,isQuiet,occasionTitle,categoryOf,withKind,kindChoice,PAST_TEXT,nearPlace,placeMissedNote,pinPrice,askFirst,understoodNote,notUnderstoodNote,chipDraft,freshDraft,guestRequestFromText,matchingBody,newDraft,shownReasons,type Category,type GuestDraft} from './ai-request';
 import type {HeadAction} from './head-line';
 import {Action,Grip,SheetHeading,SheetRow,Stage,h,handleHeight,topInset} from './SheetParts';
@@ -691,11 +691,13 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
   const asked=new Map(offers.map(o=>[o.property_id,Number(o.expires_at)]));
   // Each object says its most urgent state; the AI's price advice puts the AI ring on it.
   const advice=new Map<string,{from:number;to:number}>((data.approvals||[]).filter((c:Row)=>c.kind==='price'&&c.price?.propertyId&&c.canDecide).map((c:Row)=>[c.price.propertyId,{from:Number(c.price.from),to:Number(c.price.to)}]));
-  const clock=serverNow(mapData||data),threads=ownerThreads(data,clock);
+  const clock=serverNow(mapData||data),threads=ownerThreads(data,clock),cleanups=new Set(staffCleanups(data.ownProperties||[],data.bookings||[],data.jobs||[],clock).map(p=>p.id));
   const own=(mapData?.properties||[]).flatMap((p:Row):MapPin[]=>{const point=pointOf(p),sent=!!answered[p.id]&&!asked.has(p.id),aiMove=latestMove(mapData?.aiMarks,[{kind:'property',id:String(p.id)}],clock),deal=ownerDeal(data,p.id,clock),calm=withAiResult(ownerPin(p,processes,clock,advice.get(p.id)),aiMove?.move);
    // The deal of the place has come to its end: the calm pin says «Готово ✓» for a while instead of the price.
    const spare=calm.tone==='alert'||calm.tone==='active'||calm.tone==='pending'?'':marginLabel(ownerMargin(data,p.id,clock));
-   const state=spare?{label:spare,tone:'job' as const}:deal?.finished&&calm.tone==='home'?{label:tr('Готово ✓'),tone:'booked' as const}:calm,quiet=asked.has(p.id)||sent;
+   // Its own staff has not marked it ready after the guests (Q-401): not «Готово ✓», the owner still has to clean it.
+   const unready=deal?.finished&&calm.tone==='home'&&cleanups.has(p.id);
+   const state=spare?{label:spare,tone:'job' as const}:unready?{label:tr('Ждёт уборки'),tone:'pending' as const}:deal?.finished&&calm.tone==='home'?{label:tr('Готово ✓'),tone:'booked' as const}:calm,quiet=asked.has(p.id)||sent;
    return point?[{key:'property:'+p.id,point,round:true,title:p.title,act:quiet?undefined:ownerPinAct(threads,data,p.id,clock)||undefined,chain:deal?dealChain(deal):undefined,label:asked.has(p.id)?tr('Запрос'):sent?tr('Ответ отправлен'):state.label,rank:typeof p.price==='number'?p.price:0,tone:asked.has(p.id)?'pending':sent?'offer':state.tone,best:!asked.has(p.id)&&!sent&&state.best,until:asked.get(p.id),progress:asked.has(p.id)||sent?undefined:state.progress,ai:aiMove}]:[];});
   const moving=travellers(mapData?.journeys||[]).map((t):MapPin=>({...t,title:t.label,tone:'active'}));
   // Demand: the heat of the city, and sparks over the busiest places while guests are asking owners right now.
@@ -781,6 +783,12 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  for(const r of replies){const one=r.applications.length===1?r.applications[0]:null,card=one?cardOf('application:'+one.id):undefined,name=one?.worker?.name||one?.name||tr('исполнитель');
   needs.push({key:'reply:'+r.job.id,badge:String(r.count),tone:'wait',title:tr('Отклики на уборку: {n}',{n:r.count}),line:[String(r.job.title||''),timeLabel(Number(r.job.start),clock),money(Number(r.job.fee)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('job',r.job.id),
    main:card?{label:tr('Назначить'),said:tr('Назначен: {name}',{name}),run:()=>decide(card,'accept')}:undefined,rare:chat('job',r.job.id)});}
+ // A place of its own staff after its guests (Q-401): one row with «Баня готова» (undo bar first), as the booking card has.
+ for(const p of staffCleanups(flats,data.bookings||[],data.jobs||[],clock)){
+  const w=wordsOf({property_type:String((p.details as Row|undefined)?.type||'')});
+  needs.push({key:'ready:'+p.id,badge:'!',tone:'wait',title:tr('Уборка')+' · '+String(p.title||''),line:tr('Гости ушли · отметьте, когда будет готово'),onPress:()=>setSelected('property:'+p.id),
+   main:onAct?{label:tr(w.ready),said:tr('Отмечено: {what}',{what:w.readyLow}),run:async()=>{await onAct('properties/'+p.id+'/readiness',{readiness:'ready',inspected:true});}}:undefined});
+ }
  for(const t of threads.filter(t=>t.yours)){
   if(t.kind==='booking'&&(asks.some(b=>b.id===t.id)||door?.id===t.id||changeRows.some(x=>x.b.id===t.id)))continue;
   if(t.kind==='job'&&replies.some(r=>r.job.id===t.id))continue;
