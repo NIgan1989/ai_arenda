@@ -24,7 +24,7 @@ export async function dispatchState(service:RentalService,role:Role){
 // The map shows the first one as «Вам предлагают уборку» with the time left going round (mobile/src/CleanerOffer.tsx).
 export async function cleanerOffers(db:D1Database,userId:string,at=epoch()){
  const [offers,pinned]=await Promise.all([
-  rows(db,"SELECT o.id,o.job_id,o.fee,o.start,o.end,o.created_at,o.expires_at,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=o.worker_id) regular FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='offered' AND o.expires_at>? AND j.status='open' AND j.version=o.job_version ORDER BY o.expires_at LIMIT 20",userId,at),
+  rows(db,"SELECT o.id,o.job_id,o.fee,o.start,o.end,o.created_at,o.expires_at,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=o.worker_id) regular,EXISTS(SELECT 1 FROM property_policies pp WHERE pp.property_id=j.property_id AND pp.auto_assign=1 AND o.fee<=pp.cleaning_budget) auto FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='offered' AND o.expires_at>? AND j.status='open' AND j.version=o.job_version ORDER BY o.expires_at LIMIT 20",userId,at),
   one(db,'SELECT COUNT(*) n FROM regular_cleaners WHERE cleaner_id=?',userId),
  ]);
  return {cleaningOffers:offers,regularPlaces:Number(pinned?.n)||0};
@@ -69,7 +69,7 @@ export async function decideOffer(service:RentalService,body:Row){
  const job2=await one(service.db,"SELECT p.title,j.start,j.owner_id,COALESCE(pp.auto_assign,0) auto_assign,(SELECT name FROM profiles WHERE id=?) name FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN property_policies pp ON pp.property_id=j.property_id WHERE j.id=?",service.userId,offer.job_id);
  if(job2&&!Number(job2.auto_assign)){const when=new Date(Number(job2.start)*1000).toLocaleString('ru-RU',{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   await q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),job2.owner_id,'Исполнитель '+(job2.name||'')+' согласен убрать «'+job2.title+'» '+when+'. Назначьте его в карточке уборки.','owner:offer-accepted:'+offer.id,at).run();}
- return {message:'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
+ return {message:job2&&Number(job2.auto_assign)?'Вы согласились. Автопилот владельца назначит вас, уведомление придёт через минуту.':'Вы согласились. Владелец назначит исполнителя, ответ придёт уведомлением.'};
 }
 // «Не могу сегодня» (Q-562, Q-564) passes `away`: the owner's notice says who will not come and when, and the response
 // closes as the cleaner's own refusal ('released'), so the same cleaning is not offered to her again. A refusal through

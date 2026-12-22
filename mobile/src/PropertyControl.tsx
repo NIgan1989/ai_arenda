@@ -89,7 +89,7 @@ export function PropertyControl({property,busy,onSave,onReadiness,upcoming,note,
   {status}
   {!!note&&<EditNote text={note}/>}
   {/* Prices are changed in one place, «Объявление» → «Цены» (audit 2026-12-02): here one row leads there; the cleaning fee stays. */}
-  {onPrices?<><EditHeading title={tr('Цены')}/><View><EditRow icon="wallet" title={tr('Цены и депозит')} line={[hall?ownerPrice(property).line:money(v.dailyPrice),v.hourlyPrice>0?tr('{v}/ч',{v:money(v.hourlyPrice)}):'',v.deposit>0?tr('депозит {v}',{v:money(v.deposit)}):''].filter(Boolean).join(' · ')} onPress={onPrices} last={staff}/>{!staff&&field('cleaningFee',tr('Уборка'),cost(v.cleaningFee),{max:1000000,hint:tr('Столько получит исполнитель'),last:true})}</View></>:<><EditHeading title={tr('Цены')}/>
+  {onPrices?<><EditHeading title={tr('Цены')}/><View><EditRow icon="wallet" title={tr('Цены и депозит')} line={[hall?ownerPrice(property).line:hourly&&v.hourlyPrice>0?'':money(v.dailyPrice),v.hourlyPrice>0?tr('{v}/ч',{v:money(v.hourlyPrice)}):'',v.deposit>0?tr('депозит {v}',{v:money(v.deposit)}):''].filter(Boolean).join(' · ')} onPress={onPrices} last={staff}/>{!staff&&field('cleaningFee',tr('Уборка'),cost(v.cleaningFee),{max:1000000,hint:tr('Столько получит исполнитель'),last:true})}</View></>:<><EditHeading title={tr('Цены')}/>
   <View>
    {!hourly&&!hall&&field('dailyPrice',form==='rooms'?tr('Номер в сутки'):tr('Сутки'),money(v.dailyPrice))}
    {hall&&<EditRow icon="wallet" title={tr('На гостя')} line={ownerPrice(property).line||tr('не задана')}/>}

@@ -37,7 +37,7 @@ import {StayRequest,CleaningRequest,HomeCleaningOrder} from './src/StayRequest';
 import {KeyboardBar,RevealProvider,useKeyboardReveal} from './src/Keyboard';
 import {AnswerSuggest} from './src/AddressSuggest';
 import {HOME_TYPE,HOME_DAMAGE_WINDOW,homeCancel,homeCancelLine,homeChecklist,homeOrderOf} from '../lib/home-cleaning';
-import {REPORT_ITEMS,REPORT_ROOMS,ROOM_ITEMS,ownerList} from '../lib/cleaning-report';
+import {REPORT_ITEMS,REPORT_ROOMS,ROOM_ITEMS,VENUE_ITEMS,ownerList} from '../lib/cleaning-report';
 import {targetPin,type MapTarget} from './src/map-memory';
 import {DealCard,DealFootContext,RecordFacts} from './src/RecordCard';
 import {bookingThread,cleaningThread,cleanerThreads,guestThreads,jobThread,ownerThreads} from '../lib/process-threads';
@@ -160,7 +160,7 @@ function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow
   if(done)return result===tr('Изменено')||result==='Изменено'?null:<View style={s.card}><Text style={s.badge}>{result||tr('Сохранено')}</Text><Text style={s.meta}>{tr('Заявка и её статус доступны в «Мои брони».')}</Text></View>;
   // The final action confirms the dates, price, deposit and house rules shown in the review.
   // A home that confirms by itself still leaves a risky request to its owner (lib/service.ts risk.held), so «сразу» is not promised.
-  const guests=Number(quote?.guests)||1,auto=!!quote?.policy?.auto_confirm,deposit=Number(quote?.policy?.deposit)||0;
+  const guests=Number(quote?.guests)||1,auto=!!quote?.policy?.auto_confirm&&!quote?.unready,deposit=Number(quote?.policy?.deposit)||0;
   const hall=['banquet','cafe'].includes(quote?.kind),bath=hall||isHourlyVenue(quote?.kind),extra=Number(quote?.extraGuests)||0;
   // A banquet hall: the slot of the day, what it is for, the price per guest and the least order.
   const perGuest=Number(quote?.policy?.extra_guest_price)||0,least=Number(quote?.policy?.included_guests)||0,occasion=hall?occasionTitle(String(flow.answers.occasion||'')):'';
@@ -1059,7 +1059,8 @@ function Chat(){
                     // One button at a time (cleaner audit 2026-12-02: «Я на месте», «Гость ещё здесь» and a pale «Начать уборку» stood
           // together): the start appears when the owner's signal came; until then the card's line says what it waits for.
           // Right after the start the report opens, its first block the photos before the cleaning.
-          assigned&&j.status==='assigned'&&j.checkout_confirmed&&(j.booking_id!==null||!!j.arrived_at||clock<j.start-3600)&&{title:tr('Начать уборку'),kind:'main',onPress:()=>confirm('jobs/'+id,{action:'start'},tr('Отметить начало работы'),'my-jobs'),swipe:tr('Проведите, чтобы начать уборку'),onSwipe:()=>void swiped('jobs/'+id,{action:'start'},'my-jobs').then(ok=>{if(ok&&j.photos_required)pop(tr('Отчёт об уборке'),'report',{id});})},
+          // Q-642: not earlier than an hour before the start, as the server allows; before it the card's line says from when.
+          assigned&&j.status==='assigned'&&j.checkout_confirmed&&(j.booking_id!==null||!!j.arrived_at)&&clock>=j.start-3600&&{title:tr('Начать уборку'),kind:'main',onPress:()=>confirm('jobs/'+id,{action:'start'},tr('Отметить начало работы'),'my-jobs'),swipe:tr('Проведите, чтобы начать уборку'),onSwipe:()=>void swiped('jobs/'+id,{action:'start'},'my-jobs').then(ok=>{if(ok&&j.photos_required)pop(tr('Отчёт об уборке'),'report',{id});})},
           assigned&&j.status==='assigned'&&clock>=j.start-3*3600&&clock<=j.start+2700&&{title:tr('Опаздываю'),kind:'side',onPress:()=>confirm('jobs/'+id,{action:'late'},tr('Предупредить владельца: вы начнёте на полчаса позже, время уборки сдвинется'),'my-jobs')},
           // Cannot come after all: said in advance, the cleaning goes back to the search and the owner hears at once.
           assigned&&j.status==='assigned'&&{title:tr('Отказаться от задания'),kind:'danger',onPress:()=>confirm('jobs/'+id,{action:'release'},tr('Отказаться от задания'),'my-jobs',tr('Уборка вернётся в поиск, владелец сразу узнает.'))},
@@ -1175,7 +1176,7 @@ function Chat(){
 }
 // What the performer confirms in the report (lib/cleaning-report.ts, the same lists the server accepts).
 const roomOf=(label:string)=>REPORT_ROOMS.find(([,list])=>list.includes(label))?.[0]||'';
-function reportItems(job?:Row){const order=homeOrderOf(job?.description);if(order)return homeChecklist(order);let type='';try{type=(typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{}).type||'';}catch{type='';}return ['banya','sauna','banquet','cafe'].includes(type)?REPORT_ITEMS:ownerList(job?.description)||ROOM_ITEMS;}
+function reportItems(job?:Row){const order=homeOrderOf(job?.description);if(order)return homeChecklist(order);let type='';try{type=(typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{}).type||'';}catch{type='';}return VENUE_ITEMS[kindCategory(type)]||ownerList(job?.description)||ROOM_ITEMS;}
 // photos: the rules of the place ask for photos before and after (a home order always does), so the report cannot go without them.
 // The list is ticked right here, point by point; when the last one is ticked (and the photos are there), the swipe
 // «отправить отчёт» comes in its place. What the work pays and when it is due stay on the same screen.
@@ -1191,7 +1192,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   const due=Number(job?.end)?dateText(new Date(Number(job!.end)*1000),{timeZone:'Asia/Almaty',hour:'2-digit',minute:'2-digit'}):'';
   const minutesLeft=Number(job?.end)?Math.max(0,Math.round((Number(job!.end)-Date.now()/1000)/60)):0;
   // The swipe stays pinned under the list in its sheet (SheetPane): it is there from the start, pale until the list (and the photos) are done.
-  const send=<Animated.View accessibilityLiveRegion="polite" style={{transform:[{scale:rise.interpolate({inputRange:[0,1],outputRange:[1,1.02]})}]}}><SwipeConfirm label={ready?tr('Проведите, чтобы сдать отчёт'):left?tr('Сдать отчёт · осталось {n}',{n:left}):!before?tr('Сдать отчёт · нужны фото до уборки'):tr('Сдать отчёт · нужны фото после уборки')} disabled={busy||!ready} onConfirm={()=>onSubmit({checklist:checks,report:report.trim()||REPORT_DONE,...(items!==REPORT_ITEMS?{items}:{})})}/></Animated.View>;
+  const send=<Animated.View accessibilityLiveRegion="polite" style={{transform:[{scale:rise.interpolate({inputRange:[0,1],outputRange:[1,1.02]})}]}}><SwipeConfirm label={ready?tr('Проведите, чтобы сдать отчёт'):left?tr('Сдать отчёт · осталось {n}',{n:left}):!before?tr('Сдать отчёт · нужны фото до уборки'):tr('Сдать отчёт · нужны фото после уборки')} disabled={busy||!ready} onConfirm={()=>onSubmit({checklist:checks,report:report.trim()||REPORT_DONE,...(items!==REPORT_ITEMS&&!Object.values(VENUE_ITEMS).includes(items)?{items}:{})})}/></Animated.View>;
   return <SheetPane style={[s.card,{gap:12}]} footer={send}>
     {/* D-017: the steps in the order of the work (photos before, the list, photos after, the swipe) under one bar. */}
     {(()=>{const shots=photos&&!!jobId,steps=shots?[tr('фото до уборки'),tr('чек-лист'),tr('фото после уборки'),tr('отчёт')]:[tr('чек-лист'),tr('отчёт')],at=shots?(!before?0:left?1:!after?2:3):(left?0:1);

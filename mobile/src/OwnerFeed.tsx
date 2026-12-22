@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {AppState,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {t as tr} from '../../lib/i18n';
 import {SwipeRow,type SwipeAction} from './ChatSwipe';
 import {C,type} from './styles';
@@ -41,6 +41,15 @@ export function useDeferred(){
  const hold=(key:string,said:string,run:()=>void|Promise<unknown>)=>{flush();job.current={run,timer:setTimeout(flush,5000)};setHeld({key,said});};
  const undo=()=>{const j=job.current;if(j)clearTimeout(j.timer);job.current=null;setHeld(null);};
  useEffect(()=>()=>{const j=job.current;if(j){clearTimeout(j.timer);job.current=null;void j.run();}},[]);
+ // Q-638: the app put away or the tab closed within the five seconds still sends the step: timers sleep in the background.
+ const flushRef=useRef(flush);flushRef.current=flush;
+ useEffect(()=>{
+  const sub=AppState.addEventListener('change',state=>{if(state!=='active')flushRef.current();});
+  const web=Platform.OS==='web'&&typeof document!=='undefined'&&typeof window!=='undefined';
+  const hidden=()=>{if(document.visibilityState==='hidden')flushRef.current();},gone=()=>flushRef.current();
+  if(web){document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',gone);}
+  return ()=>{sub.remove();if(web){document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',gone);}};
+ },[]);
  return {held,hold,undo};
 }
 

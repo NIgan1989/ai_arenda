@@ -20,7 +20,7 @@ import {T} from './tokens';
 import {Photo} from './ListingMedia';
 import {PhotoGrid} from './PhotoGrid';
 import {KindIcon} from './KindIcon';
-import {defaultOwnStaff,isBanquet,isHourlyVenue,isVenue,kindCategory,propertyTypes,roomKinds} from '../../lib/listings';
+import {defaultOwnStaff,isBanquet,isBath,isHourlyVenue,isVenue,kindCategory,propertyTypes,roomKinds} from '../../lib/listings';
 import {KindPicker} from './KindPicker';
 import {TitleField} from './TitleField';
 import {StayClassPicker} from './StayClassPicker';
@@ -257,8 +257,9 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
    {/* «Право сдавать жильё» right here, not only in the place's card on the map: the owner finds it while the place is fresh. */}
    <RightDocs propertyId={saved.id} approved={false} kind={draft.type}/>
    {saved.published&&onReady&&ready!=='later'&&<View style={q.readyBox}>
-    <Text style={q.readyTitle}>{ready==='done'?t('Отмечено: готово к заезду'):venue?t('Место готово принимать гостей?'):t('Жильё готово к заезду?')}</Text>
-    {ready!=='done'&&<Text style={q.hint}>{t('Убрано, бельё и ключи на месте. Без этой отметки гостя нельзя заселить.')}</Text>}
+    <Text style={q.readyTitle}>{ready==='done'?(venue?t('Отмечено: готово принимать гостей'):t('Отмечено: готово к заезду')):isBath(draft.type)?t('Баня готова принимать гостей?'):venue?t('Место готово принимать гостей?'):t('Жильё готово к заезду?')}</Text>
+    {ready!=='done'&&<Text style={q.hint}>{isBath(draft.type)?t('Убрано, затоплено ко времени брони. Без этой отметки гостей не пустить.'):venue?t('Убрано, всё на месте. Без этой отметки гостей не пустить.'):t('Убрано, бельё и ключи на месте. Без этой отметки гостя нельзя заселить.')}</Text>}
+    {ready!=='done'&&<Text style={q.hint}>{t('Пока не отмечено, гости ждут ответа до 15 минут.')}</Text>}
     {!!readyError&&<Text accessibilityRole="alert" style={q.error}>{readyError}</Text>}
     {ready!=='done'&&<View style={q.grid}>
      <Pressable accessibilityRole="button" disabled={ready==='busy'} onPress={()=>{setReady('busy');setReadyError('');onReady(saved.id).then(()=>setReady('done')).catch(e=>{setReady('');setReadyError(e instanceof Error?e.message:String(e));});}} style={({pressed})=>[q.next,q.grow,pressed&&{opacity:.85}]}><Text style={q.nextText}>{ready==='busy'?t('Сохраняем…'):t('Да, готово')}</Text></Pressable>

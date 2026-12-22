@@ -125,12 +125,16 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const confirmed = ['confirmed', 'completed'].includes(b.status), paid = b.payment_status === 'owner_verified';
   // After the end of the stay the check-in can no longer be reported (lib/guest-trips.ts): the guest is led to the checkout.
   const inside = !!terms.actual_checkin, out = !!terms.actual_checkout || b.status === 'completed', over = !inside && now >= b.end;
-  const auto = !!Number(data?.ownProperties?.find((p: Row) => p.id === b.property_id)?.policy?.auto_confirm);
+  const own = data?.ownProperties?.find((p: Row) => p.id === b.property_id);
+  // Q-626: the AI leaves to the owner a request for a place not marked ready with the arrival within 6 hours (lib/unready.ts,
+  // lib/administrator-runtime.ts), so such a request is the owner's step, not «ИИ проверяет заявку».
+  const unready = b.status === 'requested' && ['awaiting_cleaning', 'cleaning', 'inspection'].includes(String(own?.operation?.readiness || b.readiness || '')) && Number(b.start) <= now + 6 * 3600;
+  const auto = !!Number(own?.policy?.auto_confirm) && !unready;
   // The guest pays the owner directly and says «Я оплатил»; the step turns to the owner once there is something to check.
   const told = !!terms.payment_reported_at || !!terms.deposit_reported_at;
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
-      note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : tr('Заявка ждёт вашего ответа') },
+      note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : unready && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердил: не отмечено готовым') : tr('Заявка ждёт вашего ответа') },
     // An extension agreed while the guest is inside adds money, but the stay does not go back to «Оплата» (Q-263).
     { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : inside && !told ? tr('Доплата {sum} · ждём от гостя',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))}) : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,

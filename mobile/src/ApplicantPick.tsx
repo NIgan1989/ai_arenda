@@ -21,29 +21,35 @@ export function WorkerRow({worker:w,label}:{worker:Row;label?:string}){
 }
 // bare: inside another card (the owner's «Заявки»), without its own frame and title.
 export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:{applications:Row[];approvals:Row[];busy:boolean;onDecide:(body:Row)=>void;bare?:boolean}){
- const [open,setOpen]=useState('');
+ const [open,setOpen]=useState(''),[chosen,setChosen]=useState('');
  if(!applications.length)return <View style={[a.box,a.empty]}><Text style={a.emptyTitle}>{tr('Откликов пока нет')}</Text><Text style={a.note}>{tr('Исполнитель появится здесь, как только откликнется. Назначить можно одной кнопкой.')}</Text></View>;
+ // D-038 (2026-12-22, agreed): the best by rating first, marked «Рекомендуем» (then more cleanings, then nearer); a circle
+ // chooses, one dark «Назначить исполнителя» at the end says whom. Three «Выбрать» buttons assigned by a slip of the finger.
+ const view=applications.map(x=>{const card=approvals.find(c=>c.id==='application:'+x.id),admission=x.admission??x.worker?.admission,blocked=!!admission&&admission in admissionNotes,rel=x.worker?.reliability,km=Number(x.distance_km??x.worker?.distance_km??NaN);
+  const done=Number(String((rel?.facts||[]).find((f:string)=>/уборк/.test(f))||'').replace(/\D+/g,' ').trim().split(' ')[0])||0;
+  return {x,card,admission,blocked,rel,km,done,score:rel?.score!=null?Number(rel.score):-1,name:x.worker?.name||x.name||tr('исполнитель')};})
+  .sort((p,q)=>q.score-p.score||q.done-p.done||(Number.isFinite(p.km)?p.km:1e9)-(Number.isFinite(q.km)?q.km:1e9));
+ const free=view.filter(v=>v.card&&!v.blocked),pick=view.find(v=>v.x.id===chosen&&v.card&&!v.blocked)||free[0];
+ const decide=(v:typeof view[number]|undefined,action:string)=>v?.card&&onDecide({id:v.card.id,revision:v.card.revision,action});
  return <View style={[a.box,bare&&a.bare]} accessibilityLabel={tr('Отклики исполнителей')}>
-  {!bare&&<Text accessibilityRole="header" style={a.title}>{applications.length===1?tr('Откликнулся исполнитель'):tr('Отклики · {length}',{length:applications.length})}</Text>}
-  {/* D-006: one response is one row: the photo, the name, what owners choose by (the rating, the cleanings, the
-      distance, the identity) and «Выбрать». A tap on the row opens the rest of the form and «Отклонить». */}
-  {applications.map((x,i)=>{const card=approvals.find(c=>c.id==='application:'+x.id),admission=x.admission??x.worker?.admission,blocked=!!admission&&admission in admissionNotes,off=busy||!card,decide=(action:string)=>card&&onDecide({id:card.id,revision:card.revision,action}),name=x.worker?.name||x.name||tr('исполнитель');
-   const w={...x,...(x.worker||{}),experience:x.worker?.experience||x.experience},rel=x.worker?.reliability,km=Number(x.distance_km??x.worker?.distance_km??NaN);
+  {<Text accessibilityRole="header" style={a.title}>{applications.length===1?tr('Откликнулся исполнитель'):tr('Откликнулись · {length}',{length:applications.length})}</Text>}
+  {view.map((v,i)=>{const {x,card,admission,blocked,rel,km,name}=v,off=busy||!card,on=pick?.x.id===x.id,w={...x,...(x.worker||{}),experience:x.worker?.experience||x.experience};
    const facts=[rel?.score!=null?'★ '+Number(rel.score).toFixed(1).replace('.',','):tr('Новый'),...(rel?.facts||[]).filter((f:string)=>/уборк/.test(f)).slice(0,1),Number.isFinite(km)?km.toFixed(1).replace('.',',')+' '+tr('км'):''].filter(Boolean).join(' · ');
    const id=rel?.identity??x.worker?.identity_checked;
-   return <View key={x.id} style={[a.option,i>0&&a.optionLine]}>
+   return <View key={x.id} style={[a.choice,on&&a.choiceOn]}>
     <View style={a.line}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===x.id}} accessibilityLabel={tr('Анкета: {name}',{name})} onPress={()=>setOpen(open===x.id?'':x.id)} style={({pressed})=>[a.lineWho,pressed&&a.dim]}>
      <Photo id={w.avatar_id} avatar alt={tr('Фото: {v}',{v:name})} size={44}/>
-     <View style={{flex:1,minWidth:0,gap:1}}><Text numberOfLines={1} style={a.name}>{w.name||tr('Исполнитель')}</Text><Text numberOfLines={1} style={a.where}>{facts}</Text>{id!==undefined&&<Text numberOfLines={1} style={[a.where,{color:id?C.success:C.warning}]}>{id?'✓ '+tr('Личность подтверждена'):tr('Личность не подтверждена')}</Text>}</View>
+     <View style={{flex:1,minWidth:0,gap:1}}>{i===0&&view.length>1&&v.score>=0&&<Text style={a.label}>{tr('Рекомендуем').toUpperCase()}</Text>}<Text numberOfLines={2} style={a.name}>{w.name||tr('Исполнитель')}</Text><Text numberOfLines={1} style={a.where}>{facts}</Text>{id!==undefined&&<Text numberOfLines={1} style={[a.where,{color:id?C.success:C.warning}]}>{id?'✓ '+tr('Личность подтверждена'):tr('Личность не подтверждена')}</Text>}</View>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={tr('Выбрать: {name}',{name})} disabled={off||blocked} onPress={()=>decide('accept')} style={({pressed})=>[a.pick,i===0&&a.pickFirst,(pressed||off||blocked)&&a.dim]}><Text style={[a.pickText,i===0&&a.pickTextFirst]}>{tr('Выбрать')}</Text></Pressable></View>
+    <Pressable accessibilityRole="radio" accessibilityState={{checked:on,disabled:off||blocked}} accessibilityLabel={tr('Выбрать: {name}',{name})} disabled={off||blocked} hitSlop={8} onPress={()=>setChosen(x.id)} style={({pressed})=>[a.radio,on&&a.radioOn,(pressed||off||blocked)&&a.dim]}>{on&&<View style={a.radioDot}/>}</Pressable></View>
     {open===x.id&&<><WorkerRow worker={w}/>{!!rel&&<ReliabilityBadge value={rel} title={tr('Исполнитель')}/>}
-     <Pressable accessibilityRole="button" accessibilityLabel={tr('Отклонить отклик: {name}',{name})} disabled={off} onPress={()=>decide('reject')} hitSlop={8} style={({pressed})=>[a.reject,(pressed||off)&&a.dim]}><Text style={a.rejectText}>{tr('Отклонить')}</Text></Pressable></>}
+     <Pressable accessibilityRole="button" accessibilityLabel={tr('Отклонить отклик: {name}',{name})} disabled={off} onPress={()=>decide(v,'reject')} hitSlop={8} style={({pressed})=>[a.reject,(pressed||off)&&a.dim]}><Text style={a.rejectText}>{tr('Отклонить')}</Text></Pressable></>}
     {blocked&&<Text style={[a.admission,admission==='rejected'&&a.admissionBad]}>{tr(admissionNotes[admission])}</Text>}
     {!card&&!blocked&&<Text style={[a.note,{color:C.danger}]}>{tr('Срок ответа истёк. Обновите данные.')}</Text>}
    </View>;})}
-  {applications.length>1&&<Text style={a.note}>{tr('Нажмите на строку, чтобы открыть анкету. Остальным откликнувшимся придёт отказ.')}</Text>}
-  
+  <Text style={a.note}>{tr('Нажмите на карточку, чтобы открыть анкету и отзывы.')}</Text>
+  <Pressable accessibilityRole="button" accessibilityLabel={pick?tr('Назначить исполнителя: {name}',{name:pick.name}):tr('Назначить исполнителя')} disabled={busy||!pick} onPress={()=>decide(pick,'accept')} style={({pressed})=>[a.assign,(pressed||busy||!pick)&&a.dim]}><Text numberOfLines={1} style={a.assignText}>{pick?tr('Назначить: {name}',{name:pick.name}):tr('Назначить исполнителя')}</Text></Pressable>
+  {applications.length>1&&<Text style={[a.note,{textAlign:'center'}]}>{tr('Остальным откликнувшимся придёт отказ')}</Text>}
  </View>;
 }
 // The cleaner's own card: what happens next with the response, said once.
@@ -63,6 +69,9 @@ const a=StyleSheet.create({
  empty:{borderStyle:'dashed',borderColor:C.line,backgroundColor:C.surfaceAlt,gap:4},emptyTitle:{...type.label,color:C.ink,fontWeight:'600'},
  title:{...type.body,color:C.ink,fontWeight:'600'},
  option:{gap:12},optionLine:{paddingTop:12,borderTopWidth:1,borderTopColor:C.line},
+ choice:{gap:12,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},choiceOn:{borderWidth:2,borderColor:C.ink},
+ radio:{width:24,height:24,borderRadius:R.full,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:R.full,backgroundColor:C.ink},
+ assign:{minHeight:H.primary,borderRadius:R.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center',paddingHorizontal:16},assignText:{...type.body,color:C.surface,fontWeight:'600'},
  decide:{flexDirection:'row',alignItems:'center',gap:16},btn:{minHeight:H.primary,borderRadius:R.md,alignItems:'center',justifyContent:'center',paddingHorizontal:12},
  accept:{flex:1,borderRadius:R.full,backgroundColor:C.accent},acceptText:{...type.body,fontWeight:'600',color:C.onAccent},
  reject:{minHeight:H.primary,justifyContent:'center',paddingHorizontal:4},rejectText:{...type.body,fontWeight:'600',color:C.ink,textDecorationLine:'underline'},
