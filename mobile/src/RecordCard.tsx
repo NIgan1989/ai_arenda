@@ -203,14 +203,15 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   {halves&&<View style={r.halves}><View style={r.half}><Text style={r.halfKey}>{wordsOf(item).arrive}</Text><Text style={r.halfValue}>{recordSpan(item.start)}</Text></View><View style={[r.half,r.halfLine]}><Text style={r.halfKey}>{wordsOf(item).leave}</Text><Text style={r.halfValue}>{recordSpan(Number(item.terms?.actual_checkout)||item.end)}</Text></View></View>}
   {/* A job: the place right under the title, and the line with the main button at the very bottom, under the details. */}
   {place}
-  {!!place&&shown&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} {jobPayNote(item)}</Text>}
+  {/* The paid sum stays in sight once the cleaner confirmed it (Q-050); the owner reads «вы» (Q-122). */}
+  {!!place&&(shown||!!item.payment_received_at)&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
   {!!place&&shown&&details}
   {!(flow.stopped&&kind==='booking')&&!done&&<Text style={r.dealLine}>{line}</Text>}
   {kind==='booking'&&item.status==='requested'&&item.guest_id===userId&&<AnswerWait item={item}/>}
   {rowed.length>0&&<View style={r.waitButtons}>{rowed.map(a=><Pressable key={a.title} accessibilityRole="button" accessibilityLabel={a.title} disabled={busy||!!a.disabled} onPress={()=>latest.current.all.find(v=>v.title===a.title)?.onPress()} style={({pressed})=>[r.waitButton,r.waitCancel,(pressed||busy)&&r.dim]}><Text style={[r.actionText,r.waitCancelText]}>{a.title}</Text></Pressable>)}</View>}
   {always}
   {!!main&&!pinned&&<RecordActions busy={busy} actions={[main]}/>}
-  {!place&&shown&&kind==='job'&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} {jobPayNote(item)}</Text>}
+  {!place&&(shown||!!item.payment_received_at)&&kind==='job'&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
   {!place&&shown&&details}
   <MoreSheet open={more} onClose={()=>setMore(false)} busy={busy} extra={extra} actions={rest}/>
  </View>;

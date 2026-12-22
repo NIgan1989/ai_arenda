@@ -70,7 +70,8 @@ export function State({ok,title,note}:{ok:boolean;title:string;note?:string}){
  return <View accessible accessibilityLabel={title+(note?'. '+note:'')} style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><Text style={[a.title,{flex:1}]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;
 }
 export function Quote({text}:{text:string}){return <Text style={k.quote}>{text}</Text>;}
-export function Check({ok,text}:{ok:boolean;text:string}){return <View accessible accessibilityLabel={(ok?t('Пройдено: '):t('Не пройдено: '))+text} style={k.check}><Text style={[k.checkMark,!ok&&{color:C.danger,borderColor:C.danger}]}>{ok?'✓':'!'}</Text><Text style={[k.checkText,!ok&&{color:C.danger,fontWeight:'600'}]}>{text}</Text></View>;}
+// `wait`: nothing checked yet (Q-078): a neutral mark, never a green tick that reads as a passed check.
+export function Check({ok,text,wait=false}:{ok:boolean;text:string;wait?:boolean}){return <View accessible accessibilityLabel={(wait?t('Ожидает: '):ok?t('Пройдено: '):t('Не пройдено: '))+text} style={k.check}><Text style={[k.checkMark,wait?{color:C.muted,borderColor:C.muted}:!ok&&{color:C.danger,borderColor:C.danger}]}>{wait?'…':ok?'✓':'!'}</Text><Text style={[k.checkText,!ok&&{color:C.danger,fontWeight:'600'}]}>{text}</Text></View>;}
 export function Note({text}:{text:string}){return <Text style={k.note}>{text}</Text>;}
 export function Title({title,note}:{title:string;note?:string}){return <View style={k.titleBox}><Text accessibilityRole="header" style={k.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;}
 export function Empty({text}:{text:string}){return <Text style={k.empty}>{text}</Text>;}

@@ -25,8 +25,13 @@ export function cleaningFits(gap:CleaningGap,start:number,wanted:number){
  if(!gap.before)return wanted;const room=Math.floor((gap.before-start)/1800)*30;return room>=30?Math.min(wanted,room):wanted;
 }
 const hhmm=(t:number)=>{const d=new Date((t+18000)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
-/** The refusal of a cleaning over a stay: which stay and what is free (Kazakhstan time). */
+const MONTHS=['янв.','февр.','мар.','апр.','мая','июн.','июл.','авг.','сент.','окт.','нояб.','дек.'];
+const dayOf=(t:number)=>Math.floor((t+18000)/86400);
+const dated=(t:number)=>{const d=new Date((t+18000)*1000);return d.getUTCDate()+' '+MONTHS[d.getUTCMonth()]+' '+hhmm(t);};
+/** The refusal of a cleaning over a stay: which stay and what is free (Kazakhstan time). A stay over midnight, or on
+ * another day than the cleaning, is said with its dates: «14:00–13:30» read as a broken time (Q-397). */
 export function gapError(stayStart:number,stayEnd:number,start:number){
- const busy=hhmm(stayStart)+'–'+hhmm(stayEnd);
- return stayStart>start?'Время занято бронью '+busy+'. Свободно до '+hhmm(stayStart)+'.':'Время занято бронью '+busy+'. Свободно с '+hhmm(stayEnd)+'.';
+ const same=dayOf(stayStart)===dayOf(stayEnd)&&dayOf(stayStart)===dayOf(start),at=same?hhmm:dated;
+ const busy=same?hhmm(stayStart)+'–'+hhmm(stayEnd):dated(stayStart)+' – '+dated(stayEnd);
+ return stayStart>start?'Время занято бронью '+busy+'. Свободно до '+at(stayStart)+'.':'Время занято бронью '+busy+'. Свободно с '+at(stayEnd)+'.';
 }

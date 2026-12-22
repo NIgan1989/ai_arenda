@@ -128,10 +128,17 @@ export const reviewSummary=(x:Row)=>{const checks:Row[]=x.ai_checks||[],bad=chec
  const low=(c:Row)=>String(c.note||'').replace(/^([А-ЯЁA-Z])(?=[а-яёa-z])/,ch=>ch.toLowerCase());
  return x.ai_verdict==='escalate'?t('ИИ сомневается: {v}',{v:bad.map(low).join('; ')}):x.ai_verdict==='fix'?t('Не хватает: {v}',{v:fix.map(low).join('; ')}):x.ai_verdict==='approve'?t('ИИ: все правила пройдены'):t('ИИ ещё не проверял');};
 
+// «Проверки» says every kind that waits, not only ID cards (Q-080): «Ждут: 2 заявки, 1 удостоверение».
+const counted=(v:number,ru:readonly [string,string,string],en:readonly [string,string],kk:string)=>v+' '+plural(v,ru,en,kk);
+export function waitingNote(c:Row){
+ const reviews=Number(c.reviews)||0,ids=Number(c.ids)||0;
+ if(!reviews&&!ids)return t('Жильё, документы, удостоверения, исполнители');
+ return t('Ждут: {v}',{v:[reviews?counted(reviews,['заявка','заявки','заявок'],['request','requests'],'өтінім'):'',ids?counted(ids,['удостоверение','удостоверения','удостоверений'],['ID card','ID cards'],'куәлік'):''].filter(Boolean).join(', ')});
+}
 function WorkGroup({go}:{go:Go}){
  const w=useAdmin('waiting');const c=w.data?.waiting||{};
  return <View><Group>
-  <Line icon="shield" title={t('Проверки')} note={c.ids?t('Удостоверений ждут: {n}',{n:c.ids}):t('Жильё, документы, удостоверения, исполнители')} count={(Number(c.reviews)||0)+(Number(c.ids)||0)} onPress={()=>go({id:'reviews',title:'Проверки',param:c.ids&&!c.reviews?{tab:'ids'}:undefined})}/>
+  <Line icon="shield" title={t('Проверки')} note={waitingNote(c)} count={(Number(c.reviews)||0)+(Number(c.ids)||0)} onPress={()=>go({id:'reviews',title:'Проверки',param:c.ids&&!c.reviews?{tab:'ids'}:undefined})}/>
   <Line icon="messages" title={t('Обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} count={c.issues} onPress={()=>go({id:'issues',title:'Обращения'})}/>
   <Line icon="flag" title={t('Жалобы')} note={t('Явное ИИ скрывает сам, остальное решаете вы')} count={c.reports} onPress={()=>go({id:'reports',title:'Жалобы'})}/>
  </Group><Said error={w.error}/></View>;

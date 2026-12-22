@@ -131,7 +131,7 @@ export function Review({review:r,back}:{review:Row}&Nav){
     while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
   {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
-  {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok text={reviewSummary(r)}/>}
+  {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok wait={!r.ai_verdict} text={reviewSummary(r)}/>}
   {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error} compact/></View>}
   <Group>
    {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}

@@ -1003,6 +1003,8 @@ export const OWNER:Words={
  'Отчёт с фото и временем хранится в сервисе. Если что-то испортят, есть чем доказать.':['Фотосы мен уақыты бар есеп сервисте сақталады. Бірдеңе бүлінсе, дәлел бар.','The report with photos and times is kept in the service. If something gets damaged, there is proof.'],
  'оплата получена':['төлем алынды','payment received'],
  'владелец отметил оплату':['тапсырыс беруші төлемді белгіледі','the customer marked the payment'],
+ 'вы отметили оплату':['сіз төлемді белгіледіңіз','you marked the payment'],
+ 'вы платите напрямую после приёмки':['қабылдағаннан кейін тікелей төлейсіз','you pay directly after acceptance'],
  'владелец платит напрямую после приёмки':['тапсырыс беруші қабылдағаннан кейін тікелей төлейді','the customer pays directly after acceptance'],
  'Ожидаем заселения':['Қоныстануды күтудеміз','Waiting for check-in'],
  'До выезда':['Шығуға дейін','Until check-out'],
