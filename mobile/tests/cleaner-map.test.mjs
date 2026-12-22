@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadPure} from './helpers/pure.mjs';
 
-const {dayRoute, progress, cleanerPin, routeLines, routeSummary} = await loadPure('mobile/src/cleaner-map.ts', 'mobile/src/owner-map.ts', 'lib/stay-words.ts');
+const {dayRoute, progress, cleanerPin, routeLines, routeSummary, shownJobs} = await loadPure('mobile/src/cleaner-map.ts', 'mobile/src/owner-map.ts', 'lib/stay-words.ts');
 const {lineOrigin} = await loadPure('mobile/src/map-motion.ts');
 
 // 2026-11-13 10:00 in Kazakhstan (UTC+5).
@@ -96,4 +96,17 @@ test('days and distances are said shortly', () => {
   assert.equal(pick.kmLabel(420), '400 м');
   assert.equal(pick.kmLabel(1240), '1,2 км');
   assert.equal(pick.kmLabel(14200), '14 км');
+});
+
+test('«Показать ещё» never hides a job of today (Q-644)', () => {
+  const later = Array.from({length: 14}, (_, i) => job('l' + i, 'open', at(12, 0, 1 + (i % 3)), at(14, 0, 1 + (i % 3))));
+  const today = Array.from({length: 9}, (_, i) => job('t' + i, 'open', at(11 + i), at(12 + i)));
+  const sorted = [...later.slice(0, 6), ...today, ...later.slice(6)];
+  const {shown, hidden} = shownJobs(sorted, now, 12);
+  for (const j of today) assert.ok(shown.includes(j), j.id);
+  assert.equal(shown.length, 12);
+  assert.equal(hidden, 11);
+  assert.deepEqual(shown.map(j => j.id), sorted.filter(j => shown.includes(j)).map(j => j.id));
+  const all = shownJobs(sorted, now, 40);
+  assert.equal(all.hidden, 0);
 });

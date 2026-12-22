@@ -85,7 +85,7 @@ export function StayHandover({bookingId,kind,cleanerPhotos,cleanerDamage,cleaner
 // After the stay both sides see the photos of both moments: how the guest found the home and what the owner noted.
 export function StayEvidence({bookingId,kind,role,checkin,handover}:{bookingId:string;kind?:string;role:'guest'|'owner';checkin:boolean;handover:boolean}){
  return <View style={{gap:8}}>
-  {checkin&&<><Text style={s.meta}>{stayWords(kind)===stayWords()?t('Гость при заселении'):t('Гость в начале')}</Text><StayPhotos bookingId={bookingId} phase="checkin" role={role} readOnly/></>}
+  {checkin&&<><Text style={s.meta}>{role==='guest'?(stayWords(kind)===stayWords()?t('Ваши фото при заселении'):t('Ваши фото в начале')):stayWords(kind)===stayWords()?t('Гость при заселении'):t('Гость в начале')}</Text><StayPhotos bookingId={bookingId} phase="checkin" role={role} readOnly/></>}
   {handover&&<><Text style={s.meta}>{t('Владелец {afterLeave}',{afterLeave:stayWords(kind).afterLeave})}</Text><StayPhotos bookingId={bookingId} phase="handover" role={role} readOnly/></>}
  </View>;
 }
