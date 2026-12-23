@@ -15,6 +15,8 @@ function fixture(){
 }
 test('normalizes phone numbers and rejects malformed input',()=>{
  assert.equal(normalizePhone('8 (777) 123-45-67'),'+77771234567');assert.equal(normalizePhone('+7 777 123 45 67'),'+77771234567');
+ // A Kazakh number typed without the country code is the same account, not a ten-digit foreign number (2026-12-23).
+ assert.equal(normalizePhone('701 555 44 33'),'+77015554433');assert.equal(normalizePhone('+1 212 555 0100'),'+12125550100');
  for(const value of ['abc+77771234567','123','+00000000000'])assert.throws(()=>normalizePhone(value));
 });
 

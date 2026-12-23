@@ -263,10 +263,15 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
   const go=(next:string)=>{setError('');setPassword('');setRecovery('');setCodeSent('');setMode(next);};
   const askCode=async()=>{if(sending)return;setError('');setSending(true);try{const r=await request('/auth/reset-request',{phone});setRecovery('');setCodeSent(String(r.message||t('Код отправлен.')));}catch(e){setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):(e as Error).message);}finally{setSending(false);}};
   const forgot=mode==='forgot',waiting=forgot&&!codeSent,locked=busy||sending;
+  // Registration fix 2026-12-23: the button stood grey until the box was ticked and said nothing, and a short password
+  // came back from the server only after sending. Each gap is named here, before the request.
+  const registerGap=()=>name.trim().length<2?t('Укажите имя: не короче 2 букв.'):localDigits(phone).length!==10?t('Введите номер полностью: 10 цифр после +7.'):password.length<10?t('Пароль должен содержать от 10 до 128 символов.'):!accepted?t('Отметьте согласие с соглашением, чтобы создать аккаунт.'):'';
   // Sign-in as in the concept: one question on the screen. First the number in a large field, then the password.
   const [step,setStep]=useState<'phone'|'password'>('phone'),digits=phone.replace(/\D/g,''),numberReady=digits.length>=10;
   const toPassword=()=>{if(!numberReady||locked)return;setError('');setStep('password');};
-  const login=()=>{setError('');onSubmit('login',phone,password).then(()=>setPassword('')).catch(e=>setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):e.message));};
+  // A wrong password (401) may be a number with no account yet: then the way to create one stands right under the error.
+  const [noMatch,setNoMatch]=useState(false);
+  const login=()=>{setError('');setNoMatch(false);onSubmit('login',phone,password).then(()=>setPassword('')).catch(e=>{setNoMatch((e as {status?:number})?.status===401);setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):e.message);});};
   // Face ID or a fingerprint instead of the number and the password (src/PasskeyOffer.tsx): the phone offers its key.
   const keys=passkeyAvailable(),words=passkeyWords();
   const withKey=()=>{if(locked)return;setError('');onSubmit('passkey','','').catch(e=>setError(passkeyError(e)||''));};
@@ -278,6 +283,9 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
       <View style={au.phoneRow}><Text style={au.code}>🇰🇿 +7</Text><TextInput accessibilityLabel={t('Номер телефона')} style={au.phone} placeholder="700 123 45 67" placeholderTextColor={C.lineStrong} value={localPhone(phone)} onChangeText={v=>{const d=localDigits(v);setPhone(d?'+7'+d:'');}} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} editable={!locked} returnKeyType="next" onSubmitEditing={toPassword}/></View>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       <Button dark title={t('Продолжить')} disabled={locked||!numberReady} onPress={toPassword}/>
+      {/* Registration fix 2026-12-23: a new person was sent to the password of an account they do not have, and the way to
+          create one was a link under it, often under the keyboard. Now it stands right under the number. */}
+      <Pressable accessibilityRole="button" disabled={locked} onPress={()=>go('register')} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>
       {keys&&<View style={au.or}><View style={au.orLine}/><Text style={au.orText}>{t('или')}</Text><View style={au.orLine}/></View>}
       {keys&&<Pressable accessibilityRole="button" disabled={locked} onPress={withKey} style={({pressed})=>[au.key,(pressed||locked)&&{opacity:.6}]}><Image source={words.icon} style={au.keyIcon}/><Text style={au.keyText}>{words.sign}</Text></Pressable>}
     </>:<>
@@ -287,10 +295,11 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       {/* A new person types a number and any password: the error alone does not say an account is needed (Q-034). */}
       <Button title={t('Войти')} disabled={locked||!password} onPress={login}/>
+      {noMatch&&<Button secondary title={t('Нет аккаунта? Создать с этим номером')} disabled={locked} onPress={()=>{setNoMatch(false);setStep('phone');go('register');}}/>}
       <Pressable accessibilityRole="button" disabled={locked} onPress={()=>go('forgot')} style={au.link}><Text style={au.linkText}>{t('Забыли пароль?')}</Text></Pressable>
       {/* D-034 (Дулат 2026-12-21): one way in. The number goes on to the password; a new person creates the account from
           here with the same number. The server still never says which numbers have an account (lib/native-auth.ts). */}
-      <Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>
+      {!noMatch&&<Pressable accessibilityRole="button" disabled={locked} onPress={()=>{setStep('phone');go('register');}} style={au.link}><Text style={au.linkText}>{t('Впервые здесь? Создать аккаунт')}</Text></Pressable>}
     </>}
   </View>;
   const title=mode==='register'?t('Регистрация'):forgot?t('Новый пароль'):t('С возвращением');
@@ -300,13 +309,14 @@ function Auth({onSubmit,busy,titled=true,onMode}:{titled?:boolean;onMode?:(mode:
     {(titled||(mode!=='login'&&mode!=='register'))&&<Text style={plain?au.ask:s.cardTitle}>{title}</Text>}
     <Text style={s.meta}>{forgot?(codeSent||t('Укажите номер, на который зарегистрирован аккаунт. Мы пришлём код для смены пароля.')):mode==='register'?t('Заполните имя, город, номер и пароль.'):t('Номер телефона и пароль те же, что на сайте. Брони и чаты общие.')}</Text>
     {mode==='register'&&<><Text style={s.fieldLabel}>{t('Имя')}</Text><TextInput accessibilityLabel={t('Имя')} style={s.field} value={name} onChangeText={setName} maxLength={100} editable={!locked}/>{locked?<><Text style={s.fieldLabel}>{t('Город')}</Text><TextInput accessibilityLabel={t('Город')} style={s.field} value={city} maxLength={80} editable={false}/></>:<AddressField kind="city" label={t('Город')} value={city} onChange={setCity} max={80} placeholder={t('Например, Алматы')} labelStyle={[s.fieldLabel,{fontWeight:'400'}]} inputStyle={s.field}/>}</>}
-    <Text style={s.fieldLabel}>{t('Номер телефона')}</Text><TextInput accessibilityLabel={t('Номер телефона')} style={field} placeholder="+7 777 123 45 67" placeholderTextColor={C.muted} value={phone} onChangeText={v=>{setPhone(v);if(codeSent)setCodeSent('');}} keyboardType="phone-pad" autoComplete="tel" maxLength={30} editable={!locked}/>
+    {/* The same «+7» field as at sign-in: «701 555 44 33» typed without the code was sent as a ten-digit foreign number. */}
+    <Text style={s.fieldLabel}>{t('Номер телефона')}</Text><View style={au.phoneRow}><Text style={au.code}>🇰🇿 +7</Text><TextInput accessibilityLabel={t('Номер телефона')} style={au.phone} placeholder="700 123 45 67" placeholderTextColor={C.lineStrong} value={localPhone(phone)} onChangeText={v=>{const d=localDigits(v);setPhone(d?'+7'+d:'');if(codeSent)setCodeSent('');}} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} editable={!locked}/></View>
     {forgot&&!!codeSent&&<><Text style={s.fieldLabel}>{t('Код из сообщения')}</Text><TextInput accessibilityLabel={t('Код из сообщения')} style={field} placeholder={t('6 цифр')} placeholderTextColor={C.muted} value={recovery} onChangeText={v=>setRecovery(v.replace(/\D/g,'').slice(0,6))} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} editable={!locked}/></>}
-    {!waiting&&<><Text style={s.fieldLabel}>{forgot?t('Новый пароль'):t('Пароль')}</Text><TextInput accessibilityLabel={t('Пароль')} style={field} placeholder={t('От 10 символов')} placeholderTextColor={C.muted} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode==='login'?'current-password':'new-password'} maxLength={128} editable={!locked}/></>}
+    {!waiting&&<><Text style={s.fieldLabel}>{forgot?t('Новый пароль'):t('Пароль')}</Text><TextInput accessibilityLabel={t('Пароль')} style={field} placeholder={t('От 10 символов')} placeholderTextColor={C.muted} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode==='login'?'current-password':'new-password'} maxLength={128} editable={!locked}/>{mode==='register'&&<Text style={s.meta}>{password.length>0&&password.length<10?t('Ещё {n} симв.: пароль не короче 10 символов',{n:10-password.length}):t('Не короче 10 символов')}</Text>}</>}
     {mode==='register'&&<View style={{flexDirection:'row',alignItems:'flex-start',gap:12,marginTop:12}}><Pressable accessibilityRole="checkbox" accessibilityLabel={t('Принимаю соглашение и даю согласие на обработку данных')} accessibilityState={{checked:accepted,disabled:locked}} disabled={locked} onPress={()=>setAccepted(v=>!v)} hitSlop={10} style={[s.checkBox,accepted&&s.checkBoxOn]}>{accepted&&<Text style={s.checkTick}>✓</Text>}</Pressable><Text style={[s.meta,{flex:1}]} onPress={locked?undefined:()=>setAccepted(v=>!v)}>{tParts(tr('Принимаю {terms} и даю {consent}')).map((part,i)=>typeof part==='string'?part:part.slot==='terms'?<Text key={i} accessibilityRole="link" style={s.inlineLink} onPress={()=>legal('/terms')}>{t('Пользовательское соглашение')}</Text>:<Text key={i} accessibilityRole="link" style={s.inlineLink} onPress={()=>legal('/privacy/consent')}>{t('согласие на обработку персональных данных')}</Text>)}{lang()!=='ru'&&t(' (документы на русском языке)')}</Text></View>}
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {waiting?<Button title={sending?t('Отправляем…'):t('Получить код')} disabled={locked||!phone.trim()} onPress={askCode}/>
-    :<Button title={mode==='register'?t('Создать аккаунт'):forgot?t('Сменить пароль и войти'):t('Войти')} disabled={locked||mode==='register'&&!accepted||forgot&&recovery.length!==6} onPress={()=>{setError('');onSubmit(forgot?'reset':mode,phone,password,name,city,recovery).then(()=>setPassword('')).catch(e=>setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):e.message));}}/>}
+    :<Button title={mode==='register'?t('Создать аккаунт'):forgot?t('Сменить пароль и войти'):t('Войти')} disabled={locked||forgot&&recovery.length!==6} onPress={()=>{setError('');const missing=mode==='register'?registerGap():'';if(missing){setError(missing);return;}onSubmit(forgot?'reset':mode,phone,password,name,city,recovery).then(()=>setPassword('')).catch(e=>setError(isOffline(e)?t('Нет связи. Проверьте интернет и повторите.'):e.message));}}/>}
     {forgot&&!!codeSent&&link(sending?t('Отправляем…'):t('Прислать код ещё раз'),askCode)}
     {mode==='login'&&<Button secondary title={t('Забыли пароль?')} disabled={locked} onPress={()=>go('forgot')}/>}
     {mode==='login'||mode==='register'?<Button secondary title={mode==='register'?t('Уже есть аккаунт'):t('Создать новый аккаунт')} disabled={locked} onPress={()=>go(mode==='register'?'login':'register')}/>
