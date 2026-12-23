@@ -31,7 +31,7 @@ const clean=(r:Row)=>r.ai_verdict==='approve'&&!Number(r.rights_waiting)&&!Strin
 export function Reviews({go,start}:Nav&{start?:string}){
  // Board D-030 (2026-12-21): one strip «Ждут вас / Ждут участника / Решено» and a «Показывать тестовые» switch instead of
  // five tabs over the edge; places and IDs in their own groups of «Ждут вас», an empty group says «Нет ожидающих».
- const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity'),[newest,setNewest]=useState(false);
+ const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity'),[newest,setNewest]=useState(false),[picked,setPicked]=useState<string[]>([]),[rejectMany,setRejectMany]=useState(false),[batchError,setBatchError]=useState('');
  if(!d.data)return <Loading error={d.error}/>;
  const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=(d.data.decided||d.data.aiDecided||[]).filter((r:Row)=>showTest||!Number(r.synthetic));
  // Q-622: turned down with a remark and not sent again yet: the participant is fixing it, so it waits for them too.
@@ -42,7 +42,19 @@ export function Reviews({go,start}:Nav&{start?:string}){
  const order=(list:Row[])=>[...list].sort((x,y)=>((Number(x.created_at)||0)-(Number(y.created_at)||0))*(newest?-1:1));
  const places=order(yours.filter((r:Row)=>r.role==='owner')),people=order(yours.filter((r:Row)=>r.role!=='owner'));
  // D-048: a place line is its cover, «город · адрес · цена» and, in amber, «ждёт 12 мин · что сказал ИИ».
- const line=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} thumb={r.role==='owner'&&r.property_id?{propertyId:r.property_id,photoId:r.cover||undefined}:undefined} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={r.role==='owner'?[r.city,r.address,r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('исполнитель')} note2={[waited(r.created_at),mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ const row=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} thumb={r.role==='owner'&&r.property_id?{propertyId:r.property_id,photoId:r.cover||undefined}:undefined} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={r.role==='owner'?[r.city,r.address,r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('исполнитель')} note2={[waited(r.created_at),mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ // D-048: a circle picks a place for the batch below («Отклонить» with one remark, «Открыть выбранное (N)» one by one).
+ const pick=(id:string)=>setPicked(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
+ const line=(r:Row)=>r.role!=='owner'||tab!=='yours'||Number(r.synthetic)?row(r):<View key={r.id+':'+r.version} style={w.pickRow}>
+  <Pressable accessibilityRole="checkbox" accessibilityState={{checked:picked.includes(r.id)}} accessibilityLabel={t('Выбрать: {v}',{v:r.title||t('Без названия')})} onPress={()=>pick(r.id)} hitSlop={8} style={w.pickHit}><View style={[w.ring,picked.includes(r.id)&&w.ringOn]}>{picked.includes(r.id)&&<Text style={w.tick}>✓</Text>}</View></Pressable>
+  <View style={{flex:1,minWidth:0}}>{row(r)}</View></View>;
+ const chosen=places.filter(r=>picked.includes(r.id));
+ const openChosen=()=>{if(!chosen.length)return;setPicked([]);go({id:'review',title:'Проверка',param:{...chosen[0],queue:chosen.slice(1)}});};
+ // Codex PR #405: a failed rejection keeps its circle, and the administrator sees how many did not go through.
+ const rejectChosen=async(text:string)=>{const failed:string[]=[];setBatchError('');
+  for(const r of chosen)if(!await d.save('reviews/decide',{id:r.id,status:'rejected',expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:text},false))failed.push(r.id);
+  setRejectMany(false);setPicked(failed);await d.load();
+  if(failed.length)setBatchError(t('Не отклонены: {n} из {all}. Они остались выбраны — откройте их по одной.',{n:failed.length,all:chosen.length}));};
  const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Удостоверение · фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
  const none=<Line title={t('Нет ожидающих')}/>;
@@ -62,6 +74,10 @@ export function Reviews({go,start}:Nav&{start?:string}){
    {(test.length+testIds.length)>0&&<Group title={t('Тестовые')}><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить всех тестовых')} disabled={d.busy} onConfirm={()=>void bulk('test')}/></View></Group>}
    <Group space>{test.length?test.map(line):<Line title={t('Тестовых заявок нет')}/>}{testIds.map(idLine)}</Group></>}
+  {tab==='yours'&&chosen.length>0&&<View style={w.batch}><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejectMany(true)} style={({pressed})=>[w.batchLight,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchLightText}>{t('Отклонить')}</Text></Pressable>
+   <Pressable accessibilityRole="button" disabled={d.busy} onPress={openChosen} style={({pressed})=>[w.batchDark,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchDarkText}>{t('Открыть выбранное ({n})',{n:chosen.length})}</Text></Pressable></View>}
+  {!!batchError&&<Text accessibilityRole="alert" style={[a.note,{color:C.danger,marginTop:8}]}>{batchError}</Text>}
+  <TextSheet visible={rejectMany} title={t('Замечание владельцам · {n}',{n:chosen.length})} note={t('Каждый владелец получит его пушем и исправит объект.')} placeholder={t('Например: добавьте фото санузла и кухни.')} button={t('Отклонить {n}',{n:chosen.length})} busy={d.busy} onClose={()=>setRejectMany(false)} onSubmit={text=>void rejectChosen(text)}/>
   <Group space><Line icon="zap" title={t('Кто проверяет')} value={t(modeName[mode])} note={t(modeNote[mode])} onPress={()=>go({id:'policy',title:'Правила допуска'})}/></Group>
   <Said error={d.error} note={d.note}/>
  </View>;
@@ -122,7 +138,7 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 // is not counted and sent a second time.
 const SAME:Record<string,RegExp>={description:/описан|сипаттам|description/i,photos:/фото|photo/i,map:/карт|map/i};
 export const coveredBy=(c:Row,missing:string[])=>!!SAME[String(c.key)]&&missing.some(m=>SAME[String(c.key)].test(m));
-export function Review({review:r,back}:{review:Row}&Nav){
+export function Review({review:r,back,go}:{review:Row}&Nav){
  const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),[recipient,setRecipient]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
@@ -151,7 +167,7 @@ export function Review({review:r,back}:{review:Row}&Nav){
   </Group>
   {/* Q-650: the administrator confirms only the checks made here: the ID when it was opened, Kaspi when there is a recipient. */}
   <Note text={!idSeen?.length?t('Проводя, вы подтверждаете: сведения, фото и описание проверены.'):recipient?t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в удостоверении совпадает с профилем и получателем Kaspi.'):t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в удостоверении совпадает с профилем.')}/>
-  {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/><Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>
+  {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/>{/* D-048: the next of the picked places. */}{(r.queue||[]).length>0&&<Link title={t('Следующая выбранная · ещё {n}',{n:r.queue.length})} onPress={()=>{const [next,...rest]=r.queue;back();go({id:'review',title:'Проверка',param:{...next,queue:rest}});}}/>}<Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>
    :remarks.length&&!anyway?<Bottom><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejecting(true)} style={({pressed})=>[rv.dark,(pressed||d.busy)&&{opacity:.6}]}><Text style={rv.darkText}>{t(remarks.length===1?'Вернуть владельцу · 1 замечание':remarks.length<5?'Вернуть владельцу · {n} замечания':'Вернуть владельцу · {n} замечаний',{n:remarks.length})}</Text></Pressable><Link title={t('Одобрить без исправлений')} onPress={()=>setAnyway(true)}/></Bottom>
    :<Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={rightsOnly?t('Отклонить документ с замечанием'):t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/></Bottom>}
   <TextSheet visible={rejecting} title={t('Замечание участнику')} note={rightsOnly?t('Владелец получит его пушем, фото документа удалятся, жильё останется на карте без отметки «проверено».'):t('Участник получит его пушем и в уведомлениях.')} initial={remarks.join('. ')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejecting(false)} onSubmit={v=>{setRejecting(false);void decide('rejected',v);}}/>
@@ -262,6 +278,10 @@ function Objection({o,back}:{o:Row;back:()=>void}){
 }
 
 const w=StyleSheet.create({
+ pickRow:{flexDirection:'row',alignItems:'center',gap:8},pickHit:{minHeight:44,minWidth:32,alignItems:'center',justifyContent:'center'},
+ ring:{width:24,height:24,borderRadius:12,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},ringOn:{backgroundColor:C.ink,borderColor:C.ink},tick:{color:C.surface,fontSize:12,lineHeight:16,fontWeight:'700'},
+ batch:{flexDirection:'row',gap:8,marginTop:16},batchLight:{minHeight:48,paddingHorizontal:20,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},batchLightText:{...type.label,color:C.ink,fontWeight:'600'},
+ batchDark:{flex:1,minHeight:48,borderRadius:T.radius.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},batchDarkText:{...type.label,color:C.onAccent,fontWeight:'600'},
  sortRow:{flexDirection:'row',alignItems:'center',gap:12},sort:{minHeight:44,justifyContent:'center'},
  docs:{paddingHorizontal:16,paddingBottom:12,gap:8},photos:{flexDirection:'row',flexWrap:'wrap',gap:12},photo:{width:140,height:100,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},
  one:{width:'100%',gap:4},swipe:{paddingHorizontal:12,paddingBottom:12},label:{...type.label,color:C.ink,fontWeight:'600'},big:{width:'100%',height:420,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},

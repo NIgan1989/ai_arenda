@@ -35,7 +35,8 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'money':return <MoneyGroup {...props}/>;
   case 'settings':return <SettingsGroup {...props}/>;
   case 'reviews':return <Reviews {...props} start={p.tab}/>;
-  case 'review':return <Review review={p} {...props}/>;
+  // A key per review (Codex PR #405): «Следующая выбранная» opens a fresh page, not the decided one with its state.
+  case 'review':return <Review key={String(p.id||p.user_id||'')} review={p} {...props}/>;
   case 'issues':return <Issues {...props}/>;
   case 'issue':return <Issue ticket={p} {...props}/>;
   case 'reports':return <Reports {...props} start={p.tab}/>;
