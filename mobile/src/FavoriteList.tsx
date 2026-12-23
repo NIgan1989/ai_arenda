@@ -2,9 +2,10 @@ import {t} from '../../lib/i18n';
 import React from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {classLabel} from '../../lib/stay-class';
+import {placeWords} from '../../lib/place-words';
 import {Photo} from './ListingMedia';
 import {Heart} from './Favorites';
-import {money,type Row} from './model';
+import type {Row} from './model';
 import {C,type} from './styles';
 import {T} from './tokens';
 
@@ -18,14 +19,15 @@ export function FavoriteList({properties,onOpen,onHeart,onMap}:{properties:Row[]
    const rated=Number(p.rating?.count)>0?'★ '+String(Number(p.rating.average).toFixed(1)).replace('.',','):'';
    const facts=[rated,classLabel(p.stay_class),p.district].filter(Boolean).join(' · ');
    const ready=p.display_status?.tone==='good';
-   const price=typeof p.price==='number'&&p.price>0?money(p.price):'';
+   // The place's own price and unit (an hour, a guest, a service), as on its page (lib/place-words.ts), never a day for all.
+   const w=placeWords(p),price=Number(p.price)>0||w.price.startsWith(t('от'))?w.price:'',unit=String(w.priceNote||'').split(' · ')[0].toLocaleLowerCase('ru');
    return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={[p.title,facts,price].filter(Boolean).join(', ')} onPress={()=>onOpen(p)} style={({pressed})=>[f.row,i>0&&f.line,pressed&&f.dim]}>
     <View style={f.thumb}><Photo id={p.photos?.[0]} alt={t('{title}, фото',{title:String(p.title||'')})} fill/><View style={f.heart}><Heart on title={String(p.title||'')} onPress={()=>onHeart(p)}/></View></View>
     <View style={f.text}>
      <Text numberOfLines={2} style={f.title}>{p.title}</Text>
      {!!facts&&<Text numberOfLines={1} style={f.meta}>{facts}</Text>}
      {!!p.display_status?.label&&<Text numberOfLines={1} style={[f.meta,ready&&f.ready]}>{ready?'✓ ':''}{String(p.display_status.label)}</Text>}
-     {!!price&&<Text style={f.price}>{price}<Text style={f.meta}> {t('за сутки')}</Text></Text>}
+     {!!price&&<Text style={f.price}>{price}{!!unit&&<Text style={f.meta}> {unit}</Text>}</Text>}
     </View>
    </Pressable>;
   })}

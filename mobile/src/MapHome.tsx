@@ -116,12 +116,14 @@ const searchOf=(accountId:string)=>{let kept=guestSearches.get(accountId);const 
  if(!kept&&visitor&&Date.now()-visitor.foundAt<SEARCH_KEEP){kept=visitor;guestSearches.set(accountId,visitor);guestSearches.delete('');}return kept;};
 // Q-696: «Подобрать другое жильё» after an expired request, a refusal or the owner's cancel keeps the stay of that
 // booking (hours or days, the start, guests) as the search, and leaves its home out of the list until its end.
-const avoided=new Map<string,{id:string;until:number}>();
+const avoided=new Map<string,{id:string;until:number}>(),rebooked=new Set<(accountId:string)=>void>();
 export function rebookSearch(accountId:string,b:Row){
  const at=(s:number)=>new Date((s+18000)*1000).toISOString().slice(0,16),hourly=(b.terms?.billing_mode||b.billing_mode)==='hourly';
  const draft:GuestDraft={...newDraft(String(b.city||'')),mode:hourly?'hourly':'daily',start:at(Number(b.start)),end:at(Number(b.end)),guests:Number(b.guests)||1};
  if(!draft.city)return;
  guestSearches.set(accountId,{draft,preview:null,foundAt:Date.now()});avoided.set(accountId,{id:String(b.property_id),until:Number(b.end)});
+ // The map stays mounted under other pages: the open guest panel takes the new search now (Codex, PR #400).
+ for(const on of rebooked)on(accountId);
 }
 const short=(amount:unknown)=>typeof amount==='number'&&amount>0?pinPrice(amount):tr('Жильё');
 // «На ночь» books the tariff the search priced the home by: the owner's nightly price, or started days.
@@ -205,6 +207,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
  const kept=useRef(aimed?undefined:searchOf(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
  const [draft,setDraft]=useState<GuestDraft>(()=>kept?.draft||newDraft(city));
+ useEffect(()=>{const on=(id:string)=>{const next=id===accountId?guestSearches.get(id):undefined;if(next){setDraft(next.draft);setPreview(null);}};rebooked.add(on);return()=>{rebooked.delete(on);};},[accountId]);
  // hint.ask: text the request rules could not read; the guest can still send it to the AI administrator.
  const [asked,setAsked]=useState(''),[lastAsk,setLastAsk]=useState(''),[hint,setHint]=useState<{text:string;ask?:string;error?:boolean}|null>(null),[refine,setRefine]=useState<Section|'all'|''>('');
  const [preview,setPreview]=useState<Row|null>(recent?kept!.preview:null),[requestId,setRequestId]=useState(()=>liveRequests.get(accountId)||''),[live,setLive]=useState<Row|null>(null);
