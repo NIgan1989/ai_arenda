@@ -143,7 +143,7 @@ export async function bayMark(s:RentalService,body:Row){
    await q(s.db,'UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=? AND checkout_reported_at IS NULL AND actual_checkout IS NULL',at,booking.id).run();
    // Paid on site after the service (Q-155): the box is freed and the booking closed at once; an unpaid one keeps
    // «оплата получена» in the row of the box, and the guest hears «оплатите на месте», not «ждём перевод».
-   const unpaid=booking.actual_checkin?await one(s.db,"SELECT guest_id,amount FROM bookings WHERE id=? AND payment_status<>'owner_verified'",booking.id):null;
+   const unpaid=booking.actual_checkin?await one(s.db,"SELECT b.guest_id,b.amount-COALESCE(t.paid_amount,0) amount FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=? AND b.payment_status<>'owner_verified' AND b.amount>COALESCE(t.paid_amount,0)",booking.id):null;
    if(booking.actual_checkin)await closeBay(owner,booking.id,bay);
    if(unpaid){await tell(s.db,String(unpaid.guest_id),'«'+c.p.title+'»: услуга закончена. Оплатите '+tenge(Number(unpaid.amount))+' на месте сотруднику.','bays:pay-on-site:'+booking.id,at).run();message+=' Получите оплату и проведите «оплата получена».';}
   }
