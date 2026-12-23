@@ -31,7 +31,7 @@ const clean=(r:Row)=>r.ai_verdict==='approve'&&!Number(r.rights_waiting)&&!Strin
 export function Reviews({go,start}:Nav&{start?:string}){
  // Board D-030 (2026-12-21): one strip «Ждут вас / Ждут участника / Решено» and a «Показывать тестовые» switch instead of
  // five tabs over the edge; places and IDs in their own groups of «Ждут вас», an empty group says «Нет ожидающих».
- const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity'),[newest,setNewest]=useState(false),[picked,setPicked]=useState<string[]>([]),[rejectMany,setRejectMany]=useState(false);
+ const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity'),[newest,setNewest]=useState(false),[picked,setPicked]=useState<string[]>([]),[rejectMany,setRejectMany]=useState(false),[batchError,setBatchError]=useState('');
  if(!d.data)return <Loading error={d.error}/>;
  const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=(d.data.decided||d.data.aiDecided||[]).filter((r:Row)=>showTest||!Number(r.synthetic));
  // Q-622: turned down with a remark and not sent again yet: the participant is fixing it, so it waits for them too.
@@ -45,12 +45,16 @@ export function Reviews({go,start}:Nav&{start?:string}){
  const row=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} thumb={r.role==='owner'&&r.property_id?{propertyId:r.property_id,photoId:r.cover||undefined}:undefined} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={r.role==='owner'?[r.city,r.address,r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('исполнитель')} note2={[waited(r.created_at),mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
  // D-048: a circle picks a place for the batch below («Отклонить» with one remark, «Открыть выбранное (N)» one by one).
  const pick=(id:string)=>setPicked(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
- const line=(r:Row)=>r.role!=='owner'||tab!=='yours'?row(r):<View key={r.id+':'+r.version} style={w.pickRow}>
+ const line=(r:Row)=>r.role!=='owner'||tab!=='yours'||Number(r.synthetic)?row(r):<View key={r.id+':'+r.version} style={w.pickRow}>
   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:picked.includes(r.id)}} accessibilityLabel={t('Выбрать: {v}',{v:r.title||t('Без названия')})} onPress={()=>pick(r.id)} hitSlop={8} style={w.pickHit}><View style={[w.ring,picked.includes(r.id)&&w.ringOn]}>{picked.includes(r.id)&&<Text style={w.tick}>✓</Text>}</View></Pressable>
   <View style={{flex:1,minWidth:0}}>{row(r)}</View></View>;
  const chosen=places.filter(r=>picked.includes(r.id));
  const openChosen=()=>{if(!chosen.length)return;setPicked([]);go({id:'review',title:'Проверка',param:{...chosen[0],queue:chosen.slice(1)}});};
- const rejectChosen=async(text:string)=>{for(const r of chosen)await d.save('reviews/decide',{id:r.id,status:'rejected',expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:text},false);setRejectMany(false);setPicked([]);void d.load();};
+ // Codex PR #405: a failed rejection keeps its circle, and the administrator sees how many did not go through.
+ const rejectChosen=async(text:string)=>{const failed:string[]=[];setBatchError('');
+  for(const r of chosen)if(!await d.save('reviews/decide',{id:r.id,status:'rejected',expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:text},false))failed.push(r.id);
+  setRejectMany(false);setPicked(failed);await d.load();
+  if(failed.length)setBatchError(t('Не отклонены: {n} из {all}. Они остались выбраны — откройте их по одной.',{n:failed.length,all:chosen.length}));};
  const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={t('Удостоверение · фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
  const none=<Line title={t('Нет ожидающих')}/>;
@@ -72,6 +76,7 @@ export function Reviews({go,start}:Nav&{start?:string}){
    <Group space>{test.length?test.map(line):<Line title={t('Тестовых заявок нет')}/>}{testIds.map(idLine)}</Group></>}
   {tab==='yours'&&chosen.length>0&&<View style={w.batch}><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejectMany(true)} style={({pressed})=>[w.batchLight,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchLightText}>{t('Отклонить')}</Text></Pressable>
    <Pressable accessibilityRole="button" disabled={d.busy} onPress={openChosen} style={({pressed})=>[w.batchDark,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchDarkText}>{t('Открыть выбранное ({n})',{n:chosen.length})}</Text></Pressable></View>}
+  {!!batchError&&<Text accessibilityRole="alert" style={[a.note,{color:C.danger,marginTop:8}]}>{batchError}</Text>}
   <TextSheet visible={rejectMany} title={t('Замечание владельцам · {n}',{n:chosen.length})} note={t('Каждый владелец получит его пушем и исправит объект.')} placeholder={t('Например: добавьте фото санузла и кухни.')} button={t('Отклонить {n}',{n:chosen.length})} busy={d.busy} onClose={()=>setRejectMany(false)} onSubmit={text=>void rejectChosen(text)}/>
   <Group space><Line icon="zap" title={t('Кто проверяет')} value={t(modeName[mode])} note={t(modeNote[mode])} onPress={()=>go({id:'policy',title:'Правила допуска'})}/></Group>
   <Said error={d.error} note={d.note}/>
