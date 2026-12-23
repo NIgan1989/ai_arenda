@@ -90,6 +90,11 @@ export function useFirstIntro(role:Role|null,hold:boolean){
 export function RoleIntroHost(){
  const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null),[film,setFilm]=useState<Role|null>(null),[hidden,setHidden]=useState(covered);
  useEffect(()=>{cover=setHidden;setHidden(covered);return()=>{cover=null;};},[]);
+ // An offer answered with «Позже»/✕ is done: the menu opened during its 3.5 s hint takes it away for good, so it does
+ // not come back in full when the menu closes (Codex, PR #399).
+ const dismissed=useRef(false);
+ useEffect(()=>{dismissed.current=false;},[offered]);
+ useEffect(()=>{if(hidden&&dismissed.current)setOffered(null);},[hidden]);
  useEffect(()=>{
   open=(role,all)=>{opening.forEach(stop=>stop());setOffered(null);setShown({role,all});};
   offer=role=>setOffered(role);
@@ -99,7 +104,7 @@ export function RoleIntroHost(){
  useEffect(()=>{current=shown?.role||film||offered||null;},[shown,film,offered]);
  const watch=(role:Role)=>{void remember(role);if(ROLE_FILMS[role]){opening.forEach(stop=>stop());setFilm(role);}else open?.(role,false);};
  return <>
-  {!!offered&&!shown&&!film&&!hidden&&<IntroOffer key={offered} role={offered} onWatch={()=>watch(offered)} onLater={()=>{void remember(offered);}} onDone={()=>setOffered(null)}/>}
+  {!!offered&&!shown&&!film&&!hidden&&<IntroOffer key={offered} role={offered} onWatch={()=>watch(offered)} onLater={()=>{dismissed.current=true;void remember(offered);}} onDone={()=>setOffered(null)}/>}
   {!!film&&!shown&&<FilmLayer key={film} role={film} onClose={()=>setFilm(null)}/>}
   {!!shown&&<IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>}
  </>;
