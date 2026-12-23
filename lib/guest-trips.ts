@@ -133,6 +133,8 @@ export function guestPin(b: Row, now: number, paymentMode?: string): { label: st
   const day = (at: number) => dateText(at * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
   // Past the end and not out yet (Q-269): not «Вы здесь до 09:35» at 09:40.
   if ((b.terms?.actual_checkin || b.terms?.checkin_reported_at) && !b.terms?.actual_checkout && now >= Number(b.end)) return { label: tr('Время выезда прошло'), tone: 'pending' };
+  // Q-680: «я у двери» with the transfer on the owner's check is not «Вы здесь до …»: the guest is still outside.
+  if (!b.terms?.actual_checkin && b.terms?.checkin_reported_at && b.terms?.payment_reported_at && b.payment_status !== 'owner_verified') return { label: tr('Ждём владельца у двери'), tone: 'pending' };
   if (b.terms?.actual_checkin || b.terms?.checkin_reported_at) return { label: tr('Вы здесь до {v}',{v:(day(b.end) === day(now) ? '' : day(b.end) + ' ') + clock(b.end)}), tone: 'booking' };
   return { label: wordsOf(b).arrive + ' ' + (day(b.start) === day(now) ? '' : day(b.start) + ' ') + clock(b.start), tone: 'booking' };
 }

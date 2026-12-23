@@ -78,6 +78,9 @@ test('the guest\'s own booking on the map says the next thing to do',async()=>{
  // Q-679: «я оплатил» sent, not yet confirmed by the owner: no green «Можно заселяться».
  const reported=guestPin(booking('b',{start:now-hour,payment_status:'unpaid',terms:{paid_amount:20000,payment_reported_at:now-600}}),now,'test');
  assert.deepEqual(reported,{label:'Перевод на проверке',tone:'pending'});
+ // Q-680: «я у двери» with the transfer on the check: still outside, not «Вы здесь до …».
+ const door=guestPin(booking('b',{start:now-hour,end:now+hour,payment_status:'unpaid',terms:{paid_amount:0,payment_reported_at:now-600,checkin_reported_at:now-300}}),now,'test');
+ assert.ok(['Перевод на проверке','Ждём владельца у двери'].includes(door.label)&&door.tone==='pending',door.label);
  assert.match(guestPin(booking('b',{start:now-hour,end:now+hour,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d\d:\d\d$/);
  // Q-112: leaving another day, the pin names the day.
  assert.match(guestPin(booking('b',{start:now-hour,end:now+2*86400,terms:{paid_amount:20000,actual_checkin:now-hour}}),now,'test').label,/^Вы здесь до \d+ \S+ \d\d:\d\d$/);
