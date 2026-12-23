@@ -112,3 +112,17 @@ test('«Оживление»: participants older than keepDays still log in whil
   assert.equal(report.quick,true);
  }finally{globalThis.fetch=was;}
 });
+
+test('«Оживление»: a cleaner answers the cleanings that end first, not the first 8 in the list, and starts an assigned one in its window (Q-706)',async()=>{
+ const was=globalThis.fetch,at=Date.now()/1000;
+ try{
+  // Ten later cleanings first in the list, the urgent reposted one last.
+  const jobs=[...Array(10).keys()].map(n=>({id:'late'+n,status:'open',start:at+86400+n*3600,end:at+90000+n*3600})).concat([{id:'urgent',status:'open',start:at+3600,end:at+9000},{id:'mine',status:'assigned',assigned_to:'c1',start:at+600,end:at+3000}]);
+  const f=fake({jobs});
+  await runAlive({api:'http://svc',seed:'s',db:f.db});
+  const applied=f.calls.filter(c=>c.body?.action==='apply').map(c=>c.path);
+  assert.ok(applied.includes('/api/jobs/urgent'),'the urgent cleaning is answered');
+  assert.equal(new Set(applied).size,8,'no more than 8 new answers a turn');
+  assert.ok(f.calls.some(c=>c.path==='/api/jobs/mine'&&c.body?.action==='start'),'the assigned cleaning starts');
+ }finally{globalThis.fetch=was;}
+});

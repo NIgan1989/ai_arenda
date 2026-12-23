@@ -52,11 +52,13 @@ export function BypassWatch({tint}:{tint?:string}){
 // «Предупредить за обход» right in an issue, a complaint or a participant's card (Q-148): the administrator who just
 // read «требует перевести всю сумму заранее» warns without looking the person up in «Обход сервиса».
 // The server sends the next step (first or second warning); one tap, then the link rests.
-export function WarnBypassLink({userId,render}:{userId:string;render:(p:{title:string;disabled:boolean;onPress:()=>void})=>React.ReactNode}){
+// Q-703: from an issue or a complaint the link names the case (`source`): the server refuses a second warning for it,
+// and the link opens as already used when the case was warned for before.
+export function WarnBypassLink({userId,render,source,warned}:{userId:string;source?:string;warned?:boolean;render:(p:{title:string;disabled:boolean;onPress:()=>void})=>React.ReactNode}){
  const [state,setState]=useState<''|'busy'|'done'>(''),[said,setSaid]=useState(''),[error,setError]=useState('');
  async function warn(){if(state)return;setState('busy');setError('');
-  try{const r=await request('/api/admin/bypass/warn',{userId});setSaid(r?.message||t('Готово.'));setState('done');}
+  try{const r=await request('/api/admin/bypass/warn',source?{userId,source}:{userId});setSaid(r?.message||t('Готово.'));setState('done');}
   catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));setState('');}}
- return <>{render({title:state==='busy'?t('Отправляем…'):state==='done'?t('Предупреждение отправлено'):t('Предупредить за обход'),disabled:!!state,onPress:()=>void warn()})}
+ return <>{render({title:state==='busy'?t('Отправляем…'):state==='done'||warned?t('Предупреждение отправлено'):t('Предупредить за обход'),disabled:!!state||!!warned,onPress:()=>void warn()})}
   {!!said&&<Text style={s.meta}>{said}</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}</>;
 }
