@@ -180,3 +180,32 @@ test('a wash booking does not hold the same time in a home of another kind (Q-16
   assert.ok(stay.id);
  }finally{f.db.close();}
 });
+
+// Q-155: a car is paid on site after the service. «Машина заехала» starts the booking without a payment mark,
+// «Бокс свободен» tells the guest to pay on site, and «оплата получена» on the box closes the booking.
+test('a booked car is paid on site: in without payment, out asks for the money, «оплата получена» closes it',async()=>{
+ const f=await fixture();try{
+  const {bayMark,bayPaid,bayPosts}=await load('bays');
+  const id=await wash(f,{bookedBays:1}),start=tomorrow(10);
+  const b=await f.guest.createBooking({propertyId:id,start:iso(start),end:iso(start+1800),guests:1,billingMode:'hourly',service:'Мойка кузова',car:'Toyota Camry 123ABC01',requestKey:'a',acceptTerms:true});
+  const t=now()-60;f.db.raw.prepare('UPDATE bookings SET start=?,end=?,occupied_until=? WHERE id=?').run(t,t+1800,t+3600,b.id);
+  const price=f.db.raw.prepare('SELECT amount FROM bookings WHERE id=?').get(b.id).amount;
+  // A prepayment already recorded: only the rest is asked for on site.
+  await f.owner.bookingAction(b.id,{action:'paid',upTo:1000});
+  const rest=(price-1000).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸';
+  const box=f.db.raw.prepare('SELECT property_id FROM bookings WHERE id=?').get(b.id).property_id;
+  const terms=()=>f.db.raw.prepare('SELECT actual_checkin,actual_checkout,checkout_reported_at FROM booking_terms WHERE booking_id=?').get(b.id);
+  assert.match((await bayMark(f.owner,{propertyId:box,action:'in'})).message,/по записи на месте\.$/);
+  assert.ok(terms().actual_checkin,'the booking starts unpaid');
+  const out=await bayMark(f.owner,{propertyId:box,action:'out'});
+  assert.match(out.message,/оплата получена/);assert.ok(terms().actual_checkout,'the box is freed and the booking closed at once');
+  assert.equal(f.db.raw.prepare("SELECT readiness FROM property_operations WHERE property_id=?").get(box).readiness,'ready');
+  assert.equal(out.place.bays.find(x=>x.id===box).busySince,null,'the box is free for the next car');
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe=?").get('bays:pay-on-site:'+b.id).body,new RegExp('Оплатите '+rest+' на месте'));
+  const row=out.place.bays.find(x=>x.id===box);assert.equal(row.pay.bookingId,b.id);assert.equal(row.pay.amount,price-1000);
+  const paid=await bayPaid(f.owner,{bookingId:b.id});
+  assert.match(paid.message,/отмечена/);
+  assert.deepEqual({...f.db.raw.prepare('SELECT status,payment_status FROM bookings WHERE id=?').get(b.id)},{status:'completed',payment_status:'owner_verified'});
+  assert.equal((await bayPosts(f.db,id)).bays.find(x=>x.id===box).pay,null);
+ }finally{f.db.close();}
+});

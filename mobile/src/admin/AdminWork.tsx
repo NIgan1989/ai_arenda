@@ -10,6 +10,7 @@ import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextS
 import type {Go} from './AdminHub';
 import {reviewSummary} from './AdminHub';
 import {usePlace,PlaceView,Blocking} from './Place';
+import {WarnBypassLink} from '../BypassWatch';
 
 // Работа: «Проверки», «Обращения», «Жалобы» (board mobbin/admin). A list is tabs with a count and one line per thing;
 // the thing opens on its own page with what the AI found, and the main step is swiped at the bottom.
@@ -171,6 +172,7 @@ const actions:Row={triage:'Срочность и срок',claim:'Взято в 
 export function Issue({ticket:x,back}:{ticket:Row}&Nav){
  const d=useAdmin(null),key=useRef(uid()),[mode,setMode]=useState<''|'resolve'|'note'|'internal'>(''),[history,setHistory]=useState(false);
  const [version,setVersion]=useState<number>(x.version),[mine,setMine]=useState(false);
+ const bypassUser=['owner','cleaner'].includes(x.other_role)?x.other_user:['owner','cleaner'].includes(x.opened_role)?x.opened_by:'';
  const now=Date.now()/1000,late=x.deadline<=now,ai=(x.history||[]).find((h:Row)=>h.actor_id==='ai-administrator'),resolved=x.status==='resolved';
  useEffect(()=>{setMine(!!x.assigned_to&&x.assigned_to===x.currentUserId);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const send=(action:string,v:number,extra:Row={})=>d.save('governance/ticket',{issueId:x.issue_id,expectedVersion:v,action,requestKey:key.current+':'+action,...extra},false);
@@ -197,6 +199,8 @@ export function Issue({ticket:x,back}:{ticket:Row}&Nav){
    <Link title={t('Написать сторонам')} onPress={()=>setMode('note')}/>
    <Link title={t('Заметка только для операторов')} onPress={()=>setMode('internal')}/>
    {!resolved&&!x.assigned_to&&!mine&&<Link title={t('Взять себе')} disabled={d.busy} onPress={()=>void claim()}/>}
+   {/* Q-148: the side asked about (owner or cleaner) can be warned for a deal out of the service right here. */}
+   {!!bypassUser&&<WarnBypassLink userId={bypassUser} render={l=><Link danger {...l}/>}/>}
   </Bottom>
   <TextSheet visible={!!mode} title={mode==='resolve'?t('Решение'):mode==='internal'?t('Заметка для операторов'):t('Сообщение сторонам')} note={mode==='resolve'?t('Его увидят обе стороны, обращение закроется.'):mode==='internal'?t('Участники её не увидят.'):undefined} button={mode==='resolve'?t('Закрыть обращение'):t('Отправить')} busy={d.busy} onClose={()=>setMode('')} onSubmit={v=>void submit(v)}/>
   <Said error={d.error} note={d.note}/>
@@ -232,7 +236,7 @@ export function Report({report:r,back}:{report:Row}&Nav){
    <Line title={t('Причина жалобы')} note={r.reason}/>
    <Line title={t('ИИ')} note={r.ai_note?upper(r.ai_note):t('ИИ ещё не проверял')}/>
   </Group>
-  <Bottom><SwipeConfirm label={t('Проведите, чтобы скрыть')} disabled={d.busy} onConfirm={()=>void hide()}/><Link title={t('Нарушения нет, оставить')} disabled={d.busy} onPress={()=>void keep()}/></Bottom>
+  <Bottom><SwipeConfirm label={t('Проведите, чтобы скрыть')} disabled={d.busy} onConfirm={()=>void hide()}/><Link title={t('Нарушения нет, оставить')} disabled={d.busy} onPress={()=>void keep()}/>{!!material?.author&&['owner','cleaner'].includes(material.authorRole)&&<WarnBypassLink userId={material.author} render={l=><Link danger {...l}/>}/>}</Bottom>
   <Said error={d.error}/>
  </View>;
 }

@@ -86,7 +86,7 @@ test('the cleaner at the door only says what they see; the owner confirms the ch
   assert.equal(terms().checkout_reported_at,null,'the performer\'s word is not the guest\'s report');
   assert.ok(job(f).arrived_at);
   assert.match(note(f,'owner','owner:cleaner-at-door:%').body,/ждёт вашего сигнала/);
-  assert.match(note(f,'guest','guest:cleaner-at-door:%').body,/Сообщить о выезде/);
+  assert.match(note(f,'guest','guest:cleaner-at-door:%').body,/проведите «я выехал»/);
   assert.match((await f.cleaner.jobAction(f.job.id,{action:'at_door'})).message,/уже знает/);
   // An older app build still sends «vacant»: it means the same and frees nothing.
   assert.match((await f.cleaner.jobAction(f.job.id,{action:'vacant'})).message,/уже знает/);

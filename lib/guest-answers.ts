@@ -48,7 +48,7 @@ function compose(topics:Topic[],b:Row,change?:string):{text:string;escalate:bool
  if(change)topics=topics.filter(topic=>topic!=='checkin'&&topic!=='checkout');
  for(const topic of topics){
   if(topic==='checkin')lines.push('Заезд: '+when(b.start)+'.');
-  if(topic==='checkout')lines.push('Выезд: до '+when(b.end)+'. Когда будете уходить, нажмите «Сообщить о выезде» в карточке брони.');
+  if(topic==='checkout')lines.push('Выезд: до '+when(b.end)+'. Когда будете уходить, проведите «я выехал» в карточке брони.');
   if(topic==='change'&&change)lines.push(change);
   else if(topic==='change')lines.push('Ранний заезд или поздний выезд оформляется кнопкой «Изменить даты или продлить» в карточке брони: я сразу проверю календарь и тариф и покажу итоговую сумму.');
   if(topic==='address')lines.push(b.status==='confirmed'&&b.address?'Адрес: '+b.address+'.':'Точный адрес появится в карточке брони сразу после подтверждения.');

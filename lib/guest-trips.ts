@@ -108,7 +108,7 @@ export function guestSteps(b: Row, now: number, paymentMode?: string): GuestStep
   if (!b.terms?.actual_checkin && !b.terms?.checkin_reported_at && lateOpen(late, now)) {
     steps.push({ id: 'late', label: lateLabel(late), note: lateNote(late, now) || undefined });
   }
-  if (b.start <= now && !b.terms?.checkout_reported_at) steps.push({ id: 'checkout', label: 'Сообщить ' + w.ofLeave });
+  if (b.start <= now && !b.terms?.checkout_reported_at) steps.push({ id: 'checkout', label: w.swipeOut.charAt(0).toUpperCase() + w.swipeOut.slice(1) }); // Q-084: the same words as the swipe «я выехал»
   return steps;
 }
 

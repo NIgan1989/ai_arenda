@@ -19,9 +19,9 @@ const now = 1_800_000_000;
 const booking = (property_type) => ({ id: 'b', status: 'confirmed', payment_status: 'owner_verified', amount: 1000, start: now - 600, end: now + 7200, property_type, terms: { paid_amount: 1000 } });
 
 test('гость бани приходит и уходит, а не заселяется', () => {
-  assert.deepEqual(guestSteps(booking('banya'), now).filter(s => s.id !== 'late').map(s => s.label), ['Я на месте', 'Сообщить об уходе']);
-  assert.deepEqual(guestSteps(booking('banquet'), now).filter(s => s.id !== 'late').map(s => s.label), ['Мы на месте', 'Сообщить об окончании']);
-  assert.deepEqual(guestSteps(booking('flat'), now).filter(s => s.id !== 'late').map(s => s.label), ['Я заселился', 'Сообщить о выезде']);
+  assert.deepEqual(guestSteps(booking('banya'), now).filter(s => s.id !== 'late').map(s => s.label), ['Я на месте', 'Мы ушли']);
+  assert.deepEqual(guestSteps(booking('banquet'), now).filter(s => s.id !== 'late').map(s => s.label), ['Мы на месте', 'Мероприятие закончилось']);
+  assert.deepEqual(guestSteps(booking('flat'), now).filter(s => s.id !== 'late').map(s => s.label), ['Я заселился', 'Я выехал']);
 });
 
 test('владелец бани и зала видит свои слова', () => {

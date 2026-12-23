@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture,load,now} from './helpers/platform.mjs';
+const cleanerKaspi=(f,at)=>f.db.raw.prepare("INSERT OR REPLACE INTO payout_details(user_id,phone,recipient,updated_at) VALUES ('cleaner','+77011234567','Test',?)").run(at);
 const {sweepSilence,CHECKIN_WAIT,CHECKIN_HANDOVER,ACCEPT_WAIT,PAY_TELL,PAY_HANDOVER,CHECKOUT_WAIT,CHECKOUT_HANDOVER,MONEY_TELL,MONEY_HANDOVER}=await load('owner-silence');
 const config={PLATFORM_ADMIN_IDS:'admin'};
 const notes=(f,user,like)=>f.db.raw.prepare('SELECT body FROM notifications WHERE user_id=? AND dedupe LIKE ?').all(user,like).map(n=>n.body);
@@ -93,6 +94,7 @@ test('a report with remarks is not accepted: the cleaner is told and the service
 test('unpaid accepted cleaning: the cleaner hears after a day, the service administrator after three',async()=>{
  const f=await fixture();try{
   await submitted(f,3600);await f.owner.jobAction(f.job.id,{action:'approve'});
+  cleanerKaspi(f,now()-30*86400);
   assert.equal((await sweepSilence(f.db,config)).told,0);
   f.db.raw.prepare('UPDATE cleaning_jobs SET completed_at=?,end=? WHERE id=?').run(now()-PAY_TELL-5,now()-PAY_TELL-5,f.job.id);
   assert.deepEqual(await sweepSilence(f.db,config),{checkedIn:0,checkedOut:0,accepted:0,told:1,escalated:0});
@@ -108,6 +110,25 @@ test('unpaid accepted cleaning: the cleaner hears after a day, the service admin
   await f.owner.jobAction(f.job.id,{action:'record_job_payment',confirmed:true,expectedVersion:f.db.raw.prepare('SELECT version FROM cleaning_jobs WHERE id=?').get(f.job.id).version});
   f.db.raw.prepare("DELETE FROM notifications WHERE dedupe LIKE '%silence-pay%'").run();
   assert.deepEqual(await sweepSilence(f.db,config),{checkedIn:0,checkedOut:0,accepted:0,told:0,escalated:0},'a paid cleaning is not asked about');
+ }finally{f.db.close();}
+});
+
+// Q-143: with no Kaspi of the cleaner the owner has nowhere to pay: the cleaner is asked for Kaspi, the owner is not blamed,
+// and the day is counted from the moment the Kaspi is given.
+test('unpaid accepted cleaning of a cleaner without Kaspi: ask for Kaspi, no claim against the owner',async()=>{
+ const f=await fixture();try{
+  await submitted(f,3600);await f.owner.jobAction(f.job.id,{action:'approve'});
+  f.db.raw.prepare("DELETE FROM payout_details WHERE user_id='cleaner'").run();
+  f.db.raw.prepare('UPDATE cleaning_jobs SET completed_at=?,end=? WHERE id=?').run(now()-PAY_HANDOVER-5,now()-PAY_HANDOVER-5,f.job.id);
+  assert.deepEqual(await sweepSilence(f.db,config),{checkedIn:0,checkedOut:0,accepted:0,told:1,escalated:0});
+  assert.match(notes(f,'cleaner','cleaner:silence-pay-kaspi:%')[0],/Укажите номер Kaspi/);
+  assert.equal(notes(f,'cleaner','cleaner:silence-pay:%').length,0);assert.equal(notes(f,'admin','admin:silence-pay:%').length,0);
+  assert.equal((await sweepSilence(f.db,config)).told,0,'asked once');
+  cleanerKaspi(f,now()-3600);
+  assert.equal((await sweepSilence(f.db,config)).told,0,'a day from the Kaspi, not from the cleaning');
+  cleanerKaspi(f,now()-PAY_TELL-5);
+  assert.deepEqual(await sweepSilence(f.db,config),{checkedIn:0,checkedOut:0,accepted:0,told:1,escalated:0});
+  assert.match(notes(f,'cleaner','cleaner:silence-pay:%')[0],/Не получил оплату/);
  }finally{f.db.close();}
 });
 

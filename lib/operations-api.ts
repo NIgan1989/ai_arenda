@@ -27,7 +27,7 @@ import {boundedRequestText} from './request-body';
 import {saveStayReview} from './stay-reviews';
 import {setFavorite} from './favorites';
 import {staffState,assignStaff,removeStaff,markBusy,freeBusy,staffToday,staffMark} from './staff';
-import {postsOf,bayMark,bayWaiting,bayNoShow,requestTimes,answerRequest} from './bays';
+import {postsOf,bayMark,bayPaid,bayWaiting,bayNoShow,requestTimes,answerRequest} from './bays';
 import {closeDay,openDay} from './closed-days';
 import {addHall,renameVenue,venueOf} from './venue';
 import {setRoomCount,setFreeToday} from './room-units';
@@ -143,6 +143,7 @@ export async function writeOperations(service:RentalService,role:Role,path:strin
  if(route==='staff/bay')return bayMark(service,body);
  if(route==='staff/waiting')return bayWaiting(service,body);
  if(route==='staff/no-show')return bayNoShow(service,body);
+ if(route==='staff/bay-paid')return bayPaid(service,body);
  if(route==='staff/request-times')return requestTimes(service,body);
  if(route==='staff/request')return answerRequest(service,body);
  // «Закрыть день» in the owner's calendar (lib/closed-days.ts).
