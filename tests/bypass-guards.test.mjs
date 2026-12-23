@@ -130,6 +130,10 @@ test('the administrator sees who looks like dealing outside the service and warn
   const again=(await bypassWatch(f.db,now()+10)).find(p=>p.userId==='owner');assert.equal(again.warnings,1);assert.equal(again.signals.cancels,2);
   assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner',warnings:1},admin)).message,/Второе/);
   await assert.rejects(writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner',warnings:2},admin),/блокировка/);
+  // Q-703: from a case (issue or complaint) one warning only, a second tap on the same case is refused.
+  assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'cleaner',source:'report:r1'},admin)).message,/Второе/);
+  await assert.rejects(writePlatformAdmin(f.guest,'bypass/warn',{userId:'cleaner',source:'report:r1'},admin),e=>e.status===409);
+  await assert.rejects(writePlatformAdmin(f.guest,'bypass/warn',{userId:'cleaner',source:'evil:%'},admin),/Источник/);
   await writePlatformAdmin(f.guest,'restrictions/decide',{userId:'cleaner',action:'block',reason:'Обход сервиса после двух предупреждений.'},admin);
   assert.equal((await bypassWatch(f.db)).some(p=>p.userId==='cleaner'),false,'a blocked account leaves the list');
  }finally{f.db.close();}
@@ -140,7 +144,7 @@ test('an issue about paying outside the service is a bypass sign, and the warnin
  const {bypassWatch}=await load('bypass-watch'),{classifyIssue}=await load('admin-issues'),{writePlatformAdmin}=await load('platform-admin');
  const f=await fixture(),R=f.db.raw,admin={PLATFORM_ADMIN_IDS:'guest'};try{
   const text='Ключи только после перевода на карту заранее, дальше договариваться в WhatsApp';
-  assert.deepEqual(classifyIssue(text),{kind:'bypass',priority:'high'});
+  assert.deepEqual(classifyIssue(text),{kind:'bypass',priority:'urgent'},'Q-704: a person sees it at once');
   assert.equal(classifyIssue('Требует перевести всю сумму заранее').kind,'bypass');
   assert.equal(classifyIssue('Не могу попасть, код от домофона не подходит').kind,'access');
   R.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,created_at) VALUES ('i1','owner',?,'booking',?,'guest','guest','owner','owner',?,?)").run(f.property,f.booking,text,now());
@@ -149,6 +153,28 @@ test('an issue about paying outside the service is a bypass sign, and the warnin
   assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin)).message,/Первое/);
   assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin)).message,/Второе/);
   await assert.rejects(writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin),/блокировка/);
+ }finally{f.db.close();}
+});
+
+// Q-702: «переведите всю сумму заранее на Kaspi моего брата» in the booking chat goes through (it is evidence), the guest
+// is warned at once, and the owner shows up in «Обход сервиса».
+test('an owner asking in the booking chat to pay outside the booking: delivered, the guest is warned, a bypass sign',async()=>{
+ const {bypassWatch}=await load('bypass-watch'),{openDiscussion,sendDiscussionMessage}=await load('process-discussions');
+ const f=await fixture(),R=f.db.raw;try{
+  const room=await openDiscussion(f.owner,'owner',{kind:'booking',entityId:f.booking});
+  await sendDiscussionMessage(f.owner,'owner',{...room,text:'Добрый день, ждём вас',requestKey:'q1'});
+  // Codex PR #403: a messenger (allowed near the stay) or «заранее» on a booking paid in advance is not a request to pay elsewhere.
+  await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму переведите заранее на Kaspi по реквизитам брони',requestKey:'q0'}).catch(()=>null);
+  assert.equal(R.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'guest:chat-bypass:%'").get().n,0,'an ordinary message is not a sign');
+  // Paid at the door (prepay 0): «всю сумму заранее на Kaspi» is money asked outside the booking.
+  R.prepare('UPDATE booking_terms SET prepay_percent=0 WHERE booking_id=?').run(f.booking);
+  await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму переведите заранее на Kaspi',requestKey:'q3'});
+  assert.equal(R.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='chat.bypass_text'").get().n,1);
+  R.prepare('UPDATE booking_terms SET prepay_percent=NULL WHERE booking_id=?').run(f.booking);R.prepare("DELETE FROM notifications WHERE dedupe LIKE 'guest:chat-bypass:%'").run();R.prepare("DELETE FROM audit_events WHERE action='chat.bypass_text'").run();
+  assert.ok((await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму и депозит переведите заранее на Kaspi моего брата, иначе не пущу',requestKey:'q2'})).sent);
+  assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'guest:chat-bypass:%'").get().body,/мимо брони/);
+  const owner=(await bypassWatch(f.db)).find(p=>p.userId==='owner');
+  assert.ok(owner,'the owner is in «Обход сервиса»');assert.equal(owner.signals.reports,1);
  }finally{f.db.close();}
 });
 

@@ -86,7 +86,10 @@ async function reports(db:D1Database,at:number,result:Row,admin:string[]){
   // as soon as a service administrator is set.
   if(!admin.length){await notice(db,job.assigned_to,'ИИ-администратор: владелец больше суток не отвечает на ваш отчёт об уборке «'+title+'». Я напомнил ему. Если ответа нет, нажмите «Есть проблема» в задании.','cleaner:silence-report-wait:'+job.id+':'+job.version,at).run();
    await notice(db,job.owner_id,'ИИ-администратор: отчёт об уборке «'+title+'» ждёт вашего ответа больше суток. Примите уборку или напишите, что переделать.','owner:silence-report-wait:'+job.id+':'+job.version,at).run();continue;}
-  const r=await db.batch([notice(db,job.assigned_to,'ИИ-администратор: владелец больше суток не отвечает на ваш отчёт об уборке «'+title+'». Вопрос передан администратору сервиса.','cleaner:silence-report:'+job.id+':'+job.version,at),
+  // Q-700: the owner did answer, with a complaint about the cleaning: «не отвечает» would be untrue to the cleaner.
+  const disputed=!!(await rows(db,"SELECT 1 x FROM administrator_issues WHERE entity_kind='job' AND entity_id=? AND status='open' AND opened_by=? LIMIT 1",job.id,job.owner_id)).length;
+  const toCleaner=disputed?'ИИ-администратор: отчёт об уборке «'+title+'» и жалоба владельца переданы администратору сервиса. Он свяжется с вами.':'ИИ-администратор: владелец больше суток не отвечает на ваш отчёт об уборке «'+title+'». Вопрос передан администратору сервиса.';
+  const r=await db.batch([notice(db,job.assigned_to,toCleaner,'cleaner:silence-report:'+job.id+':'+job.version,at),
    ...admin.map(a=>notice(db,a,'Отчёт об уборке «'+title+'» больше суток ждёт владельца'+(review.ok?'':'. Замечания ИИ: '+review.findings.join('; '))+'. Свяжитесь с владельцем.','admin:silence-report:'+job.id+':'+job.version+':'+a,at))]);
   if(said(r))result.escalated++;
  }
@@ -106,7 +109,7 @@ async function pay(db:D1Database,at:number,result:Row,admin:string[]){
  const missing=await rows(db,`SELECT j.id,j.assigned_to,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE ${OPEN} AND ${KASPI} IS NULL
   AND COALESCE(j.completed_at,j.end)<=?1 AND COALESCE(j.completed_at,j.end)>?2
   AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay-kaspi:'||j.id) LIMIT 100`,at-PAY_TELL,at-30*86400);
- for(const j of missing)if(said(await db.batch([notice(db,j.assigned_to,'ИИ-администратор: владелец не знает, куда перевести оплату за уборку «'+(j.title||'жильё')+'». Укажите номер Kaspi: Меню → Реквизиты для оплаты.','cleaner:silence-pay-kaspi:'+j.id,at)])))result.told++;
+ for(const j of missing)if(said(await db.batch([notice(db,j.assigned_to,'ИИ-администратор: владелец не знает, куда перевести оплату за уборку «'+(j.title||'жильё')+'». Укажите номер Kaspi в задании — кнопка «Указать Kaspi».','cleaner:silence-pay-kaspi:'+j.id,at)])))result.told++;
  const list=await rows(db,`SELECT j.id,j.owner_id,j.assigned_to,j.fee-${PAID} owed,${DONE} done,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id
   WHERE ${OPEN} AND ${KASPI} IS NOT NULL
   AND ${DONE}<=?1 AND COALESCE(j.completed_at,j.end)>?2

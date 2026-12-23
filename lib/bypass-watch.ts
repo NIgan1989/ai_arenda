@@ -12,7 +12,7 @@ import {BYPASS_TEXT} from './admin-issues';
 //  stayed   — the guest of such a booking answered «Да» to «Вы заселились?» (lib/approvals.ts);
 //  contacts — the owner tried to send a phone, link or messenger in a booking chat before it opens (lib/chat-guard.ts);
 //  jobs     — the owner cancelled, twice or more, cleanings already taken by the same cleaner (both are shown);
-//  reports  — an issue («Есть проблема») or a complaint about a chat message says the other side asks to pay or talk
+//  reports  — the owner's own chat message asking to pay outside the booking (Q-702), an issue («Есть проблема») or a complaint about a chat message says the other side asks to pay or talk
 //             outside the service (Q-148: «перевод на карту заранее, дальше в WhatsApp»); one is enough to show the person.
 export const WATCH_DAYS=30,WATCH_MIN=4,WARNINGS_BEFORE_BLOCK=2;
 export const POINTS={cancels:2,stayed:5,contacts:1,jobs:2,reports:4} as const;
@@ -31,11 +31,13 @@ async function warningsOf(db:D1Database,at:number){
 
 export async function bypassWatch(db:D1Database,at=epoch()):Promise<Suspect[]>{
  const since=at-WATCH_DAYS*86400,warned=await warningsOf(db,at);
- const [cancels,stayed,contacts,jobs,issues,complaints]=await Promise.all([
+ const [cancels,stayed,contacts,asked,jobs,issues,complaints]=await Promise.all([
   // The time of the cancellation (its audit event), not of the confirmation; an old row without the event falls back to the confirmation.
   rows(db,"SELECT uid,t FROM (SELECT c.owner_id uid,COALESCE((SELECT MAX(a.created_at) FROM audit_events a WHERE a.entity_id=b.id AND a.action LIKE 'booking.cancelled%'),c.created_at) t FROM platform_commissions c JOIN bookings b ON b.id=c.booking_id WHERE b.status='cancelled') WHERE t>?",since),
   rows(db,"SELECT c.owner_id uid,a.created_at t FROM audit_events a JOIN platform_commissions c ON c.booking_id=a.entity_id WHERE a.action='stay.checked:yes' AND a.created_at>?",since),
   rows(db,"SELECT p.owner_id uid,a.created_at t FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action='chat.contact_blocked' AND a.actor_id=p.owner_id AND a.created_at>?",since),
+  // Q-702: the owner asked in the booking chat to pay outside the booking (the message went through, the guest was warned).
+  rows(db,"SELECT p.owner_id uid,a.created_at t FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action='chat.bypass_text' AND a.actor_id=p.owner_id AND a.created_at>?",since),
   rows(db,"SELECT owner_id,assigned_to,cancelled_at t FROM cleaning_jobs WHERE status='cancelled' AND assigned_to IS NOT NULL AND cancelled_at>?",since),
   rows(db,"SELECT opened_by,opened_role,other_user,other_role,description,created_at t FROM administrator_issues WHERE created_at>? LIMIT 2000",since),
   rows(db,"SELECT r.reason,r.created_at t,m.sender_id,m.sender_role,m.body FROM content_reports r JOIN discussion_messages m ON m.room_id=r.room_id AND CAST(m.seq AS TEXT)=r.target_id WHERE r.target_kind='message' AND r.created_at>? LIMIT 2000",since),
@@ -46,6 +48,7 @@ export async function bypassWatch(db:D1Database,at=epoch()):Promise<Suspect[]>{
  for(const r of cancels)if(fresh(r.uid,r.t))add(r.uid,'owner','cancels');
  for(const r of stayed)if(fresh(r.uid,r.t))add(r.uid,'owner','stayed');
  for(const r of contacts)if(fresh(r.uid,r.t))add(r.uid,'owner','contacts');
+ for(const r of asked)if(fresh(r.uid,r.t))add(r.uid,'owner','reports');
  const side=(role:unknown):role is 'owner'|'cleaner'=>role==='owner'||role==='cleaner';
  for(const r of issues)if(BYPASS_TEXT.test(String(r.description||''))){
   const [uid,role]=side(r.other_role)?[String(r.other_user),r.other_role]:[String(r.opened_by),r.opened_role];
@@ -80,13 +83,20 @@ export async function warnBypass(s:RentalService,body:Row,platformAdmin:boolean)
  const n=(await warningsOf(s.db,t)).get(userId)?.n||0;
  const seen=fromCard?n:Number(body.warnings);
  if(!Number.isInteger(seen)||seen!==n)throw new DomainError('Список устарел: обновите его.',409);
+ // Q-703: one case is one step. From an issue or a complaint the warning remembers its source: a second tap on the
+ // same case is refused, it does not spend the second of the two steps before the block.
+ const source=body.source===undefined||body.source===null||body.source===''?'':String(body.source);
+ if(source&&!/^(issue|report):[\w-]{1,80}$/.test(source))throw new DomainError('Источник предупреждения не распознан.');
+ if(source&&await one(s.db,"SELECT id FROM audit_events WHERE entity_id=? AND substr(action,1,15)='bypass.warning:' AND substr(action,-length(?))=?",userId,':'+source,':'+source))throw new DomainError('По этому обращению участник уже предупреждён.',409);
  if(n>=WARNINGS_BEFORE_BLOCK)throw new DomainError('Два предупреждения уже были. Следующий шаг — блокировка.',409);
  // One step at a time even with two administrators: the warning is written only while the count is still n,
  // and the notice only when this very warning was written (the batch runs as one transaction).
  const mark=uuid();
  const [written]=await s.db.batch([
-  q(s.db,"INSERT INTO audit_events SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM audit_events WHERE entity_id=? AND action LIKE 'bypass.warning:%' AND created_at>?)=?",mark,s.userId,userId,'bypass.warning:'+(n+1),t,userId,t-365*86400,n),
+  q(s.db,"INSERT INTO audit_events SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM audit_events WHERE entity_id=? AND action LIKE 'bypass.warning:%' AND created_at>?)=?",mark,s.userId,userId,'bypass.warning:'+(n+1)+(source?':'+source:''),t,userId,t-365*86400,n),
   q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)',uuid(),userId,WARNING_TEXT[n],'service:bypass-warning:'+userId+':'+(n+1),t,mark),
+  // The issue's history says who was warned and which step it was (operators only).
+  ...(source.startsWith('issue:')?[q(s.db,"INSERT INTO operator_history(id,issue_id,actor_id,actor_role,action,body,visibility,created_at) SELECT ?,?,?,'platform_admin','bypass_warning',?,'operators',? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?) AND EXISTS(SELECT 1 FROM operator_tickets WHERE issue_id=?)",uuid(),source.slice(6),s.userId,'Предупреждение №'+(n+1)+' за обход: '+((await one(s.db,'SELECT name FROM profiles WHERE id=?',userId))?.name||'участник'),t,mark,source.slice(6))]:[]),
  ]);
  if(!written.meta.changes)throw new DomainError('Список устарел: обновите его.',409);
  return {message:n===0?'Первое предупреждение отправлено.':'Второе предупреждение отправлено.',warnings:n+1};

@@ -33,12 +33,17 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
   const more=v.photos.length-3,span=Number(job.end)>Number(job.start)?clockOf(Number(job.start))+' — '+clockOf(Number(job.end)):'';
   const icon=(name:keyof typeof menuIcons)=><Image source={menuIcons[name]} style={p.lineIcon} accessibilityElementsHidden importantForAccessibility="no"/>;
   const rest=[v.facts.find(f=>f.id==='beds'),v.facts.find(f=>f.id==='bath')].filter(Boolean).map(f=>f!.value+' '+f!.label).join(' · ');
+  // D-045: the time and the pay large on top, then the stages «Назначены → Выезд гостя → Уборка → Отчёт»: the cleaner
+  // sees where the cleaning is and what comes next. The time is not repeated in a row below.
+  const fee=Number(job.fee)||0;
   return <View style={p.flat}>
+   {(!!span||fee>0)&&<View accessible accessibilityLabel={[span,fee>0?money(fee):''].filter(Boolean).join(', ')} style={p.head}><Text style={p.headText}>{[span.replace(' — ','–'),fee>0?money(fee):''].filter(Boolean).join(' · ')}</Text>{v.minutes>0&&<Text style={p.rowNote}>{tr('≈ {v} работы',{v:cleaningTime(v.minutes)})}</Text>}</View>}
+   <JobStages job={job}/>
    {v.photos.length>0&&<View style={p.strip}>{v.photos.slice(0,3).map((id,i)=><PhotoTap key={id} ids={v.photos} index={i} title={job.title||v.kind} style={[p.stripTile,i===0&&p.stripBig]}><Photo id={id} fill alt={tr('Фото жилья: {v}, {n} из {length}',{v:job.title||v.kind,n:i+1,length:v.photos.length})}/>{i===2&&more>0&&<View style={p.stripMore}><Text style={p.stripMoreText}>+{more}</Text></View>}</PhotoTap>)}</View>}
    <View style={p.line}>{icon('pin')}<View style={p.rowText}><Text numberOfLines={2} style={p.lineTitle}>{v.address||v.street||v.where||tr('Район не указан')}</Text><Text numberOfLines={2} style={p.rowNote}>{[v.floor,v.address||v.street?v.where:'',!v.exact?(v.street?tr('Квартира и контакт откроются после назначения'):tr('Точный адрес откроется после назначения')):''].filter(Boolean).join(' · ')}</Text></View>
     {!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Маршрут')} onPress={onRoute} hitSlop={6} style={({pressed})=>[p.route,pressed&&p.pressed]}><Text style={p.routeText}>{tr('Маршрут')}</Text></Pressable>}</View>
    {!!v.summary&&<View style={p.line}>{icon('properties')}<View style={p.rowText}><Text style={p.lineTitle}>{v.summary}</Text>{!!rest&&<Text style={p.rowNote}>{rest}</Text>}</View></View>}
-   {(v.minutes>0||!!span)&&<View style={p.line}>{icon('clock')}<View style={p.rowText}><Text style={p.lineTitle}>{v.minutes>0?tr('{v} работы',{v:cleaningTime(v.minutes)}):span}</Text>{v.minutes>0&&!!span&&<Text style={p.rowNote}>{span}</Text>}</View></View>}
+   {!span&&v.minutes>0&&<View style={p.line}>{icon('clock')}<View style={p.rowText}><Text style={p.lineTitle}>{tr('{v} работы',{v:cleaningTime(v.minutes)})}</Text></View></View>}
    {v.tasks.length>0&&<><Text style={p.group}>{done?tr('СДЕЛАНО'):tr('ЧТО СДЕЛАТЬ')}</Text>{v.tasks.map(x=><View key={x} style={p.todo}><View style={[p.ring,done&&p.ringDone]}>{done&&<Text style={p.tick}>✓</Text>}</View><Text style={p.taskText}>{x}</Text></View>)}</>}
    {v.kit.length>0&&<><Text style={p.group}>{tr('ЕСТЬ НА МЕСТЕ')}</Text><View style={p.kit}>{v.kit.map(k=><Text key={k} style={p.chip}>{k}</Text>)}</View></>}
   </View>;
@@ -65,9 +70,34 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
  </View>;
 }
 
+const money=(n:number)=>new Intl.NumberFormat('ru-RU').format(Math.round(n)).replace(/\s/g,' ')+' ₸';
+/** Where a cleaning is (D-045): 0 assigned, 1 waiting for the guest to leave, 2 cleaning, 3 the report; `done` once accepted. */
+export function jobStage(job:Row):{at:number;done:boolean}{
+ const st=String(job.status||'');
+ if(st==='completed')return {at:3,done:true};
+ if(st==='submitted')return {at:3,done:false};
+ if(st==='in_progress')return {at:2,done:false};
+ if(st==='assigned')return {at:job.booking_id!==null&&job.booking_id!==undefined&&!job.checkout_confirmed?1:2,done:false};
+ return {at:0,done:false};
+}
+function JobStages({job}:{job:Row}){
+ if(!['assigned','in_progress','submitted','completed'].includes(String(job.status||'')))return null;
+ const {at,done}=jobStage(job),stages=[tr('Назначены'),tr('Выезд гостя'),tr('Уборка'),tr('Отчёт')];
+ return <View accessible accessibilityLabel={tr('Этап: {v}',{v:stages[at]})+(done?', '+tr('принята'):'')} style={p.stages}>
+  <View style={p.stageLine}/>
+  {stages.map((label,i)=>{const past=i<at||done&&i===at,now=i===at&&!done;return <View key={label} style={p.stage}>
+   <View style={[p.stageDot,past&&p.stageDotPast,now&&p.stageDotNow]}>{past&&<Text style={p.stageTick}>✓</Text>}</View>
+   <Text numberOfLines={2} style={[p.stageText,now&&p.stageTextNow]}>{label}</Text></View>;})}
+ </View>;
+}
 const clockOf=(at:number)=>{const d=new Date((at+5*3600)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
 const p=StyleSheet.create({
  flat:{gap:0},
+ head:{paddingBottom:8,gap:2},headText:{...type.title,color:C.ink,fontWeight:'600'},
+ stages:{flexDirection:'row',marginBottom:12,paddingTop:2},stageLine:{position:'absolute',left:'12.5%',right:'12.5%',top:11,height:2,backgroundColor:C.line},
+ stage:{flex:1,alignItems:'center',gap:4},stageDot:{width:20,height:20,borderRadius:12,borderWidth:2,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},
+ stageDotPast:{backgroundColor:C.ink,borderColor:C.ink},stageDotNow:{borderColor:C.ink,borderWidth:5},stageTick:{color:C.surface,fontSize:12,lineHeight:12,fontWeight:'700'},
+ stageText:{...type.caption,color:C.muted,textAlign:'center'},stageTextNow:{color:C.ink,fontWeight:'600'},
  strip:{flexDirection:'row',gap:8,height:112,marginBottom:8},stripTile:{flex:1,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surfaceAlt},stripBig:{flex:2},
  stripMore:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(33,32,28,0.45)',alignItems:'center',justifyContent:'center'},stripMoreText:{...type.body,color:C.onAccent,fontWeight:'600'},
  line:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},

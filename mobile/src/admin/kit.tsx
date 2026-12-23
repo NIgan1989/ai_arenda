@@ -1,6 +1,6 @@
 import {t} from '../../../lib/i18n';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {View,Text,Pressable,TextInput,ScrollView,StyleSheet} from 'react-native';
+import {View,Text,Pressable,TextInput,ScrollView,StyleSheet,Image} from 'react-native';
 import {request} from '../api';
 import {a,RowIcon,Count,type MenuIcon} from '../AccountRows';
 import {SheetModal,SheetButton} from '../ChoiceSheet';
@@ -53,10 +53,20 @@ export function Tabs<V extends string>({items,value,onChange}:{items:[V,string,n
 }
 
 /** One line: what, under it who and when, the value on the right; a red dot is urgent or late, a grey one is «not connected». */
-export function Line({title,note,value,dot,icon,onPress,label,count,badge,status}:{title:string;note?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number;badge?:string;status?:{text:string;tone?:'red'|'amber'|'green'|'grey'}}){
- const shown=value!==undefined&&value!==null&&value!=='';
- const body=<>{badge?<View style={k.badge}><Text style={k.badgeText}>{badge}</Text></View>:<RowIcon icon={icon}/>}{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown?{flex:1,minWidth:0}:a.wide}><Text style={a.title}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}{!!status&&<View style={k.status}><View style={[k.statusDot,{backgroundColor:status.tone==='red'?C.danger:status.tone==='amber'?C.warning:status.tone==='green'?C.success:C.lineStrong}]}/><Text style={a.note}>{status.text}</Text></View>}</View>{shown&&<Text numberOfLines={1} style={[k.value,dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{!!onPress&&<Text style={a.chevron}>›</Text>}</>;
- return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
+// D-047/D-048: the cover of a place in a waiting line (48×48), loaded from the admin's photo route; a soft tile meanwhile.
+export function Thumb({propertyId,photoId}:{propertyId:string;photoId?:string}){
+ const [uri,setUri]=useState('');
+ useEffect(()=>{if(!photoId)return;let live=true;request('/api/admin/property/photo?'+new URLSearchParams({propertyId,id:photoId}).toString()).then(r=>{if(live)setUri(String(r?.data||''));},()=>undefined);return()=>{live=false;};},[propertyId,photoId]);
+ return uri?<Image source={{uri}} style={k.thumb} resizeMode="cover" alt={t('Фото объекта')}/>:<View style={k.thumb}/>;
+}
+/** «ждёт 12 мин» — how long a thing has waited for the administrator. */
+export const waited=(at:number,now=Date.now()/1000)=>at?t('ждёт {v}',{v:span(now-at)}):'';
+// thumb: a cover instead of the icon; cta: a dark «Открыть» on the right instead of the value and the chevron (D-047);
+// note2: a second note line in amber («ждёт 12 мин · ИИ ещё не смотрел», D-048).
+export function Line({title,note,note2,value,dot,icon,onPress,label,count,badge,status,thumb,cta}:{title:string;note?:string;note2?:string;value?:string|number|null;dot?:'red'|'ink'|'grey';icon?:MenuIcon;onPress?:()=>void;label?:string;count?:number;badge?:string;status?:{text:string;tone?:'red'|'amber'|'green'|'grey'};thumb?:{propertyId:string;photoId?:string};cta?:string}){
+ const shown=!cta&&value!==undefined&&value!==null&&value!=='';
+ const body=<>{thumb?<Thumb {...thumb}/>:badge?<View style={k.badge}><Text style={k.badgeText}>{badge}</Text></View>:<RowIcon icon={icon}/>}{!!dot&&<View style={[k.dot,dot==='red'&&{backgroundColor:C.danger},dot==='grey'&&{backgroundColor:C.lineStrong}]}/>}<View style={shown||cta?{flex:1,minWidth:0}:a.wide}><Text style={a.title} numberOfLines={cta?1:undefined}>{title}</Text>{!!note&&<Text style={a.note} numberOfLines={cta?1:undefined}>{note}</Text>}{!!note2&&<Text style={[a.note,{color:C.warning}]}>{note2}</Text>}{!!status&&<View style={k.status}><View style={[k.statusDot,{backgroundColor:status.tone==='red'?C.danger:status.tone==='amber'?C.warning:status.tone==='green'?C.success:C.lineStrong}]}/><Text style={a.note}>{status.text}</Text></View>}</View>{shown&&<Text numberOfLines={1} style={[k.value,dot==='red'&&{color:C.danger}]}>{value}</Text>}<Count n={Number(count)||0}/>{cta?<View style={k.cta}><Text style={k.ctaText}>{cta}</Text></View>:!!onPress&&<Text style={a.chevron}>›</Text>}</>;
+ return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,note,note2,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} onPress={onPress} style={({pressed})=>[a.row,pressed&&a.pressed]}>{body}</Pressable>:<View accessible accessibilityLabel={label||[title,note,note2,status?.text,value,count?t('ждут: {n}',{n:count}):''].filter(v=>v!==undefined&&v!==null&&v!=='').join('. ')} style={a.row}>{body}</View>;
 }
 /** A report line: a total in bold, a part indented under it. */
 export function Sum({title,value,part=false,hint}:{title:string;value:number;part?:boolean;hint?:string}){
@@ -66,8 +76,16 @@ export function Big({label,value,note,red=false}:{label:string;value:string;note
  return <View accessible accessibilityLabel={label+': '+value+(note?'. '+note:'')} style={k.big}><Text style={a.note}>{label}</Text><Text style={[k.bigValue,red&&{color:C.danger}]}>{value}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;
 }
 /** The one line at the top of the home and of «Состояние сервиса» (Xbox status). */
-export function State({ok,title,note}:{ok:boolean;title:string;note?:string}){
+// action (D-047): «Нужно проверить» is a line with its own «Проверить», not a red plate without a step.
+export function State({ok,title,note,action}:{ok:boolean;title:string;note?:string;action?:{title:string;onPress:()=>void}}){
+ if(action)return <View style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><View accessible accessibilityLabel={title+(note?'. '+note:'')} style={{flex:1,minWidth:0}}><Text style={a.title} numberOfLines={1}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>
+  <Pressable accessibilityRole="button" onPress={action.onPress} hitSlop={6} style={({pressed})=>[k.outline,pressed&&{opacity:.6}]}><Text style={k.outlineText}>{action.title}</Text></Pressable></View>;
  return <View accessible accessibilityLabel={title+(note?'. '+note:'')} style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><Text style={[a.title,{flex:1}]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;
+}
+/** D-047: the numbers of the day in one frame of cells («Новые люди 0 сегодня · Заявки 19 · Уборки 4 без исполнителя»). */
+export function Stats({items}:{items:{label:string;value:number;note:string;warn?:boolean}[]}){
+ return <View style={k.stats}>{items.map((x,i)=><View key={x.label} accessible accessibilityLabel={x.label+': '+x.value+', '+x.note} style={[k.stat,i>0&&k.statLine]}>
+  <Text style={a.note} numberOfLines={1}>{x.label}</Text><Text style={[k.statValue,x.warn&&x.value>0&&{color:C.warning}]}>{x.value}</Text><Text style={a.note} numberOfLines={2}>{x.note}</Text></View>)}</View>;
 }
 export function Quote({text}:{text:string}){return <Text style={k.quote}>{text}</Text>;}
 // `wait`: nothing checked yet (Q-078): a neutral mark, never a green tick that reads as a passed check.
@@ -118,6 +136,11 @@ const k=StyleSheet.create({
  sum:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,paddingHorizontal:16,paddingVertical:8,borderTopWidth:1,borderTopColor:C.line},sumPart:{paddingLeft:32,minHeight:40},
  sumText:{...type.label,color:C.ink,fontWeight:'600'},sumPartText:{fontWeight:'500',color:C.inkSoft},
  big:{paddingTop:8,paddingBottom:12,gap:2},bigValue:{...type.display,color:C.ink,fontWeight:'600',letterSpacing:-.6},
+ thumb:{width:48,height:48,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt,flexShrink:0},
+ cta:{minHeight:36,paddingHorizontal:14,borderRadius:T.radius.full,backgroundColor:C.ink,justifyContent:'center',flexShrink:0},ctaText:{...type.label,color:C.onAccent,fontWeight:'600'},
+ outline:{minHeight:36,paddingHorizontal:14,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center',flexShrink:0},outlineText:{...type.label,color:C.ink,fontWeight:'600'},
+ stats:{flexDirection:'row',borderWidth:1,borderColor:C.line,borderRadius:T.radius.lg,backgroundColor:C.surface,marginTop:4,marginBottom:8,overflow:'hidden'},
+ stat:{flex:1,minWidth:0,paddingHorizontal:12,paddingVertical:12,gap:2},statLine:{borderLeftWidth:1,borderLeftColor:C.line},statValue:{...type.subtitle,color:C.ink,fontWeight:'600'},
  state:{flexDirection:'row',alignItems:'center',gap:10,minHeight:52,paddingHorizontal:14,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,marginTop:4},
  quote:{...type.body,color:C.ink,backgroundColor:C.surfaceAlt,borderRadius:T.radius.lg,padding:12,marginTop:8},
  check:{flexDirection:'row',alignItems:'flex-start',gap:10,paddingVertical:6},checkMark:{width:20,height:20,borderRadius:10,borderWidth:1.5,borderColor:C.ink,textAlign:'center',lineHeight:17,fontSize:11,fontWeight:'600',color:C.ink,overflow:'hidden'},checkText:{...type.label,color:C.ink,flex:1},

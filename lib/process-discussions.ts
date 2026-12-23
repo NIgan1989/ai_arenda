@@ -9,6 +9,7 @@ import {guestModel} from './guest-answers-ai';
 import type {AIConfig} from './ai';
 import {makeStayOffer} from './stay-offers';
 import {reliabilityFor,reliabilityShort} from './reliability';
+import {PAY_ELSEWHERE,PAY_EARLY} from './admin-issues';
 type Member={id:string;role:Role;name?:string};
 export async function discussionContext(service:RentalService,role:Role,body:Row){
  await service.authorizeWorkspace(role,'operations');
@@ -108,6 +109,16 @@ export async function sendDiscussionMessage(service:RentalService,role:Role,body
  await q(service.db,`UPDATE discussion_visits SET shelved_at=NULL WHERE room_id=?1 AND user_id<>?2 AND shelved_at IS NOT NULL AND (
   (?3='booking' AND EXISTS(SELECT 1 FROM bookings b WHERE b.id=?4 AND b.status IN ('requested','confirmed') AND b.occupied_until>?5))
   OR (?3='job' AND EXISTS(SELECT 1 FROM cleaning_jobs j WHERE j.id=?4 AND j.status IN ('open','assigned','in_progress','submitted'))))`,room.id,service.userId,room.entity_kind,room.entity_id,epoch()).run();
+ // Q-702: «переведите всю сумму заранее на Kaspi брата» from the owner is delivered (the chat is evidence), but the
+ // guest is warned at once and the attempt is a sign for «Обход сервиса» (lib/bypass-watch.ts), as a complaint would be.
+ // A messenger alone is not money (contacts may be open); «заранее на Kaspi» counts only when the booking is paid at the
+ // door (prepay 0): a booking with a prepayment is paid in advance by its own card details (lib/prepay.ts).
+ if(room.entity_kind==='booking'&&role==='owner'&&(PAY_ELSEWHERE.test(text)||PAY_EARLY.test(text))){
+  const b=await one(service.db,'SELECT guest_id,p.title,COALESCE(t.prepay_percent,100) prepay FROM bookings x JOIN properties p ON p.id=x.property_id LEFT JOIN booking_terms t ON t.booking_id=x.id WHERE x.id=?',room.entity_id),t=epoch();
+  if(b&&(PAY_ELSEWHERE.test(text)||Number(b.prepay)===0))await service.db.batch([
+   q(service.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),service.userId,room.entity_id,'chat.bypass_text',t),
+   q(service.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),b.guest_id,'Владелец «'+(b.title||'жилья')+'» просит перевести деньги мимо брони. Не платите по таким реквизитам: только по реквизитам из карточки брони. Если вас торопят, нажмите «Есть проблема».','guest:chat-bypass:'+room.entity_id,t)]);
+ }
  // Under autopilot the AI administrator answers the guest for the owner. A failed answer never fails the guest's message.
  if(role==='guest'&&room.channel==='stay'){try{await answerGuest(service.db,room.id,message.seq,(bookingId,kind,wanted)=>makeStayOffer(service,bookingId,kind,undefined,wanted),guestModel(service,config));}catch(error){console.error('AI administrator: guest answer failed',error);}}
  return {sent:true,seq:message.seq};

@@ -11,7 +11,12 @@ import {similarFree,similarText} from './stay-watch';
 
 export type IssueKind='access'|'safety'|'bypass'|'condition'|'money'|'other';
 export type Priority='normal'|'high'|'urgent';
-export const BYPASS_TEXT=/whats\s?app|вотсап|ватсап|ватс\s?ап|телеграм|telegram|мимо (?:приложения|сервиса)|в обход (?:приложения|сервиса)|(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее/i;
+// Q-702 (Codex PR #403): in a booking chat a messenger may be allowed (chat-guard opens contacts before the stay), so the
+// chat warns only on money asked outside the booking: «мимо сервиса», a relative's Kaspi (always), or «всю сумму /
+// на Kaspi заранее» (only when the booking is paid at the door, lib/prepay.ts).
+export const PAY_ELSEWHERE=/мимо (?:приложения|сервиса|брони)|в обход (?:приложения|сервиса)|(?:kaspi|каспи|карт[уы])\s+(?:мо(?:его|ей)\s+)?(?:брат|сестр|друг|подруг|жен|муж|мам|сын|доч|родствен)/i;
+export const PAY_EARLY=/(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее/i;
+export const BYPASS_TEXT=new RegExp('whats\\s?app|вотсап|ватсап|ватс\\s?ап|телеграм|telegram|'+PAY_ELSEWHERE.source+'|'+PAY_EARLY.source,'i');
 const RULES:[IssueKind,RegExp][]=[
  ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
  // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the
@@ -22,7 +27,9 @@ const RULES:[IssueKind,RegExp][]=[
  ['condition',/грязн|не убран|мусор|клоп|таракан|нет (воды|света|горяч|отоплен|интернет)|не работает|сломан|слома|шум|холодно|запах|wi-?fi|вай-?фай|бель[её]|полотенц/i]
 ];
 export const KIND_LABEL:Record<IssueKind,string>={access:'доступ в жильё',safety:'безопасность',bypass:'обход сервиса',condition:'состояние жилья',money:'деньги',other:'другое'};
-const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',bypass:'high',condition:'high',money:'high',other:'normal'};
+// Q-704: a deal out of the service (prepayment to someone's Kaspi) goes to a person at once: only the administrator
+// warns or blocks, and the AI does neither, so it waits in «Ждут вас», not in «Ведёт ИИ» until the deadline.
+const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',bypass:'urgent',condition:'high',money:'high',other:'normal'};
 export const ANSWER_WITHIN:Record<Priority,number>={urgent:30*60,high:3*3600,normal:24*3600};
 export function classifyIssue(text:string):{kind:IssueKind;priority:Priority}{
  const kind=RULES.find(([,re])=>re.test(text))?.[0]||'other';

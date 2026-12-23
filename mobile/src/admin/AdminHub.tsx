@@ -9,7 +9,7 @@ import {AdminClasses} from '../AdminClasses';
 import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Line,Big,State,Note,Title,Link,Bottom,FormSheet,money,day,when,type Row} from './kit';
+import {useAdmin,Said,Loading,Line,Big,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,type Row} from './kit';
 import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
 import {Revenue,Accounting,Finance,FinanceSettings,Costs} from './AdminMoney';
@@ -89,15 +89,18 @@ function Home({go}:{go:Go}){
   ...signals.map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
   ...(wc.charges?[{key:'charges',at:0,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
   ...(money_?.overdue?[{key:'taxes',at:0,line:<Line key="taxes" icon="file" dot="red" title={t('Просрочен налог')} note={t('Бухгалтерия · {v}',{v:money(money_.overdue)})} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>}]:[]),
-  ...issues.map(x=>({key:'i'+x.issue_id,at:0,line:<Line key={'i'+x.issue_id} icon="messages" dot={x.priority==='urgent'||x.deadline<=now?'red':undefined} title={x.description?String(x.description).slice(0,60):x.property_title} note={(t({guest:'Гость',owner:'Владелец',cleaner:'Исполнитель'}[x.opened_role as string]||'Участник'))+' · '+(x.deadline<=now?t('срок прошёл'):t('ответить до {v}',{v:when(x.deadline)}))} value={x.priority==='urgent'?t('Срочно'):t('Обращение')} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:g.data?.currentUserId}})}/>})),
+  // D-047: each waiting line is a cover or an icon, «что · ждёт 12 мин · …» and a dark «Открыть» on the right.
+  ...issues.map(x=>({key:'i'+x.issue_id,at:0,line:<Line key={'i'+x.issue_id} icon="messages" dot={x.priority==='urgent'||x.deadline<=now?'red':undefined} title={x.description?String(x.description).slice(0,60):x.property_title} note={[x.priority==='urgent'?t('срочно'):t('обращение'),waited(x.created_at,now),x.deadline<=now?t('срок прошёл'):t('ответить до {v}',{v:when(x.deadline)})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:g.data?.currentUserId}})}/>})),
   // An ID sent for a look (lib/identity-docs.ts): it opens on its own page with «Принять» and «Отклонить с замечанием».
-  ...ids.map(x=>({key:'d'+x.user_id,at:1,line:<Line key={'d'+x.user_id} icon="user" title={x.name||t('Участник')} note={t('Удостоверение · фото: {n}',{n:x.photos})} value={t('Проверка')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:x.user_id,name:x.name,roles:x.roles}})}/>})),
-  ...reviews.map(x=>({key:'r'+x.id,at:1,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={reviewSummary(x)} value={t('Проверка')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
-  ...reports.map(x=>({key:'p'+x.id,at:2,line:<Line key={'p'+x.id} icon="flag" title={x.target_kind==='ai'?t('Ответ ИИ-администратора'):t('Сообщение в чате')} note={t('Причина: {v}',{v:x.reason})} value={t('Жалоба')} onPress={()=>go({id:'report',title:'Жалоба',param:x})}/>})),
+  ...ids.map(x=>({key:'d'+x.user_id,at:1,line:<Line key={'d'+x.user_id} icon="user" title={x.name||t('Участник')} note={[t('удостоверение'),waited(x.created_at||x.submitted_at,now),t('фото: {n}',{n:x.photos})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:x.user_id,name:x.name,roles:x.roles}})}/>})),
+  ...reviews.map(x=>({key:'r'+x.id,at:1,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} thumb={x.role==='owner'&&x.property_id?{propertyId:x.property_id,photoId:x.cover||undefined}:undefined} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={[x.role==='owner'?t('объект'):t('исполнитель'),waited(x.created_at,now),reviewSummary(x)].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
+  ...reports.map(x=>({key:'p'+x.id,at:2,line:<Line key={'p'+x.id} icon="flag" title={x.target_kind==='ai'?t('Ответ ИИ-администратора'):t('Сообщение в чате')} note={[t('жалоба'),waited(x.created_at,now),t('причина: {v}',{v:x.reason})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'report',title:'Жалоба',param:x})}/>})),
  ];
  const shown=all?items:items.slice(0,5);
  return <View>
-  <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужно проверить состояние')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})}/>
+  {/* D-047: the day in one frame (real participants only), then the state as a line with its own «Проверить». */}
+  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня')},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true}]}/>}
+  <State ok={!!run.ok} title={run.ok?t('Состояние сервиса: работает'):t('Состояние сервиса: нужна проверка')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Проверить'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
   <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
    {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
   </Group>

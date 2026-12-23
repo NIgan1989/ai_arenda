@@ -91,6 +91,16 @@ test('a report with remarks is not accepted: the cleaner is told and the service
  }finally{f.db.close();}
 });
 
+test('a report the owner answered with a complaint: the cleaner hears it is with the administrator, not «не отвечает» (Q-700)',async()=>{
+ const f=await fixture();try{
+  await submitted(f,ACCEPT_WAIT+5,false);
+  f.db.raw.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,created_at) VALUES ('i1','owner',?,'job',?,'owner','owner',?,'cleaner','Разбита ваза',?)").run(f.property,f.job.id,f.db.raw.prepare('SELECT assigned_to FROM cleaning_jobs WHERE id=?').get(f.job.id).assigned_to,now()-60);
+  assert.equal((await sweepSilence(f.db,config)).escalated,1);
+  const text=notes(f,'cleaner','cleaner:silence-report:%')[0];
+  assert.match(text,/жалоба владельца переданы администратору/);assert.doesNotMatch(text,/не отвечает/);
+ }finally{f.db.close();}
+});
+
 test('unpaid accepted cleaning: the cleaner hears after a day, the service administrator after three',async()=>{
  const f=await fixture();try{
   await submitted(f,3600);await f.owner.jobAction(f.job.id,{action:'approve'});

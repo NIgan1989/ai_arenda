@@ -219,6 +219,15 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    if(j.status==='submitted')await step(owner,'принять уборку','/api/jobs/'+j.id,{action:'approve'},'owner');
   }
  }
+ // Своя назначенная уборка в её окне (за 30 минут до начала и до конца): начать, фото «до» и «после», сдать.
+ async function clean(cleaner,j){
+  if(j.start-now()>=1800||j.end<=now())return;
+  if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
+   await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');
+   await step(cleaner,'фото после','/api/operations/evidence',{jobId:j.id,phase:'after',data:photo,note:'После уборки'},'cleaner');
+   await step(cleaner,'сдать уборку','/api/jobs/'+j.id,{action:'submit',checklist:[true,true,true,true],report:'Убрано, бельё заменено, мусор вынесен.'},'cleaner');
+  }
+ }
  // 4. Исполнители: проверка личности, отклики, уборка с фото «до» и «после».
  for(const cleaner of of('cleaner')){
   await accept(cleaner,'cleaner');
@@ -237,7 +246,11 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   // Q-665: свой ждущий отклик на другую открытую уборку в то же время держит это время (Q-614, 409): такие уборки
   // пропускаем, в том числе отклики, сделанные в этом же ходе.
   const held=(s.applications||[]).filter(a=>a.user_id===cleaner.id&&a.status==='pending').map(a=>(s.jobs||[]).find(o=>o.id===a.job_id&&o.status==='open')).filter(Boolean).map(o=>({id:o.id,start:Number(o.start),end:Number(o.end)}));
-  for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
+  // Q-706: свои назначенные первыми, затем открытые по сроку (раньше кончаются — раньше), и не больше 8 новых
+  // откликов за ход. Раньше брались первые 8 любых уборок, и переопубликованные просроченные оставались без откликов.
+  const live=(s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).sort((a,b)=>(b.assigned_to===cleaner.id)-(a.assigned_to===cleaner.id)||Number(a.end)-Number(b.end));
+  let applies=0;
+  for(const j of live){
    // Откликом считается только живой (ждёт или принят) или закрытый навсегда: свой отказ, снятие, отказ владельца
    // (lib/application-status.ts leftForGood). Отклик, который сервис отклонил сам (сдвиг уборки после позднего выезда,
    // lib/service.ts), или снятый из-за занятости, не мешает откликнуться снова (Q-560).
@@ -247,14 +260,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const holding=j.status==='open'&&!applied&&held.some(h=>h.id!==j.id&&h.start<Number(j.end)&&h.end>Number(j.start));
    if(busy&&!applied)note(cleaner.label,'откликнуться на уборку',true,'пропущено: занят своей уборкой');
    else if(holding)note(cleaner.label,'откликнуться на уборку',true,'пропущено: держит отклик на это время');
-   else if(j.status==='open'&&!applied){if(await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner'))held.push({id:j.id,start:Number(j.start),end:Number(j.end)});}
-   else if(mine&&j.status==='assigned'&&j.start-now()<1800&&j.end>now()){
-    if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
-     await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');
-     await step(cleaner,'фото после','/api/operations/evidence',{jobId:j.id,phase:'after',data:photo,note:'После уборки'},'cleaner');
-     await step(cleaner,'сдать уборку','/api/jobs/'+j.id,{action:'submit',checklist:[true,true,true,true],report:'Убрано, бельё заменено, мусор вынесен.'},'cleaner');
-    }
-   }
+   else if(j.status==='open'&&!applied&&applies<8){applies++;if(await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner'))held.push({id:j.id,start:Number(j.start),end:Number(j.end)});}
+   else if(mine&&j.status==='assigned')await clean(cleaner,j);
   }
  }
  // 5. Гости: поиск (видят только тестовые объекты), заявка, оплата, заселение, выезд, отзыв.
@@ -293,6 +300,12 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
    if(app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
   }
+ }
+ // 7. Q-706: исполнитель, которого владелец выбрал в шаге 6 на переопубликованную уборку «сейчас», начинает её в этом
+ // же ходе. Иначе до следующего хода срок снова проходит, и цикл «переопубликовать → просрочено» крутится вечно.
+ for(const cleaner of of('cleaner')){
+  const s=await state(cleaner,'cleaner');
+  for(const j of (s.jobs||[]).filter(j=>j.assigned_to===cleaner.id&&j.status==='assigned'))await clean(cleaner,j);
  }
  report.quick=quick;
  report.finishedAt=new Date().toISOString();
