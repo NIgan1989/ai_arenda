@@ -38,7 +38,7 @@ export async function saveIdentityDoc(s:RentalService,body:Row,config:AdminConfi
   docId,s.userId,key?'':image.data,key,image.width,image.height,image.bytes,epoch(),side,source,s.userId,IDENTITY_LIMIT).run();
  if(!r.meta.changes){if(key)await dropObjects(s.db,config.BUCKET,[key]);throw new DomainError('Приложено максимум фото: '+IDENTITY_LIMIT+' (две стороны и селфи).',409);}
  // The administrators hear about it once per set of photos: a push and a number in «Управление сервисом».
- if(first)await tellAdmins(s.db,config,'Удостоверение на проверку: '+(profile.name||'участник')+'. Админка → Проверки → Удостоверения.','identity:'+s.userId+':'+docId);
+ if(first)await tellAdmins(s.db,config,'Удостоверение на проверку: '+(profile.name||'участник')+'. Управление сервисом → Работа → Проверки.','identity:'+s.userId+':'+docId);
  return {id:docId,message:'Фото удостоверения приложено. Его увидит только администратор сервиса, после проверки фото удалится.'};
 }
 export async function removeIdentityDoc(s:RentalService,body:Row,config:OperationConfig={}){

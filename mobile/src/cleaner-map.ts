@@ -112,6 +112,13 @@ export function byDays(list:Row[],now:number):{title:string;jobs:Row[]}[]{
  for(const j of list){const title=dayTitle(j.start,now),group=out.find(g=>g.title===title);if(group)group.jobs.push(j);else out.push({title,jobs:[j]});}
  return out;
 }
+// Q-644: «Показать ещё» cuts after today, never inside it: today's jobs are all on the list, the later days `count` at a time.
+export function shownJobs(sorted:Row[],now:number,count:number):{shown:Row[];hidden:number}{
+ const today=dayTitle(now,now),isToday=(j:Row)=>Number(j.start)<=now||dayTitle(j.start,now)===today;
+ const first=sorted.filter(isToday),later=sorted.filter(j=>!isToday(j)),rest=later.slice(0,Math.max(0,count-first.length));
+ const keep=new Set([...first,...rest]);
+ return {shown:sorted.filter(j=>keep.has(j)),hidden:later.length-rest.length};
+}
 // «14:00» of a job, Kazakhstan time.
 export function clock(at:number){const d=new Date((Number(at)+ZONE)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
 

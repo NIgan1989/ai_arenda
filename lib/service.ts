@@ -1,3 +1,4 @@
+import {kmBetween} from './cleaner-terms';
 import {formatTitle} from './listing-title';
 import {classOfRow} from './stay-class';
 import {wordsOf,venueOr,TYPE_SQL} from './stay-words';
@@ -418,10 +419,15 @@ export class RentalService {
     extras.catch(()=>undefined);
     // What the screen needs besides the state is read together, not one query after another (each is a trip to the base).
     const workerIds=role==='owner'?[...new Set([...state.applications.map(a=>a.user_id),...jobs.map(j=>j.assigned_to).filter(Boolean)])] as string[]:[];
-    const [accountPreference,ownAdmission,workerCards]=await Promise.all([
+    // Q-654 (D-038): how far each responding cleaner is from the place, from the home point of their terms (km, straight line).
+    const responseIds=role==='owner'?state.applications.map(a=>a.id):[];
+    const [accountPreference,ownAdmission,workerCards,responseKm]=await Promise.all([
       this.one('SELECT payment_notifications FROM account_preferences WHERE user_id=?',this.userId),
       role==='cleaner'?cleanerAdmission(this.db,this.userId):Promise.resolve(undefined),
       Promise.all(workerIds.map(userId=>this.workerCard(userId))),
+      responseIds.length?this.all(`SELECT a.id,c.home_longitude hx,c.home_latitude hy,l.longitude px,l.latitude py FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id
+        JOIN property_locations l ON l.property_id=j.property_id JOIN cleaner_autopilot c ON c.user_id=a.user_id
+        WHERE a.id IN (SELECT value FROM json_each(?)) AND c.home_longitude IS NOT NULL AND c.home_latitude IS NOT NULL`,JSON.stringify(responseIds)).catch(()=>[] as Row[]):Promise.resolve([] as Row[]),
     ]);
     const notifications=state.notifications.filter((n:Row)=>{
       if(accountPreference?.payment_notifications===0&&/:(paid|payment|deposit):/.test(n.dedupe))return false;
@@ -432,8 +438,9 @@ export class RentalService {
       return legacyRole===role&&entityIds.some(entityId=>n.dedupe.includes(entityId));
     });
     const workers=new Map<string,Row|null>(workerIds.map((userId,i)=>[userId,workerCards[i]]));
+    const kms=new Map<string,number>((responseKm as Row[]).map(r=>[String(r.id),Math.round(kmBetween({longitude:Number(r.hx),latitude:Number(r.hy)},{longitude:Number(r.px),latitude:Number(r.py)})*10)/10]));
     const result={...state,profile:state.profile?{...state.profile,display_status:cleanerStatus(state.profile.work_status,state.jobs.filter(j=>j.assigned_to===this.userId),state.serverTime),...(role==='cleaner'?{admission:ownAdmission}:{})}:null,activeRole:role,properties:role==='guest'?state.properties:[],ownProperties:role==='owner'?state.ownProperties:[],bookings,jobs:jobs.map((j:Row):Row=>({...j,worker:role==='owner'?workers.get(j.assigned_to):null})),
-      notifications,applications:state.applications.filter(a=>jobIds.has(a.job_id)&&(role==='owner'||a.user_id===this.userId)).map(a=>({...a,worker:role==='owner'?workers.get(a.user_id):null,
+      notifications,applications:state.applications.filter(a=>jobIds.has(a.job_id)&&(role==='owner'||a.user_id===this.userId)).map(a=>({...a,worker:role==='owner'?workers.get(a.user_id):null,distance_km:kms.get(a.id)??null,
       // Training flats skip the platform check on the server, so their responses never wait for it.
       admission:a.job_demo?'not_required':role==='owner'?workers.get(a.user_id)?.admission:ownAdmission})),messages:state.messages.filter(m=>m.scope===role)};
     const [priceSuggestions,calendarWindows,loadForecasts,listingTips,cleaningTips,stayOffers,favorites,closedDays,offers,staffPlacesNow,homePlacesNow,homeDealsNow,administrator]=await extras;

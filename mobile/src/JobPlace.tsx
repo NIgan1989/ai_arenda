@@ -28,6 +28,8 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
  // D-016: in a job's card no frame in a frame and no half-screen tile: a strip of photos, then the address with «Маршрут»,
  // the size and the time as rows with line icons, and the lists of what to do and what is there.
  if(fold){
+  // Q-647: after the report the list is what was done, not an empty to-do list.
+  const done=['submitted','completed'].includes(String(job.status||''));
   const more=v.photos.length-3,span=Number(job.end)>Number(job.start)?clockOf(Number(job.start))+' — '+clockOf(Number(job.end)):'';
   const icon=(name:keyof typeof menuIcons)=><Image source={menuIcons[name]} style={p.lineIcon} accessibilityElementsHidden importantForAccessibility="no"/>;
   const rest=[v.facts.find(f=>f.id==='beds'),v.facts.find(f=>f.id==='bath')].filter(Boolean).map(f=>f!.value+' '+f!.label).join(' · ');
@@ -37,7 +39,7 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
     {!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Маршрут')} onPress={onRoute} hitSlop={6} style={({pressed})=>[p.route,pressed&&p.pressed]}><Text style={p.routeText}>{tr('Маршрут')}</Text></Pressable>}</View>
    {!!v.summary&&<View style={p.line}>{icon('properties')}<View style={p.rowText}><Text style={p.lineTitle}>{v.summary}</Text>{!!rest&&<Text style={p.rowNote}>{rest}</Text>}</View></View>}
    {(v.minutes>0||!!span)&&<View style={p.line}>{icon('clock')}<View style={p.rowText}><Text style={p.lineTitle}>{v.minutes>0?tr('{v} работы',{v:cleaningTime(v.minutes)}):span}</Text>{v.minutes>0&&!!span&&<Text style={p.rowNote}>{span}</Text>}</View></View>}
-   {v.tasks.length>0&&<><Text style={p.group}>{tr('ЧТО СДЕЛАТЬ')}</Text>{v.tasks.map(x=><View key={x} style={p.todo}><View style={p.ring}/><Text style={p.taskText}>{x}</Text></View>)}</>}
+   {v.tasks.length>0&&<><Text style={p.group}>{done?tr('СДЕЛАНО'):tr('ЧТО СДЕЛАТЬ')}</Text>{v.tasks.map(x=><View key={x} style={p.todo}><View style={[p.ring,done&&p.ringDone]}>{done&&<Text style={p.tick}>✓</Text>}</View><Text style={p.taskText}>{x}</Text></View>)}</>}
    {v.kit.length>0&&<><Text style={p.group}>{tr('ЕСТЬ НА МЕСТЕ')}</Text><View style={p.kit}>{v.kit.map(k=><Text key={k} style={p.chip}>{k}</Text>)}</View></>}
   </View>;
  }
@@ -72,7 +74,7 @@ const p=StyleSheet.create({
  lineIcon:{width:20,height:20,tintColor:C.ink},lineTitle:{...type.body,color:C.ink},
  route:{minHeight:36,paddingHorizontal:12,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},routeText:{...type.label,color:C.ink,fontWeight:'600'},
  group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:16,marginBottom:4},
- todo:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderBottomWidth:1,borderBottomColor:C.line},ring:{width:14,height:14,borderRadius:8,borderWidth:1.5,borderColor:C.ink},
+ todo:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderBottomWidth:1,borderBottomColor:C.line},ring:{width:14,height:14,borderRadius:8,borderWidth:1.5,borderColor:C.ink},ringDone:{backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},tick:{color:C.surface,fontSize:12,lineHeight:12,fontWeight:'700'},
  card:{overflow:'hidden',borderRadius:R.xl,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},
  gallery:{width:'100%',aspectRatio:1.6,backgroundColor:C.surfaceAlt},
  empty:{flex:1,alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.accentSoft},emptyIcon:{fontSize:36,lineHeight:40,color:C.accent},emptyText:{...type.caption,color:C.muted},

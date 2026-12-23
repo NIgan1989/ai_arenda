@@ -49,7 +49,9 @@ export function ownerDay(data: Row, now: number) {
   const threads = ownerThreads(data, now, 8 * DAY), today = dayOf(now), live = threads.filter(t => !t.finished);
   const cleanings = live.filter(t => t.kind === 'job' && dayOf(t.at) === today).length;
   const parts = [...arrivalWords(data, live, today), cleanings ? count(cleanings, 'уборка', 'уборки', 'уборок') : ''].filter(Boolean);
-  return { line: parts.join(' · ') || tr('спокойно'), yours: threads.filter(t => t.yours), cleanings: live.filter(t => t.kind === 'job').length };
+  const yours = threads.filter(t => t.yours);
+  // Q-659: «спокойно» only when nothing waits for the owner; a guest waiting for an answer is not a quiet day.
+  return { line: parts.join(' · ') || (yours.length ? tr('ждут ответа: {n}', { n: yours.length }) : tr('спокойно')), yours, cleanings: live.filter(t => t.kind === 'job').length };
 }
 
 // «Сегодня» of the owner (concept «Один стандарт», 2026-11-26): two pills as Airbnb's «Today» for hosts, one quiet line

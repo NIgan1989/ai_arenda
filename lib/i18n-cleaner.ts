@@ -138,6 +138,8 @@ export const CLEANER:Words={
 'Сантехника':['Сантехника','Plumbing fixtures'],
 'Уборка · {done} из {length}':['Жинау · {length} ішінен {done}','Cleaning · {done} of {length}'],
 'до {due}':['{due} дейін','until {due}'],
+'осталось {m} мин · до {due}':['{m} мин қалды · {due} дейін','{m} min left · until {due}'],
+'СДЕЛАНО':['ОРЫНДАЛДЫ','DONE'],
 'Заработок':['Табыс','Earnings'],
 '{v} за неделю':['аптасына {v}','{v} this week'],
 'Эта неделя':['Осы апта','This week'],

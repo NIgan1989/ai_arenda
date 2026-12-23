@@ -892,9 +892,11 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // Choosing among many (2026-12-02): a job that overlaps the person's own cleaning is never offered (the server would not
  // assign it); of the rest the card shows the nearest and soonest (cleaner-map.ts bestJob), the money breaks a tie.
  const hereNow=useHere(),from:MapPoint|null=hereNow.fix?.point||(terms?.home?[terms.home.longitude,terms.home.latitude]:null);
- const metres=(j:Row)=>{const at=located.get(j.id);return from&&at?distance(from,at):null;},clash=(j:Row)=>clashOf(j,jobs,userId||'',applied);
+ // Q-498: a personal offer may be a job the map has no pin for yet: its own point still gives the distance.
+ const metres=(j:Row)=>{const at=located.get(j.id)||pointOf(j);return from&&at?distance(from,at):null;},clash=(j:Row)=>clashOf(j,jobs,userId||'',applied);
  const kmOf=(j:Row)=>{const m=metres(j);return m==null?'':kmLabel(m);};
- const pool=fitting.filter(j=>!applied(j.id)&&!gaveUp(j.id)&&!skipped.includes(j.id)&&!clash(j)),first=bestJob(pool,metres);
+ // Q-645: «Сегодня не работаю» — the card offers no job before the pause ends, only from the day the person works again.
+ const pool=fitting.filter(j=>!applied(j.id)&&!gaveUp(j.id)&&!skipped.includes(j.id)&&!clash(j)&&!(plate?.on&&pausedUntil>clock&&Number(j.start)<pausedUntil)),first=bestJob(pool,metres);
  const offers=first?[first,...pool.filter(j=>j.id!==first.id).sort((a,b)=>a.start-b.start)]:[];
  // The object of a job (JobObject.tsx): opened from the card, a row of «Рядом» or the job's pin on the map.
  const [objectId,setObjectId]=useState(''),objectJob=objectId?jobs.find(j=>j.id===objectId)||null:null;

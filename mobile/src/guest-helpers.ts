@@ -135,3 +135,13 @@ export function foundLine(flats: Row[], plural: (n: number, one: string, few: st
   const least = Math.min(...flats.map(amount).filter(v => v > 0));
   return flats.length + ' ' + plural(flats.length, 'вариант', 'варианта', 'вариантов') + (Number.isFinite(least) ? ' ' + t('от {price}',{price:money(least)}) : '');
 }
+
+// D-036 (Q-652): the order of the full list, one chip each: «Рекомендуем» keeps the order of the search (best first),
+// «Цена» puts the cheapest stay first, «Класс» the highest class first (premium … economy), the price breaking a tie.
+export type ResultOrder = 'best' | 'price' | 'class';
+const CLASS_RANK: Record<string, number> = { premium: 4, comfort: 3, standard: 2, economy: 1 };
+export function orderResults<F extends Row>(list: F[], by: ResultOrder): F[] {
+  if (by === 'best') return list;
+  const price = (f: Row) => Number(f.estimate?.amount ?? f.price) || Number.MAX_SAFE_INTEGER;
+  return [...list].sort((a, b) => (by === 'class' ? (CLASS_RANK[String(b.stay_class)] || 0) - (CLASS_RANK[String(a.stay_class)] || 0) : 0) || price(a) - price(b));
+}
