@@ -111,13 +111,16 @@ const NOT_ON_MAP='Этого нет на карте сейчас: у объек�
 // A city the guest chose themselves (in the line, in the conditions) is never moved to where the phone is.
 const chosenCity=new Set<string>();
 const guestSearches=new Map<string,{draft:GuestDraft;preview:Row|null;foundAt:number}>(),SEARCH_KEEP=600000;
+// Q-033: the search a visitor made before «Войдите…» is the new account's: «На часы» 13:00–16:00 stays, not the default day.
+const searchOf=(accountId:string)=>{let kept=guestSearches.get(accountId);const visitor=accountId?guestSearches.get(''):undefined;
+ if(!kept&&visitor&&Date.now()-visitor.foundAt<SEARCH_KEEP){kept=visitor;guestSearches.set(accountId,visitor);guestSearches.delete('');}return kept;};
 const short=(amount:unknown)=>typeof amount==='number'&&amount>0?pinPrice(amount):tr('Жильё');
 // «На ночь» books the tariff the search priced the home by: the owner's nightly price, or started days.
 const tariffOf=(draft:GuestDraft,property:Row):MapStay['mode']=>draft.mode==='night'?(property.estimate?.billingMode==='nightly'?'nightly':'daily'):draft.mode;
 // The guest's current search on the map (Q-057): a home opened from «Избранное» or the catalogue is booked on these dates
 // and guests, not on the default «today, one guest». Undefined when there is no recent search or its time has passed.
 export function searchedStay(accountId:string,property:Row):MapStay|undefined{
- const kept=guestSearches.get(accountId);if(!kept||Date.now()-kept.foundAt>SEARCH_KEEP)return undefined;
+ const kept=searchOf(accountId);if(!kept||Date.now()-kept.foundAt>SEARCH_KEEP)return undefined;
  const d=kept.draft;if(!d?.start||!d?.end||Date.parse(d.end.slice(0,16)+':00+05:00')<=Date.now())return undefined;
  // Only a tariff this place takes (Codex, PR #359): a bath or a hall is never booked on a day search, a home by the hour
  // only with its own hourly price; otherwise the card asks for dates as before.
@@ -191,7 +194,7 @@ function GuestFloatBar({title,when,busy,chips,choice,city,cities,drop,form,kinds
 }
 function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,data,mapData,publish,selected,setSelected,setFocus,snap,showNow,expand,onHead,onReach,onAsk,onIntent,onBook,onChanged,onOpenProcess,onOpenPage,onChat,picking,setPicking,mapCenter,city,setCity,aimed,flyMe,notify,held,route,onRouteDone}:Common&{route?:{id:string;n:number}|null;onRouteDone?:()=>void;held:{point:MapPoint;n:number}|null;aimed:boolean;picking:boolean;setPicking:(value:boolean)=>void;mapCenter:React.RefObject<MapPoint|null>;setCity:(city:string)=>void}){
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
- const kept=useRef(aimed?undefined:guestSearches.get(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
+ const kept=useRef(aimed?undefined:searchOf(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
  const [draft,setDraft]=useState<GuestDraft>(()=>kept?.draft||newDraft(city));
  // hint.ask: text the request rules could not read; the guest can still send it to the AI administrator.
  const [asked,setAsked]=useState(''),[lastAsk,setLastAsk]=useState(''),[hint,setHint]=useState<{text:string;ask?:string;error?:boolean}|null>(null),[refine,setRefine]=useState<Section|'all'|''>('');
@@ -963,11 +966,17 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
   const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next,late=j.status==='assigned'&&Number(j.start)<clock;
-  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
+  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):step?.id==='start'&&j.arrived_at?tr('Сейчас · начните уборку'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
  };
  const decision=yours[0];
+ const answeredJob=jobs.find(j=>j.status==='open'&&applications.some(x=>x.job_id===j.id&&x.user_id===userId&&isLiveApplication(x.status)&&x.status!=='held'));
  const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
+  // Q-042: Kaspi is asked before the work, not after the acceptance: a cleaner who answered a job or was assigned
+  // and has no Kaspi sees it as the step of «Сейчас», so the owner knows where to pay.
+  :!data.payout?.phone&&(applications.some(a=>a.user_id===userId&&isLiveApplication(a.status))||jobs.some(j=>j.assigned_to===userId&&j.owner_id!==userId&&['assigned','in_progress','submitted','completed'].includes(j.status)&&!j.settled_at))?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr('Укажите Kaspi')} line={tr('На этот номер владелец переведёт оплату за принятую уборку.')}><DarkButton title={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')}/></NowFrame>
+  // Q-127: an answered job or an accepted offer waits for the owner: «Сейчас» says so, not «Новых заданий нет».
+  :answeredJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={tr('Вы откликнулись · {title}',{title:String(answeredJob.title||tr('уборка'))})} line={recordSpan(answeredJob.start,answeredJob.end)+' · '+money(answeredJob.fee)}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',answeredJob.id)}/></NowFrame>
   // Q-296: jobs that are on the map but outside the terms are not «no jobs»: say so and lead to the terms.
   :nearby.length&&!fitting.length?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('По вашим условиям заданий нет')} line={tr('На карте ещё {n} · измените условия, чтобы их видеть',{n:nearby.length})}><DarkButton title={tr('Изменить условия')} onPress={()=>setDrop('terms')}/></NowFrame>
   :<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Новых заданий рядом нет')} line={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/>;

@@ -98,12 +98,20 @@ async function pay(db:D1Database,at:number,result:Row,admin:string[]){
  // What is still owed: the fee less the payments the owner already recorded. A cleaning already told about waits
  // for the handover time outside the list, and one handed over leaves it for good.
  const PAID="COALESCE((SELECT SUM(f.amount) FROM finance_entries f WHERE f.job_id=j.id AND f.kind='job_payment'),0)";
- const list=await rows(db,`SELECT j.id,j.owner_id,j.assigned_to,j.fee-${PAID} owed,COALESCE(j.completed_at,j.end) done,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id
-  WHERE j.status='completed' AND j.assigned_to IS NOT NULL AND j.assigned_to<>j.owner_id AND j.settled_at IS NULL AND j.fee-${PAID}>0
-  AND NOT EXISTS(SELECT 1 FROM cleaning_holds h WHERE h.job_id=j.id AND h.status IN ('held','due','paid'))
+ // The day is counted from the moment the cleaner's Kaspi is known: before it the owner has nowhere to pay, so the
+ // cleaner hears «укажите Kaspi» instead of «нажмите «Не получил оплату»», and nobody blames the owner (Q-143).
+ const KASPI="(SELECT x.updated_at FROM payout_details x WHERE x.user_id=j.assigned_to AND x.phone<>'')",DONE=`MAX(COALESCE(j.completed_at,j.end),${KASPI})`;
+ const OPEN=`j.status='completed' AND j.assigned_to IS NOT NULL AND j.assigned_to<>j.owner_id AND j.settled_at IS NULL AND j.fee-${PAID}>0
+  AND NOT EXISTS(SELECT 1 FROM cleaning_holds h WHERE h.job_id=j.id AND h.status IN ('held','due','paid'))`;
+ const missing=await rows(db,`SELECT j.id,j.assigned_to,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE ${OPEN} AND ${KASPI} IS NULL
   AND COALESCE(j.completed_at,j.end)<=?1 AND COALESCE(j.completed_at,j.end)>?2
+  AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay-kaspi:'||j.id) LIMIT 100`,at-PAY_TELL,at-30*86400);
+ for(const j of missing)if(said(await db.batch([notice(db,j.assigned_to,'ИИ-администратор: владелец не знает, куда перевести оплату за уборку «'+(j.title||'жильё')+'». Укажите номер Kaspi: Меню → Реквизиты для оплаты.','cleaner:silence-pay-kaspi:'+j.id,at)])))result.told++;
+ const list=await rows(db,`SELECT j.id,j.owner_id,j.assigned_to,j.fee-${PAID} owed,${DONE} done,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id
+  WHERE ${OPEN} AND ${KASPI} IS NOT NULL
+  AND ${DONE}<=?1 AND COALESCE(j.completed_at,j.end)>?2
   AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay-escalated:'||j.id)
-  AND (?4=1 AND COALESCE(j.completed_at,j.end)<=?3 OR NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay:'||j.id))
+  AND (?4=1 AND ${DONE}<=?3 OR NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay:'||j.id))
   ORDER BY done LIMIT 100`,at-PAY_TELL,at-30*86400,at-PAY_HANDOVER,admin.length?1:0);
  for(const j of list){
   const title=j.title||'жильё';

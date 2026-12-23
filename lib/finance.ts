@@ -1,5 +1,6 @@
 import {DomainError,number,required,type Role} from './domain';
 import type {RentalService} from './service';
+import {isAuto} from './listings';
 import {epoch,uuid,q,one,rows,boundedKey,amountInput,hash,httpsEndpoint,type Row,type OperationConfig} from './operation-core';
 
 const bookingKinds=['payment','deposit','refund','deposit_return','compensation'];
@@ -28,7 +29,9 @@ export async function recordFinance(service:RentalService,body:Row,provider?:{ev
  if(bookingId)await migrateFinanceEntity(service,'booking',bookingId);if(jobId)await migrateFinanceEntity(service,'job',jobId);
  // A transfer the guest reported before a cancellation is still checked and recorded (lib/service.ts receivedAfterCancel).
  const toldBefore=bookingId&&entity.status==='cancelled'&&['payment','deposit'].includes(kind)?!!await one(db,`SELECT 1 x FROM booking_terms WHERE booking_id=? AND ${kind==='payment'?'payment_reported_at':'deposit_reported_at'} IS NOT NULL`,bookingId):false;
- if(['payment','deposit'].includes(kind)&&!toldBefore&&!(provider?['confirmed','cancelled','expired','completed']:['confirmed']).includes(entity.status))throw new DomainError('Поступление недоступно для этой брони.',409);
+ // A car wash is paid on site after the service (Q-155): the box is freed and the booking closed first, the money is marked after.
+ const onSite=kind==='payment'&&body.onSite===true&&entity.status==='completed'&&isAuto((await one(db,"SELECT json_extract(details,'$.type') type FROM property_details WHERE property_id=?",entity.property_id))?.type);
+ if(['payment','deposit'].includes(kind)&&!toldBefore&&!onSite&&!(provider?['confirmed','cancelled','expired','completed']:['confirmed']).includes(entity.status))throw new DomainError('Поступление недоступно для этой брони.',409);
  const jobDue=jobId?(entity.status==='cancelled'?Number(entity.cancel_fee||0):entity.fee):0;
  if(kind==='job_payment'&&entity.status!=='completed'&&!(entity.status==='cancelled'&&jobDue>0))throw new DomainError('Сначала примите результат работы.',409);
  if(kind==='job_payment'&&!entity.assigned_to)throw new DomainError('Уборка закрыта без исполнителя: платить некому.',409);

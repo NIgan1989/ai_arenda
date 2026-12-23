@@ -10,11 +10,11 @@ export async function moderateContent(s:RentalService,role:Role,action:string,b:
  if(!report)throw new DomainError('Жалоба недоступна.',404);
  const kind=report.target_kind,target=report.target_id,room=report.room_id;
  const archived=await one(s.db,'SELECT * FROM moderated_content WHERE kind=? AND target_id=? AND room_id=?',kind,target,room);
- const message=kind==='ai'?await one(s.db,"SELECT body,'' photo_data FROM messages WHERE id=? AND user_id=? AND scope=? AND sender='assistant'",target,report.user_id,report.role):await one(s.db,'SELECT body,photo_data,audio_data,place FROM discussion_messages WHERE seq=? AND room_id=?',target,room);
+ const message=kind==='ai'?await one(s.db,"SELECT body,'' photo_data FROM messages WHERE id=? AND user_id=? AND scope=? AND sender='assistant'",target,report.user_id,report.role):await one(s.db,'SELECT body,photo_data,audio_data,place,sender_id,sender_role FROM discussion_messages WHERE seq=? AND room_id=?',target,room);
  if(!message)throw new DomainError('Материал недоступен.',404);
  if(action==='inspect'){
   await q(s.db,'INSERT INTO moderation_access_events VALUES (?,?,?,?,?,?)',uuid(),s.userId,report.id,b.includePhoto===true?'inspect_photo':'inspect',reason,epoch()).run();
-  return {material:{kind,body:archived?.original_body??message.body,hasPhoto:!!(archived?.original_photo_data||message.photo_data),...(b.includePhoto===true?{photo:archived?.original_photo_data||message.photo_data}:{}),hidden:!!archived?.hidden,version:archived?.version||0}};
+  return {material:{kind,body:archived?.original_body??message.body,hasPhoto:!!(archived?.original_photo_data||message.photo_data),...(b.includePhoto===true?{photo:archived?.original_photo_data||message.photo_data}:{}),hidden:!!archived?.hidden,version:archived?.version||0,...(kind==='message'&&message.sender_id?{author:message.sender_id,authorRole:message.sender_role}:{})}};
  }
  if(action!=='moderate'||!['hide','restore'].includes(b.decision)||!Number.isInteger(b.expectedVersion)||b.expectedVersion<0)throw new DomainError('Выберите действие с актуальным материалом.');
  if((archived?.version||0)!==b.expectedVersion)throw new DomainError('Материал уже изменён. Проверьте его повторно.',409);

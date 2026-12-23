@@ -8,6 +8,7 @@ import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,T
 import type {Go} from './AdminHub';
 import {Docs,IdentityDecide,seenIds} from './AdminWork';
 import {usePlace,PlaceView,Blocking} from './Place';
+import {WarnBypassLink} from '../BypassWatch';
 
 // Участники: «Люди» and «Объекты» (board mobbin/admin). A search on top, a role or a state as tabs, one line per person or
 // place; it opens on its own page where the rare steps (block, take off the map) are a line of text with a reason.
@@ -89,7 +90,7 @@ export function User({user:u,go,back}:{user:Row}&Nav){
   <Group space><Docs key={round} open path={'identity/docs?userId='+encodeURIComponent(u.id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:u.id}}} onState={setIds}/></Group>
   {idWaiting&&<IdentityDecide userId={u.id} onDone={()=>{setIds(null);setRound(n=>n+1);}}/>}
   <Note text={t('Просмотр контакта и документов записывается в журнал.')}/>
-  {held?<Link title={t('Снять ограничение')} onPress={()=>setAsking('lift')}/>:<Link title={t('Заблокировать аккаунт')} danger onPress={()=>setAsking('block')}/>}
+  {!held&&Array.isArray(u.roles)&&(u.roles.includes('owner')||u.roles.includes('cleaner'))&&<WarnBypassLink userId={String(u.id)} render={l=><Link danger {...l}/>}/>}{held?<Link title={t('Снять ограничение')} onPress={()=>setAsking('lift')}/>:<Link title={t('Заблокировать аккаунт')} danger onPress={()=>setAsking('block')}/>}
   <TextSheet visible={!!asking} title={asking==='block'?t('Заблокировать аккаунт'):t('Снять ограничение')} note={asking==='block'?t('Все входы завершатся, жильё скроется. Участник увидит основание.'):t('Участник получит уведомление с этим текстом.')} placeholder={t('Основание')} button={asking==='block'?t('Заблокировать'):t('Снять')} busy={r.busy} onClose={()=>setAsking(null)} onSubmit={async v=>{const act=asking;setAsking(null);if(await r.save('restrictions/decide',{userId:u.id,action:act,reason:v})&&act==='block')back();}}/>
   <Said error={r.error} note={r.note}/>
  </View>;

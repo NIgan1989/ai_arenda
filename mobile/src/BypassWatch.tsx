@@ -5,7 +5,7 @@ import {request} from './api';
 import {Row,a} from './AccountRows';
 import {s,C} from './styles';
 
-type Suspect={userId:string;name:string;role:'owner'|'cleaner';score:number;signals:{cancels:number;stayed:number;contacts:number;jobs:number};warnings:number};
+type Suspect={userId:string;name:string;role:'owner'|'cleaner';score:number;signals:{cancels:number;stayed:number;contacts:number;jobs:number;reports?:number};warnings:number};
 
 // The platform administrator: owners and cleaners who seem to take deals out of the service (lib/bypass-watch.ts).
 // One card per person: the signs in plain words and one button for the next step of the offer —
@@ -28,6 +28,7 @@ export function BypassWatch({tint}:{tint?:string}){
   p.signals.stayed?t('Гости сказали, что жили по отменённой брони: {n}',{n:p.signals.stayed}):'',
   p.signals.cancels?t('Отмены подтверждённых броней: {n}',{n:p.signals.cancels}):'',
   p.signals.contacts?t('Попытки дать контакты в чате до срока: {n}',{n:p.signals.contacts}):'',
+  p.signals.reports?t('Обращения и жалобы: просит платить или договариваться мимо сервиса: {n}',{n:p.signals.reports}):'',
   p.signals.jobs?(p.role==='owner'?t('Отмены уборок у одного исполнителя: {n}',{n:p.signals.jobs}):t('Отмены его уборок одним владельцем: {n}',{n:p.signals.jobs})):''
  ].filter(Boolean).join('\n');
  const step=(p:Suspect)=>p.warnings===0?t('Предупредить'):p.warnings===1?t('Второе предупреждение'):sure===p.userId?t('Точно заблокировать'):t('Заблокировать');
@@ -46,4 +47,16 @@ export function BypassWatch({tint}:{tint?:string}){
    {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>}
  </>;
+}
+
+// «Предупредить за обход» right in an issue, a complaint or a participant's card (Q-148): the administrator who just
+// read «требует перевести всю сумму заранее» warns without looking the person up in «Обход сервиса».
+// The server sends the next step (first or second warning); one tap, then the link rests.
+export function WarnBypassLink({userId,render}:{userId:string;render:(p:{title:string;disabled:boolean;onPress:()=>void})=>React.ReactNode}){
+ const [state,setState]=useState<''|'busy'|'done'>(''),[said,setSaid]=useState(''),[error,setError]=useState('');
+ async function warn(){if(state)return;setState('busy');setError('');
+  try{const r=await request('/api/admin/bypass/warn',{userId});setSaid(r?.message||t('Готово.'));setState('done');}
+  catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));setState('');}}
+ return <>{render({title:state==='busy'?t('Отправляем…'):state==='done'?t('Предупреждение отправлено'):t('Предупредить за обход'),disabled:!!state,onPress:()=>void warn()})}
+  {!!said&&<Text style={s.meta}>{said}</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}</>;
 }

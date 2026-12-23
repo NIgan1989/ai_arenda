@@ -7,7 +7,7 @@ type Row=Record<string,any>;
 export type CleanerNext={title:string;text:string;tone:'info'|'warning'|'danger';action?:'request-review'};
 export function cleanerNext(job:Row,application:Row|undefined,admission:string|undefined,userId:string):CleanerNext|null{
  if(job.assigned_to===userId){
-  if(job.status==='assigned')return job.checkout_confirmed?{title:job.booking_id===null?t('Вы назначены'):t('Жильё свободно'),text:t('Можно начинать. Нажмите «Начать уборку», когда будете на месте.'),tone:'info'}:{title:t('Вы назначены'),text:t('Адрес и контакт владельца выше. Кнопка «Начать уборку» появится, когда владелец подтвердит выезд гостя.'),tone:'info'};
+  if(job.status==='assigned')return job.checkout_confirmed?{title:job.arrived_at?t('Вы на месте'):job.booking_id===null?t('Вы назначены'):t('Жильё свободно'),text:t('Можно начинать. Нажмите «Начать уборку», когда будете на месте.'),tone:'info'}:{title:t('Вы назначены'),text:t('Адрес и контакт владельца выше. Кнопка «Начать уборку» появится, когда владелец подтвердит выезд гостя.'),tone:'info'};
   if(job.status==='submitted')return {title:t('Отчёт у владельца'),text:t('Владелец проверит фото и чек-лист. Если нужно что-то исправить, он напишет в чат задания.'),tone:'info'};
   return null;
  }

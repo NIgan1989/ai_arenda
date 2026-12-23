@@ -25,7 +25,7 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   // A bath and a hall are not lived in: their guest comes and leaves, and their words say so (lib/stay-words.ts).
   const w=wordsOf(b),home=(text:string,venue:string)=>venueOr(b,text,venue);
   const guestTitles:Record<string,string>={payment:home('Оплатить проживание','Оплатить бронь'),deposit:'Оплатить депозит',checkin:home('Заселиться','Отметить '+w.arriveAcc),checkout:home('Сообщить о выезде','Сообщить '+w.ofLeave)};
-  const guestReasons:Record<string,string>={payment:'как оплатить, написано в карточке брони',deposit:'как передать депозит, написано в карточке брони; '+w.afterLeave+' его вернут',checkin:home('на месте отметьте заезд в карточке брони','на месте отметьте '+w.arriveAcc+' в карточке брони'),checkout:home('когда освободите жильё, нажмите «Сообщить о выезде»','когда уйдёте, отметьте это в карточке брони')};
+  const guestReasons:Record<string,string>={payment:'как оплатить, написано в карточке брони',deposit:'как передать депозит, написано в карточке брони; '+w.afterLeave+' его вернут',checkin:home('на месте отметьте заезд в карточке брони','на месте отметьте '+w.arriveAcc+' в карточке брони'),checkout:home('когда освободите жильё, проведите «я выехал»','когда уйдёте, отметьте это в карточке брони')};
   const subject=reason.split(' · ')[0];
   for(const role of roles){const user=role==='owner'?owner:b.guest_id;if(due(at,user,role))add(b,'booking',stage,user,role,role==='guest'?guestTitles[stage]||title:title,role==='guest'&&guestReasons[stage]?subject+' · '+guestReasons[stage]:reason,at,urgent||at<=t?3:2);}
  };

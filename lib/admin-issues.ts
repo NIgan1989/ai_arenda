@@ -9,16 +9,20 @@ import {similarFree,similarText} from './stay-watch';
 // reminds the other side once when half of that time has passed, and calls the platform administrator
 // only for an urgent issue (access to the flat, safety) or one nobody resolved in time.
 
-export type IssueKind='access'|'safety'|'condition'|'money'|'other';
+export type IssueKind='access'|'safety'|'bypass'|'condition'|'money'|'other';
 export type Priority='normal'|'high'|'urgent';
+export const BYPASS_TEXT=/whats\s?app|вотсап|ватсап|ватс\s?ап|телеграм|telegram|мимо (?:приложения|сервиса)|в обход (?:приложения|сервиса)|(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее/i;
 const RULES:[IssueKind,RegExp][]=[
  ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
+ // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the
+ // bypass first, not about the door, so it is before «доступ»; such an issue is also a sign for «Обход сервиса».
+ ['bypass',BYPASS_TEXT],
  ['access',/ключ|код|двер|замок|домофон|не могу (попасть|зайти|войти)|не открыва|не пуска|не заселил|заселить|закрыт/i],
  ['money',/деньг|оплат|возврат|депозит|залог|списал|перевод|предоплат|доплат|штраф/i],
  ['condition',/грязн|не убран|мусор|клоп|таракан|нет (воды|света|горяч|отоплен|интернет)|не работает|сломан|слома|шум|холодно|запах|wi-?fi|вай-?фай|бель[её]|полотенц/i]
 ];
-export const KIND_LABEL:Record<IssueKind,string>={access:'доступ в жильё',safety:'безопасность',condition:'состояние жилья',money:'деньги',other:'другое'};
-const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',condition:'high',money:'high',other:'normal'};
+export const KIND_LABEL:Record<IssueKind,string>={access:'доступ в жильё',safety:'безопасность',bypass:'обход сервиса',condition:'состояние жилья',money:'деньги',other:'другое'};
+const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',bypass:'high',condition:'high',money:'high',other:'normal'};
 export const ANSWER_WITHIN:Record<Priority,number>={urgent:30*60,high:3*3600,normal:24*3600};
 export function classifyIssue(text:string):{kind:IssueKind;priority:Priority}{
  const kind=RULES.find(([,re])=>re.test(text))?.[0]||'other';
@@ -32,13 +36,13 @@ const RANK:Record<Priority,number>={normal:1,high:2,urgent:3};
 export type IssueAction='none'|'call_admin'|'offer_similar';
 export type IssueTriage={kind:IssueKind;priority:Priority;advice:string;action:IssueAction};
 const triageSchema={type:'object',properties:{
- kind:{type:'string',enum:['access','safety','condition','money','other']},
+ kind:{type:'string',enum:['access','safety','bypass','condition','money','other']},
  priority:{type:'string',enum:['normal','high','urgent']},
  advice:{type:'string',description:'Один практичный следующий шаг для автора обращения, 1–2 предложения.'},
  action:{type:'string',enum:['none','call_admin','offer_similar']}
 },required:['kind','priority','advice','action'],additionalProperties:false};
 const triageInstructions=`Ты ИИ-администратор сервиса аренды жилья, бань и залов на часы и сутки в Казахстане. Участник нажал «Есть проблема». Разбери обращение.
-kind: access — не может попасть внутрь (ключи, код, дверь, никто не встречает); safety — угроза жизни, здоровью или имуществу (пожар, газ, потоп, драка, кому-то плохо); condition — состояние жилья (грязно, сломано, нет воды, света, тепла); money — оплата, депозит, возврат; other — остальное.
+kind: access — не может попасть внутрь (ключи, код, дверь, никто не встречает); safety — угроза жизни, здоровью или имуществу (пожар, газ, потоп, драка, кому-то плохо); condition — состояние жилья (грязно, сломано, нет воды, света, тепла); bypass — просят платить или договариваться мимо сервиса (перевод на карту заранее, WhatsApp, Telegram); money — оплата, депозит, возврат; other — остальное.
 priority: urgent — нужно решить в течение 30 минут (нельзя попасть внутрь, опасность, гость на улице ночью); high — в течение 3 часов; normal — в течение суток.
 advice: один практичный шаг для автора прямо сейчас, без обещаний денег и возвратов. При опасности первым делом — позвонить 112. Не называй адреса, коды и контакты.
 action: call_admin — нужен администратор сервиса сразу (опасность, конфликт, угрозы, деньги спорные); offer_similar — гость не может или не должен оставаться в этом жилье (не попасть внутрь, жить нельзя), ему стоит показать похожие свободные варианты; none — достаточно второй стороны.

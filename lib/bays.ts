@@ -8,7 +8,9 @@ import {defaultPolicy,prepSeconds} from './rental-policy';
 import {freeStarts,servicesOf} from './venue-services';
 import {bayPlan,nextAverage,waitMinutes,MAX_WAITING,STALE_SECONDS,SELF_STALE_SECONDS,type BayLoad} from './bay-plan';
 import {closeNoShow} from './stay-watch';
+import {recordFinance} from './finance';
 import {q,one,rows,epoch,uuid,type Row} from './operation-core';
+const tenge=(n:number)=>Math.round(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸';
 
 // «Посты» of a car place (lib/bay-plan.ts): the boxes of one card, marked by the person on shift or by the owner.
 // A tap is a fact about the place, written as it is: it never books, cancels or charges anyone by itself. A box of the
@@ -90,9 +92,11 @@ export async function bayPosts(db:D1Database,propertyId:string,at=epoch()){
  for(const [i,id] of ids.entries()){
   const booking=i<plan.booked?await one(db,`SELECT b.id,b.start,b.end,b.status,t.service,t.actual_checkin,t.checkin_reported_at,(SELECT name FROM profiles WHERE id=b.guest_id) guest_name FROM bookings b JOIN booking_terms t ON t.booking_id=b.id
    WHERE b.property_id=? AND b.status='confirmed' AND t.actual_checkout IS NULL AND t.checkout_reported_at IS NULL AND b.end>? AND b.start<? ORDER BY b.start LIMIT 1`,id,at-3600,dayOf(at)+86400):null;
+  // A car served and not yet paid (Q-155): the box row asks for «оплата получена» until the money is marked.
+  const due=await one(db,"SELECT b.id,b.amount-COALESCE(t.paid_amount,0) amount FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status IN ('confirmed','completed') AND t.actual_checkin IS NOT NULL AND b.payment_status<>'owner_verified' AND b.end>? ORDER BY b.start LIMIT 1",id,at-12*3600);
   const arrived=!!(booking?.actual_checkin||booking?.checkin_reported_at),readiness=state.get(id)||'ready';
   bays.push({id,n:i+1,mode:i<plan.booked?'booking':'queue',closed:CLOSED.includes(readiness),busySince:Number(mark.get(id)?.busy_since)||(readiness==='occupied'?Number(booking?.actual_checkin)||at:null),
-   booking:booking?{id:booking.id,start:booking.start,end:booking.end,service:booking.service||'',guestName:String(booking.guest_name||'Гость').split(' ')[0],arrived,late:!arrived&&at>=Number(booking.start)+plan.lateMinutes*60}:null});
+   booking:booking?{id:booking.id,start:booking.start,end:booking.end,service:booking.service||'',guestName:String(booking.guest_name||'Гость').split(' ')[0],arrived,late:!arrived&&at>=Number(booking.start)+plan.lateMinutes*60}:null,pay:due?{bookingId:String(due.id),amount:Number(due.amount)}:null});
  }
  // Requests waiting for the owner's answer (instant off): the admin confirms one or names another time.
  const requests=(await rows(db,`SELECT b.id,b.start,b.end,t.service,(SELECT name FROM profiles WHERE id=b.guest_id) guest_name FROM bookings b JOIN booking_terms t ON t.booking_id=b.id
@@ -124,10 +128,11 @@ export async function bayMark(s:RentalService,body:Row){
    ...(i>=c.plan.booked&&Number(head?.waiting)>0?[q(s.db,'UPDATE bay_live SET waiting=MAX(0,waiting-1) WHERE property_id=?',c.lead)]:[]),touch(s.db,c.lead,at)]);
   message='Бокс '+(i+1)+' занят.';
   if(booking&&!booking.actual_checkin&&!booking.checkin_reported_at){
-   // The booked car is here: the fact goes to the booking; the check-in itself follows the booking's rules (payment).
+   // The booked car is here: the fact goes to the booking. A car is paid on site after the service (Q-155), so the
+   // booking starts without a payment mark; an error is said, not swallowed.
    await q(s.db,'UPDATE booking_terms SET checkin_reported_at=? WHERE booking_id=? AND checkin_reported_at IS NULL',at,booking.id).run();
-   try{await owner.bookingAction(booking.id,{action:'checkin'});message+=' Машина по записи на месте.';}
-   catch(error){if(!(error instanceof DomainError))throw error;message+=' Машина по записи на месте. Оплату по записи владелец отмечает в брони.';}
+   try{await owner.bookingAction(booking.id,{action:'checkin',payOnSite:true});message+=' Машина по записи на месте.';}
+   catch(error){if(!(error instanceof DomainError))throw error;message+=' Машина по записи на месте, но запись не отмечена: '+error.message;}
   }
  }else{
   const minutes=row?.busy_since?Math.round((at-Number(row.busy_since))/60):0,avg=nextAverage(Number(head?.avg_minutes)||null,minutes);
@@ -136,10 +141,26 @@ export async function bayMark(s:RentalService,body:Row){
   message='Бокс '+(i+1)+' свободен.';
   if(booking&&(booking.actual_checkin||booking.checkin_reported_at)){
    await q(s.db,'UPDATE booking_terms SET checkout_reported_at=? WHERE booking_id=? AND checkout_reported_at IS NULL AND actual_checkout IS NULL',at,booking.id).run();
-   if(booking.actual_checkin){try{await owner.bookingAction(booking.id,{action:'checkout'});await owner.readinessAction(bay,{readiness:'ready',inspected:true,note:'Сотрудник отметил: бокс свободен.'});}catch(error){if(!(error instanceof DomainError))throw error;}}
+   // Paid on site after the service (Q-155): the box is freed and the booking closed at once; an unpaid one keeps
+   // «оплата получена» in the row of the box, and the guest hears «оплатите на месте», not «ждём перевод».
+   const unpaid=booking.actual_checkin?await one(s.db,"SELECT b.guest_id,b.amount-COALESCE(t.paid_amount,0) amount FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=? AND b.payment_status<>'owner_verified' AND b.amount>COALESCE(t.paid_amount,0)",booking.id):null;
+   if(booking.actual_checkin)await closeBay(owner,booking.id,bay);
+   if(unpaid){await tell(s.db,String(unpaid.guest_id),'«'+c.p.title+'»: услуга закончена. Оплатите '+tenge(Number(unpaid.amount))+' на месте сотруднику.','bays:pay-on-site:'+booking.id,at).run();message+=' Получите оплату и проведите «оплата получена».';}
   }
  }
  return {place:await bayPosts(s.db,c.lead,at),message};
+}
+async function closeBay(owner:RentalService,bookingId:string,bay:string){
+ try{await owner.bookingAction(bookingId,{action:'checkout'});await owner.readinessAction(bay,{readiness:'ready',inspected:true,note:'Сотрудник отметил: бокс свободен.'});}catch(error){if(!(error instanceof DomainError))throw error;}
+}
+/** «Оплата получена» on a box (Q-155): the money of a car paid on site, then the booking closes if the car has left. */
+export async function bayPaid(s:RentalService,body:Row){
+ const bookingId=required(body.bookingId,'Запись',100),b=await one(s.db,"SELECT b.id,b.property_id,b.amount-COALESCE(t.paid_amount,0) due,t.version FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=? AND b.status IN ('confirmed','completed') AND t.actual_checkin IS NOT NULL",bookingId);
+ if(!b)throw new DomainError('Запись не найдена или уже закрыта.',404);
+ const p=await staffPlace(s,b.property_id),c=await card(s.db,b.property_id),at=epoch(),owner=p.mine?s:new RentalService(s.db,p.owner_id),due=Number(b.due);
+ if(due>0)await recordFinance(owner,{kind:'payment',bookingId,amount:due,confirmed:true,onSite:true,note:'Оплата на месте после услуги',requestKey:'bay-paid:'+bookingId+':'+b.version});
+ if(!p.mine)await tell(s.db,p.owner_id,'«'+c.p.title+'»: сотрудник отметил оплату '+tenge(due)+' на месте.','bays:paid:'+bookingId,at).run();
+ return {place:await bayPosts(s.db,c.lead,at),message:'Оплата '+tenge(due)+' отмечена.'};
 }
 /** «Ждут ±»: the cars waiting at the place now. */
 export async function bayWaiting(s:RentalService,body:Row){
