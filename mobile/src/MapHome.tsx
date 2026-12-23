@@ -385,13 +385,17 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const tripThreads=guestThreads(data,stayNow,data.paymentMode),tripWaiting=tripThreads.filter(t=>t.yours).length+stayChecks;
  // One booking waits for the guest: the line names what it waits for and opens that booking at once, not the list
  // where it hid among the finished ones (2026-11-29: «1 ждёт вас» led to «Завершённые» with nothing to do in sight).
- const tripOne=tripWaiting===1?(tripThreads.find(t=>t.yours)?.id||String((data.approvals||[]).find((c:Row)=>c.kind==='stay-check'&&c.canDecide)?.id||'').replace(/^stay-check:/,'')):'';
+ const waitingOne=tripWaiting===1?(tripThreads.find(t=>t.yours)?.id||String((data.approvals||[]).find((c:Row)=>c.kind==='stay-check'&&c.canDecide)?.id||'').replace(/^stay-check:/,'')):'';
+ // The stay the guest is at now (arrival passed or within 15 minutes, not left) wins over a past stay to rate (Q-678):
+ // at the door of the second booking the line named and opened the first one with «Оцените проживание».
+ const hereNow=tripThreads.filter(t=>!t.finished).map(t=>(data.bookings||[]).find((b:Row)=>b.id===t.id)).find((b:Row|undefined)=>!!b&&Number(b.start)<=stayNow+900&&!b.terms?.actual_checkout&&!b.terms?.checkout_reported_at&&!['cancelled','completed','expired','rejected','requested'].includes(String(b.status)));
+ const tripOne=hereNow&&(!waitingOne||tripThreads.find(t=>t.id===waitingOne)?.finished)?String(hereNow.id):waitingOne;
  const tripOneThread=tripOne?tripThreads.find(t=>t.id===tripOne):undefined;
  const tripWhat=tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
  const openTrips=()=>tripOne?onOpenProcess('booking',tripOne):onOpenPage('bookings');
  // The nearest booking says its time, not «ждёт вас: «2-комнатная · ТЕС…»» (guest audit 2026-12-02): the answer of the owner,
  // the arrival, the leaving. The title is in the card it opens.
- const going=tripThreads.filter(t=>!t.finished).sort((a,b)=>a.at-b.at),nearest=going.length?(data.bookings||[]).find((b:Row)=>b.id===going[0].id):null;
+ const going=tripThreads.filter(t=>!t.finished).sort((a,b)=>a.at-b.at),nearest=hereNow||(going.length?(data.bookings||[]).find((b:Row)=>b.id===going[0].id):null);
  const nearText=!nearest?'':(()=>{const w=wordsOf(nearest),terms=nearest.terms||{};
   if(nearest.status==='requested')return tr('ответ владельца через {n} мин',{n:Math.max(1,Math.floor((Number(nearest.expires_at)-stayNow)/60))});
   if(terms.checkout_reported_at)return tr('{leave} отмечен',{leave:w.leave});
@@ -399,7 +403,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
   if(terms.checkin_reported_at)return tr('ждём владельца');
   // «оплатите» only while nothing is paid or reported (Q-056): after «я оплатил» the transfer is being checked, after the
   // owner's «получено» the line names the arrival alone, so nobody pays twice.
-  const verified=nearest.payment_status==='owner_verified',lead=verified?'':terms.payment_reported_at?tr('перевод на проверке')+' · ':going[0].yours?tr('оплатите')+' · ':'';
+  const verified=nearest.payment_status==='owner_verified',lead=verified?'':terms.payment_reported_at?tr('перевод на проверке')+' · ':tripThreads.find(t=>t.id===nearest.id)?.yours?tr('оплатите')+' · ':'';
   return lead+w.arrive.toLowerCase()+' '+threadWhen(Number(nearest.start),stayNow);})();
  // Audit 2026-12-06 (2): only past or lapsed bookings: no «· 0», the line says there is nothing current.
  const tripCount=going.length||tripWaiting,tripText=' · '+(tripOneThread?.finished?tripWhat:nearText?nearText+(going.length>1?' · '+tr('ещё {n}',{n:going.length-1}):''):tripWhat||(tripCount?String(tripCount):tr('нет текущих')));
@@ -1255,7 +1259,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
     // sign-up). Pavlodar is only the last resort, when neither the phone nor the profile names a city of the service.
     const fix = role === 'guest' ? getHere().fix : null;
     const wanted = aim.current?.city || kept?.city || (fix && nearestCity(fix.point)) || data.profile?.city;
-    return mapCities[wanted] ? wanted : mapCities[data.profile?.city] ? data.profile.city : tr('Павлодар');
+    return mapCities[wanted] ? wanted : mapCities[data.profile?.city] ? data.profile.city : 'Павлодар'; // The query keeps the Russian name the catalog is keyed by; only labels are translated (Q-666).
   });
   const [cornerWidth, setCornerWidth] = useState(44);
   const cityRef = useRef(city);

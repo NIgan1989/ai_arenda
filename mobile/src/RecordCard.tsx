@@ -22,8 +22,9 @@ import {PopRow,PopSheet} from './PopSheet';
 const tones:Record<string,[string,string]>={success:[C.successSoft,C.success],warning:[C.warningSoft,C.warning],active:[C.surfaceAlt,C.ink],neutral:[C.surfaceAlt,C.muted],danger:[C.dangerSoft,C.danger]};
 // «На карте»: a small pill next to the place of a booking, a cleaning or an object, in a chat's subject line too.
 // It opens the home map on that pin (MapHome, map-memory.ts targetPin).
-export function MapLink({onPress,label=t('Показать на карте')}:{onPress:()=>void;label?:string}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({pressed})=>[r.mapLink,pressed&&r.dim]}><View style={r.mapPin}><View style={r.mapPinDot}/></View><Text style={r.mapLinkText}>{t('На карте')}</Text></Pressable>;
+export function MapLink({onPress,label=t('Показать на карте'),bare=false}:{onPress:()=>void;label?:string;bare?:boolean}){
+ // bare: the pin alone, where the words would take the room of the title (the chat's head, Q-674).
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({pressed})=>[r.mapLink,pressed&&r.dim]}><View style={r.mapPin}><View style={r.mapPinDot}/></View>{!bare&&<Text style={r.mapLinkText}>{t('На карте')}</Text>}</Pressable>;
 }
 export function RecordFacts({rows}:{rows:(readonly [string,string,boolean?]|false|null|undefined|'')[]}){
  const shown=rows.filter(Boolean) as (readonly [string,string,boolean?])[];if(!shown.length)return null;

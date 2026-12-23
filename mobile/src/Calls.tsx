@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {AppState,Modal,Pressable,StyleSheet,Text,Vibration,View} from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {requestRecordingPermissionsAsync,setAudioModeAsync} from 'expo-audio';
-import {request} from './api';
+import {ApiError,request} from './api';
 import {newPeer,description,microphone,playRemote,stopRemote,callAudio,loudspeaker} from './Rtc';
 import {PhoneIcon,SpeakerIcon} from './ChatIcons';
 import {MicIcon} from './ChatMedia';
@@ -95,7 +95,9 @@ export function CallCenter({userId,onOpenChat,paused=false}:{userId:string;onOpe
  // Someone calling: asked every 4 seconds while the app is open and no call is going on.
  useEffect(()=>{
   if(paused)return;
-  const ask=()=>{if(AppState.currentState!=='active'||current.current)return;void request('/api/operations/call/incoming',{}).then(r=>{if(r.call&&!current.current&&!seen.current.has(r.call.id)){seen.current.add(r.call.id);setError('');setSmall(false);setCall(r.call);Vibration.vibrate([0,700,900],true);}}).catch(()=>{});};
+  // Without a session (signed out, the account just deleted) the server answers 401: the asking stops there (Q-677).
+  let gone=false;
+  const ask=()=>{if(gone||AppState.currentState!=='active'||current.current)return;void request('/api/operations/call/incoming',{}).then(r=>{if(r.call&&!current.current&&!seen.current.has(r.call.id)){seen.current.add(r.call.id);setError('');setSmall(false);setCall(r.call);Vibration.vibrate([0,700,900],true);}}).catch(e=>{if(e instanceof ApiError&&e.status===401){gone=true;clearInterval(timer);}});};
   ask();const timer=setInterval(ask,4000),back=AppState.addEventListener('change',state=>{if(state==='active')ask();});return()=>{clearInterval(timer);back.remove();};
  },[userId,paused]);
  // The call itself: its state every 1.5 seconds keeps both sides alive and tells when the other side is ready.

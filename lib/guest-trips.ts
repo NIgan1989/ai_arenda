@@ -125,6 +125,9 @@ export function guestPin(b: Row, now: number, paymentMode?: string): { label: st
   const step = guestStep(b, now, paymentMode);
   // Inside after an extension the pin keeps «Вы здесь до …»; the extra payment is in the card (Q-263).
   if (step?.id === 'pay' && !b.terms?.actual_checkin) return { label: tr('Оплатить'), tone: 'pending' };
+  // «Я оплатил» sent, the owner has not confirmed the transfer: the card has no «я заселился» yet, so the pin is not
+  // the green «Можно заселяться» either (Q-679).
+  if (step?.id === 'checkin' && b.terms?.payment_reported_at && b.payment_status !== 'owner_verified') return { label: tr('Перевод на проверке'), tone: 'pending' };
   if (step?.id === 'checkin') return { label: wordsOf(b).canIn, tone: 'booked' };
   // Not today: the day too («Заезд 6 дек. 19:17», «Вы здесь до 10 дек. 12:00»), a pin must not read as tonight's (Q-112).
   const day = (at: number) => dateText(at * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });

@@ -102,7 +102,9 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   if(issue.status!=='open')continue;
   const item={id:issue.id,property_id:issue.property_id};
   const recipients=new Map<string,{user:string;role:Role}>([[owner+':owner',{user:owner,role:'owner'}],[issue.other_user+':'+issue.other_role,{user:issue.other_user,role:issue.other_role}]]);
-  for(const {user,role} of recipients.values())add(item,'issue','issue',user,role,'Разобрать обращение участника',issue.description,issue.created_at+1800,t>=issue.created_at+1800?3:2);
+  // The sides of an appeal are not told to «разобрать» it (Q-686): that is the service administrator's work. The one who
+  // wrote it reads that it was passed on, the other side that it is about them and they can answer in the card.
+  for(const {user,role} of recipients.values())add(item,'issue','issue',user,role,user===issue.opened_by?'Обращение передано администратору сервиса':'Обращение о вас: ответьте в карточке',issue.description,issue.created_at+1800,t>=issue.created_at+1800?3:2);
  }
  return tasks.sort((a,b)=>b.priority-a.priority||a.deadline-b.deadline||a.id.localeCompare(b.id));
 }
