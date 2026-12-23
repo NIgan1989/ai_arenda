@@ -125,6 +125,7 @@
 -- migration 0121_synthetic_users.sql sha256:ed90e6733af271f895ca9ad10572eb2efa35c8c3901c43aeca62e27e2e474df9
 -- migration 0122_ai_decides.sql sha256:6706005523e4e356c6ad91f03ebaef0d607a224e6afbeb7a45535e968b37d8ab
 -- migration 0123_admin_test_signals.sql sha256:08741a3ab5e09a704715a1c930e5fde6459e4de8aaed852cb7313d0712aaae8a
+-- migration 0124_review_property_index.sql sha256:adac44a6c6273186e74cd03d9dc1641c5ef3c3bf432d0b8b2ee7899ed50ceeec
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -1863,6 +1864,9 @@ CREATE UNIQUE INDEX owner_balance_entries_bank ON owner_balance_entries(bank_ref
 
 -- index owner_balance_entries_owner
 CREATE INDEX owner_balance_entries_owner ON owner_balance_entries(owner_id,created_at);
+
+-- index participant_review_property
+CREATE INDEX participant_review_property ON participant_reviews(property_id,role,created_at);
 
 -- index participant_review_user
 CREATE INDEX participant_review_user ON participant_reviews(user_id,role,status);
