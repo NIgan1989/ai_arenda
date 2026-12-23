@@ -18,6 +18,9 @@ export function normalizePhone(value:unknown){
  if(!/^[+\d\s()-]{10,30}$/.test(raw))throw new DomainError('Укажите номер телефона с кодом страны, например +7 777 123 45 67.');
  let digits=raw.replace(/\D/g,'');
  if(digits.length===11&&digits.startsWith('8'))digits='7'+digits.slice(1);
+ // Ten digits starting with 7 are a Kazakh number typed without the country code («701 555 44 33»), not a ten-digit
+ // number of another country: kept as «+7701…», the way the sign-in field sends it (2026-12-23, registration fix).
+ if(digits.length===10&&digits.startsWith('7'))digits='7'+digits;
  if(!/^[1-9]\d{9,14}$/.test(digits))throw new DomainError('Проверьте номер и код страны.');
  return '+'+digits;
 }
