@@ -18,7 +18,7 @@ const placePrice=(p:Row)=>p.price_line||money(p.price);
 const checkWord=(status:unknown)=>status==='approved'?t('проверено'):status==='pending'?t('ждёт проверки'):status==='rejected'?t('отклонено'):'';
 // Three lines (board D-019): the title, the city once and the owner, the state of showing with a coloured dot, so a place
 // with a problem is seen without opening it. A place the administrator turned down is not «Скрыт владельцем» (Q-623).
-const placeState=(p:Row):{text:string;tone:'red'|'amber'|'green'|'grey'}=>p.restriction?{text:t('Владелец ограничен'),tone:'red'}:p.review_status==='pending'?{text:t('Ждёт проверки'),tone:'amber'}:p.review_status==='rejected'&&!p.published?{text:t('Отклонено · ждёт исправлений'),tone:'amber'}:!p.published?{text:t('Скрыт владельцем'),tone:'grey'}:!Number(p.has_location)?{text:t('Без точки на карте'),tone:'amber'}:{text:t('На карте')+(p.review_status==='approved'?' · '+t('проверено'):''),tone:'green'};
+const placeState=(p:Row):{text:string;tone:'red'|'amber'|'green'|'grey'}=>p.archived_at?{text:t('Удалено владельцем'),tone:'grey'}:p.restriction?{text:t('Владелец ограничен'),tone:'red'}:p.review_status==='pending'?{text:t('Ждёт проверки'),tone:'amber'}:p.review_status==='rejected'&&!p.published?{text:t('Отклонено · ждёт исправлений'),tone:'amber'}:!p.published?{text:t('Скрыт владельцем'),tone:'grey'}:!Number(p.has_location)?{text:t('Без точки на карте'),tone:'amber'}:{text:t('На карте')+(p.review_status==='approved'?' · '+t('проверено'):''),tone:'green'};
 export function PlaceLine({p,go}:{p:Row;go:Go}){
  const st=placeState(p);
  return <Line icon="building" title={p.title} note={[p.city,p.owner_name].filter(Boolean).join(' · ')} status={{...st,text:[st.text,!!Number(p.synthetic)&&t('Тест'),p.review_status==='rejected'&&!!p.published&&checkWord(p.review_status)].filter(Boolean).join(' · ')}} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
@@ -96,16 +96,16 @@ export function User({user:u,go,back}:{user:Row}&Nav){
  </View>;
 }
 
-type PlaceTab='all'|'waiting'|'check'|'nomap'|'hidden';
+type PlaceTab='all'|'waiting'|'check'|'nomap'|'hidden'|'deleted';
 export function Properties({go}:Nav){
  const [search,setSearch]=useState(''),[page,setPage]=useState(0),[tab,setTab]=useState<PlaceTab>('all'),[test,setTest]=useState(false);
  // The server counts each tab over the whole base and sends the places waiting for a check first (audit 2026-12-02).
  const d=useAdmin('properties?'+new URLSearchParams({search,page:String(page),filter:tab,kind:test?'test':'real'}).toString());
  const items:Row[]=d.data?.items||[],c:Row=d.data?.counts||{};
- const empty:Record<PlaceTab,string>={all:t('Ничего не нашли'),waiting:t('Заявок на проверку нет'),check:t('Все объекты проверены'),nomap:t('У всех объектов есть точка'),hidden:t('Скрытых нет')};
+ const empty:Record<PlaceTab,string>={all:t('Ничего не нашли'),waiting:t('Заявок на проверку нет'),check:t('Все объекты проверены'),nomap:t('У всех объектов есть точка'),hidden:t('Скрытых нет'),deleted:t('Удалённых нет')};
  return <View>
   <Search value={search} onChange={v=>{setSearch(v);setPage(0);}} placeholder={t('Название, город, владелец')}/>
-  <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['nomap',t('Без точки'),c.nomap],['waiting',t('Ждут'),c.waiting],['hidden',t('Скрыты'),c.hidden],['check',t('Без проверки'),c.check]]}/>
+  <Tabs value={tab} onChange={v=>{setTab(v);setPage(0);}} items={[['all',t('Все'),c.all],['nomap',t('Без точки'),c.nomap],['waiting',t('Ждут'),c.waiting],['hidden',t('Скрыты'),c.hidden],['check',t('Без проверки'),c.check],['deleted',t('Удалены'),c.deleted]]}/>
   <Toggle title={t('Тестовые')} value={test} onChange={v=>{setTest(v);setPage(0);}}/>
   {!d.data?<Loading error={d.error}/>:<>
    <Group title={t('Найдено · {n}',{n:d.data.total||0})}>{items.length?items.map(p=><PlaceLine key={p.id} p={p} go={go}/>):<Empty text={empty[tab]}/>}</Group>
@@ -120,6 +120,7 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
  // could not tell whether it worked.
  const [unlisted,setUnlisted]=useState(false);
  const {place,error}=usePlace(p.id),status=place?.review_status!==undefined?place.review_status:p.review_status,published=!unlisted&&(place?!!place.published:!!p.published);
+ const removed=!!(place?.archived_at||p.archived_at);
  // A review of the document alone (the place is shown already, the owner attached the document later).
  const docOnly=!!rights?.review&&String(rights.review.reference||'').startsWith('Проверка документа о праве');
  const approved=status==='approved'||docOnly;
@@ -129,7 +130,7 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
   <Group>
    <Line icon="user" title={p.owner_name||t('Владелец')} note={p.restriction?t('Аккаунт ограничен'):t('Владелец')} dot={p.restriction?'red':undefined} onPress={()=>go({id:'user',title:'Участник',param:{id:p.owner_id,name:p.owner_name,roles:['owner']}})}/>
    <Line icon="wallet" title={t('Цена')} value={placePrice(place||p)}/>
-   <Line icon="eye" title={t('На карте')} value={published?(p.has_location?t('показано'):t('нет точки')):t('скрыто')} dot={published&&!p.has_location?'red':!published?'grey':undefined}/>
+   <Line icon="eye" title={t('На карте')} value={removed?t('удалено владельцем'):published?(p.has_location?t('показано'):t('нет точки')):t('скрыто')} dot={published&&!p.has_location?'red':!published?'grey':undefined}/>
    <Line icon="check" title={t('Проверка')} note={status==='rejected'&&place?.review_notes?place.review_notes:undefined} value={approved?t('одобрено'):status==='rejected'?t('отклонено'):status==='pending'?t('ждёт решения'):t('не было')} dot={status==='pending'?'red':undefined}/>
   </Group>
   <Blocking place={place}/>
@@ -142,12 +143,12 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
    <Link title={t('Отклонить документ с замечанием')} danger onPress={()=>setRejectingDoc(true)}/>
   </Bottom>}
   <TextSheet visible={rejectingDoc} title={t('Замечание владельцу')} note={t('Владелец получит его пушем, фото документа удалятся. Жильё останется на карте без отметки «проверено».')} placeholder={t('Например: на фото не документ о собственности.')} button={t('Отклонить')} busy={d.busy} onClose={()=>setRejectingDoc(false)} onSubmit={async v=>{setRejectingDoc(false);if(rights?.review&&await d.save('reviews/decide',{id:rights.review.id,status:'rejected',expectedVersion:rights.review.version,confirmed:true,method:'Администратор в разделе «Объекты»',notes:v,rejectRights:true},false)){setRights(null);setRound(n=>n+1);}}}/>
-  {!approved&&<Bottom>
+  {!approved&&!removed&&<Bottom>
    {/* The approval is two steps on purpose (lib/platform-admin.ts namesChecked): the switch first, then the swipe; the swipe says so while it waits. */}
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:match}} onPress={()=>setMatch(v=>!v)} style={[a.row,{paddingHorizontal:4}]}><View style={a.wide}><Text style={a.title}>{t('1. ФИО совпадает')}</Text><Text style={a.note}>{t('В документах, профиле и у получателя Kaspi')}</Text></View><Switch accessibilityLabel={t('ФИО совпадает')} value={match} onValueChange={setMatch} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface}/></Pressable>
    <SwipeConfirm label={!match?t('2. Сначала отметьте ФИО выше'):published?t('Проведите, чтобы одобрить жильё'):t('Проведите: одобрить и показать')} disabled={d.busy||!match} onConfirm={async()=>{if(await d.save('properties/approve',{propertyId:p.id,confirmed:true,namesMatch:true,identityOnly:idSeen},false))back();}}/>
   </Bottom>}
-  {published&&<Link title={t('Снять с показа')} danger onPress={()=>setUnlisting(true)}/>}
+  {published&&!removed&&<Link title={t('Снять с показа')} danger onPress={()=>setUnlisting(true)}/>}
   <TextSheet visible={unlisting} title={t('Снять с показа')} note={t('Вернуть можно только после новой проверки. Владелец увидит причину.')} placeholder={t('Причина')} button={t('Снять с показа')} busy={d.busy} onClose={()=>setUnlisting(false)} onSubmit={async v=>{setUnlisting(false);if(await d.save('properties/unlist',{propertyId:p.id,reason:v},false))setUnlisted(true);}}/>
   <Said error={d.error} note={d.note}/>
  </View>;

@@ -23,11 +23,17 @@ test('admin permission comes only from the server allowlist, never from role, em
   const properties=await readPlatformAdmin(f.guest,'properties',{},assigned);assert.equal(properties.total,1);assert.equal(properties.items[0].address,undefined);
   await assert.rejects(readPlatformAdmin(f.guest,'properties',{page:'-1'},assigned));
   // The tabs of «Объекты» are counted over the whole base, a tab is a filter of the server (audit 2026-12-02).
-  assert.deepEqual(properties.counts,{all:1,waiting:0,check:1,nomap:1,hidden:1});
+  assert.deepEqual(properties.counts,{all:1,waiting:0,check:1,nomap:1,hidden:1,deleted:0});
   assert.equal((await readPlatformAdmin(f.guest,'properties',{filter:'hidden'},assigned)).items.length,1);
   f.db.raw.prepare("INSERT INTO participant_reviews(id,user_id,role,property_id,created_at) VALUES ('rv-tab',?,'owner',?,unixepoch())").run(f.owner.userId,f.property);
   const waiting=await readPlatformAdmin(f.guest,'properties',{filter:'waiting'},assigned);assert.equal(waiting.total,1);assert.equal(waiting.items[0].review_status,'pending');
   assert.equal((await readPlatformAdmin(f.guest,'properties',{ownerId:'nobody'},assigned)).total,0);
+  // A place the owner removed (archived_at) leaves every tab but «Удалены» and says so on its page (2026-12-23).
+  f.db.raw.prepare('UPDATE properties SET archived_at=unixepoch() WHERE id=?').run(f.property);
+  const gone=await readPlatformAdmin(f.guest,'properties',{},assigned);assert.equal(gone.total,0);assert.equal(gone.counts.hidden,0);assert.equal(gone.counts.deleted,1);
+  const deleted=await readPlatformAdmin(f.guest,'properties',{filter:'deleted'},assigned);assert.equal(deleted.items.length,1);assert.ok(deleted.items[0].archived_at);
+  assert.ok((await readPlatformAdmin(f.guest,'property',{id:f.property},assigned)).archived_at);
+  f.db.raw.prepare('UPDATE properties SET archived_at=NULL WHERE id=?').run(f.property);
   // One place for its own page: the text, the photos by id, what keeps it hidden; another place's photo is refused.
   const place=await readPlatformAdmin(f.guest,'property',{id:f.property},assigned);assert.equal(place.id,f.property);assert.ok(Array.isArray(place.photos));assert.ok(place.missing.length>0);assert.equal(place.review_status,'pending');
   await assert.rejects(readPlatformAdmin(f.guest,'property/photo',{propertyId:f.property,id:'not-its-photo'},assigned),e=>e.status===404);
