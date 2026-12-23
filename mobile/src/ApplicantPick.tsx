@@ -37,8 +37,9 @@ export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:
   {<Text accessibilityRole="header" style={a.title}>{applications.length===1?tr('Откликнулся исполнитель'):tr('Откликнулись · {length}',{length:applications.length})}</Text>}
   {view.map((v,i)=>{const {x,card,admission,blocked,rel,km,name}=v,off=busy||!card,on=pick?.x.id===x.id,w={...x,...(x.worker||{}),experience:x.worker?.experience||x.experience};
    const cleanings=(rel?.facts||[]).filter((f:string)=>/уборк/.test(f)).slice(0,1);
-   // Q-654: a newcomer says so with «0 уборок», not with a gap.
-   const facts=[rel?.score!=null?'★ '+Number(rel.score).toFixed(1).replace('.',','):tr('Новый'),...(cleanings.length?cleanings:[tr('0 уборок')]),Number.isFinite(km)?km.toFixed(1).replace('.',',')+' '+tr('км'):''].filter(Boolean).join(' · ');
+   // Q-654: a newcomer says so with «0 уборок», not with a gap. Q-683: next to one with km, one without says it is not known
+   // (no home point in «Условия»; the live position of a cleaner is not kept on the server).
+   const facts=[rel?.score!=null?'★ '+Number(rel.score).toFixed(1).replace('.',','):tr('Новый'),...(cleanings.length?cleanings:[tr('0 уборок')]),Number.isFinite(km)?km.toFixed(1).replace('.',',')+' '+tr('км'):view.some(o=>Number.isFinite(o.km))?tr('расстояние неизвестно'):''].filter(Boolean).join(' · ');
    const id=rel?.identity??x.worker?.identity_checked;
    return <View key={x.id} style={[a.choice,on&&a.choiceOn]}>
     <View style={a.line}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===x.id}} accessibilityLabel={tr('Анкета: {name}',{name})} onPress={()=>setOpen(open===x.id?'':x.id)} style={({pressed})=>[a.lineWho,pressed&&a.dim]}>

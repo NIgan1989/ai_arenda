@@ -16,6 +16,13 @@ type Props = { role: 'owner' | 'cleaner'; accountId: string; stamp?: string; tic
 const later = new Set<string>();
 const money = (n: number) => new Intl.NumberFormat('ru-RU').format(n || 0) + ' ₸';
 
+// Q-697: with the autopilot on for some homes the row names what is left, not «Включить автопилот» under «ИИ ведёт 4 из 5».
+function ownerLink(owner: { ready: Row[]; notReady: Row[] }, some: boolean) {
+  const manual = [...owner.ready, ...owner.notReady];
+  if (!some) return t('Включить автопилот');
+  return manual.length === 1 ? t('Передать ИИ: {title}', { title: String(manual[0].title || '') }) : t('Передать ИИ ещё {n}', { n: manual.length });
+}
+
 // «Передать ИИ» in the feed of the map sheet. The owner who leads a home by hand and the performer who takes cleanings
 // by hand see one row; a tap opens what the AI will do, the price and one button. Nothing is asked that the service
 // already knows: only the cleaning price of a home that has none.
@@ -52,7 +59,7 @@ export function AutopilotHandoff({ role, accountId, stamp = '', tick = 0, compac
   }
   if (compact && !open) return (
     <Pressable accessibilityRole="button" accessibilityLabel={t('Передать ИИ: {title}',{title:offer.title})} onPress={() => { setNotice(''); setOpen(true); onExpand?.(); }} style={({ pressed }) => [a.slim, pressed && a.pressed]}>
-      <AiMark size={16}/><Text numberOfLines={1} style={[a.linkText, a.text]}>{owner ? t('Включить автопилот') : t('ИИ может брать уборки за вас')}</Text><Text style={a.linkText}>›</Text>
+      <AiMark size={16}/><Text numberOfLines={1} style={[a.linkText, a.text]}>{owner ? ownerLink(owner, (state?.flats || []).some((f: Row) => f.managed)) : t('ИИ может брать уборки за вас')}</Text><Text style={a.linkText}>›</Text>
     </Pressable>
   );
   return (

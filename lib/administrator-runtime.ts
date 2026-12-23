@@ -5,6 +5,7 @@ import {UNREADY_SQL} from './unready';
 import {RentalService} from './service';
 import {defaultAssistantSettings} from './assistant';
 import {planAdministrator,quietNow} from './administrator';
+import {QUIET_FROM,QUIET_TO} from './night-hours';
 import {mandateActive} from './rental-policy';
 import type {Role} from './domain';
 import {coordinateDispatch} from './dispatch';
@@ -140,7 +141,9 @@ function expectedConflict(error:unknown){return [400,403,404,409].includes((erro
 // (an hour, four hours, then once a day), and a repeat never comes at night. The matter itself stays in the feed.
 export const NOTICE_LIMIT=5;
 export const noticeGap=(sent:number,repeatMinutes:number)=>repeatMinutes*60*(sent<=1?1:sent===2?4:24);
-const NIGHT={quietEnabled:true,quietStart:'22:00',quietEnd:'08:00'};
+// Q-698: one night for everything the owner is told about (screen «Автопилот», lib/night-hours.ts): 23:00–08:00.
+const hhmm=(m:number)=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const NIGHT={quietEnabled:true,quietStart:hhmm(QUIET_FROM),quietEnd:hhmm(QUIET_TO)};
 // Advice to the owner (gaps between stays, the week ahead, the listing, the price of a cleaning) does not change from
 // minute to minute, and finding it reads the whole city: it is looked for once an hour, the rest of the check every minute.
 export const ADVICE_EVERY=3600;

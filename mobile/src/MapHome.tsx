@@ -114,6 +114,17 @@ const guestSearches=new Map<string,{draft:GuestDraft;preview:Row|null;foundAt:nu
 // Q-033: the search a visitor made before «Войдите…» is the new account's: «На часы» 13:00–16:00 stays, not the default day.
 const searchOf=(accountId:string)=>{let kept=guestSearches.get(accountId);const visitor=accountId?guestSearches.get(''):undefined;
  if(!kept&&visitor&&Date.now()-visitor.foundAt<SEARCH_KEEP){kept=visitor;guestSearches.set(accountId,visitor);guestSearches.delete('');}return kept;};
+// Q-696: «Подобрать другое жильё» after an expired request, a refusal or the owner's cancel keeps the stay of that
+// booking (hours or days, the start, guests) as the search, and leaves its home out of the list until its end.
+const avoided=new Map<string,{id:string;until:number}>(),rebooked=new Set<(accountId:string)=>void>();
+export function rebookSearch(accountId:string,b:Row){
+ const at=(s:number)=>new Date((s+18000)*1000).toISOString().slice(0,16),hourly=(b.terms?.billing_mode||b.billing_mode)==='hourly';
+ const draft:GuestDraft={...newDraft(String(b.city||'')),mode:hourly?'hourly':'daily',start:at(Number(b.start)),end:at(Number(b.end)),guests:Number(b.guests)||1};
+ if(!draft.city)return;
+ guestSearches.set(accountId,{draft,preview:null,foundAt:Date.now()});avoided.set(accountId,{id:String(b.property_id),until:Number(b.end)});
+ // The map stays mounted under other pages: the open guest panel takes the new search now (Codex, PR #400).
+ for(const on of rebooked)on(accountId);
+}
 const short=(amount:unknown)=>typeof amount==='number'&&amount>0?pinPrice(amount):tr('Жильё');
 // «На ночь» books the tariff the search priced the home by: the owner's nightly price, or started days.
 const tariffOf=(draft:GuestDraft,property:Row):MapStay['mode']=>draft.mode==='night'?(property.estimate?.billingMode==='nightly'?'nightly':'daily'):draft.mode;
@@ -196,6 +207,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // «На карте» from a page wins over the search the guest left: the panel starts clean in the target's city.
  const kept=useRef(aimed?undefined:searchOf(accountId)).current,foundAt=useRef(kept?.foundAt||0),recent=!!kept?.preview&&Date.now()-kept.foundAt<SEARCH_KEEP;
  const [draft,setDraft]=useState<GuestDraft>(()=>kept?.draft||newDraft(city));
+ useEffect(()=>{const on=(id:string)=>{const next=id===accountId?guestSearches.get(id):undefined;if(next){setDraft(next.draft);setPreview(null);}};rebooked.add(on);return()=>{rebooked.delete(on);};},[accountId]);
  // hint.ask: text the request rules could not read; the guest can still send it to the AI administrator.
  const [asked,setAsked]=useState(''),[lastAsk,setLastAsk]=useState(''),[hint,setHint]=useState<{text:string;ask?:string;error?:boolean}|null>(null),[refine,setRefine]=useState<Section|'all'|''>('');
  const [preview,setPreview]=useState<Row|null>(recent?kept!.preview:null),[requestId,setRequestId]=useState(()=>liveRequests.get(accountId)||''),[live,setLive]=useState<Row|null>(null);
@@ -339,7 +351,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const here=useHere();
  const meInCity=!!here.fix&&nearestCity(here.fix.point)===draft.city;
  // What the steps leave of the answer: the cards, the pins and the one line of the closed sheet show the same places.
- const from=meInCity&&here.fix?nearOf(here.fix.point):null,shown:Row[]=preview?(stepIds.length?narrowFlats(preview.properties||[],stepIds,{draft,from}):preview.properties||[]):[];
+ const from=meInCity&&here.fix?nearOf(here.fix.point):null,shownAll:Row[]=preview?(stepIds.length?narrowFlats(preview.properties||[],stepIds,{draft,from}):preview.properties||[]):[],skipped=avoided.get(accountId),shown=skipped&&skipped.until>Date.now()/1000?shownAll.filter((p:Row)=>String(p.id)!==skipped.id):shownAll;
  const stepOn=(id:string,at:string)=>{setAnchor('');setSelected('');setSteps(list=>[...list,{id,at}]);},stepBack=()=>{const last=steps[steps.length-1];if(!last)return;setSelected('');setAnchor(last.at);setTried(list=>[...list,last.id]);setSteps(list=>list.slice(0,-1));};
  // The conditions as tokens; an empty answer blames the ones that leave nothing free.
  const tokens=guestTokens(freshDraft(draft)),blamed=preview&&!(preview.properties||[]).length?blamedTokens(preview.empty,tokens):[];
@@ -704,7 +716,9 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
    const spare=calm.tone==='alert'||calm.tone==='active'||calm.tone==='pending'?'':marginLabel(ownerMargin(data,p.id,clock));
    // Its own staff has not marked it ready after the guests (Q-401): not «Готово ✓», the owner still has to clean it.
    const unready=deal?.finished&&calm.tone==='home'&&cleanups.has(p.id);
-   const state=spare?{label:spare,tone:'job' as const}:unready?{label:tr('Ждёт уборки'),tone:'pending' as const}:deal?.finished&&calm.tone==='home'?{label:tr('Готово ✓'),tone:'booked' as const}:calm,quiet=asked.has(p.id)||sent;
+   // Q-663: the owner marked the transfer, the cleaner has not confirmed it came: not «Готово ✓» yet.
+   const unconfirmed=deal?.finished&&calm.tone==='home'&&(data.jobs||[]).some((j:Row)=>j.property_id===p.id&&j.status==='completed'&&!!j.settled_at&&!j.payment_received_at&&!j.guarantee&&Number(j.fee)>0&&!!j.assigned_to&&j.assigned_to!==j.owner_id&&Number(j.settled_at)>clock-2*86400);
+   const state=spare?{label:spare,tone:'job' as const}:unready?{label:tr('Ждёт уборки'),tone:'pending' as const}:unconfirmed?{label:tr('Ждём подтверждения'),tone:'pending' as const}:deal?.finished&&calm.tone==='home'?{label:tr('Готово ✓'),tone:'booked' as const}:calm,quiet=asked.has(p.id)||sent;
    return point?[{key:'property:'+p.id,point,round:true,title:p.title,act:quiet?undefined:ownerPinAct(threads,data,p.id,clock)||undefined,chain:deal?dealChain(deal):undefined,label:asked.has(p.id)?tr('Запрос'):sent?tr('Ответ отправлен'):state.label,rank:typeof p.price==='number'?p.price:0,tone:asked.has(p.id)?'pending':sent?'offer':state.tone,best:!asked.has(p.id)&&!sent&&state.best,until:asked.get(p.id),progress:asked.has(p.id)||sent?undefined:state.progress,ai:aiMove}]:[];});
   const moving=travellers(mapData?.journeys||[]).map((t):MapPin=>({...t,title:t.label,tone:'active'}));
   // Demand: the heat of the city, and sparks over the busiest places while guests are asking owners right now.
@@ -845,7 +859,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
    <IconRow icon="bookings" title={tr('Брони')} value={booked?tr('впереди: {n}',{n:booked}):tr('архив')} onPress={()=>onOpenPage('bookings')}/>
    {flats.length>0&&<IconRow icon="brush" title={tr('Уборки')} value={cleaning} onPress={()=>onOpenPage('cleaning')}/>}
    {tips>0&&<PriceTip inline role="owner" cards={cards} pick={isAdviceTip} onChanged={onChanged} onEdit={onEdit}/>}
-   {flats.length>0&&<AutopilotLine role="owner" who={!inbox?'':quickAuto?tr('отвечает ИИ'):quickOn?tr('отвечаете вы'):tr('ответы выключены')} onOpen={()=>onOpenPage('account:autopilot')}/>}
+   {flats.length>0&&<AutopilotLine role="owner" who={!inbox?'':quickAuto&&quickAuto<flats.length?tr('ИИ ведёт {n} из {all}',{n:quickAuto,all:flats.length}):quickAuto?tr('отвечает ИИ'):quickOn?tr('отвечаете вы'):tr('ответы выключены')} onOpen={()=>onOpenPage('account:autopilot')}/>}
    {flats.length>0&&<AutopilotHandoff role="owner" accountId={accountId} stamp={flats.map(p=>p.id+':'+(p.policy?.version??'')+':'+(p.policy?.cleaning_fee??'')+':'+(p.policy?.auto_confirm??'')).join('|')} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={id=>{if(id)onEdit?.(id,'prices');}}/>}
   </View>}{ask}</View>;
 }
@@ -970,12 +984,15 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
   const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next,late=j.status==='assigned'&&Number(j.start)<clock;
-  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):step?.id==='start'&&j.arrived_at?tr('Сейчас · начните уборку'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
+  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):step?.id==='start'&&j.arrived_at?tr('Сейчас · начните уборку'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{/* Q-042 (вернуть 23.12): an assigned cleaner without Kaspi is asked before the work, inside the card of the cleaning, not after «Сдать отчёт». */}{j.owner_id!==userId&&!data.payout?.phone&&<DayLine border={false} icon="wallet" title={tr('Перед работой: укажите Kaspi')} value={tr('сюда владелец переведёт оплату')} onPress={()=>onOpenPage('account:payout')}/>}{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
  };
  const decision=yours[0];
+ const claimed=(()=>{for(const i of (data.administrator?.issues||[]) as Row[]){if(i.status!=='open'||i.entity_kind!=='job'||i.opened_role!=='owner'||i.opened_by===userId)continue;const job=jobs.find(j=>j.id===i.entity_id&&j.assigned_to===userId&&j.owner_id!==userId);if(job)return {issue:i,job};}return null;})();
  const answeredJob=jobs.find(j=>j.status==='open'&&applications.some(x=>x.job_id===j.id&&x.user_id===userId&&isLiveApplication(x.status)&&x.status!=='held'));
  const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
+  // Q-684: the owner's complaint about damage is the cleaner's step on the main screen, not only a notice.
+  :claimed?<NowFrame dot="alert" kicker={tr('Сейчас · ваш шаг')} title={tr('Владелец сообщил об ущербе · {title}',{title:String(claimed.job.title||tr('уборка'))})} line={String(claimed.issue.description||'').split('\n')[0].slice(0,120)}><DarkButton title={tr('Ответить')} onPress={()=>onOpenProcess('job',claimed.job.id)}/></NowFrame>
   // Q-042: Kaspi is asked before the work, not after the acceptance: a cleaner who answered a job or was assigned
   // and has no Kaspi sees it as the step of «Сейчас», so the owner knows where to pay.
   :!data.payout?.phone&&(applications.some(a=>a.user_id===userId&&isLiveApplication(a.status))||jobs.some(j=>j.assigned_to===userId&&j.owner_id!==userId&&['assigned','in_progress','submitted','completed'].includes(j.status)&&!j.settled_at))?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr('Укажите Kaspi')} line={tr('На этот номер владелец переведёт оплату за принятую уборку.')}><DarkButton title={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')}/></NowFrame>
@@ -1022,7 +1039,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const objectOffer=objectJob&&proposal&&proposal.job_id===objectJob.id?proposal:undefined;
  const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} offerUntil={objectOffer?Number(objectOffer.expires_at):undefined} offerTakes={!!Number(objectOffer?.regular)} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?(objectClash.status==='open'?tr('Это время пересекается с вашим откликом {time}. Чтобы откликнуться, сначала отзовите его.',{time:jobClock(objectClash.start)}):tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)})):undefined} onApply={()=>{if(objectOffer){setObjectId('');void answer(objectOffer,'accept');}else if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {fee}',{fee:money(proposal.fee)})} value={tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})} onPress={()=>{setError('');setObjectId(offer.id);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {fee}',{fee:money(proposal.fee)})} value={tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})} onPress={()=>{setError('');expand(1);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
