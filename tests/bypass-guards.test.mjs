@@ -110,7 +110,7 @@ test('the administrator sees who looks like dealing outside the service and warn
   cancel('c2');job('j1');job('j2');
   const {items}=await readPlatformAdmin(f.guest,'bypass',{},admin);
   const owner=items.find(p=>p.userId==='owner'),cleaner=items.find(p=>p.userId==='cleaner');
-  assert.deepEqual(owner.signals,{cancels:2,stayed:0,contacts:1,jobs:2});assert.equal(owner.warnings,0);assert.equal(owner.role,'owner');
+  assert.deepEqual(owner.signals,{cancels:2,stayed:0,contacts:1,jobs:2,reports:0});assert.equal(owner.warnings,0);assert.equal(owner.role,'owner');
   assert.equal(cleaner.role,'cleaner');assert.equal(cleaner.signals.jobs,2);
   await assert.rejects(writePlatformAdmin(f.owner,'bypass/warn',{userId:'owner',warnings:0},admin),e=>e.status===403);
   assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner',warnings:0},admin)).message,/Первое/);
@@ -134,6 +134,24 @@ test('the administrator sees who looks like dealing outside the service and warn
   assert.equal((await bypassWatch(f.db)).some(p=>p.userId==='cleaner'),false,'a blocked account leaves the list');
  }finally{f.db.close();}
 });
+// Q-148: «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the bypass, not the door; the owner
+// shows up in «Обход сервиса», and the administrator warns right from the issue without the count of the list.
+test('an issue about paying outside the service is a bypass sign, and the warning goes from the issue itself',async()=>{
+ const {bypassWatch}=await load('bypass-watch'),{classifyIssue}=await load('admin-issues'),{writePlatformAdmin}=await load('platform-admin');
+ const f=await fixture(),R=f.db.raw,admin={PLATFORM_ADMIN_IDS:'guest'};try{
+  const text='Ключи только после перевода на карту заранее, дальше договариваться в WhatsApp';
+  assert.deepEqual(classifyIssue(text),{kind:'bypass',priority:'high'});
+  assert.equal(classifyIssue('Требует перевести всю сумму заранее').kind,'bypass');
+  assert.equal(classifyIssue('Не могу попасть, код от домофона не подходит').kind,'access');
+  R.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,created_at) VALUES ('i1','owner',?,'booking',?,'guest','guest','owner','owner',?,?)").run(f.property,f.booking,text,now());
+  const owner=(await bypassWatch(f.db)).find(p=>p.userId==='owner');
+  assert.ok(owner,'one such issue is enough to show the owner');assert.equal(owner.signals.reports,1);
+  assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin)).message,/Первое/);
+  assert.match((await writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin)).message,/Второе/);
+  await assert.rejects(writePlatformAdmin(f.guest,'bypass/warn',{userId:'owner'},admin),/блокировка/);
+ }finally{f.db.close();}
+});
+
 test('«Не на линии» answers open personal offers with «нет», and a late swipe says why (Q-322)',async()=>{
  const {decideOffer}=await load('dispatch');
  const f=await fixture();try{

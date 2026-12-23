@@ -205,7 +205,7 @@ async function checkouts(db:D1Database,at:number,result:Row,admin:string[],rule:
    continue;
   }
   if(s<1&&moved(await db.batch([step(db,b.id,'checkout',Number(b.end),s,1,at),
-   q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",uuid(),b.guest_id,venueOr(b,'ИИ-администратор: время выезда из «'+title+'» наступило. Нажмите «Сообщить о выезде», когда освободите жильё, или предложите владельцу продлить проживание в брони.','ИИ-администратор: время брони «'+title+'» закончилось. Нажмите «Сообщить '+wordsOf(b).ofLeave+'», когда уйдёте, или предложите владельцу продлить время в брони.'),'guest:stay-checkout-remind:'+b.id+':'+b.end,at)])))result.reminded++;
+   q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE changes()>0",uuid(),b.guest_id,venueOr(b,'ИИ-администратор: время выезда из «'+title+'» наступило. Проведите «я выехал», когда освободите жильё, или предложите владельцу продлить проживание в брони.','ИИ-администратор: время брони «'+title+'» закончилось. Нажмите «Сообщить '+wordsOf(b).ofLeave+'», когда уйдёте, или предложите владельцу продлить время в брони.'),'guest:stay-checkout-remind:'+b.id+':'+b.end,at)])))result.reminded++;
  }
 }
 

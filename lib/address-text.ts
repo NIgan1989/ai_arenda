@@ -36,6 +36,8 @@ export function splitAddress(text:unknown):AddressParts{
  if(h){const street=rest.slice(0,h.index).replace(/[,\s]+$/,'').trim();if(nameTokens(street).some(w=>!/^\d+$/.test(w))||(street&&/^(?:мкр|микрорайон|квартал)/i.test(street)&&nameTokens(street).length)){house=houseNumber(h[1]);rest=street;}}
  return {street:rest.replace(/[,\s]+$/,''),house,flat};
 }
+// «…, дом 3, квартира 67» → «…, д. 3, кв. 67»: the way an address is written on a card (queue Q-054).
+export function tidyAddress(text:unknown){return String(text??'').replace(/(^|[\s,])квартира\s*(?=\d)/giu,'$1кв. ').replace(/(^|[\s,])дом\s+(?=\d)/giu,'$1д. ').replace(/\s+/g,' ').trim();}
 export function joinAddress(street:string,house='',flat=''){return [street,house,flat?'кв. '+flat:''].filter(Boolean).join(', ');}
 
 // How far apart two short words are (letters swapped count as one), to forgive a typo in a city or a street.
