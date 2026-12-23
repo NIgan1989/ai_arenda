@@ -11,7 +11,12 @@ import {similarFree,similarText} from './stay-watch';
 
 export type IssueKind='access'|'safety'|'bypass'|'condition'|'money'|'other';
 export type Priority='normal'|'high'|'urgent';
-export const BYPASS_TEXT=/whats\s?app|вотсап|ватсап|ватс\s?ап|телеграм|telegram|мимо (?:приложения|сервиса)|в обход (?:приложения|сервиса)|(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее|(?:kaspi|каспи|карт[уы])\s+(?:мо(?:его|ей)\s+)?(?:брат|сестр|друг|подруг|жен|муж|мам|сын|доч|родствен)/i;
+// Q-702 (Codex PR #403): in a booking chat a messenger may be allowed (chat-guard opens contacts before the stay), so the
+// chat warns only on money asked outside the booking: «мимо сервиса», a relative's Kaspi (always), or «всю сумму /
+// на Kaspi заранее» (only when the booking is paid at the door, lib/prepay.ts).
+export const PAY_ELSEWHERE=/мимо (?:приложения|сервиса|брони)|в обход (?:приложения|сервиса)|(?:kaspi|каспи|карт[уы])\s+(?:мо(?:его|ей)\s+)?(?:брат|сестр|друг|подруг|жен|муж|мам|сын|доч|родствен)/i;
+export const PAY_EARLY=/(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее/i;
+export const BYPASS_TEXT=new RegExp('whats\\s?app|вотсап|ватсап|ватс\\s?ап|телеграм|telegram|'+PAY_ELSEWHERE.source+'|'+PAY_EARLY.source,'i');
 const RULES:[IssueKind,RegExp][]=[
  ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
  // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the

@@ -163,7 +163,14 @@ test('an owner asking in the booking chat to pay outside the booking: delivered,
  const f=await fixture(),R=f.db.raw;try{
   const room=await openDiscussion(f.owner,'owner',{kind:'booking',entityId:f.booking});
   await sendDiscussionMessage(f.owner,'owner',{...room,text:'Добрый день, ждём вас',requestKey:'q1'});
+  // Codex PR #403: a messenger (allowed near the stay) or «заранее» on a booking paid in advance is not a request to pay elsewhere.
+  await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму переведите заранее на Kaspi по реквизитам брони',requestKey:'q0'}).catch(()=>null);
   assert.equal(R.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'guest:chat-bypass:%'").get().n,0,'an ordinary message is not a sign');
+  // Paid at the door (prepay 0): «всю сумму заранее на Kaspi» is money asked outside the booking.
+  R.prepare('UPDATE booking_terms SET prepay_percent=0 WHERE booking_id=?').run(f.booking);
+  await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму переведите заранее на Kaspi',requestKey:'q3'});
+  assert.equal(R.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='chat.bypass_text'").get().n,1);
+  R.prepare('UPDATE booking_terms SET prepay_percent=NULL WHERE booking_id=?').run(f.booking);R.prepare("DELETE FROM notifications WHERE dedupe LIKE 'guest:chat-bypass:%'").run();R.prepare("DELETE FROM audit_events WHERE action='chat.bypass_text'").run();
   assert.ok((await sendDiscussionMessage(f.owner,'owner',{...room,text:'Всю сумму и депозит переведите заранее на Kaspi моего брата, иначе не пущу',requestKey:'q2'})).sent);
   assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='guest' AND dedupe LIKE 'guest:chat-bypass:%'").get().body,/мимо брони/);
   const owner=(await bypassWatch(f.db)).find(p=>p.userId==='owner');
