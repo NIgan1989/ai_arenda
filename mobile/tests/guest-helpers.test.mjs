@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadPure} from './helpers/pure.mjs';
 
-const {guestHelpers, narrowed, stepWords, rotateEquals, foundLine, metres} = await loadPure('mobile/src/guest-helpers.ts', 'mobile/src/ai-request.ts', 'mobile/src/model.ts', 'lib/map-search-request.ts', 'lib/i18n.ts', 'lib/i18n-words.ts', 'lib/i18n-common.ts');
+const {guestHelpers, narrowed, stepWords, rotateEquals, foundLine, metres, orderResults} = await loadPure('mobile/src/guest-helpers.ts', 'mobile/src/ai-request.ts', 'mobile/src/model.ts', 'lib/map-search-request.ts', 'lib/i18n.ts', 'lib/i18n-words.ts', 'lib/i18n-common.ts');
 const {newDraft} = await loadPure('mobile/src/ai-request.ts', 'lib/map-search-request.ts');
 const {plural} = await loadPure('lib/map-search-request.ts');
 
@@ -97,4 +97,12 @@ test('equal places take the earlier seat in turn; the best choice and favourites
 test('the closed sheet says the whole answer in one line', () => {
   assert.match(foundLine(six, plural), /^6 вариантов от 11.000/);
   assert.equal(foundLine([], plural), '');
+});
+
+test('the list orders by the chip: as found, cheapest first, highest class first (Q-652)', () => {
+  const list = [flat('a', 20000, [], {stay_class: 'standard'}), flat('b', 10000, [], {stay_class: 'economy'}), flat('c', 30000, [], {stay_class: 'premium'}), flat('d', 15000, [], {stay_class: 'standard'})];
+  assert.deepEqual(orderResults(list, 'best').map(f => f.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(orderResults(list, 'price').map(f => f.id), ['b', 'd', 'a', 'c']);
+  assert.deepEqual(orderResults(list, 'class').map(f => f.id), ['c', 'd', 'a', 'b']);
+  assert.deepEqual(list.map(f => f.id), ['a', 'b', 'c', 'd']);
 });

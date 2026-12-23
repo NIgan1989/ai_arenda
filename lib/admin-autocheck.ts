@@ -152,7 +152,7 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
    // The request no longer matches the flat (address changed) or was decided meanwhile: never leave it hidden.
    checks.push({key:'stale',label:'Заявка',state:'risk',note:e.message});
    await q(db,"UPDATE participant_reviews SET ai_verdict='escalate',ai_checks=? WHERE id=? AND status='pending'",JSON.stringify(checks),reviewId).run();
-   const list=admins(config);if(list.length)await db.batch(list.map(admin=>note(db,admin,what+' ждёт проверки. ИИ не смог одобрить: '+e.message+' Админка → Проверки.','admin:review:'+reviewId+':'+admin,at)));
+   const list=admins(config);if(list.length)await db.batch(list.map(admin=>note(db,admin,what+' ждёт проверки. ИИ не смог одобрить: '+e.message+' Управление сервисом → Работа → Проверки.','admin:review:'+reviewId+':'+admin,at)));
    return 'escalate';
   }
  }
@@ -167,7 +167,7 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
   const noRights=!!checks.find(c=>c.key==='rights')?.note.startsWith('Документа о праве нет'),noId=!!checks.find(c=>c.key==='identity')?.note.startsWith('Удостоверения нет');
   const kind=review.property_type||'',papers=[noRights?'документа о праве нет (будет «'+stayWords(kind).unchecked+'»)':'документ о праве приложен',noId?'удостоверения нет (личность будет «не подтверждена»)':'удостоверение приложено'];
   const reason=verdict==='escalate'?'ИИ просит вашего решения: '+checksSummary(checks,['risk']):verdict==='fix'?'Не хватает: '+checksSummary(checks,['fix']):review.role==='owner'?'Правила пройдены, '+papers.join(', ')+'. Проверьте поля, фото и описание'+(noRights&&noId?'':', сверьте ФИО с владельцем и получателем Kaspi')+' и решите':'Правила пройдены, '+papers[1]+'. '+(noId?'Проверьте анкету и решите':'Сверьте его с профилем и решите');
-  await db.batch(list.map(admin=>note(db,admin,what+' ждёт проверки. '+reason+'. Админка → Проверки.','admin:review:'+reviewId+':'+admin,at)));
+  await db.batch(list.map(admin=>note(db,admin,what+' ждёт проверки. '+reason+'. Управление сервисом → Работа → Проверки.','admin:review:'+reviewId+':'+admin,at)));
  }
  return verdict;
 }

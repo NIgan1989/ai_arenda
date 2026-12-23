@@ -113,13 +113,17 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
  <Said error={d.error} note={d.note}/></>;
 }
 
+// Q-641: one reason is one remark: a check of the AI about the same thing the place still misses (text, photos, the point)
+// is not counted and sent a second time.
+const SAME:Record<string,RegExp>={description:/описан|сипаттам|description/i,photos:/фото|photo/i,map:/карт|map/i};
+export const coveredBy=(c:Row,missing:string[])=>!!SAME[String(c.key)]&&missing.some(m=>SAME[String(c.key)].test(m));
 export function Review({review:r,back}:{review:Row}&Nav){
- const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),[recipient,setRecipient]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={t('Удостоверение личности')}/>
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
   <IdentityDecide userId={r.user_id} onDone={back}/></View>;
- const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].map(c=>String(c.note))];
+ const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].filter(c=>!coveredBy(c,missing)).map(c=>String(c.note))];
  const decide=async(status:'approved'|'rejected',reason='')=>{
   const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,identityOnly:status==='approved'?idSeen:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
   // The answer stays on the screen until the administrator goes back (Q-076, 2026-12-09): «одобрено, покажется после
@@ -131,16 +135,17 @@ export function Review({review:r,back}:{review:Row}&Nav){
     while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
   {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
-  {checks.length?checks.map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok wait={!r.ai_verdict} text={reviewSummary(r)}/>}
+  {checks.length?checks.filter(c=>!coveredBy(c,missing)).map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok wait={!r.ai_verdict} text={reviewSummary(r)}/>}
   {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error} compact/></View>}
   <Group>
    {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}
    {(!owner||!r.property_id)&&<Line title={t('Подана')} value={when(r.created_at)}/>}
    {owner&&!!r.property_id&&<Docs path={'rights?propertyId='+encodeURIComponent(r.property_id)} photo="rights/photo?id=" title={t('Документ о праве сдавать')} ai={{route:'rights/ai',body:{propertyId:r.property_id}}}/>}
    {/* Q-621: the approval confirms the ID only when its photos were opened here (seenIds). */}
-   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}} onState={v=>setIdSeen(seenIds(v))}/>
+   <Docs path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение личности')} ai={{route:'identity/ai',body:{userId:r.user_id}}} onState={v=>{setIdSeen(seenIds(v));setRecipient(!!v?.names?.recipient);}}/>
   </Group>
-  <Note text={t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в документах совпадает с профилем и получателем Kaspi.')}/>
+  {/* Q-650: the administrator confirms only the checks made here: the ID when it was opened, Kaspi when there is a recipient. */}
+  <Note text={!idSeen?.length?t('Проводя, вы подтверждаете: сведения, фото и описание проверены.'):recipient?t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в удостоверении совпадает с профилем и получателем Kaspi.'):t('Проводя, вы подтверждаете: сведения, фото и описание проверены, ФИО в удостоверении совпадает с профилем.')}/>
   {done?<Bottom><Said error="" note={d.note||t('Решение сохранено.')}/><Link title={t('Вернуться к проверкам')} onPress={back}/></Bottom>
    :remarks.length&&!anyway?<Bottom><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejecting(true)} style={({pressed})=>[rv.dark,(pressed||d.busy)&&{opacity:.6}]}><Text style={rv.darkText}>{t(remarks.length===1?'Вернуть владельцу · 1 замечание':remarks.length<5?'Вернуть владельцу · {n} замечания':'Вернуть владельцу · {n} замечаний',{n:remarks.length})}</Text></Pressable><Link title={t('Одобрить без исправлений')} onPress={()=>setAnyway(true)}/></Bottom>
    :<Bottom><SwipeConfirm label={t('Проведите, чтобы одобрить')} disabled={d.busy} onConfirm={()=>void decide('approved')}/><Link title={rightsOnly?t('Отклонить документ с замечанием'):t('Отклонить с замечанием')} danger onPress={()=>setRejecting(true)}/></Bottom>}

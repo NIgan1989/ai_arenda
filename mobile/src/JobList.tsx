@@ -4,7 +4,7 @@ import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {jobPlace} from '../../lib/job-place';
 import {C,type} from './styles';
 import {T} from './tokens';
-import {byDays,clock,dayTitle,feeLabel,kmLabel,sortJobs,type JobSort} from './cleaner-map';
+import {byDays,clock,dayTitle,feeLabel,kmLabel,shownJobs,sortJobs,type JobSort} from './cleaner-map';
 
 import type {Row} from './model';
 
@@ -15,7 +15,7 @@ import type {Row} from './model';
 export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row[];now:number;metres:(j:Row)=>number|null;clashOf:(j:Row)=>Row|undefined;applied:(id:string)=>boolean;onOpen:(j:Row)=>void;empty:string}){
  const [by,setBy]=useState<JobSort>('near'),[count,setCount]=useState(12);
  // D-007: the days are always headings, the nearest day first; a job that clashes with one's own goes down its day.
- const sorted=sortJobs(jobs,by,metres),shown=sorted.slice(0,count);
+ const sorted=sortJobs(jobs,by,metres),{shown,hidden}=shownJobs(sorted,now,count);
  const clashLast=(list:Row[])=>[...list.filter(j=>applied(j.id)||!clashOf(j)),...list.filter(j=>!applied(j.id)&&clashOf(j))];
  const groups=byDays(shown,now).map(g=>({...g,first:Math.min(...g.jobs.map(j=>Number(j.start)))})).sort((a,b)=>a.first-b.first).map(g=>({title:g.title,jobs:clashLast(g.jobs)}));
  const chips:{id:JobSort;title:string}[]=[{id:'near',title:t('Ближе')},{id:'fee',title:t('Дороже')},{id:'soon',title:t('Раньше')}];
@@ -35,7 +35,7 @@ export function JobList({jobs,now,metres,clashOf,applied,onOpen,empty}:{jobs:Row
     <Text style={l.fee}>{feeLabel(j.fee)}</Text>
     <Text style={l.chevron}>›</Text>
    </Pressable>;})}</View>)}
-  {sorted.length>count&&<Pressable accessibilityRole="button" onPress={()=>setCount(n=>n+12)} style={({pressed})=>[l.more,pressed&&l.dim]}><Text style={l.moreText}>{t('Показать ещё {v}',{v:Math.min(12,sorted.length-count)})}</Text></Pressable>}
+  {hidden>0&&<Pressable accessibilityRole="button" onPress={()=>setCount(shown.length+12)} style={({pressed})=>[l.more,pressed&&l.dim]}><Text style={l.moreText}>{t('Показать ещё {v}',{v:Math.min(12,hidden)})}</Text></Pressable>}
  </View>;
 }
 const l=StyleSheet.create({
