@@ -19,6 +19,8 @@ export function WorkerRow({worker:w,label}:{worker:Row;label?:string}){
   {(tags.length>0||!label&&!!w.display_status)&&<View style={a.tags}>{!label&&<Badge status={w.display_status}/>}{tags.map(t=><Text key={t} style={a.tag}>{t}</Text>)}</View>}
  </View>;
 }
+// Q-654: the button names the person by the first word: «Назначить Арман», never a line cut at the city.
+export const firstName=(name:string)=>String(name||'').split(/[\s·,]+/).filter(Boolean)[0]||'';
 // bare: inside another card (the owner's «Заявки»), without its own frame and title.
 export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:{applications:Row[];approvals:Row[];busy:boolean;onDecide:(body:Row)=>void;bare?:boolean}){
  const [open,setOpen]=useState(''),[chosen,setChosen]=useState('');
@@ -34,7 +36,9 @@ export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:
  return <View style={[a.box,bare&&a.bare]} accessibilityLabel={tr('Отклики исполнителей')}>
   {<Text accessibilityRole="header" style={a.title}>{applications.length===1?tr('Откликнулся исполнитель'):tr('Откликнулись · {length}',{length:applications.length})}</Text>}
   {view.map((v,i)=>{const {x,card,admission,blocked,rel,km,name}=v,off=busy||!card,on=pick?.x.id===x.id,w={...x,...(x.worker||{}),experience:x.worker?.experience||x.experience};
-   const facts=[rel?.score!=null?'★ '+Number(rel.score).toFixed(1).replace('.',','):tr('Новый'),...(rel?.facts||[]).filter((f:string)=>/уборк/.test(f)).slice(0,1),Number.isFinite(km)?km.toFixed(1).replace('.',',')+' '+tr('км'):''].filter(Boolean).join(' · ');
+   const cleanings=(rel?.facts||[]).filter((f:string)=>/уборк/.test(f)).slice(0,1);
+   // Q-654: a newcomer says so with «0 уборок», not with a gap.
+   const facts=[rel?.score!=null?'★ '+Number(rel.score).toFixed(1).replace('.',','):tr('Новый'),...(cleanings.length?cleanings:[tr('0 уборок')]),Number.isFinite(km)?km.toFixed(1).replace('.',',')+' '+tr('км'):''].filter(Boolean).join(' · ');
    const id=rel?.identity??x.worker?.identity_checked;
    return <View key={x.id} style={[a.choice,on&&a.choiceOn]}>
     <View style={a.line}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===x.id}} accessibilityLabel={tr('Анкета: {name}',{name})} onPress={()=>setOpen(open===x.id?'':x.id)} style={({pressed})=>[a.lineWho,pressed&&a.dim]}>
@@ -48,7 +52,7 @@ export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:
     {!card&&!blocked&&<Text style={[a.note,{color:C.danger}]}>{tr('Срок ответа истёк. Обновите данные.')}</Text>}
    </View>;})}
   <Text style={a.note}>{tr('Нажмите на карточку, чтобы открыть анкету и отзывы.')}</Text>
-  <Pressable accessibilityRole="button" accessibilityLabel={pick?tr('Назначить исполнителя: {name}',{name:pick.name}):tr('Назначить исполнителя')} disabled={busy||!pick} onPress={()=>decide(pick,'accept')} style={({pressed})=>[a.assign,(pressed||busy||!pick)&&a.dim]}><Text numberOfLines={1} style={a.assignText}>{pick?tr('Назначить: {name}',{name:pick.name}):tr('Назначить исполнителя')}</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={pick?tr('Назначить исполнителя: {name}',{name:pick.name}):tr('Назначить исполнителя')} disabled={busy||!pick} onPress={()=>decide(pick,'accept')} style={({pressed})=>[a.assign,(pressed||busy||!pick)&&a.dim]}><Text numberOfLines={1} style={a.assignText}>{pick?tr('Назначить {name}',{name:firstName(pick.name)}):tr('Назначить исполнителя')}</Text></Pressable>
   {applications.length>1&&<Text style={[a.note,{textAlign:'center'}]}>{tr('Остальным откликнувшимся придёт отказ')}</Text>}
  </View>;
 }

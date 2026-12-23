@@ -35,7 +35,8 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  // the window and the hours in one line, then rows (where and how far, the place, what to do, the keys), one swipe at the end.
  // No tiles and no second page: what the cleaner decides by is all here.
  const tasks=place.tasks.slice(0,4).join(' · ');
- const whenLine=[dayTitle(start,now),clock(start)+'–'+clock(end),hours?t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}):''].filter(Boolean).join(' · ');
+ // Q-498 (D-008): the third fact of the line is how far: «1,0 км ≈ 4 мин».
+ const whenLine=[dayTitle(start,now),clock(start)+'–'+clock(end),hours?t('{v} ч',{v:String(Math.round(hours*2)/2).replace('.',',')}):'',distance?distance+(drive?' '+t('≈ {n} мин',{n:drive}):''):''].filter(Boolean).join(' · ');
  const line=(title:string,note:string,last=false)=><View style={[o.line,last&&o.lineLast]}><Text numberOfLines={1} style={o.value}>{title}</Text>{!!note&&<Text numberOfLines={2} style={o.key}>{note}</Text>}</View>;
  return <View style={o.card}>
   {offer?<View>
@@ -50,7 +51,7 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
    <Text numberOfLines={1} style={o.when}>{whenLine}</Text>
   </Pressable>
   <View style={o.rows}>
-   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance})+(drive?' · '+t('≈ {n} мин',{n:drive}):''):where,place.exact?place.address:t('Точный адрес после назначения'))}
+   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance}):where,place.exact?place.address:t('Точный адрес после назначения'))}
    <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.line,o.place,pressed&&o.dim]}>
     <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/></View>
     <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text>{place.photos.length>0&&<Text numberOfLines={1} style={o.key}>{t('Фото: {n}',{n:place.photos.length})}</Text>}</View>

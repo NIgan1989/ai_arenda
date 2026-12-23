@@ -168,6 +168,8 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
     <View style={r.askLine}><Text style={r.askKey}>{t('Гость платит')}</Text><Text style={r.askValue}>{money(item.amount)}</Text></View>
     {!!ownerFee&&<View style={r.askLine}><Text style={r.askKey}>{feeOf(Number(item.amount)||0,ownerFee,clock)?t('Комиссия сервиса {n}%',{n:String(ownerFee.rate/100).replace('.',',')}):ownerFee.charge===false?t('Комиссия сервиса · пока не берётся'):t('Комиссия сервиса · бесплатный старт')}</Text><Text style={r.askValue}>{'−'+money(feeOf(Number(item.amount)||0,ownerFee,clock))}</Text></View>}
     <View style={[r.askLine,r.askTotal]}><Text style={r.askTotalKey}>{t('Вы получите')}</Text><Text style={r.askSum}>{money((Number(item.amount)||0)-(ownerFee?feeOf(Number(item.amount)||0,ownerFee,clock):0))}</Text></View>
+    {/* Q-640: the guest sees the deposit in the request and transfers it with the payment: the owner sees the same sum. */}
+    {Number(item.terms?.deposit)>0&&<View style={r.askLine}><Text style={r.askKey}>{t('Депозит {v} · гость переведёт вместе с оплатой, вернёте после выезда',{v:money(Number(item.terms.deposit))})}</Text></View>}
    </View>
    {/* Where the guest pays, as «Payment method» in Airbnb or Fresha: the bank, the last digits, «Изменить». */}
    <View style={r.payBox}>
