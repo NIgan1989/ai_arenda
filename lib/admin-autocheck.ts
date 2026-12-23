@@ -73,7 +73,14 @@ export function cleanerChecks(f:CleanerFacts):ReviewCheck[]{
   {key:'history',label:'История',state:f.rejectedBefore||f.openComplaints?'risk':'ok',note:f.rejectedBefore?'Раньше проверка уже не проходила':f.openComplaints?'Открытые жалобы владельцев: '+f.openComplaints:'Отказов и жалоб нет'}
  ];
 }
-export function verdictOf(checks:ReviewCheck[]):Verdict{return checks.some(c=>c.state==='risk')?'escalate':checks.some(c=>c.state==='fix')?'fix':'approve';}
+// «Раньше проверка уже не проходила» alone does not send a request to a person while something is still missing (Q-353):
+// the participant first gets the list of what is left; only a complete request with that history goes to the admin.
+const pastRefusal=(c:ReviewCheck)=>c.key==='history'&&c.note==='Раньше проверка уже не проходила';
+export function verdictOf(checks:ReviewCheck[]):Verdict{
+ if(checks.some(c=>c.state==='risk'&&!pastRefusal(c)))return 'escalate';
+ if(checks.some(c=>c.state==='fix'))return 'fix';
+ return checks.some(c=>c.state==='risk')?'escalate':'approve';
+}
 export function checksSummary(checks:ReviewCheck[],states:CheckState[]){return checks.filter(c=>states.includes(c.state)).map(c=>c.note).join('; ');}
 
 const KIND_SQL="COALESCE(json_extract(d.details,'$.type'),'apartment')";

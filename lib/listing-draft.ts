@@ -71,11 +71,12 @@ export function readListingText(text:string,base:ListingDraft):{draft:ListingDra
  const t=lower(text),d:ListingDraft={...base,amenities:[...base.amenities],known:[...base.known]},found:string[]=[];
  const set=<K extends keyof ListingDraft>(key:K,value:ListingDraft[K])=>{(d as Row)[key]=value;if(!found.includes(key))found.push(key);};
 
-  // «дом с баней», «коттедж с сауной» is housing with a bath in it, not a bath.
- const withBath=/(?<![а-я])с\s+(?:сауной|баней|банькой)/.test(t);
- // «Квартира с караоке», «дом с бильярдом», «база отдыха с беседкой»: housing with a place of rest in it stays housing,
+  // «Квартира с караоке», «дом с бильярдом», «база отдыха с беседкой»: housing with a place of rest in it stays housing,
  // as the guest's words do (lib/map-search-request.ts statedKinds); a loft, a photo studio or a meeting room is named on its own.
  const home=/квартир|однушк|двушк|трешк|коттедж|(?<![а-я])дом(?![а-я])|гостиниц|(?<![а-я])(?:мини-?)?отел|хостел|апарт|баз[а-я]* отдых|пансионат/.test(t);
+ // «дом с баней», «коттедж с сауной» is housing with a bath in it, not a bath; so is «частный дом посуточно … баня во
+ // дворе … сутки 35000» (Q-330): housing let by the day or with rooms keeps its type, the bath goes to the description.
+ const withBath=/(?<![а-я])с\s+(?:сауной|баней|банькой)/.test(t)||home&&/посуточ|(?<![а-я])сутк|(?<![а-я])ноч[ьи](?![а-я])|комнат/.test(t);
  const car=venueKind(t,'car'),found0=venueKind(t,'place'),place=home&&!['loft','photostudio','meeting'].includes(found0)?'':found0;
  if(car)set('type',car);else if(/банкет|тойхан|зал[а-я]* (?:торжеств|для торжеств)|ресторан/.test(t))set('type','banquet');else if(/(?<![а-я])кафе(?![а-я])/.test(t))set('type','cafe');else if(!withBath&&/саун/.test(t))set('type','sauna');else if(!withBath&&/(?<![а-я])бан(?:я|ю|е|и|ька|ьку)(?![а-я])/.test(t))set('type','banya');else if(place)set('type',place);else if(/хостел/.test(t))set('type','hostel');else if(/апарт-?отел|апарт-?гостиниц/.test(t))set('type','aparthotel');else if(/гостиниц|(?<![а-я])(?:мини-?)?отел/.test(t))set('type','hotel');
  else if(/гостев[а-я]* дом/.test(t))set('type','guesthouse');else if(/студи/.test(t))set('type','studio');else if(/апарт/.test(t))set('type','aparthotel');else if(/баз[а-я]* отдых|дом[а-я]* отдых|курорт|пансионат/.test(t))set('type','resort');else if(/(?<![а-я])(?:дом|коттедж)(?![а-я])/.test(t))set('type','house');

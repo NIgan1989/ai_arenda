@@ -136,9 +136,22 @@ test('an empty bath search keeps its category: another kind of bath is offered, 
   assert.deepEqual((await previewMatches(f.guest,body(soon,{kinds:['banya','sauna']}))).properties.map(p=>p.id),[sauna]);
   const early=await previewMatches(f.guest,body(soon,{kinds:['banya']}));
   assert.deepEqual([early.properties.length,early.empty.reason,early.empty.prepMinutes],[0,'prep',120]);
-  // The bath is taken later; asked for it alone, the sauna of the same category is counted, not the homes.
+  // The bath is taken later; asked for it alone, its next free start is named (Q-222), not «a sauna is free».
   await f.guest.createBooking({propertyId:banya,start:iso(later),end:iso(later+3*3600),guests:4,billingMode:'hourly',requestKey:'taken',acceptTerms:true});
   const taken=await previewMatches(f.guest,body(later,{kinds:['banya']}));
-  assert.deepEqual([taken.properties.length,taken.empty.reason,taken.empty.blocker,taken.empty.count],[0,'filters','kinds',1]);
+  assert.deepEqual([taken.properties.length,taken.empty.reason],[0,'busy']);
+  assert.ok(Date.parse(taken.empty.next.start)/1000>=later+3*3600,'after the stay that holds it');
+ }finally{f.db.close();}
+});
+
+test('Q-222: the chosen kind is shorter than its least while another kind of the section is free: «от 2 часов», not «других мест свободно»',async()=>{
+ const f=await fixture();try{
+  const bath=(await f.owner.saveListing(null,listing('banya',{rental:{...listing('banya').rental,prepMinutes:0}}))).id;
+  const sauna=(await f.owner.saveListing(null,listing('sauna',{rental:{...listing('sauna').rental,minHours:1,prepMinutes:0}}))).id;
+  f.db.raw.prepare('UPDATE properties SET published=(id IN (?,?))').run(bath,sauna);
+  f.db.raw.prepare("UPDATE property_operations SET readiness='ready'").run();
+  const {previewMatches}=await load('smart-matching'),start=Math.ceil((now()+86400)/3600)*3600;
+  const one=await previewMatches(f.guest,{...body(start,{kinds:['banya']}),end:iso(start+3600)});
+  assert.deepEqual([one.properties.length,one.empty.reason,one.empty.minHours],[0,'minHours',2]);
  }finally{f.db.close();}
 });

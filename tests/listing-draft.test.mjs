@@ -67,6 +67,10 @@ test('a bath asks for the price of an hour, small numbers by «час» are not 
  d=answerDraft(answerDraft(d,'district','Центр'),'price','8 000');assert.deepEqual([d.hourlyPrice,d.price],[8000,0]);assert.deepEqual(draftQuestions(d),[]);
  const b=read('баня, топить 2 часа, от 2 часов, 4000 в час').draft;assert.deepEqual([b.prepMinutes,b.hourlyPrice,b.capacity],[120,4000,6]);
  const h=read('Дом с баней на Лесной 5, 30000 сутки, до 8 гостей').draft;assert.deepEqual([h.type,h.price,h.capacity],['house',30000,8]);
+ // Q-330: «баня во дворе» of a house let by the day is an amenity of the house, not a bath; a bath by the hour stays a bath.
+ const yard=read('Частный дом посуточно на Камзина, три комнаты, баня во дворе, мангал, парковка, до 8 гостей. Сутки 35000. Залог 20000').draft;
+ assert.deepEqual([yard.type,yard.price,yard.deposit],['house',35000,20000]);
+ assert.equal(read('Баня на дровах в частном доме, 5000 в час, до 6 человек').draft.type,'banya');
  const f=read('квартира мкр Достык 5, от 2 часов 2500 в час, 15000 сутки').draft;assert.deepEqual([f.hourlyPrice,f.price],[2500,15000]);
 });
 

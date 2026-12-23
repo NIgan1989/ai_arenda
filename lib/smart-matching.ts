@@ -136,10 +136,13 @@ export async function emptyHint(s:RentalService,f:Row):Promise<Row>{
   const fit=rankMatches(await free(start,end),{...f,start,end,now:false});
   if(fit.length)return {reason:'prep',prepMinutes:prep,next:{start,end,count:fit.length}};
  }
- if(!open.length){
+ // The chosen kind (a car wash, a field) is here but taken at that time or shorter than its least (Q-222): name its next
+ // free start or its least hours, not «других мест этого раздела свободно» with a tyre shop.
+ const chosen=(list:Row[])=>f.kinds?.length?list.filter((p:Row)=>f.kinds.includes(p.details?.type)):list;
+ if(!open.length||!chosen(open).length&&chosen(all).length){
   const start=Date.parse(f.start),length=Date.parse(f.end)-start;
   // Shorter than the shortest stay any place here takes: «минимум 2 часа», not «занято».
-  if(f.mode==='hourly'){const least=all.filter((p:Row)=>Number(p.policy?.hourly_price)>0&&Number(p.capacity)>=Number(f.guests)&&!servicesOf(p.details).length).map((p:Row)=>Number(p.policy.min_hours)||1);if(least.length&&Math.min(...least)*3600000>length)return {reason:'minHours',minHours:Math.min(...least)};}
+  if(f.mode==='hourly'){const least=chosen(all).filter((p:Row)=>Number(p.policy?.hourly_price)>0&&Number(p.capacity)>=Number(f.guests)&&!servicesOf(p.details).length).map((p:Row)=>Number(p.policy.min_hours)||1);if(least.length&&Math.min(...least)*3600000>length)return {reason:'minHours',minHours:Math.min(...least)};}
   // By the hour a later start the same day comes first (audit of 2026-11-22: the guest was sent to tomorrow while the
   // evening was free). Every half hour, up to six hours later, never past the local midnight (Kazakhstan, UTC+5).
   if(f.mode==='hourly'){const midnight=(Math.floor((start+ZONE_MS)/86400000)+1)*86400000-ZONE_MS;

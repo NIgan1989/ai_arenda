@@ -82,7 +82,7 @@ function HomeRepeat({flat,data,now,onChanged}:Pick<Props,'flat'|'data'|'now'|'on
 // list: in the card that is one list the empty day is not said twice (the head already says «Сегодня свободно»).
 export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:Omit<Props,'onTab'|'onBack'>&{list?:boolean}){
  const today=dayStart(now),view=hubToday(calendarEntries(data,'owner',flat.id,now),now),policy=flat.policy||{};
- const [busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean}|null>(null);
+ const [busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean;review?:boolean}|null>(null);
  const card=((data.approvals||[]) as Approval[]).find(c=>c.canDecide&&(c.kind==='price'&&c.price?.propertyId===flat.id||c.kind==='window'&&c.window?.propertyId===flat.id));
  async function decide(action:string){
   if(!card||busy)return;setBusy(true);setSaid(null);
@@ -99,16 +99,17 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:O
  const home=isHome(flat.details?.type);
  // A refused check stays on the object itself (Q-075, 2026-12-09): the administrator's reason and the way to send it again,
  // not only in the list of objects that the menu no longer opens.
+ // After «Отправить снова» the refusal leaves the card; the server's answer («На проверке» or «осталось: …», Q-353) stays in its place.
  const refused=flat.review_refused!=null;
  async function resend(){
   if(busy)return;setBusy(true);setSaid(null);
-  try{const v=await request('/api/operations/reviews/request',{propertyId:flat.id,reference:(flat.published?'Проверка нового адреса':'Показать гостям после проверки')+': «'+flat.title+'»'},undefined,undefined,'owner');setSaid({text:v?.message||tr('Отправлено на проверку. Мы напишем, когда администратор посмотрит.'),error:false});await onChanged();}
-  catch(error){setSaid({text:error instanceof Error?error.message:tr('Не получилось отправить. Попробуйте ещё раз.'),error:true});}
+  try{const v=await request('/api/operations/reviews/request',{propertyId:flat.id,reference:(flat.published?'Проверка нового адреса':'Показать гостям после проверки')+': «'+flat.title+'»'},undefined,undefined,'owner');setSaid({text:v?.message||tr('Отправлено на проверку. Мы напишем, когда администратор посмотрит.'),error:false,review:true});await onChanged();}
+  catch(error){setSaid({text:error instanceof Error?error.message:tr('Не получилось отправить. Попробуйте ещё раз.'),error:true,review:true});}
   finally{setBusy(false);}
  }
  const refusal=refused?<View style={f.refused}><Text style={f.refusedTitle}>{tr('Проверка не пройдена')}</Text><Text style={h.note}>{flat.review_refused?tr('Администратор не одобрил: {why}',{why:String(flat.review_refused)}):tr('Администратор не одобрил объявление.')} {tr('Исправьте и отправьте на проверку снова.')}</Text>{!said&&(flat.mapped===false?<><Text style={h.note}>{tr('Объекта нет на карте: сначала поставьте метку, без неё проверка не пройдёт.')}</Text><Action title={tr('Поставить метку')} onPress={()=>onEdit('place')}/></>:<Action title={tr('Отправить на проверку снова')} onPress={()=>void resend()}/>)}{!!said&&<Text accessibilityLiveRegion="polite" style={[h.note,said.error&&{color:C.danger}]}>{said.text}</Text>}</View>:null;
  if(home||tab==='today')return <View style={f.panel}>
-  {refusal}
+  {refusal||!!said?.review&&<View accessibilityLiveRegion="polite" style={f.refused}><Text style={f.refusedTitle}>{said.error||/осталось/i.test(said.text)?tr('Проверка не пройдена'):tr('На проверке')}</Text><Text style={[h.note,said.error&&{color:C.danger}]}>{said.text}</Text></View>}
   {view.waiting.length>0&&<><Text accessibilityRole="header" style={f.heading}>{tr('Ждут ответа')}</Text>{view.waiting.map(e=>entry(e,e.kind==='job'?tr('Уборка {when}',{when:words(e.start)}):stayWords(flat.details?.type).arrive+' '+words(e.start)))}</>}
   {(!list||view.today.length>0)&&<Text accessibilityRole="header" style={f.heading}>{tr('Сегодня')}</Text>}
   {view.today.length>0?view.today.map(e=>entry(e,dayLine(e,today))):!list&&<Text style={h.note}>{home?tr('Сегодня уборок нет.'):tr('Сегодня ничего не запланировано.')}</Text>}

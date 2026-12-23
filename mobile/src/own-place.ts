@@ -57,6 +57,17 @@ export function homeState(propertyId: string, code: string, label: string, jobs:
   return code === 'inspection' ? t('Не отмечено готовым') : label;
 }
 
+// A place cleaned by its own staff (a bath, a hotel) after its guests left (Q-401): no cleaner will make it ready, so it
+// stays «Ожидает уборки» until the owner marks it. Those places, so the feed and the pin ask for it instead of «Готово ✓».
+export function staffCleanups(places: Row[], bookings: Row[], jobs: Row[], now = Date.now() / 1000): Row[] {
+  return places.filter(p => {
+    if (!Number(p.own_staff)) return false;
+    if (String(((p.display_status || {}) as Row).code || '') !== 'awaiting_cleaning') return false;
+    if (jobs.some(j => j.property_id === p.id && ['open', 'assigned', 'in_progress', 'submitted'].includes(String(j.status)))) return false;
+    return bookings.some(b => b.property_id === p.id && (b.status === 'completed' || b.status === 'confirmed' && !!((b.terms || {}) as Row).actual_checkout) && Number(b.end) > now - 2 * 86400 && Number(b.start) < now);
+  });
+}
+
 export type PlaceMark = { label: string; tone: 'request' | 'unpaid' | 'booked'; tail: string };
 const clock = (v: number, now: number) => day(v) === day(now) ? time(v) : when(v, now);
 
