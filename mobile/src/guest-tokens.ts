@@ -50,7 +50,7 @@ export function guestTokens(draft: GuestDraft, now = Date.now()): GuestToken[] {
   if (category !== 'auto') tokens.push({ id: 'guests', title: guestsWords(draft), section: 'guests' });
   const budget = budgetWords(draft), from = Number(draft.minPrice) > 0 ? tr('от {sum} ₸', { sum: new Intl.NumberFormat('ru-RU').format(Number(draft.minPrice)).replace(/\s/g, ' ') }) : '';
   if (budget || from) tokens.push({ id: 'price', title: from && budget ? from.replace(' ₸', '') + ' ' + budget : from || budget, section: 'price', clear: { maxPrice: '', minPrice: '', perUnit: true } });
-  tokens.push({ id: 'city', title: draft.city, section: 'where' });
+  tokens.push({ id: 'city', title: tr(draft.city), section: 'where' });
   if (draft.district.trim()) tokens.push({ id: 'district', title: draft.district.trim(), section: 'where', clear: { district: '' } });
   if (draft.near && !mine) tokens.push({ id: 'near', title: nearWords(draft), section: 'where', clear: { near: null, ...(draft.priority === 'closer' ? { priority: 'balanced' as const } : {}) } });
   for (const id of draft.features) {

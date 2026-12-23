@@ -32,7 +32,7 @@ import {OwnerAnalytics,loadAnalytics,shortTenge} from './OwnerAnalytics';
 import {CleanerEarnings,cleanerWeek} from './CleanerEarnings';
 import {IdentityDocs} from './IdentityDocs';
 import {PhoneCheck} from './PhoneCheck';
-import {PayoutForm,type Payout,type PendingPayout} from './PayoutDetails';
+import {PayoutForm,phoneText,type Payout,type PendingPayout} from './PayoutDetails';
 import {AdminHub} from './admin/AdminHub';
 import {waitingNote,type AdminCount} from './admin/waiting';
 import {ServiceBilling} from './ServiceBilling';
@@ -102,7 +102,7 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
  const p=account.profile||{},worker=active==='cleaner',owner=active==='owner';let roles:Role[]=[];try{roles=JSON.parse(p.roles||'[]');}catch{}
  // Where and when the cleaner works is set once, in «Условия» on the map (distance, days, hours): the profile no longer
  // asks for districts and a schedule as text (cleaner audit 2026-12-02: the same thing in two places).
- const filled=[p.name,p.city,p.avatar_id,p.bio,p.languages,...(worker?[p.experience]:[])],completion=Math.round(filled.filter(Boolean).length/filled.length*100);
+ const filled=[p.name,p.city,p.avatar_id,p.bio,p.languages,...(worker?[p.experience]:[])],fieldsDone=Math.round(filled.filter(Boolean).length/filled.length*100);
  const steps=[!p.avatar_id&&t('Добавьте фото профиля'),!p.bio&&(worker?t('Опишите свою работу и услуги'):owner?t('Расскажите, как вы принимаете гостей'):t('Добавьте пару слов о себе для владельцев')),!p.languages&&t('Укажите языки общения')].filter(Boolean) as string[];
  const ink=menuInk(active),experience=experienceFor(active);
  const edit=()=>setEditing(true);
@@ -127,10 +127,13 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
  const idOk=!!(trustValue?.identity??account.identity?.checked);
  const guestSteps:{key:string;title:string;sub:string;done:boolean;action:string;onPress:()=>void}[]=[
   {key:'city',title:t('Город поиска'),sub:p.city||t('Не указан'),done:!!p.city,action:t('Добавить'),onPress:edit},
-  ...(account.phoneCheck?[{key:'phone',title:t('Номер телефона'),sub:account.phoneCheck.verified?t('Подтверждён'):t('Код придёт по SMS'),done:!!account.phoneCheck.verified,action:t('Подтвердить'),onPress:()=>setPhoneOpen(v=>!v)}]:[]),
+  // The phone step counts only once SMS can confirm it: until then the screen itself says nothing is to be done (Q-668).
+  ...(account.phoneCheck&&(account.phoneCheck.sms||account.phoneCheck.verified)?[{key:'phone',title:t('Номер телефона'),sub:account.phoneCheck.verified?t('Подтверждён'):t('Код придёт по SMS'),done:!!account.phoneCheck.verified,action:t('Подтвердить'),onPress:()=>setPhoneOpen(v=>!v)}]:[]),
   {key:'id',title:t('Удостоверение'),sub:idOk?t('Личность подтверждена'):t('Фото документа и селфи'),done:idOk,action:t('Подтвердить'),onPress:()=>setIdOpen(v=>!v)},
   {key:'photo',title:t('Фото профиля'),sub:p.avatar_id?t('Добавлено'):t('Лицо крупно, без очков'),done:!!p.avatar_id,action:t('Добавить'),onPress:edit}];
  const readyLeft=guestSteps.filter(x=>!x.done).length,readyPercent=Math.round((guestSteps.length-readyLeft)/guestSteps.length*100);
+ // The guest's menu and the profile screen show one number: the steps of the screen (Q-667).
+ const completion=active==='guest'?readyPercent:fieldsDone;
  const scoreText=trustValue?.score!=null?trustValue.score.toFixed(1).replace('.',',')+' ★':'',trustLabel=trustValue?.label?(TRUST_LABELS.includes(trustValue.label)?t(trustValue.label):trustValue.label):'';
  // The pages of the role that are not in the sheet of the map (the guest's search and bookings, the owner's objects and
  // the cleaner's search for jobs live there) close the first group, as the concept keeps the menu to two groups.
@@ -171,18 +174,18 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
      <View style={m.readyBar}><View style={[m.readyFill,{width:`${readyPercent}%`}]}/></View>
      <Text style={a.note}>{t('Владелец видит: «{v}»',{v:[trustLabel||t('Новый участник'),idOk?t('личность подтверждена'):t('личность не подтверждена')].join(' · ')})}</Text></View>
     <Text style={s.groupTitle}>{t('Шаги')}</Text>
-    {guestSteps.map(step=><View key={step.key}><View style={m.stepRow}><View style={[m.circle,step.done&&m.circleOn]}>{step.done&&<Text style={m.tick}>✓</Text>}</View><View style={a.wide}><Text style={[a.title,step.done&&{color:C.inkSoft}]}>{step.title}</Text><Text numberOfLines={1} style={a.note}>{step.sub}</Text></View>{!step.done&&<Pressable accessibilityRole="button" accessibilityLabel={step.action+': '+step.title} onPress={step.onPress} style={({pressed})=>[m.stepButton,pressed&&a.pressed]}><Text style={m.stepButtonText}>{step.action}</Text></Pressable>}</View>
+    {guestSteps.filter(step=>!(step.key==='city'&&step.done)).map(step=><View key={step.key}><View style={m.stepRow}><View style={[m.circle,step.done&&m.circleOn]}>{step.done&&<Text style={m.tick}>✓</Text>}</View><View style={a.wide}><Text style={[a.title,step.done&&{color:C.inkSoft}]}>{step.title}</Text><Text numberOfLines={1} style={a.note}>{step.sub}</Text></View>{!step.done&&<Pressable accessibilityRole="button" accessibilityLabel={step.action+': '+step.title} onPress={step.onPress} style={({pressed})=>[m.stepButton,pressed&&a.pressed]}><Text style={m.stepButtonText}>{step.action}</Text></Pressable>}</View>
      {step.key==='id'&&idOpen&&!idOk&&<IdentityDocs role={active}/>}
      {step.key==='phone'&&phoneOpen&&!!account.phoneCheck&&!account.phoneCheck.verified&&<PhoneCheck state={account.phoneCheck} role={active} onDone={()=>{setPhoneOpen(false);void request('/api/account').then(setAccount).catch(()=>undefined);}}/>}
     </View>)}
    </>:<>
    <Pressable accessibilityRole="button" accessibilityState={{expanded:idOpen}} disabled={idOk} onPress={()=>setIdOpen(v=>!v)} style={({pressed})=>[m.idRow,pressed&&a.pressed]}><RowIcon icon="shield"/><Text style={[a.title,a.wide]}>{idOk?t('✓ Личность подтверждена'):t('Личность не подтверждена')}</Text>{!idOk&&<Text style={m.link}>{idOpen?t('Свернуть'):t('Подтвердить')}</Text>}</Pressable>
    {idOpen&&!idOk&&<IdentityDocs role={active}/>}
-   {!!account.phoneCheck&&<Pressable accessibilityRole="button" accessibilityState={{expanded:phoneOpen}} disabled={account.phoneCheck.verified} onPress={()=>setPhoneOpen(v=>!v)} style={({pressed})=>[m.idRow,{marginTop:4},pressed&&a.pressed]}><RowIcon icon="check"/><Text style={[a.title,a.wide]}>{account.phoneCheck.verified?t('✓ Номер подтверждён'):t('Номер не подтверждён')}</Text>{!account.phoneCheck.verified&&<Text style={m.link}>{phoneOpen?t('Свернуть'):t('Подтвердить')}</Text>}</Pressable>}
+   {!!account.phoneCheck&&(account.phoneCheck.sms||account.phoneCheck.verified)&&<Pressable accessibilityRole="button" accessibilityState={{expanded:phoneOpen}} disabled={account.phoneCheck.verified} onPress={()=>setPhoneOpen(v=>!v)} style={({pressed})=>[m.idRow,{marginTop:4},pressed&&a.pressed]}><RowIcon icon="check"/><Text style={[a.title,a.wide]}>{account.phoneCheck.verified?t('✓ Номер подтверждён'):t('Номер не подтверждён')}</Text>{!account.phoneCheck.verified&&<Text style={m.link}>{phoneOpen?t('Свернуть'):t('Подтвердить')}</Text>}</Pressable>}
    {phoneOpen&&!!account.phoneCheck&&!account.phoneCheck.verified&&<PhoneCheck state={account.phoneCheck} role={active} onDone={()=>{setPhoneOpen(false);void request('/api/account').then(setAccount).catch(()=>undefined);}}/>}
    {hint}
    </>}
-   <Group title={t('О вас')}>{info(t('О себе'),p.bio)}{info(t('Языки общения'),p.languages)}{info(t(experience.cityLabel),p.city)}{worker&&info(t('Опыт и услуги'),p.experience)}{info(t('Телефон'),p.contact)}</Group>
+   <Group title={t('О вас')}>{info(t('О себе'),p.bio)}{info(t('Языки общения'),p.languages)}{info(t(experience.cityLabel),p.city)}{worker&&info(t('Опыт и услуги'),p.experience)}{info(t('Телефон'),p.contact?phoneText(String(p.contact).replace(/[\s()-]/g,'')):p.contact)}</Group>
    {!!account.reliability&&<><Group title={t('Как поднять оценку')}>{(reliabilityHints[active]||[]).filter(h=>!(account.phoneCheck&&h===reliabilityHints.guest[0])).map(h=><View key={h} style={a.row}><RowIcon icon="check"/><Text style={[a.title,a.wide]}>{h}</Text></View>)}</Group><ReliabilityObjection role={active}/></>}
   </>}
   {view==='settings'&&<>

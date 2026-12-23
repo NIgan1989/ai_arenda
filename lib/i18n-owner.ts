@@ -961,6 +961,7 @@ export const OWNER:Words={
  'ИИ-администратор напомнил исполнителю о сроке. Если он не ответит, ИИ сам вернёт уборку в поиск в срок из настроек автопилота.':['ЖИ-әкімші орындаушыға мерзім туралы еске салды. Ол жауап бермесе, ЖИ автопилот баптауларындағы мерзімде тазалауды іздеуге өзі қайтарады.','The AI administrator reminded the cleaner about the deadline. If they do not answer, the AI will return the cleaning to the search itself within the time set in the autopilot settings.'],
  'ИИ-администратор напомнил исполнителю о сроке.':['ЖИ-әкімші орындаушыға мерзім туралы еске салды.','The AI administrator reminded the cleaner about the deadline.'],
  'Ждут вас':['Сізді күтуде','Waiting for you'],
+ 'Ждут вас: {n}':['Сізді күтуде: {n}','Waiting for you: {n}'],
  'Скоро':['Жақында','Soon'],
  'Нужно решение':['Шешім керек','Decision needed'],
  'Подготовка':['Дайындық','Getting ready'],

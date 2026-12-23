@@ -234,6 +234,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   const auto=(await call(cleaner,'/api/operations/autopilot/state',undefined,'cleaner')).data;
   if(auto&&!auto.live)await step(cleaner,'включить автопилот исполнителя','/api/operations/autopilot/start',{days:127,fromMinute:360,toMinute:1380,maxPerDay:4,minFee:0},'cleaner');
   // Only live cleanings: finished and cancelled ones stay in the state for ever and would take up the limit (Codex, PR #364).
+  // Q-665: свой ждущий отклик на другую открытую уборку в то же время держит это время (Q-614, 409): такие уборки
+  // пропускаем, в том числе отклики, сделанные в этом же ходе.
+  const held=(s.applications||[]).filter(a=>a.user_id===cleaner.id&&a.status==='pending').map(a=>(s.jobs||[]).find(o=>o.id===a.job_id&&o.status==='open')).filter(Boolean).map(o=>({id:o.id,start:Number(o.start),end:Number(o.end)}));
   for(const j of (s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).slice(0,8)){
    // Откликом считается только живой (ждёт или принят) или закрытый навсегда: свой отказ, снятие, отказ владельца
    // (lib/application-status.ts leftForGood). Отклик, который сервис отклонил сам (сдвиг уборки после позднего выезда,
@@ -241,8 +244,10 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const mine=j.assigned_to===cleaner.id,applied=(s.applications||[]).some(a=>a.job_id===j.id&&a.user_id===cleaner.id&&(['pending','accepted','released','removed'].includes(a.status)||a.status==='rejected'&&Number(a.owner_rejected)));
    // Своя назначенная уборка в то же время: сервис верно отказывает (409, Q-426), это не отклонение хода (Q-475).
    const busy=j.status==='open'&&(s.jobs||[]).find(o=>o.id!==j.id&&o.assigned_to===cleaner.id&&['assigned','in_progress','submitted'].includes(o.status)&&Number(o.start)<Number(j.end)&&Number(o.end)>Number(j.start));
+   const holding=j.status==='open'&&!applied&&held.some(h=>h.id!==j.id&&h.start<Number(j.end)&&h.end>Number(j.start));
    if(busy&&!applied)note(cleaner.label,'откликнуться на уборку',true,'пропущено: занят своей уборкой');
-   else if(j.status==='open'&&!applied)await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner');
+   else if(holding)note(cleaner.label,'откликнуться на уборку',true,'пропущено: держит отклик на это время');
+   else if(j.status==='open'&&!applied){if(await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner'))held.push({id:j.id,start:Number(j.start),end:Number(j.end)});}
    else if(mine&&j.status==='assigned'&&j.start-now()<1800&&j.end>now()){
     if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
      await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');

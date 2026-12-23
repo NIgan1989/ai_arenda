@@ -1832,7 +1832,7 @@ export class RentalService {
       const issue='Ущерб при уборке: '+text+' (фото: '+photos+')';
       const receipt=await this.operationReceipt('job_issue',body,[jobId,issue]);if(receipt.previous)return receipt.previous;
       const issueWrite=await this.issueWrite(j,'job',issue),result={message:'Жалоба отправлена исполнителю. ИИ-администратор следит за ответом и подключит администратора сервиса, если вы не договоритесь.'};
-      await this.db.batch([issueWrite.statement,this.notify(j.assigned_to,(homeOrderOf(j.description)?'Заказчик':'Владелец')+' сообщил об ущербе при уборке «'+(j.title||'жильё')+'»: '+text+'. Фото в карточке задания.',id(),'cleaner'),this.audit(jobId,'job.damage_claimed'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      await this.db.batch([issueWrite.statement,this.notify(j.assigned_to,(homeOrderOf(j.description)?'Заказчик':'Владелец')+' сообщил об ущербе при уборке «'+(j.title||'жильё')+'»: '+text+'. Фото в карточке задания.','damage-claimed:'+jobId+':'+id(),'cleaner'),this.audit(jobId,'job.damage_claimed'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     if(body.action==='repost'&&j.owner_id===this.userId||j.status==='open'&&body.action==='close'&&j.owner_id===this.userId)return this.unclaimedAction(j,body);

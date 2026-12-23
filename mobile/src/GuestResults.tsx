@@ -134,7 +134,7 @@ export function emptyAnswer(empty: Row | undefined, draft: GuestDraft, narrowed:
   const guests = (n: number) => n + ' ' + plural(n, 'гостя', 'гостей', 'гостей');
   // What was asked for, by its type: «нет караоке-кабинок», never «нет жилья» to a guest who chose a karaoke room.
   const what = noneWords(draft);
-  if (empty?.reason === 'city') return { title: t('В городе {city} пока нет {what}',{city:draft.city,what}), note: t('Их ещё не добавили. Выберите другой тип или другой город в «Изменить условия».') };
+  if (empty?.reason === 'city') return { title: t('В городе {city} пока нет {what}',{city:t(draft.city),what}), note: t('Их ещё не добавили. Выберите другой тип или другой город в «Изменить условия».') };
   if (empty?.reason === 'guests') {
     const most = Number(empty.maxGuests) || 1;
     return { title: t('Нет {what} на {v}',{what,v:guests(draft.guests)}), note: categoryOf(draft) === 'stay' ? t('Самое большое жильё здесь — до {v}. Для {n} возьмите два объекта рядом.',{v:guests(most),n:draft.guests + (draft.guests % 10 === 1 && draft.guests % 100 !== 11 ? ' гостя' : ' гостей')}) : t('Самое большое место здесь — до {v}.',{v:guests(most)}), action: { title: t('Искать на {v}',{v:guests(most)}), patch: { guests: most } } };

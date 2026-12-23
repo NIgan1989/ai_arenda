@@ -52,6 +52,9 @@ async function remember(role:Role){const key=introKey(role);try{if(Platform.OS==
 
 let open:((role:Role,all:boolean)=>void)|null=null,offer:((role:Role)=>void)|null=null,withdraw:((role:Role)=>void)|null=null,current:Role|null=null;
 const opening=new Set<()=>void>();
+// The menu over the map hides the card (Q-670): it waited over the avatar and «Изменить». It comes back with the map.
+let cover:((on:boolean)=>void)|null=null,covered=false;
+export function setIntroCovered(on:boolean){covered=on;cover?.(on);}
 // The menu page «Как это работает» (HowItWorks.tsx): every clip of the role.
 export function showRoleIntro(role:Role){open?.(role,true);}
 // The sheet of the paid start (PaidStart.tsx) waits while the clips play.
@@ -85,7 +88,13 @@ export function useFirstIntro(role:Role|null,hold:boolean){
 }
 
 export function RoleIntroHost(){
- const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null),[film,setFilm]=useState<Role|null>(null);
+ const [shown,setShown]=useState<{role:Role;all:boolean}|null>(null),[offered,setOffered]=useState<Role|null>(null),[film,setFilm]=useState<Role|null>(null),[hidden,setHidden]=useState(covered);
+ useEffect(()=>{cover=setHidden;setHidden(covered);return()=>{cover=null;};},[]);
+ // An offer answered with «Позже»/✕ is done: the menu opened during its 3.5 s hint takes it away for good, so it does
+ // not come back in full when the menu closes (Codex, PR #399).
+ const dismissed=useRef(false);
+ useEffect(()=>{dismissed.current=false;},[offered]);
+ useEffect(()=>{if(hidden&&dismissed.current)setOffered(null);},[hidden]);
  useEffect(()=>{
   open=(role,all)=>{opening.forEach(stop=>stop());setOffered(null);setShown({role,all});};
   offer=role=>setOffered(role);
@@ -95,7 +104,7 @@ export function RoleIntroHost(){
  useEffect(()=>{current=shown?.role||film||offered||null;},[shown,film,offered]);
  const watch=(role:Role)=>{void remember(role);if(ROLE_FILMS[role]){opening.forEach(stop=>stop());setFilm(role);}else open?.(role,false);};
  return <>
-  {!!offered&&!shown&&!film&&<IntroOffer key={offered} role={offered} onWatch={()=>watch(offered)} onLater={()=>{void remember(offered);}} onDone={()=>setOffered(null)}/>}
+  {!!offered&&!shown&&!film&&!hidden&&<IntroOffer key={offered} role={offered} onWatch={()=>watch(offered)} onLater={()=>{dismissed.current=true;void remember(offered);}} onDone={()=>setOffered(null)}/>}
   {!!film&&!shown&&<FilmLayer key={film} role={film} onClose={()=>setFilm(null)}/>}
   {!!shown&&<IntroPlayer key={shown.role+(shown.all?':all':'')} role={shown.role} all={shown.all} onClose={()=>setShown(null)}/>}
  </>;
@@ -112,7 +121,7 @@ function IntroOffer({role,onWatch,onLater,onDone}:{role:Role;onWatch:()=>void;on
  useEffect(()=>{if(!later)return;AccessibilityInfo.announceForAccessibility?.(t('Ролики в меню, раздел «Как это работает».'));const timer=setTimeout(()=>move(0,onDone),3500);return()=>clearTimeout(timer);},[later]);
  const watch=()=>{onWatch();onDone();};
  const skip=()=>{onLater();setLater(true);};
- return <Animated.View style={[q.card,desk&&q.cardDesk,/* After «Позже» the hint sits low, over the panel, not over the menu (Q-447). */later?{bottom:insets.bottom+112}:{top:insets.top+132},{opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
+ return <Animated.View style={[q.card,desk&&q.cardDesk,/* After «Позже» the hint stays where the card was, under the top plate: the open menu hides it (Q-447, Q-670) and the panel with «Нужны вы» stays clear (Q-671). */{top:insets.top+132},{opacity:shown,transform:[{translateY:shown.interpolate({inputRange:[0,1],outputRange:[-12,0]})}]}]} accessibilityLiveRegion="polite">
   {later?<Pressable accessibilityRole="button" accessibilityLabel={t('Скрыть')} onPress={()=>move(0,onDone)} style={q.laterRow}>
    <Text style={q.laterText}>{t('Ролики в меню, раздел «Как это работает».')}</Text>
   </Pressable>:<>
