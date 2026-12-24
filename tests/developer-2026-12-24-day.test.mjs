@@ -37,3 +37,16 @@ test('Q-722: the new notice reads back in English and Kazakh',()=>{
  assert.notEqual(tServerIn('en',ru),ru);assert.notEqual(tServerIn('kk',ru),ru);
  assert.notEqual(tServerIn('en','ИИ-администратор назначил Алия на уборку «Дом» 25 декабря, 09:00 (откликов: 2).'),'ИИ-администратор назначил Алия на уборку «Дом» 25 декабря, 09:00 (откликов: 2).');
 });
+
+test('Q-717 (Codex): a response withdrawn before the assignment does not come back when the owner takes the cleaner off',async()=>{
+ const f=await fixture();try{
+  const second=new RentalService(f.db,'cleaner2');
+  await second.saveProfile({name:'Second',roles:['cleaner'],city:'Павлодар',contact:'test',districts:'Центр',experience:'Experienced',availability:'By agreement'});
+  await f.cleaner.jobAction(f.job.id,{action:'apply'});await second.jobAction(f.job.id,{action:'apply'});await second.jobAction(f.job.id,{action:'withdraw'});
+  const mine=f.db.raw.prepare("SELECT id FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id);
+  await f.owner.jobAction(f.job.id,{action:'assign',applicationId:mine.id});
+  const r=await f.owner.jobAction(f.job.id,{action:'release'});
+  assert.notEqual(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner2'").get(f.job.id).status,'pending');
+  assert.equal(r.message,'Уборка снова в поиске. Новые отклики появятся в карточке.');
+ }finally{f.db.close();}
+});

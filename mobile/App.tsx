@@ -385,7 +385,7 @@ function Chat(){
   // reply (Q-699): the answer to the other side's open appeal, a field of its own without the list of problems.
   function raiseIssue(kind:'job'|'booking',entityId:string,role:Role,preset='',reply?:Row){
     const endpoint=(kind==='job'?'jobs/':'bookings/')+entityId;
-    if(reply){setActor(role);pop(tr('Ответ на жалобу'),'issue',{endpoint,lead:tr('Владелец написал: «{v}». Ваш ответ увидят владелец и администратор сервиса.',{v:String(reply.description).split('\n')[0].slice(0,200)}),preset:'',choices:false,photoJob:kind==='job'&&role==='cleaner'?entityId:'',reply:true,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});return;}
+    if(reply){setActor(role);pop(tr('Ответ на жалобу'),'issue',{endpoint,lead:tr('Владелец написал: «{v}». Ваш ответ увидят владелец и администратор сервиса.',{v:String(reply.description).split('\n')[0].slice(0,200)}),preset:'',choices:false,photoJob:'',reply:true,after:kind==='job'?(role==='owner'?'owner-jobs':'my-jobs'):'bookings'});return;}
     const open=(data.administrator?.issues||[]).find((i:Row)=>i.status==='open'&&i.entity_kind===kind&&i.entity_id===entityId&&i.opened_by===userId);
     const lead=open?tr('Обращение уже открыто: «{v}». ИИ-администратор следит за ответом. Что добавить?',{v:String(open.description).slice(0,200)}):kind==='job'?tr('Что произошло? Сообщение увидят другой участник задания и администратор сервиса.'):tr('Что произошло? Сообщение увидят другая сторона брони и администратор сервиса.');
     const damage=!!preset&&!open;
