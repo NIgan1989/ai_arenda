@@ -101,7 +101,7 @@ function Home({go}:{go:Go}){
  return <View>
   {/* D-047: the day in one frame (real participants only), then the state as a line with its own «Проверить». */}
   {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня')},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true}]}/>}
-  <State ok={!!run.ok} title={run.ok?t('Состояние сервиса: работает'):t('Состояние сервиса: нужна проверка')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Проверить'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
+  <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужна проверка')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Проверить'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
   <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
    {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
   </Group>

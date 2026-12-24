@@ -25,7 +25,7 @@ export function StayReview({busy,type,subject,when,onSubmit}:{busy:boolean;type?
    <Text style={r.word}>{words[rating]}</Text>
    {rating>0&&<><Text style={r.label}>{t('Что понравилось?')}</Text><View style={r.likes}>{LIKES.map(like=>{const on=likes.includes(like);return <Pressable key={like} accessibilityRole="checkbox" accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setLikes(on?likes.filter(x=>x!==like):[...likes,like])} style={[r.like,on&&r.likeOn]}><Text style={[r.likeText,on&&r.likeTextOn]}>{like}</Text></Pressable>;})}</View></>}
    <Text style={r.label}>{t('Пару слов')}<Text style={r.note}>{' · '+t('по желанию')}</Text></Text>
-   <TextInput accessibilityLabel={t('Отзыв')} placeholder={t('Что улучшить владельцу')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1000} multiline style={[s.input,r.input]} editable={!busy}/>
+   <TextInput accessibilityLabel={t('Отзыв')} placeholder={t('Что понравилось или нет: увидят другие гости')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1000} multiline style={[s.input,r.input]} editable={!busy}/>
   </PopSheet>
  </>;
 }

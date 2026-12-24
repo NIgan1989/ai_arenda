@@ -128,15 +128,15 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
   <Text accessibilityLiveRegion="polite" style={f.count}>{value}</Text>
   <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше',{label})} disabled={value>=max} onPress={()=>onChange(Math.min(max,value+1))} style={[f.round,value>=max&&f.dim]}><Text style={f.roundText}>+</Text></Pressable>
  </View>;
- const cell=(key:keyof ListingDraft,label:string,max:number,empty='—')=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
-  return <TextInput accessibilityLabel={label} style={f.lineInput} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
+ const cell=(key:keyof ListingDraft,label:string,max:number,empty='—',narrow=false)=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
+  return <TextInput accessibilityLabel={label} style={[f.lineInput,narrow&&f.lineInputNarrow]} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
  const field=(key:keyof ListingDraft,label:string,unit:string,max=10000000,empty='—')=><View key={String(key)} style={f.line}><Text style={f.lineLabel}>{label}</Text>{cell(key,label,max,empty)}{!!unit&&<Text style={f.unit}>{unit}</Text>}</View>;
  return <View style={f.list}>
   {plain('size',t('Размер'),<>
    {!single&&count(t('Комнаты'),d.rooms,1,20,v=>patch({rooms:v}))}
    {count(t('Гостей'),d.capacity,1,50,v=>patch({capacity:v,beds:Math.max(d.beds,v)}))}
    {field('area',t('Площадь'),t('м²'),2000)}
-   {house?field('floors',t('Этажей'),'',100):<View style={f.line}><Text style={f.lineLabel}>{t('Этаж')}</Text>{cell('floor',t('Этаж'),100)}<Text style={f.unit}>{t('из')}</Text>{cell('floors',t('Этажей в доме'),100)}</View>}
+   {house?field('floors',t('Этажей'),'',100):<View style={f.line}><Text numberOfLines={1} style={[f.lineLabel,f.lineLabelKeep]}>{t('Этаж')}</Text>{cell('floor',t('Этаж'),100,'—',true)}<Text style={f.unit}>{t('из')}</Text>{cell('floors',t('Этажей в доме'),100,'—',true)}</View>}
   </>,any('rooms','capacity','area','floor'))}
   {plain('prices',t('Цены'),<>
    {field('price',t('Сутки'),'₸')}
@@ -165,7 +165,7 @@ const f=StyleSheet.create({
  hint:{color:C.muted,...type.caption},
  plain:{gap:0},caps:{color:C.muted,...type.caption,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,paddingBottom:4},
  line:{flexDirection:'row',alignItems:'center',gap:8,minHeight:56,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},
- lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineNote:{paddingTop:8},
+ lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineLabelKeep:{minWidth:64,flexShrink:0},lineInputNarrow:{width:56,maxWidth:56},lineNote:{paddingTop:8},
  lineInput:{minWidth:56,maxWidth:140,textAlign:'right',color:C.ink,...type.body,fontWeight:'600',paddingVertical:8,...(Platform.OS==='web'?({outlineStyle:'none'} as object):null)},
  unit:{color:C.muted,...type.body},
  round:{width:36,height:36,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},roundText:{color:C.ink,...type.body},dim:{opacity:.35},

@@ -78,7 +78,7 @@ export function Big({label,value,note,red=false}:{label:string;value:string;note
 /** The one line at the top of the home and of «Состояние сервиса» (Xbox status). */
 // action (D-047): «Нужно проверить» is a line with its own «Проверить», not a red plate without a step.
 export function State({ok,title,note,action}:{ok:boolean;title:string;note?:string;action?:{title:string;onPress:()=>void}}){
- if(action)return <View style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><View accessible accessibilityLabel={title+(note?'. '+note:'')} style={{flex:1,minWidth:0}}><Text style={a.title} numberOfLines={1}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>
+ if(action)return <View style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><View accessible accessibilityLabel={title+(note?'. '+note:'')} style={{flex:1,minWidth:0}}><Text style={a.title} numberOfLines={2}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>
   <Pressable accessibilityRole="button" onPress={action.onPress} hitSlop={6} style={({pressed})=>[k.outline,pressed&&{opacity:.6}]}><Text style={k.outlineText}>{action.title}</Text></Pressable></View>;
  return <View accessible accessibilityLabel={title+(note?'. '+note:'')} style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><Text style={[a.title,{flex:1}]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;
 }

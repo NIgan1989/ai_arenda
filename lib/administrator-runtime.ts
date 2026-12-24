@@ -129,7 +129,7 @@ async function automaticActions(service:RentalService){
      if(!proposed){await service.notify(service.userId,'ИИ-администратор предлагает исполнителя '+first.name+' на уборку «'+(job.title||'жильё')+'». Назначьте исполнителя в карточке уборки'+(assign.on?', или через '+minutesLabel(assign.minutes)+' ИИ назначит сам.':'.'),'administrator-propose:'+first.id,'owner').run();continue;}
      if(!assign.on||proposed.created_at+assign.minutes*60>t)continue;
     }
-    for(const candidate of candidates){try{await delegated.jobAction(job.id,{action:'assign',applicationId:candidate.id,expectedVersion:job.version});await service.notify(service.userId,'ИИ-администратор назначил свободного исполнителя из откликнувшихся в пределах вашего лимита уборки.','administrator-assigned:'+job.id+':'+job.version,'owner').run();actions++;break;}catch(error){if(!expectedConflict(error))throw error;}}
+    for(const candidate of candidates){try{await delegated.jobAction(job.id,{action:'assign',applicationId:candidate.id,expectedVersion:job.version});await service.notify(service.userId,'ИИ-администратор назначил '+(candidate.name||'исполнителя')+' на уборку «'+(job.title||'жильё')+'» '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(job.start)*1000))+' (откликов: '+candidates.length+').','administrator-assigned:'+job.id+':'+job.version,'owner').run();actions++;break;}catch(error){if(!expectedConflict(error))throw error;}}
    }
   }
  }
