@@ -29,7 +29,10 @@ export async function removeEvidence(service:RentalService,body:Row,config:Opera
  await service.requireRole('cleaner');
  const photo=await one(service.db,"SELECT e.id,e.object_key FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE e.id=? AND e.user_id=? AND j.assigned_to=? AND j.status='in_progress' AND e.phase IN ('before','after')",required(body.id,'Фото',100),service.userId,service.userId);
  if(!photo)throw new DomainError('Фото можно убрать только своё и пока уборка идёт.',409);
- await service.db.batch([q(service.db,'DELETE FROM evidence_video_chunks WHERE evidence_id=?',photo.id),q(service.db,'DELETE FROM job_evidence WHERE id=?',photo.id)]);
+ // The status is checked again in the delete itself: a report sent in between keeps its photos.
+ const guard="EXISTS(SELECT 1 FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE e.id=? AND e.user_id=? AND j.assigned_to=? AND j.status='in_progress')";
+ const [,gone]=await service.db.batch([q(service.db,'DELETE FROM evidence_video_chunks WHERE evidence_id=? AND '+guard,photo.id,photo.id,service.userId,service.userId),q(service.db,'DELETE FROM job_evidence WHERE id=? AND '+guard,photo.id,photo.id,service.userId,service.userId)]);
+ if(!gone.meta.changes)throw new DomainError('Фото можно убрать только своё и пока уборка идёт.',409);
  if(photo.object_key&&config.BUCKET){try{await config.BUCKET.delete(photo.object_key);}catch{/* the row is gone; the file is unreachable */}}
  return {id:photo.id,message:'Фото убрано.'};
 }

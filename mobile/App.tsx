@@ -1239,7 +1239,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   const setChecks=(next:(prev:boolean[])=>boolean[])=>setChecksRaw(prev=>{const v=next(prev);if(jobId)REPORT_TICKS.set(checkKey,v);return v;});
   const byRoom=items.every(l=>!!roomOf(l));
   // D-046: the places to shoot by the rooms of the object (a home order keeps the free tiles).
-  const places=useMemo(()=>{if(homeOrderOf(job?.description))return undefined;let d:Row={};try{d=typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{};}catch{d={};}return photoPlaces(String(d.type||''),Number(d.rooms)||1);},[job?.property_details,job?.description]);
+  const places=useMemo(()=>{if(homeOrderOf(job?.description))return undefined;let d:Row={};try{d=typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{};}catch{d={};}return photoPlaces(String(d.type||''),Number(job?.rooms)||Number(d.rooms)||1);},[job?.property_details,job?.description,job?.rooms]);
   const done=checks.filter(Boolean).length,left=items.length-done,ready=!left&&!need;
   const rise=useRef(new Animated.Value(0)).current;
   useEffect(()=>{if(ready)Animated.spring(rise,{toValue:1,friction:7,tension:90,useNativeDriver:true}).start();else rise.setValue(0);},[ready]);

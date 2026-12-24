@@ -44,3 +44,12 @@ test('Q-197: the night price is in the summary of «Цены»',()=>{
  const b=editBody({title:'Студия',price:13000,details:{type:'apartment'},policy:{hourly_price:1750,nightly_price:9000}});
  assert.match(stepLine(b,'prices'),/9.000.₸\/ночь/);
 });
+
+test('Q-093: a report sent before the removal keeps its photo',async()=>{
+ const f=await fixture();try{await start(f);
+  const shot=await saveEvidence(f.cleaner,{jobId:f.job.id,phase:'before',data:photo,note:'Кухня'});
+  f.db.raw.prepare("UPDATE cleaning_jobs SET status='submitted' WHERE id=?").run(f.job.id);
+  await assert.rejects(removeEvidence(f.cleaner,{id:shot.id}),e=>e.status===409);
+  assert.equal((await listEvidence(f.cleaner,'cleaner',f.job.id)).length,1);
+ }finally{f.db.close();}
+});
