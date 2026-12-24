@@ -1,4 +1,4 @@
-import {t} from '../../lib/i18n';
+import {t,tIn} from '../../lib/i18n';
 import React,{useCallback,useEffect,useState} from 'react';
 import {View,Text,TextInput,Pressable,Image,StyleSheet} from 'react-native';
 import {request} from './api';
@@ -52,6 +52,15 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
 // only: one of the two places, where the report asks for it (the photos before open the report, those after close it).
 // D-046: the places to shoot of a home, by its rooms: «Комната 1–3, Кухня, Санузел, Прихожая», at most JOB_PHOTO_LIMIT.
 // A hotel room is a room and its bathroom; a bath, a hall or a box keeps the free tiles (undefined).
+// Codex, PR #408: a photo keeps its place in the language of the moment it was taken. A place is the same in every
+// language: «Кухня» = «Ас үй» = «Kitchen», so a change of the app language does not make taken places missing.
+const PLACE_KEYS:[string,Record<string,number>?][]=[['Номер'],['Санузел'],['Комната'],['Кухня'],['Прихожая'],...[1,2,3].map(n=>['Комната {n}',{n}] as [string,Record<string,number>])];
+const LANGS=['ru','kk','en'] as const;
+export function samePlace(note:string|undefined,label:string){
+ if(!note)return false;if(note===label)return true;
+ const key=PLACE_KEYS.find(([k,v])=>LANGS.some(l=>tIn(l,k,v)===label));
+ return !!key&&LANGS.some(l=>tIn(l,key[0],key[1])===note);
+}
 export function photoPlaces(type:string,rooms:number):string[]|undefined{
  if(roomKinds.includes(type))return [t('Номер'),t('Санузел')];
  if(kindCategory(type)!=='stay')return undefined;
@@ -76,11 +85,11 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,onMi
  },[jobId,phase,role]);
  // Q-725: the report waits for a photo «после» of every place; the places still without one go up to it.
  const placeKey=(places||[]).join('|');
- const show=useCallback((shown:(Shot&{note?:string})[])=>{setPhotos(shown);onCount(shown.length);onMissing?.(places?places.filter(label=>!shown.some(x=>x.note===label)):[]);},[onCount,onMissing,placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+ const show=useCallback((shown:(Shot&{note?:string})[])=>{setPhotos(shown);onCount(shown.length);onMissing?.(places?places.filter(label=>!shown.some(x=>samePlace(x.note,label))):[]);},[onCount,onMissing,placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{let live=true;fetchPhotos().then(shown=>{if(live)show(shown);}).catch(()=>{});return()=>{live=false;};},[fetchPhotos,show]);
  // D-046: each photo remembers its place («Кухня») in its note; the places are filled one after another.
- const placed=places?places.map(label=>({label,photo:photos.find(x=>x.note===label)})):[];
- const loose=places?photos.filter(x=>!places.includes(x.note||'')):photos;
+ const placed=places?places.map(label=>({label,photo:photos.find(x=>samePlace(x.note,label))})):[];
+ const loose=places?photos.filter(x=>!places.some(label=>samePlace(x.note,label))):photos;
  const nextPlace=placed.find(x=>!x.photo)?.label;
  async function add(camera:boolean,place?:string){setAsking(false);setBusy(true);setError('');try{
   const free=places?placed.filter(x=>!x.photo).map(x=>x.label):[];

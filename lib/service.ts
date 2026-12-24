@@ -342,7 +342,8 @@ export class RentalService {
       owner?this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision)",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       venuesFor(this.db),
       // Q-591: a place already sent for review shows «На проверке» at once, not only after the owner presses the switch.
-      owner?this.all("SELECT DISTINCT property_id FROM participant_reviews WHERE role='owner' AND status='pending' AND property_id IN (SELECT value FROM json_each(?))",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      // Only the review of its current address by this owner (Codex, PR #408): a stale one cannot pass and must not lock the switch.
+      owner?this.all("SELECT DISTINCT r.property_id FROM participant_reviews r WHERE r.role='owner' AND r.status='pending' AND r.user_id=? AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0)",this.userId,JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
     ]);
     const pendingIds=new Set(pendingRows.map(r=>r.property_id)),approvedIds=new Set(approvedRows.map(a=>a.id)),refused=new Map(refusedRows.map(r=>[r.property_id,r.notes||'']));
     // The load of a car place now (lib/bays.ts): what is free, the queue, the next booking.
