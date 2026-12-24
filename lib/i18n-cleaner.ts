@@ -185,6 +185,7 @@ export const CLEANER:Words={
  'Проведите, чтобы начать уборку':['Тазалауды бастау үшін сырғытыңыз','Swipe to start the cleaning'],
  'Проведите, чтобы сдать отчёт':['Есепті тапсыру үшін сырғытыңыз','Swipe to hand in the report'],
  'Сдать отчёт · нужны фото до уборки':['Есепті тапсыру · тазалауға дейінгі фото керек','Hand in the report · photos before are needed'],
+ 'Сдать отчёт · нет фото: {list}':['Есепті тапсыру · фото жоқ: {list}','Submit report · no photo: {list}'],
  'Сдать отчёт · нужны фото после уборки':['Есепті тапсыру · тазалаудан кейінгі фото керек','Hand in the report · photos after are needed'],
  'Сдать отчёт · осталось {n}':['Есепті тапсыру · {n} қалды','Hand in the report · {n} left'],
  'Сдать отчёт':['Есепті тапсыру','Hand in the report'],

@@ -9,6 +9,7 @@
 import {createHmac,randomUUID} from 'node:crypto';
 
 const DAY=86400,ZONE=5*3600,EPOCH=Date.UTC(2026,11,1)/1000-ZONE; // 1 декабря 2026, Алматы
+const HELPERS=8; // Q-739: исполнителей в коротком ходе, когда есть открытые уборки в окне
 const FIRST=['Айгерим','Дана','Ерлан','Нурлан','Асель','Мадина','Арман','Жанар','Санжар','Алия','Тимур','Камила','Бауыржан','Динара','Ильяс','Гульнара','Руслан','Сабина','Олжас','Елена','Сергей','Ольга','Дмитрий','Наталья','Максат','Айдана','Даурен','Карина','Азамат','Светлана'];
 const LAST=['Ахметов','Садыков','Жумабаев','Ким','Исаев','Нурпеисов','Иванов','Касымов','Белов','Оспанов','Токтаров','Смагулов','Петров','Абенов','Мусин','Ли','Сериков','Беков','Кузнецов','Ержанов'];
 const STREETS=['ул. Торайгырова','ул. Ак. Сатпаева','ул. Естая','ул. Кутузова','ул. Ломова','ул. 1 Мая','ул. Камзина','ул. Толстого','ул. Гагарина','ул. Луначарского','ул. Чокина','пр. Назарбаева'];
@@ -110,12 +111,19 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM autopilot_plans ap WHERE ap.user_id=p.id AND ap.role='owner' AND ap.status IN ('trial','active','grace')) THEN 1 ELSE 0 END) noplan,
   (SELECT COUNT(*) FROM bookings b WHERE b.status='confirmed' AND b.start-900<? AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id)
-  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('assigned','in_progress','submitted') AND j.start-900<? AND (j.assigned_to=p.id OR j.owner_id=p.id)) due
-  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%') WHERE created_at>? OR live>0 OR due>0 ORDER BY created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('assigned','in_progress','submitted') AND j.start-900<? AND (j.assigned_to=p.id OR j.owner_id=p.id)) due,
+  (CASE WHEN substr(a.phone,9,1)='2' AND EXISTS(SELECT 1 FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND j.start-900<?) THEN 1 ELSE 0 END) helps
+  FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%') WHERE created_at>? OR live>0 OR due>0 OR helps>0 ORDER BY created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
  // Короткий ход раз в час (Q-436): только участники с бронью или уборкой в окне. Сроки сервиса (15 минут на заявку,
  // неявка, «не начал вовремя») короче промежутка между тремя большими ходами, и дела снимались, пока никто не входил.
- if(quick)known.splice(0,known.length,...known.filter(k=>Number(k.due)>0));
  const slot=Math.floor(now()/3600),turn=id=>createHmac('sha256','turn').update(id+':'+slot).digest().readUInt32BE(0);
+ // Q-739: в коротком ходе входят и до HELPERS исполнителей (по кругу), когда есть открытая тестовая уборка в окне или
+ // просроченная (её владелец переопубликует в этом же ходе). Иначе на переопубликованную уборку никто не откликался
+ // до большого хода, срок снова проходил, и цикл «переопубликовать → просрочено» крутился весь день.
+ if(quick){
+  const helpers=known.filter(k=>!(Number(k.due)>0)&&Number(k.helps)>0).sort((a,b)=>turn(a.id)-turn(b.id)).slice(0,HELPERS);
+  known.splice(0,known.length,...known.filter(k=>Number(k.due)>0),...helpers);
+ }
  // Порядок входа при лимите maxAuth:
  // 1) у кого бронь в окне заезда или уже после конца без выезда (start−15 мин и позже, Q-357, Q-624) или просроченная
  //    уборка (Q-579): иначе бронь застревает `confirmed` на сутки, а жильё без уборки не сдаётся;

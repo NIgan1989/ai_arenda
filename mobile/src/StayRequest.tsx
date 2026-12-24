@@ -177,7 +177,8 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   {!hall&&!bath&&<LineRow title={tr('Оплата')} value={tr('Перевод владельцу в Kaspi, карта не нужна')} onPress={()=>setSheet('how')}/>}
   {!!quote?.policy?.house_rules&&<LineRow title={tr('Правила дома')} value={String(quote.policy.house_rules)} onPress={()=>setSheet('rules')}/>}
   {!hall&&<LineRow title={tr('Отмена')} value={tr('Бесплатно, пока владелец не подтвердил')} onPress={()=>setSheet('how')}/>}
-  {hall&&guests<least&&<Text style={p.note}>{tr('Наименьший заказ зала: {least} гостей.',{least})}</Text>}
+  {/* Q-741: the price is for the least order of the hall, said in full where the guests are fewer. */}
+  {hall&&guests<least&&<Text style={p.lead}>{tr('Цена за {least} гостей: это наименьший заказ зала. У вас {guests}.',{least,guests})}</Text>}
   {!!quote&&<Text style={p.lead}>{quote.policy?.auto_confirm?tr('Сейчас платить не нужно. Бронь подтвердится сразу.'):tr('Сейчас платить не нужно. Владелец ответит за 15 минут.')}</Text>}
   <SwipeConfirm label={tr('Проведите: отправить заявку')} disabled={!ready} onConfirm={()=>{if(quote)onConfirm({...body(),expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true});}}/>
   <Text style={[p.note,p.center]}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места.'):tr('Проводя, вы соглашаетесь с датами, ценой, депозитом и правилами.'))}</Text>

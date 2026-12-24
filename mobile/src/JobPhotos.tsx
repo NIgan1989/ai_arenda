@@ -58,23 +58,25 @@ export function photoPlaces(type:string,rooms:number):string[]|undefined{
  const n=type==='room'||type==='studio'?1:Math.max(1,Math.min(3,Math.round(rooms)||1));
  return [...(n===1?[t('Комната')]:Array.from({length:n},(_,i)=>t('Комната {n}',{n:i+1}))),t('Кухня'),t('Санузел'),t('Прихожая')].slice(0,JOB_PHOTO_LIMIT);
 }
-export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after';tiles?:boolean;places?:string[]}){
+export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,onAfterMissing,only,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;onAfterMissing?:(places:string[])=>void;only?:'before'|'after';tiles?:boolean;places?:string[]}){
  const [counts,setCounts]=useState({before:-1,after:-1});
  const seen=(phase:'before'|'after',fn?:(n:number)=>void)=>(n:number)=>{setCounts(c=>({...c,[phase]:n}));fn?.(n);};
  const onB=useCallback(seen('before',onBefore),[onBefore]),onA=useCallback(seen('after',onAfter),[onAfter]); // eslint-disable-line react-hooks/exhaustive-deps
  if(readOnly&&counts.before===0&&counts.after===0)return null;
  return <View style={q.pair}>
   {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} tiles={tiles} places={places}/>}
-  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} tiles={tiles} places={places}/>}
+  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} onMissing={onAfterMissing} tiles={tiles} places={places}/>}
  </View>;
 }
-function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void;tiles?:boolean;places?:string[]}){
+function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,onMissing,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void;onMissing?:(places:string[])=>void;tiles?:boolean;places?:string[]}){
  const [photos,setPhotos]=useState<(Shot&{note?:string})[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[asking,setAsking]=useState(false),[open,setOpen]=useState(-1);
  const fetchPhotos=useCallback(async()=>{
   const list=((await request('/api/operations/evidence/'+jobId,undefined,undefined,undefined,role))?.photos||[]).filter((x:{phase:string;mime:string})=>x.phase===phase&&x.mime==='image/jpeg');
   return Promise.all(list.map(async(x:{id:string;note?:string})=>({id:x.id,note:x.note||'',uri:(await request('/api/operations/evidence/'+x.id+'/photo',undefined,undefined,undefined,role).catch(()=>null))?.data||''})));
  },[jobId,phase,role]);
- const show=useCallback((shown:Shot[])=>{setPhotos(shown);onCount(shown.length);},[onCount]);
+ // Q-725: the report waits for a photo «после» of every place; the places still without one go up to it.
+ const placeKey=(places||[]).join('|');
+ const show=useCallback((shown:(Shot&{note?:string})[])=>{setPhotos(shown);onCount(shown.length);onMissing?.(places?places.filter(label=>!shown.some(x=>x.note===label)):[]);},[onCount,onMissing,placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{let live=true;fetchPhotos().then(shown=>{if(live)show(shown);}).catch(()=>{});return()=>{live=false;};},[fetchPhotos,show]);
  // D-046: each photo remembers its place («Кухня») in its note; the places are filled one after another.
  const placed=places?places.map(label=>({label,photo:photos.find(x=>x.note===label)})):[];

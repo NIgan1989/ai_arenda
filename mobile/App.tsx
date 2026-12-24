@@ -1,4 +1,5 @@
 import {cleaningGap} from '../lib/cleaning-gap';
+import {readTicks,saveTicks} from './src/report-ticks';
 import {tidyAddress} from '../lib/address-text';
 import {dateText,forms,lang,t,t as tr,tParts} from '../lib/i18n';
 import React,{Fragment,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -1234,9 +1235,11 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   const [asking,setAsking]=useState(false);
   // Q-044: the ticks of the list stay with the cleaning while the app runs: a report closed and opened again keeps them.
   const checkKey=(jobId||'')+'|'+items.join('|');
-  const [checks,setChecksRaw]=useState(()=>{const kept=jobId?REPORT_TICKS.get(checkKey):undefined;return kept&&kept.length===items.length?kept:items.map(()=>false);}),[report,setReport]=useState(''),[before,setBefore]=useState(0),[after,setAfter]=useState(0),need=photos&&!!jobId&&(!before||!after);
+  const [checks,setChecksRaw]=useState(()=>{const kept=jobId?REPORT_TICKS.get(checkKey):undefined;return kept&&kept.length===items.length?kept:items.map(()=>false);}),[report,setReport]=useState(''),[before,setBefore]=useState(0),[after,setAfter]=useState(0),[afterMissing,setAfterMissing]=useState<string[]>([]),need=photos&&!!jobId&&(!before||!after||afterMissing.length>0);
   // Room heads only for the room list; an owner's own list has no rooms (Q-051: «Спальня» over «Вынести мусор»).
-  const setChecks=(next:(prev:boolean[])=>boolean[])=>setChecksRaw(prev=>{const v=next(prev);if(jobId)REPORT_TICKS.set(checkKey,v);return v;});
+  const setChecks=(next:(prev:boolean[])=>boolean[])=>setChecksRaw(prev=>{const v=next(prev);if(jobId){REPORT_TICKS.set(checkKey,v);void saveTicks(jobId,items,v);}return v;});
+  // Q-044 (24.12): after a restart of the app the ticks come back from the phone, by the id of the cleaning.
+  useEffect(()=>{if(!jobId||REPORT_TICKS.has(checkKey))return;let live=true;void readTicks(jobId,items).then(kept=>{if(live&&kept){REPORT_TICKS.set(checkKey,kept);setChecksRaw(prev=>prev.some(Boolean)?prev:kept);}});return ()=>{live=false;};},[checkKey]);
   const byRoom=items.every(l=>!!roomOf(l));
   // D-046: the places to shoot by the rooms of the object (a home order keeps the free tiles).
   const places=useMemo(()=>{if(homeOrderOf(job?.description))return undefined;let d:Row={};try{d=typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{};}catch{d={};}return photoPlaces(String(d.type||''),Number(job?.rooms)||Number(d.rooms)||1);},[job?.property_details,job?.description,job?.rooms]);
@@ -1246,7 +1249,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   const due=Number(job?.end)?dateText(new Date(Number(job!.end)*1000),{timeZone:'Asia/Almaty',hour:'2-digit',minute:'2-digit'}):'';
   const minutesLeft=Number(job?.end)?Math.max(0,Math.round((Number(job!.end)-Date.now()/1000)/60)):0;
   // The swipe stays pinned under the list in its sheet (SheetPane): it is there from the start, pale until the list (and the photos) are done.
-  const send=<Animated.View accessibilityLiveRegion="polite" style={{transform:[{scale:rise.interpolate({inputRange:[0,1],outputRange:[1,1.02]})}]}}><SwipeConfirm label={ready?tr('Проведите, чтобы сдать отчёт'):left?tr('Сдать отчёт · осталось {n}',{n:left}):!before?tr('Сдать отчёт · нужны фото до уборки'):tr('Сдать отчёт · нужны фото после уборки')} disabled={busy||!ready} onConfirm={()=>onSubmit({checklist:checks,report:report.trim()||REPORT_DONE,...(items!==REPORT_ITEMS&&!Object.values(VENUE_ITEMS).includes(items)?{items}:{})})}/></Animated.View>;
+  const send=<Animated.View accessibilityLiveRegion="polite" style={{transform:[{scale:rise.interpolate({inputRange:[0,1],outputRange:[1,1.02]})}]}}><SwipeConfirm label={ready?tr('Проведите, чтобы сдать отчёт'):left?tr('Сдать отчёт · осталось {n}',{n:left}):!before?tr('Сдать отчёт · нужны фото до уборки'):after&&afterMissing.length?tr('Сдать отчёт · нет фото: {list}',{list:afterMissing.map(x=>tr(x)).join(', ')}):tr('Сдать отчёт · нужны фото после уборки')} disabled={busy||!ready} onConfirm={()=>onSubmit({checklist:checks,report:report.trim()||REPORT_DONE,...(items!==REPORT_ITEMS&&!Object.values(VENUE_ITEMS).includes(items)?{items}:{})})}/></Animated.View>;
   return <SheetPane style={[s.card,{gap:12}]} footer={send}>
     {/* D-017: the steps in the order of the work (photos before, the list, photos after, the swipe) under one bar. */}
     {(()=>{const shots=photos&&!!jobId,steps=shots?[tr('фото до уборки'),tr('чек-лист'),tr('фото после уборки'),tr('отчёт')]:[tr('чек-лист'),tr('отчёт')],at=shots?(!before?0:left?1:!after?2:3):(left?0:1);
@@ -1262,7 +1265,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
       <View style={{width:24,height:24,borderRadius:8,borderWidth:2,alignItems:'center',justifyContent:'center',borderColor:checks[i]?C.success:last?C.accent:C.lineStrong,backgroundColor:checks[i]?C.success:C.surface}}>{checks[i]&&<Text style={{color:C.surface,fontSize:14,fontWeight:'600',lineHeight:20}}>✓</Text>}</View>
       <Text style={[s.text,{flex:1},checks[i]&&{color:C.muted,textDecorationLine:'line-through'}]}>{tr(label)}</Text>{last&&<Text style={[s.meta,{color:C.accent,fontWeight:'600'}]}>{tr('Отметить')}</Text>}
     </Pressable></React.Fragment>;})}</View>
-    {photos&&!!jobId&&<View style={{gap:8}}><Text style={rp.step}>{tr('3 · ФОТО ПОСЛЕ УБОРКИ · {n}',{n:after})}</Text><JobPhotoPair jobId={jobId} role="cleaner" only="after" disabled={busy} onAfter={setAfter} tiles places={places}/></View>}
+    {photos&&!!jobId&&<View style={{gap:8}}><Text style={rp.step}>{tr('3 · ФОТО ПОСЛЕ УБОРКИ · {n}',{n:after})}</Text><JobPhotoPair jobId={jobId} role="cleaner" only="after" disabled={busy} onAfter={setAfter} onAfterMissing={setAfterMissing} tiles places={places}/></View>}
     <TextInput accessibilityLabel={tr('Замечания к отчёту')} style={s.field} placeholder={tr('Замечания, если есть')} placeholderTextColor={C.muted} multiline value={report} onChangeText={setReport} maxLength={1500} editable={!busy}/>
     {(!!onProblem||!!onOwner)&&<View style={{flexDirection:'row',gap:8}}>
       {!!onProblem&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Проблема')} disabled={busy} onPress={()=>setAsking(true)} style={({pressed})=>[rp.side,(pressed||busy)&&{opacity:.6}]}><Image source={menuIcons.alert} style={rp.icon}/><Text style={rp.text}>{tr('Проблема')}</Text></Pressable>}
