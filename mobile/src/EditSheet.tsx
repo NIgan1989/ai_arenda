@@ -45,13 +45,17 @@ export function EditButton({title,onPress,disabled=false,busy,line=false,dark=fa
 }
 
 // A row of the list: a black line icon, the name, one grey line of what is there, a dot when something is missing, «›».
-export function EditRow({icon,title,line,dot,onPress,label,disabled=false,last=false,right,lines=1}:{icon?:MenuIcon;title:string;line?:string;dot?:string|false;onPress?:()=>void;label?:string;disabled?:boolean;last?:boolean;right?:ReactNode;lines?:number}){
- const body=<>
+// inline (D-044): a compact row «название — значение ›», the value grey on the right in one line.
+export function EditRow({icon,title,line,dot,onPress,label,disabled=false,last=false,right,lines=1,inline=false}:{icon?:MenuIcon;title:string;line?:string;dot?:string|false;onPress?:()=>void;label?:string;disabled?:boolean;last?:boolean;right?:ReactNode;lines?:number;inline?:boolean}){
+ const body=inline?<>
+  <Text numberOfLines={1} style={e.rowTitle}>{title}</Text>
+  <Text numberOfLines={1} style={[e.rowLine,e.rowValue]}>{!!dot&&<Text style={{color:dot}}>● </Text>}{line}</Text>
+ </>:<>
   {!!icon&&<Image source={menuIcons[icon]} style={e.icon} accessibilityElementsHidden importantForAccessibility="no"/>}
   <View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{title}</Text>{!!line&&<Text numberOfLines={lines} style={e.rowLine}>{!!dot&&<Text style={{color:dot}}>● </Text>}{line}</Text>}</View>
   {right}{!!onPress&&!right&&<Image source={menuIcons.chevron} style={e.chevron} accessibilityElementsHidden importantForAccessibility="no"/>}
  </>;
- return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,line].filter(Boolean).join('. ')} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[e.row,!last&&e.rowLineBottom,(pressed||disabled)&&e.pressed]}>{body}</Pressable>
+ return onPress?<Pressable accessibilityRole="button" accessibilityLabel={label||[title,line].filter(Boolean).join('. ')} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[e.row,inline&&e.rowInline,!last&&e.rowLineBottom,(pressed||disabled)&&e.pressed]}>{body}</Pressable>
   :<View accessibilityLabel={label} style={[e.row,!last&&e.rowLineBottom]}>{body}</View>;
 }
 
@@ -112,7 +116,7 @@ export const editStyles=StyleSheet.create({
  buttonLine:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},
  buttonText:{...type.body,color:C.surface,fontWeight:'600',textAlign:'center'},buttonLineText:{color:C.ink},
  row:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:8},rowLineBottom:{borderBottomWidth:1,borderBottomColor:C.line},
- rowText:{flex:1,minWidth:0,gap:2},rowTitle:{...type.body,color:C.ink,fontWeight:'500'},rowLine:{...type.label,color:C.muted},
+ rowText:{flex:1,minWidth:0,gap:2},rowTitle:{...type.body,color:C.ink,fontWeight:'500'},rowLine:{...type.label,color:C.muted},rowInline:{minHeight:48},rowValue:{flex:1,minWidth:0,textAlign:'right'},
  icon:{width:24,height:24,tintColor:C.ink},chevron:{width:20,height:20,tintColor:C.muted},
  pressed:{opacity:.6},dim:{opacity:.4},
  count:{flexDirection:'row',alignItems:'center',gap:8},

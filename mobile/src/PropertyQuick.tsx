@@ -116,6 +116,8 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   if(!kind){setListOpen(true);setError(t('Выберите тип из списка или расскажите об объекте.'));return;}
   const d=withCleaningGuess(withKind(text.trim()||draft.known.includes('type')?draft:emptyDraft(city),kind,found.includes('ownStaff')));setDraft(d);setExtras(e=>startExtras(d,e,text));setStep(1);setOpen('');onTop?.();
  }
+ // D-043: a kind picked from the list with no story opens its form at once, without a «Выбрано вами · Далее» screen.
+ function startWith(kind:string){setError('');const d=withCleaningGuess(withKind(draft.known.includes('type')?draft:emptyDraft(city),kind,false));setDraft(d);setExtras(e=>startExtras(d,e,''));setStep(1);setOpen('');onTop?.();}
  const missing=missingFields(draft,ex);
  function toPlace(){const left=missing.filter(m=>m.step===1);if(left.length){setError(t('Заполните: {v}.',{v:left.map(m=>m.label).join(', ')}));return;}setError('');setStep(2);onTop?.();}
  async function save(){
@@ -175,13 +177,20 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
  const textLine=draftDescription(draft).replace(/\s+/g,' ').slice(0,90);
  const heading=(title:string,sub?:string,note?:string)=><View style={q.heading}><Text accessibilityRole="header" style={q.title}>{title}</Text>{!!sub&&<Text style={q.sub}>{sub}</Text>}{!!note&&<Text style={q.hint}>{note}</Text>}</View>;
  const foot=(back:(()=>void)|null,label:string,onNext:()=>void,off:boolean,working?:string)=><View style={q.foot}>
-  <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,i<=step&&q.segOn]}/>)}</View>
+  {step===0&&<View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,i<=step&&q.segOn]}/>)}</View>}
   <View style={q.footRow}>
    {back?<Pressable accessibilityRole="button" onPress={back} disabled={busy} hitSlop={12} style={({pressed})=>pressed&&{opacity:.55}}><Text style={q.back}>{t('Назад')}</Text></Pressable>:<View/>}
    <Pressable accessibilityRole="button" accessibilityState={{disabled:off,busy:!!working}} disabled={off||!!working} onPress={onNext} style={({pressed})=>[q.next,off&&q.nextOff,pressed&&{opacity:.85}]}>{working?<View style={q.readingRow}><Thinking size="sm" color={C.onAccent}/><Text style={q.nextText}>{working}</Text></View>:<Text style={q.nextText}>{label}</Text>}</Pressable>
   </View>
  </View>;
  const go=(n:number)=>()=>{setStep(n);setError('');onTop?.();};
+ // D-043: the step bars at the top with «Шаг N из 3 · что здесь», the kind as a line with «сменить».
+ const stepHead=(what:string,kind?:boolean)=><View style={q.stepHead}>
+  <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,i<=step&&q.segOn]}/>)}</View>
+  <View style={q.stepLine}><Text accessibilityRole="header" style={[q.hint,{flex:1}]} numberOfLines={1}>{t('Шаг {n} из 3 · {what}',{n:step+1,what})}</Text>
+   {kind&&<><KindIcon id={draft.type} size={16} color={C.ink}/><Text style={q.stepKind} numberOfLines={1}>{propertyTypes[draft.type as keyof typeof propertyTypes]}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>{setStep(0);setListOpen(true);setError('');onTop?.();}} hitSlop={8}><Text style={q.stepChange}>{t('сменить')}</Text></Pressable></>}</View>
+ </View>;
  const kindName=propertyTypes[shownKind as keyof typeof propertyTypes]||'';
 
  return <View style={q.sheet}>
@@ -203,24 +212,22 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
    {/* Q-612: the link to the list is only for the story; under the list of kinds it would be a second «или». */}
    {!kindName&&!listOpen&&(describe||!!text.trim())&&<Pressable accessibilityRole="button" onPress={()=>setListOpen(true)} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Или')}{' '}<Text style={q.homeLinkGo}>{t('выберите тип из списка ›')}</Text></Text></Pressable>}
    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
-   {listOpen&&<View style={q.listBox}><KindPicker inline staff={false} kind={shownKind} ownStaff={false} only={familyOf(family)} onChange={v=>{if(v.type){setPicked(v.type);setListOpen(false);setFamily('');setError('');}}}/><Pressable accessibilityRole="button" onPress={()=>{setListOpen(false);setFamily('');}} hitSlop={8} style={q.homeLink}><Text style={q.homeLinkGo}>{t('‹ Все типы')}</Text></Pressable></View>}
+   {listOpen&&<View style={q.listBox}><KindPicker inline staff={false} kind={shownKind} ownStaff={false} only={familyOf(family)} onChange={v=>{if(v.type){setPicked(v.type);setListOpen(false);setFamily('');setError('');if(!text.trim())startWith(v.type);}}}/><Pressable accessibilityRole="button" onPress={()=>{setListOpen(false);setFamily('');}} hitSlop={8} style={q.homeLink}><Text style={q.homeLinkGo}>{t('‹ Все типы')}</Text></Pressable></View>}
    {!!onHome&&!homeAsk&&!listOpen&&<Pressable accessibilityRole="button" accessibilityLabel={t('Не сдаёте жильё, нужна только уборка? Заказать уборку дома')} onPress={()=>onHome()} style={({pressed})=>[q.homeLink,pressed&&{opacity:.55}]}><Text style={q.homeLinkText}>{t('Не сдаёте, нужна только уборка?')}{' '}<Text style={q.homeLinkGo}>{t('Заказать уборку дома ›')}</Text></Text></Pressable>}
    {!!homeAsk&&<View accessibilityLiveRegion="polite" style={q.homeAsk}><Text style={q.homeAskTitle}>{t('Похоже, вам нужна уборка своего жилья')}</Text><Text style={q.homeAskText}>{homeAsk.address?t('Объявление не нужно: закажем уборку по адресу {address}. Цену поставите сами, ИИ подскажет.',{address:homeAsk.address}):t('Объявление не нужно: закажем уборку. Цену поставите сами, ИИ подскажет.')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Нет, это объявление для сдачи')} onPress={()=>setListing(text)} hitSlop={8}><Text style={q.homeLinkGo}>{t('Нет, это объявление ›')}</Text></Pressable></View>}
    {(!!text.trim()||!!picked||describe)&&foot(null,homeAsk?t('Заказать уборку'):t('Далее'),()=>void next(),!text.trim()&&!picked,reading?t('ИИ читает рассказ…'):undefined)}
   </View>}
 
   {step===1&&<View style={q.body}>
-   <View style={q.heading}>
-    <View style={q.kindHead}><KindIcon id={draft.type} size={28} color={C.ink}/><Text accessibilityRole="header" style={[q.title,{flex:1}]}>{propertyTypes[draft.type as keyof typeof propertyTypes]}</Text>
-     <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>{setStep(0);setListOpen(true);setError('');onTop?.();}} hitSlop={8}><Text style={q.rowGo}>{t('Другой тип')}</Text></Pressable></View>
-    <Text style={q.sub}>{found.length?t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')}):t('Заполните поля этого типа.')}</Text>
-   </View>
+   {stepHead(form==='stay'?t('размер и цены'):t('условия'),true)}
+   {found.length>0&&<Text style={q.sub}>{t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')})}</Text>}
    <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
    {foot(go(0),t('Далее'),toPlace,false)}
   </View>}
 
   {step===2&&<View style={q.body}>
+   {stepHead(t('адрес и фото'))}
    {heading(t('Где и как выглядит'),t('Адрес, фото и текст объявления'))}
    <View style={q.sec}>
     <Text style={q.secTitle}>{t('Адрес')}{(guessed('address')||guessed('district'))&&draft.address?<Text style={q.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>
@@ -292,6 +299,7 @@ const q=StyleSheet.create({
  hint:{color:C.muted,...type.caption},
  homeLink:{paddingVertical:8},homeAsk:{gap:4,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},homeAskTitle:{color:C.ink,...type.label,fontWeight:'600'},homeAskText:{color:C.inkSoft,...type.caption},homeLinkText:{color:C.inkSoft,...type.label},homeLinkGo:{color:C.ink,fontWeight:'600'},
  foot:{gap:16,marginTop:8},seg:{flexDirection:'row',gap:4},segBar:{flex:1,height:4,borderRadius:R.full,backgroundColor:C.line},segOn:{backgroundColor:C.ink},
+ stepHead:{gap:8},stepLine:{flexDirection:'row',alignItems:'center',gap:8},stepKind:{color:C.ink,...type.caption,fontWeight:'600',maxWidth:140},stepChange:{color:C.ink,...type.caption,fontWeight:'600',textDecorationLine:'underline'},
  footRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:16},
  back:{color:C.ink,...type.body,fontWeight:'600',textDecorationLine:'underline'},
  next:{minHeight:H.primary,minWidth:132,borderRadius:R.full,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:24},nextOff:{backgroundColor:C.lineStrong},

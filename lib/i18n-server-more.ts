@@ -475,7 +475,7 @@ export const SERVER_MORE:Words={
  'Телефон не подтвердил ключ. Попробуйте ещё раз.':['Телефон кілтті растамады. Қайталап көріңіз.','The phone did not confirm the key. Please try again.'],
  'Этот ключ уже добавлен.':['Бұл кілт қосылып қойған.','This key is already added.'],
  'Вход без пароля включён.':['Құпиясөзсіз кіру қосылды.','Passwordless sign-in is on.'],
- 'День закрыт: гости из приложения его не забронируют.':['Күн жабылды: қосымшадағы қонақтар оны броньдамайды.','The day is closed: guests in the app won’t book it.'],
+ 'День закрыт для гостей.':['Күн қонақтар үшін жабылды.','The day is closed to guests.'],
  'День снова открыт для гостей.':['Күн қонақтар үшін қайта ашылды.','The day is open to guests again.'],
  'Выберите день в календаре.':['Күнтізбеден күнді таңдаңыз.','Choose a day in the calendar.'],
  'Закрыть можно сегодняшний или будущий день.':['Бүгінгі немесе келесі күнді ғана жабуға болады.','Only today or a future day can be closed.'],
@@ -550,4 +550,7 @@ export const SERVER_MORE:Words={
  'Владелец принял уборку.':['Иесі тазалауды қабылдады.','The owner accepted the cleaning.'],
  ' Владелец переведёт вам {v} напрямую и отметит оплату.':[' Иесі сізге {v} тікелей аударып, төлемді белгілейді.',' The owner will transfer {v} straight to you and mark the payment.'],
  ' Укажите номер Kaspi: задание, кнопка «Указать Kaspi».':[' Kaspi нөмірін көрсетіңіз: тапсырма, «Kaspi көрсету» түймесі.',' Add your Kaspi number: the job, button «Add Kaspi».'],
+ 'Ответ отправлен исполнителю и администратору сервиса.':['Жауап орындаушыға және сервис әкімшісіне жіберілді.','The answer was sent to the performer and the service administrator.'],
+ 'Ответ отправлен владельцу и администратору сервиса.':['Жауап иесіне және сервис әкімшісіне жіберілді.','The answer was sent to the owner and the service administrator.'],
+ 'Фото можно убрать только своё и пока уборка идёт.':['Тек өз фотоңызды және тазалау жүріп жатқанда ғана алып тастауға болады.','You can remove only your own photo and only while the cleaning runs.'],
 };

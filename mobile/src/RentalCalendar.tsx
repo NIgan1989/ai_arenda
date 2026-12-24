@@ -101,7 +101,6 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged,on
     <View style={c.dayHead}><Text accessibilityRole="header" style={c.dayTitle}>{capital(words(day,{weekday:'long',day:'numeric',month:'long'}))}</Text>{day===today&&<Text style={c.todayMark}>{tr('Сегодня')}</Text>}</View>
     {list.length>0?list.map((e,i)=><TimeRow key={e.key} time={at(Math.max(e.start,day))} title={e.title} line={[dayLine(e,day),e.status].filter(Boolean).join(' · ')} now={e.start<=now&&now<e.end} last={i===list.length-1} onPress={()=>onOpen(e.kind,e.id)} label={[tr('Уборка'),e.title,dayLine(e,day),e.status].join(', ')}/>)
      :<><Text style={c.free}>{tr('На этот день уборок нет.')}</Text>{next.length>0&&<><Text style={c.nextTitle}>{tr('БЛИЖАЙШЕЕ')}</Text>{next.map(e=>row(e,dayStart(e.start),true))}</>}</>}
-    <Text style={c.note}>{tr('Время Казахстана. Дата в календаре не подтверждает фактический выезд или приёмку уборки.')}</Text>
    </View>
   </View>;
  }
@@ -118,7 +117,6 @@ return <Pressable key={d} accessibilityRole="button" accessibilityLabel={marks.l
    <View style={c.dayHead}><Text accessibilityRole="header" style={c.dayTitle}>{capital(words(day,{weekday:'long',day:'numeric',month:'long'}))}</Text>{day===today&&<Text style={c.todayMark}>{tr('Сегодня')}</Text>}</View>
    {range||dayPanel}
    {list.length>0?list.map(e=>row(e,day)):!dayPanel&&<><Text style={c.free}>{role==='cleaner'?tr('На этот день уборок нет.'):tr('На этот день ничего не запланировано.')}</Text>{next.length>0&&<><Text style={c.nextTitle}>{tr('БЛИЖАЙШЕЕ')}</Text>{next.map(e=>row(e,dayStart(e.start),true))}</>}</>}
-   <Text style={c.note}>{tr('Время Казахстана. Дата в календаре не подтверждает фактический выезд или приёмку уборки.')}</Text>
   </View>
  </View>;
 }

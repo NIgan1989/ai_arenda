@@ -1,4 +1,5 @@
 import {t} from '../../../lib/i18n';
+import {clip} from '../../../lib/text-clip';
 import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,Image,Switch,Pressable,StyleSheet} from 'react-native';
 import {request} from '../api';
@@ -204,7 +205,7 @@ export function Issue({ticket:x,back}:{ticket:Row}&Nav){
   if(r){key.current=uid();setMode('');if(mode==='resolve')back();else setVersion(r.version??v+1);}
  }
  return <View>
-  <Title title={String(x.description||'').slice(0,80)||x.property_title} note={[t(roleName[x.opened_role]||'Участник'),x.property_title,when(x.created_at)].filter(Boolean).join(' · ')}/>
+  <Title title={clip(String(x.description||''),80)||x.property_title} note={[t(roleName[x.opened_role]||'Участник'),x.property_title,when(x.created_at)].filter(Boolean).join(' · ')}/>
   {!!x.description&&<Quote text={x.description}/>}
   <Group>
    {!!ai&&<Line title={t('ИИ')} note={upper(String(ai.body).replace(/^ИИ-администратор:\s*/,''))}/>}

@@ -24,6 +24,15 @@ export async function saveEvidence(service:RentalService,body:Row,config:Operati
  const statements=[insert];if(video&&!objectKey){const encoded=image.data.split(',')[1];for(let i=0;i<encoded.length;i+=262144)statements.push(q(service.db,'INSERT INTO evidence_video_chunks SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM job_evidence WHERE id=?)',id,i/262144,encoded.slice(i,i+262144),id));}const results=await service.db.batch(statements);if(!results[0].meta.changes)throw new DomainError('Задание изменилось или достигнут лимит: 24 материала, 6 видео, 48 МБ на уборку.',409);}catch(error){if(objectKey)await config.BUCKET!.delete(objectKey);throw error;}
  return {id,message:video?'Видео сохранено в отчёте.':'Фото сохранено в отчёте. Метаданные EXIF удалены.'};
 }
+// Q-093: the performer removes his own photo of the report while the cleaning runs (a blurred one, a room to reshoot).
+export async function removeEvidence(service:RentalService,body:Row,config:OperationConfig={}){
+ await service.requireRole('cleaner');
+ const photo=await one(service.db,"SELECT e.id,e.object_key FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE e.id=? AND e.user_id=? AND j.assigned_to=? AND j.status='in_progress' AND e.phase IN ('before','after')",required(body.id,'Фото',100),service.userId,service.userId);
+ if(!photo)throw new DomainError('Фото можно убрать только своё и пока уборка идёт.',409);
+ await service.db.batch([q(service.db,'DELETE FROM evidence_video_chunks WHERE evidence_id=?',photo.id),q(service.db,'DELETE FROM job_evidence WHERE id=?',photo.id)]);
+ if(photo.object_key&&config.BUCKET){try{await config.BUCKET.delete(photo.object_key);}catch{/* the row is gone; the file is unreachable */}}
+ return {id:photo.id,message:'Фото убрано.'};
+}
 export async function listEvidence(service:RentalService,role:Role,jobId:string){
  if(role==='guest')throw new DomainError('Фотоотчёт недоступен гостю.',403);
  if(!await one(service.db,`SELECT id FROM cleaning_jobs WHERE id=? AND ${role==='owner'?'owner_id':'assigned_to'}=?`,jobId,service.userId))throw new DomainError('Отчёт недоступен.',403);
