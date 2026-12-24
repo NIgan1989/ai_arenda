@@ -10,6 +10,7 @@ import {PhotoViewer} from './PhotoViewer';
 import {T} from './tokens';
 import {s,C,type} from './styles';
 import {DAMAGE_PHOTO_LIMIT} from '../../lib/home-cleaning';
+import {kindCategory,roomKinds} from '../../lib/listings';
 
 // Photos of one cleaning (operations/evidence): the performer's «до» and «после» of the report, and the photos of
 // damage either side may add. Each photo goes to the server as soon as it is taken, so nothing is lost if the app closes.
@@ -49,29 +50,45 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
 // a tap opens «Снять фото / Выбрать из галереи», a filled place shows its photos and how many. readOnly is the owner's
 // view of the same report: the places without a plus, a tap on a photo opens it over the whole screen.
 // only: one of the two places, where the report asks for it (the photos before open the report, those after close it).
-export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only,tiles=false}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after';tiles?:boolean}){
+// D-046: the places to shoot of a home, by its rooms: «Комната 1–3, Кухня, Санузел, Прихожая», at most JOB_PHOTO_LIMIT.
+// A hotel room is a room and its bathroom; a bath, a hall or a box keeps the free tiles (undefined).
+export function photoPlaces(type:string,rooms:number):string[]|undefined{
+ if(roomKinds.includes(type))return [t('Номер'),t('Санузел')];
+ if(kindCategory(type)!=='stay')return undefined;
+ const n=type==='room'||type==='studio'?1:Math.max(1,Math.min(3,Math.round(rooms)||1));
+ return [...(n===1?[t('Комната')]:Array.from({length:n},(_,i)=>t('Комната {n}',{n:i+1}))),t('Кухня'),t('Санузел'),t('Прихожая')].slice(0,JOB_PHOTO_LIMIT);
+}
+export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,only,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;only?:'before'|'after';tiles?:boolean;places?:string[]}){
  const [counts,setCounts]=useState({before:-1,after:-1});
  const seen=(phase:'before'|'after',fn?:(n:number)=>void)=>(n:number)=>{setCounts(c=>({...c,[phase]:n}));fn?.(n);};
  const onB=useCallback(seen('before',onBefore),[onBefore]),onA=useCallback(seen('after',onAfter),[onAfter]); // eslint-disable-line react-hooks/exhaustive-deps
  if(readOnly&&counts.before===0&&counts.after===0)return null;
  return <View style={q.pair}>
-  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} tiles={tiles}/>}
-  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} tiles={tiles}/>}
+  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} tiles={tiles} places={places}/>}
+  {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} tiles={tiles} places={places}/>}
  </View>;
 }
-function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tiles=false}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void;tiles?:boolean}){
- const [photos,setPhotos]=useState<Shot[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[asking,setAsking]=useState(false),[open,setOpen]=useState(-1);
+function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';phase:'before'|'after';title:string;readOnly:boolean;disabled:boolean;limit:number;onCount:(n:number)=>void;tiles?:boolean;places?:string[]}){
+ const [photos,setPhotos]=useState<(Shot&{note?:string})[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[asking,setAsking]=useState(false),[open,setOpen]=useState(-1);
  const fetchPhotos=useCallback(async()=>{
   const list=((await request('/api/operations/evidence/'+jobId,undefined,undefined,undefined,role))?.photos||[]).filter((x:{phase:string;mime:string})=>x.phase===phase&&x.mime==='image/jpeg');
-  return Promise.all(list.map(async(x:{id:string})=>({id:x.id,uri:(await request('/api/operations/evidence/'+x.id+'/photo',undefined,undefined,undefined,role).catch(()=>null))?.data||''})));
+  return Promise.all(list.map(async(x:{id:string;note?:string})=>({id:x.id,note:x.note||'',uri:(await request('/api/operations/evidence/'+x.id+'/photo',undefined,undefined,undefined,role).catch(()=>null))?.data||''})));
  },[jobId,phase,role]);
  const show=useCallback((shown:Shot[])=>{setPhotos(shown);onCount(shown.length);},[onCount]);
  useEffect(()=>{let live=true;fetchPhotos().then(shown=>{if(live)show(shown);}).catch(()=>{});return()=>{live=false;};},[fetchPhotos,show]);
- async function add(camera:boolean){setAsking(false);setBusy(true);setError('');try{
-  const images=await pickImages(camera,camera?1:Math.max(1,limit-photos.length));
-  for(const image of images)await request('/api/operations/evidence',{jobId,phase,data:await jpegData(image)},undefined,undefined,role);
+ // D-046: each photo remembers its place («Кухня») in its note; the places are filled one after another.
+ const placed=places?places.map(label=>({label,photo:photos.find(x=>x.note===label)})):[];
+ const loose=places?photos.filter(x=>!places.includes(x.note||'')):photos;
+ const nextPlace=placed.find(x=>!x.photo)?.label;
+ async function add(camera:boolean,place?:string){setAsking(false);setBusy(true);setError('');try{
+  const free=places?placed.filter(x=>!x.photo).map(x=>x.label):[];
+  const first=place||free[0];
+  const images=await pickImages(camera,camera?1:Math.max(1,Math.min(limit-photos.length,places&&!place?Math.max(1,free.length):limit)));
+  for(const [i,image] of images.entries()){const note=place?(i?'':place):free[i]||'';await request('/api/operations/evidence',{jobId,phase,data:await jpegData(image),...(note||first&&!i?{note:note||first}:{})},undefined,undefined,role);}
   if(images.length)show(await fetchPhotos());
  }catch(e){setError(e instanceof Error&&e.message?e.message:t('Не удалось добавить фото.'));}finally{setBusy(false);}}
+ // Q-093: a photo of the running report is removed by its ✕ and taken again.
+ async function drop(id:string){setBusy(true);setError('');try{await request('/api/operations/evidence/remove',{id},undefined,undefined,role);show(await fetchPhotos());}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не удалось убрать фото.'));}finally{setBusy(false);}}
  const full=photos.length>=limit,off=busy||disabled||full,cover=photos.slice(0,4);
  const mosaic=<View style={q.mosaic}>{cover.map((x,i)=><Pressable key={x.id} accessibilityRole="imagebutton" accessibilityLabel={t('Открыть фото: {title}',{title})} disabled={!readOnly||!x.uri} onPress={()=>setOpen(i)} style={cover.length===1?q.one:cover.length===2?q.half:q.quarter}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}{i===3&&photos.length>4&&<View style={q.more}><Text style={q.moreText}>+{photos.length-4}</Text></View>}</Pressable>)}</View>;
  const body=<>
@@ -80,9 +97,24 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,tile
  </>;
  // D-017: the cleaner's report shows the photos as small tiles with «Камера» and «Галерея» right in the row,
  // not a half-screen frame that opens a second sheet.
+ const shot=(x:Shot,label?:string)=><View key={x.id} style={q.placeCell}><View style={[q.tile,q.placeTile]}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={label||title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}
+  <Pressable accessibilityRole="button" accessibilityLabel={t('Убрать фото: {v}',{v:label||title})} disabled={busy||disabled} onPress={()=>void drop(x.id)} hitSlop={8} style={q.drop}><Text style={q.dropText}>✕</Text></Pressable></View>
+  {!!label&&<Text numberOfLines={1} style={q.placeLabel}>{label} ✓</Text>}</View>;
+ if(tiles&&!readOnly&&places)return <View style={{gap:8}}>
+  <Text style={s.meta}>{phase==='before'?t('По одному фото каждого места — владелец сверит с фото после.'):t('Те же места, что и до уборки.')}</Text>
+  <View style={q.tiles}>
+   {placed.map(({label,photo})=>photo?shot(photo,label):<View key={label} style={q.placeCell}><Pressable accessibilityRole="button" accessibilityLabel={t('{v}: снять камерой',{v:label})} disabled={off} onPress={()=>void add(true,label)} style={({pressed})=>[q.tile,q.placeTile,q.tileHint,(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/></Pressable><Text numberOfLines={1} style={[q.placeLabel,{color:C.muted}]}>{label}</Text></View>)}
+   {loose.map(x=>shot(x))}
+  </View>
+  {!full&&<View style={q.placeButtons}>
+   <Pressable accessibilityRole="button" accessibilityLabel={nextPlace?t('Снять следующее: {v}',{v:nextPlace}):t('Снять ещё фото')} disabled={off} onPress={()=>void add(true,nextPlace)} style={({pressed})=>[q.placeButton,{flex:2},(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.buttonIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={q.placeButtonText}>{busy?t('Сохраняем…'):nextPlace?t('Снять следующее'):t('Снять ещё')}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: выбрать из галереи',{title})} disabled={off} onPress={()=>void add(false)} style={({pressed})=>[q.placeButton,{flex:1},(pressed||off)&&{opacity:.6}]}><Text style={q.placeButtonText}>{t('Галерея')}</Text></Pressable>
+  </View>}
+  {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
+ </View>;
  if(tiles&&!readOnly)return <View style={{gap:4}}>
   <View style={q.tiles}>
-   {photos.map(x=><View key={x.id} style={q.tile}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}</View>)}
+   {photos.map(x=><View key={x.id} style={q.tile}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}<Pressable accessibilityRole="button" accessibilityLabel={t('Убрать фото: {v}',{v:title})} disabled={busy||disabled} onPress={()=>void drop(x.id)} hitSlop={8} style={q.drop}><Text style={q.dropText}>✕</Text></Pressable></View>)}
    {!full&&<>
     <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: снять камерой',{title})} disabled={off} onPress={()=>void add(true)} style={({pressed})=>[q.tile,q.tileAdd,(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={q.tileText}>{busy?t('Сохраняем…'):t('Камера')}</Text></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: выбрать из галереи',{title})} disabled={off} onPress={()=>void add(false)} style={({pressed})=>[q.tile,q.tileAdd,(pressed||off)&&{opacity:.6}]}><Text style={q.tilePlus}>＋</Text><Text style={q.tileText}>{t('Галерея')}</Text></Pressable>
@@ -103,6 +135,10 @@ const q=StyleSheet.create({
  pair:{flexDirection:'row',gap:8},
  tiles:{flexDirection:'row',flexWrap:'wrap',gap:8},tile:{width:76,height:76,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
  tileAdd:{borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},tileText:{...type.caption,color:C.ink},tilePlus:{fontSize:22,lineHeight:24,color:C.ink},
+ placeCell:{width:'31%',gap:4},placeTile:{width:'100%',height:undefined,aspectRatio:1},placeLabel:{...type.caption,color:C.ink},
+ drop:{position:'absolute',top:4,right:4,width:24,height:24,borderRadius:12,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},dropText:{...type.caption,color:C.ink,fontWeight:'600'},
+ placeButtons:{flexDirection:'row',gap:8},placeButton:{minHeight:T.control.compact,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:12},
+ placeButtonText:{...type.label,color:C.ink,fontWeight:'600'},buttonIcon:{width:18,height:18,tintColor:C.ink},
  tileHint:{borderWidth:1,borderColor:C.line,borderStyle:'dashed',backgroundColor:C.surface,alignItems:'center',justifyContent:'center',padding:4},tileHintText:{...type.caption,color:C.muted,textAlign:'center'},place:{flex:1,gap:4},
  box:{aspectRatio:4/3,borderRadius:T.radius.lg,overflow:'hidden',backgroundColor:C.surfaceAlt},boxEmpty:{borderWidth:1,borderColor:C.lineStrong,borderStyle:'dashed',backgroundColor:C.surface},
  empty:{flex:1,alignItems:'center',justifyContent:'center'},plus:{width:48,height:48,borderRadius:24,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},plusIcon:{width:22,height:22,tintColor:C.ink},

@@ -1,6 +1,6 @@
 import {dateText,L,t} from '../../lib/i18n';
 import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {Image,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {C,type} from './styles';
 import {PhotoGrid} from './PhotoGrid';
 import {Photo} from './ListingMedia';
@@ -11,7 +11,7 @@ import {VenueHalls} from './VenueHalls';
 import {RoomCount,roomsLine} from './RoomCount';
 import {SwipeConfirm} from './SwipeConfirm';
 import {EditButton,EditChips,EditCount,EditField,EditHeading,EditNote,EditNumber,EditRow,EditSheet,EditSwitch,editDot} from './EditSheet';
-import type {MenuIcon} from './AccountRows';
+import {menuIcons,type MenuIcon} from './AccountRows';
 import {TitleField} from './TitleField';
 import {EDIT_STEPS,banquetPrice,withBanquetPrice,editBody,editRequest,nextAdvice,needsReview,reviewRequest,stepForError,stepLine,stepNeeds,stepTitle,type EditBody,type EditStep} from '../../lib/listing-edit';
 import {PostsOf} from './Posts';
@@ -43,7 +43,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const [p,setP]=useState(property),[base,setBase]=useState<EditBody>(()=>editBody(property)),[draft,setDraft]=useState<EditBody>(base);
  const [open,setOpen]=useState<EditStep|null>(step&&EDIT_STEPS.some(x=>x.key===step)?step as EditStep:null),[sub,setSub]=useState<Sub|null>(step&&!EDIT_STEPS.some(x=>x.key===step)?step as Sub:null);
  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(''),[held,setHeld]=useState(false),[sent,setSent]=useState(false);
- const pick=useRef<PinChoice|null>(null),errorRu=useRef(''),photoPick=useRef<((camera:boolean)=>void)|null>(null),tried=useRef<string|null>(null);
+ const pick=useRef<PinChoice|null>(null),pendingPick=useRef<boolean|null>(null),errorRu=useRef(''),photoPick=useRef<((camera:boolean)=>void)|null>(null),tried=useRef<string|null>(null);
  // The screen the editor was opened on (a tip, a row of the place's tabs): «‹» there goes back where the owner came from.
  const entry=useRef<string|null>(step||null);
  if(!open&&!sub)entry.current=null;
@@ -92,6 +92,8 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   tried.current=key;void commit(draft,'photos',true);
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open,uploading,busy,draft.photos,base.photos]);
+ // D-044: «Камера» / «Галерея» on the overview open the photos step and its picker at once.
+ useEffect(()=>{if(open!=='photos'||pendingPick.current===null)return;const camera=pendingPick.current;pendingPick.current=null;const id=setTimeout(()=>photoPick.current?.(camera),0);return()=>clearTimeout(id);},[open]);
  const d=draft.details,r=draft.rental;
  const set=(v:Partial<EditBody>)=>setDraft(o=>({...o,...v}));
  const setD=(v:Partial<EditBody['details']>)=>setDraft(o=>({...o,details:{...o.details,...v}}));
@@ -223,7 +225,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <EditNumber title={t('Сутки')} unit="₸" value={draft.price} onChange={n=>set({price:n})}/>
     <EditNumber title={t('Час')} unit="₸" line={t('0 — без почасовой')} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
     {r.hourlyPrice>0&&<EditCount title={t('Минимум часов')} value={r.minHours} min={1} max={24} onChange={n=>setR({minHours:n})}/>}
-    <EditNumber title={t('Ночь')} unit="₸" line={t('0 — без ночной')} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
+    <EditNumber title={t('Ночь')} unit="₸" line={t('Тариф «На ночь»: заезд с {from}, выезд до {to} · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
     <EditNumber title={t('Депозит')} unit="₸" value={r.deposit} onChange={n=>setR({deposit:n})} last/>
    </View>}
    {open==='prices'&&<>
@@ -280,6 +282,18 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    {!ahead&&<SwipeConfirm key={removeError} label={t('Проведите, чтобы удалить')} disabled={busy} onConfirm={()=>void remove()}/>}
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>
   </View>:undefined}>
+  {/* D-044: the photos first — the cover and «Камера» / «Галерея»; why to add more in one line under them. */}
+  <View style={x.photoRow}>
+   <Pressable accessibilityRole="button" accessibilityLabel={base.photos.length?t('Обложка · все фото'):t('Фото: добавить')} onPress={()=>go('photos')} style={({pressed})=>[x.cover,pressed&&{opacity:.7}]}>
+    {base.photos[0]?<Photo id={base.photos[0]} alt={t('Обложка')} fill/>:null}
+    <View style={x.coverTag}><Text style={x.coverTagText}>{base.photos.length?t('Обложка'):t('Нет фото')}</Text></View>
+   </Pressable>
+   {([[true,'camera',t('Камера')],[false,'plus',t('Галерея')]] as [boolean,string,string][]).map(([camera,icon,label])=><Pressable key={icon} accessibilityRole="button" accessibilityLabel={camera?t('Снять фото камерой'):t('Добавить фото из галереи')} disabled={base.photos.length>=8||busy} onPress={()=>{pendingPick.current=camera;go('photos');}} style={({pressed})=>[x.photoTile,(pressed||base.photos.length>=8)&&{opacity:.6}]}>
+    {camera?<Image source={menuIcons.camera} style={x.photoIcon} accessibilityElementsHidden importantForAccessibility="no"/>:<Text style={x.thumbPlus}>+</Text>}
+    <Text style={x.photoTileText}>{label}</Text>
+   </Pressable>)}
+  </View>
+  <Text style={[x.photoHint,base.photos.length<5&&{color:C.warning}]}>{base.photos.length<5?t('{n} фото из 8 · с 5 и больше фото гости выбирают чаще',{n:base.photos.length}):t('{n} фото из 8',{n:base.photos.length})}</Text>
   <View>
    {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}
    <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(sent&&!base.published)} onChange={v=>{if(sent&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
@@ -287,11 +301,11 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}
   <Text style={x.groupTitle}>{t('Для гостей')}</Text>
-  <View>{EDIT_STEPS.map((s,i)=>{const needs=stepNeeds(base,s.key)||(s.key==='place'&&unmapped)||fix===s.key,soon=next===s.key;
-   return <EditRow key={s.key} icon={ICONS[s.key]} title={stepTitle(base.details.type,s.key)} line={s.key==='place'&&unmapped?t('Нет метки на карте'):stepLine(base,s.key)} dot={needs?editDot.missing:soon?editDot.wait:false} label={[stepTitle(base.details.type,s.key)+': '+stepLine(base,s.key),s.key==='place'&&unmapped?t('нет метки на карте'):needs?t('нужно заполнить'):''].filter(Boolean).join(', ')} onPress={()=>go(s.key)} last={i===EDIT_STEPS.length-1}/>;})}</View>
+  <View>{EDIT_STEPS.filter(s=>s.key!=='photos').map((s,i,list)=>{const needs=stepNeeds(base,s.key)||(s.key==='place'&&unmapped)||fix===s.key,soon=next===s.key;
+   return <EditRow key={s.key} icon={ICONS[s.key]} title={stepTitle(base.details.type,s.key)} line={s.key==='place'&&unmapped?t('Нет метки на карте'):stepLine(base,s.key)} dot={needs?editDot.missing:soon?editDot.wait:false} label={[stepTitle(base.details.type,s.key)+': '+stepLine(base,s.key),s.key==='place'&&unmapped?t('нет метки на карте'):needs?t('нужно заполнить'):''].filter(Boolean).join(', ')} onPress={()=>go(s.key)} last={i===list.length-1} inline/>;})}</View>
   {(extra.length>0||rights)&&<Text style={x.groupTitle}>{t('Работа')}</Text>}
   {(extra.length>0||rights)&&<View style={x.group}>
-   {extra.map((row,i)=><EditRow key={row.key} icon={row.icon} title={row.title} line={row.line} onPress={()=>{setDone('');setSub(row.key);}} last={i===extra.length-1&&!rights}/>)}
+   {extra.map((row,i)=><EditRow key={row.key} icon={row.icon} title={row.title} line={row.line} onPress={()=>{setDone('');setSub(row.key);}} last={i===extra.length-1&&!rights} inline/>)}
    {rights&&<RightsRow propertyId={p.id} approved={!!p.verified} onPress={()=>{setDone('');setSub('rights');}} last/>}
   </View>}
  </EditSheet>;
@@ -306,7 +320,13 @@ const x=StyleSheet.create({
  strip:{gap:8,paddingVertical:12},
  thumb:{width:72,height:72,borderRadius:12,overflow:'hidden',backgroundColor:C.line},
  thumbAdd:{backgroundColor:'transparent',borderWidth:1,borderColor:C.line,borderStyle:'dashed',alignItems:'center',justifyContent:'center'},
- thumbPlus:{fontSize:22,color:C.ink,lineHeight:24},thumbText:{...type.label,color:C.muted},
+ thumbPlus:{fontSize:22,color:C.ink,lineHeight:24},
+ photoRow:{flexDirection:'row',gap:8,marginTop:4},
+ cover:{flex:2,height:112,borderRadius:12,overflow:'hidden',backgroundColor:C.line,justifyContent:'flex-end'},
+ coverTag:{position:'absolute',left:8,bottom:8,paddingHorizontal:8,paddingVertical:2,borderRadius:999,backgroundColor:C.ink},coverTagText:{...type.caption,color:C.onAccent,fontWeight:'600'},
+ photoTile:{flex:1,height:112,borderRadius:12,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},
+ photoIcon:{width:24,height:24,tintColor:C.ink},photoTileText:{...type.caption,color:C.ink,fontWeight:'600'},
+ photoHint:{...type.caption,color:C.muted,marginTop:8},thumbText:{...type.label,color:C.muted},
  groupTitle:{...type.label,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,marginTop:16,marginBottom:2},
  label:{...type.label,color:C.ink,fontWeight:'600'},hint:{...type.label,color:C.muted,fontWeight:'400'},
  pair:{flexDirection:'row',gap:12},half:{flex:1},

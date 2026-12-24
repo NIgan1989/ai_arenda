@@ -36,7 +36,7 @@ export async function closeDay(s:RentalService,body:Row){
  // The check above only words the refusal; the write itself is guarded against a stay booked in between.
  const done=await q(s.db,`INSERT OR IGNORE INTO external_blocks(id,source_id,property_id,event_uid,start,end) SELECT ?,c.id,?,?,?,? FROM calendar_sources c WHERE c.property_id=? AND c.external_property_id=? AND NOT EXISTS(SELECT 1 FROM bookings WHERE property_id=? AND ${LIVE} AND start<? AND occupied_until>?) LIMIT 1`,uuid(),id,'closed:'+day,start,end,id,closedKey(id),id,at,end,start).run();
  if(!done.meta.changes&&!await one(s.db,'SELECT 1 x FROM external_blocks x JOIN calendar_sources c ON c.id=x.source_id WHERE x.property_id=? AND c.external_property_id=? AND x.event_uid=?',id,closedKey(id),'closed:'+day))throw new DomainError('На этот день только что появилась бронь. Закрыть его нельзя.',409);
- return {message:'День закрыт: гости из приложения его не забронируют.',closedDays:await ownerClosedDays(s.db,s.userId,at)};
+ return {message:'День закрыт для гостей.',closedDays:await ownerClosedDays(s.db,s.userId,at)};
 }
 
 export async function openDay(s:RentalService,body:Row){

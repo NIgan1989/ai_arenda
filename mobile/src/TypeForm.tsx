@@ -120,15 +120,30 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
 
  // A home: a flat, a studio, a room, a house, a guest house.
  const house=d.type==='house'||d.type==='guesthouse',single=d.type==='room'||d.type==='studio';
+ // D-043: the size and the prices of a home as rows «название — значение» (Rover, Klook): counters in the row, the
+ // number typed at the right end, «—» or «не сдаю» instead of a zero.
+ const plain=(id:string,title:string,body:React.ReactNode,guess=false)=><View key={id} style={f.plain}><Text accessibilityRole="header" style={f.caps}>{title}{guess?<Text style={f.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>{body}</View>;
+ const count=(label:string,value:number,min:number,max:number,onChange:(v:number)=>void)=><View key={label} style={f.line}><Text style={f.lineLabel}>{label}</Text>
+  <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: меньше',{label})} disabled={value<=min} onPress={()=>onChange(Math.max(min,value-1))} style={[f.round,value<=min&&f.dim]}><Text style={f.roundText}>−</Text></Pressable>
+  <Text accessibilityLiveRegion="polite" style={f.count}>{value}</Text>
+  <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше',{label})} disabled={value>=max} onPress={()=>onChange(Math.min(max,value+1))} style={[f.round,value>=max&&f.dim]}><Text style={f.roundText}>+</Text></Pressable>
+ </View>;
+ const cell=(key:keyof ListingDraft,label:string,max:number,empty='—')=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
+  return <TextInput accessibilityLabel={label} style={f.lineInput} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
+ const field=(key:keyof ListingDraft,label:string,unit:string,max=10000000,empty='—')=><View key={String(key)} style={f.line}><Text style={f.lineLabel}>{label}</Text>{cell(key,label,max,empty)}{!!unit&&<Text style={f.unit}>{unit}</Text>}</View>;
  return <View style={f.list}>
-  {sec('size',t('Размер'),<>
-   <View style={f.grid}>{!single&&<View style={f.half}><Stepper label={t('Комнаты')} value={d.rooms} text={String(d.rooms)} min={1} max={20} onChange={v=>patch({rooms:v})}/></View>}<View style={f.half}>{guests(t('Гостей'))}</View></View>
-   <View style={f.grid}>{num('area',t('Площадь, м²'),2000)}{house?num('floors',t('Этажей'),100):<>{num('floor',t('Этаж'),100)}{num('floors',t('Этажей в доме'),100)}</>}</View>
+  {plain('size',t('Размер'),<>
+   {!single&&count(t('Комнаты'),d.rooms,1,20,v=>patch({rooms:v}))}
+   {count(t('Гостей'),d.capacity,1,50,v=>patch({capacity:v,beds:Math.max(d.beds,v)}))}
+   {field('area',t('Площадь'),t('м²'),2000)}
+   {house?field('floors',t('Этажей'),'',100):<View style={f.line}><Text style={f.lineLabel}>{t('Этаж')}</Text>{cell('floor',t('Этаж'),100)}<Text style={f.unit}>{t('из')}</Text>{cell('floors',t('Этажей в доме'),100)}</View>}
   </>,any('rooms','capacity','area','floor'))}
-  {sec('prices',t('Цены'),<>
-   <View style={f.grid}>{num('price',t('Сутки, ₸'))}{num('hourlyPrice',t('Час, ₸ · 0 — нет'))}</View>
-   <View style={f.grid}>{num('nightlyPrice',t('Ночь, ₸ · 0 — нет'))}{num('deposit',t('Депозит, ₸'))}</View>
-   {!!feeLine&&<Text style={f.hint}>{feeLine}</Text>}
+  {plain('prices',t('Цены'),<>
+   {field('price',t('Сутки'),'₸')}
+   {field('hourlyPrice',t('Час'),'₸',10000000,t('не сдаю'))}
+   {field('nightlyPrice',t('Ночь'),'₸',10000000,t('не сдаю'))}
+   {field('deposit',t('Депозит'),'₸')}
+   {!!feeLine&&<Text style={[f.hint,f.lineNote]}>{feeLine}</Text>}
   </>,any('price'))}
   {entry}{cleaning}{amenityList}{rules}
  </View>;
@@ -148,6 +163,13 @@ const f=StyleSheet.create({
  chip:{minHeight:H.compact,justifyContent:'center',paddingHorizontal:16,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
  chipOn:{backgroundColor:C.ink,borderColor:C.ink},chipText:{color:C.ink,...type.label},chipTextOn:{color:C.onAccent,fontWeight:'600'},
  hint:{color:C.muted,...type.caption},
+ plain:{gap:0},caps:{color:C.muted,...type.caption,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,paddingBottom:4},
+ line:{flexDirection:'row',alignItems:'center',gap:8,minHeight:56,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},
+ lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineNote:{paddingTop:8},
+ lineInput:{minWidth:56,maxWidth:140,textAlign:'right',color:C.ink,...type.body,fontWeight:'600',paddingVertical:8,...(Platform.OS==='web'?({outlineStyle:'none'} as object):null)},
+ unit:{color:C.muted,...type.body},
+ round:{width:36,height:36,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},roundText:{color:C.ink,...type.body},dim:{opacity:.35},
+ count:{minWidth:28,textAlign:'center',color:C.ink,...type.body,fontWeight:'600'},
  link:{paddingVertical:8},linkText:{color:C.ink,...type.label,fontWeight:'600',textDecorationLine:'underline'},
  remove:{color:C.danger,...type.label,fontWeight:'600',paddingBottom:12},
 });

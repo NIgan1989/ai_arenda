@@ -484,9 +484,9 @@ export class RentalService {
     // The other side already has an open appeal on the same booking or cleaning: the answer joins it, signed, so the
     // administrator reads both accounts of one transfer in one place instead of two appeals.
     const theirs=!open&&other?await this.one("SELECT id FROM administrator_issues WHERE entity_kind=? AND entity_id=? AND opened_by=? AND other_user=? AND status='open' ORDER BY created_at DESC LIMIT 1",kind,entity.id,other,this.userId):null;
-    if(theirs){const who=entity.owner_id===this.userId?'владелец':kind==='booking'?'гость':'исполнитель';return {added:true,statement:this.query("UPDATE administrator_issues SET description=substr(description||char(10)||?||?,1,6000),version=version+1 WHERE id=? AND status='open'",'Ответ второй стороны ('+who+', '+new Date(now()*1000).toISOString().slice(0,16).replace('T',' ')+' UTC): ',description,theirs.id)};}
-    if(!open)return {added:false,statement:this.administratorIssueStatement(entity,kind,description)};
-    return {added:true,statement:this.query("UPDATE administrator_issues SET description=substr(description||char(10)||'Дополнение: '||?,1,6000),version=version+1 WHERE id=? AND status='open'",description,open.id)};
+    if(theirs){const who=entity.owner_id===this.userId?'владелец':kind==='booking'?'гость':'исполнитель';return {added:true,reply:true,statement:this.query("UPDATE administrator_issues SET description=substr(description||char(10)||?||?,1,6000),version=version+1 WHERE id=? AND status='open'",'Ответ второй стороны ('+who+', '+new Date(now()*1000).toISOString().slice(0,16).replace('T',' ')+' UTC): ',description,theirs.id)};}
+    if(!open)return {added:false,reply:false,statement:this.administratorIssueStatement(entity,kind,description)};
+    return {added:true,reply:false,statement:this.query("UPDATE administrator_issues SET description=substr(description||char(10)||'Дополнение: '||?,1,6000),version=version+1 WHERE id=? AND status='open'",description,open.id)};
   }
   // Nobody took the cleaning in its time: the owner looks again on a new window, or says the flat was cleaned without a cleaner.
   async unclaimedAction(j:Row,body:Row){
@@ -1842,8 +1842,10 @@ export class RentalService {
       const issue=required(body.issue,'Описание',1500);
       const receipt=await this.operationReceipt('job_issue',body,[jobId,issue]);if(receipt.previous)return receipt.previous;
       // Q-321: the other side reads which home it is about (an owner has several) and the sender hears who got it.
-      const issueWrite=await this.issueWrite(j,'job',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение. ИИ-администратор проследит за ответом.':'Сообщение отправлено. ИИ-администратор проследит за ответом.'};
-      await this.db.batch([issueWrite.statement,this.notify(j.owner_id===this.userId?j.assigned_to:j.owner_id,'Проблема по уборке «'+(j.title||'жильё')+'»: '+issue,'issue:'+jobId+':'+id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      // Q-699: an answer to the other side's open appeal is said as an answer, not as a new problem.
+      const issueWrite=await this.issueWrite(j,'job',issue),mine=j.owner_id===this.userId,result={message:issueWrite.reply?(mine?'Ответ отправлен исполнителю и администратору сервиса.':'Ответ отправлен владельцу и администратору сервиса.'):issueWrite.added?'Дополнение записано в открытое обращение. ИИ-администратор проследит за ответом.':'Сообщение отправлено. ИИ-администратор проследит за ответом.'};
+      const told=issueWrite.reply?(mine?(homeOrderOf(j.description)?'Заказчик':'Владелец')+' ответил по уборке «'+(j.title||'жильё')+'»: ':'Исполнитель ответил на вашу жалобу по «'+(j.title||'жильё')+'»: '):'Проблема по уборке «'+(j.title||'жильё')+'»: ';
+      await this.db.batch([issueWrite.statement,this.notify(mine?j.assigned_to:j.owner_id,told+issue,'issue:'+jobId+':'+id(),j.owner_id===this.userId?'cleaner':'owner'),this.audit(jobId,'job.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'job_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     throw new DomainError('Нет доступа к этому действию.',403);

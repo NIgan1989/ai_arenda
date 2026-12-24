@@ -120,9 +120,8 @@ function freeTag(draft: GuestDraft, now = Date.now() / 1000) {
   if (categoryOf(draft) === 'banquet') return t('✓ Бесплатная отмена');
   const until = Date.parse(draft.start + ':00+05:00') / 1000 - (draft.mode === 'hourly' ? FREE_HOURLY : FREE_DAILY);
   if (!(until > now)) return t('✓ Отмена до подтверждения');
-  const day = (n: number) => dateText(n * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
-  const sameDay = day(until) === day(now);
-  return t('✓ Бесплатная отмена до {v}', { v: sameDay ? dateText(until * 1000, { timeZone: 'Asia/Almaty', hour: '2-digit', minute: '2-digit' }) : day(until) });
+  // Q-058: always the day and the time, as in the request («до 8 дек., 14:00»): a bare «до 14:00» read as «до заезда».
+  return t('✓ Бесплатная отмена до {v}', { v: dateText(until * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' }) + ', ' + dateText(until * 1000, { timeZone: 'Asia/Almaty', hour: '2-digit', minute: '2-digit' }) });
 }
 
 // What the guest sees after a search: a short list, then one flat with a way to book it and a way back.
