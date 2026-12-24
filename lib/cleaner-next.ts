@@ -16,7 +16,8 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  if(application.status==='held'&&application.held)return {title:t('Время занято вашим откликом'),text:t('В это время вы откликнулись на уборку «{title}» {from}–{to}. Отзовите тот отклик, чтобы откликнуться сюда.',{title:String(application.held.title||t('жильё')),from:clock(Number(application.held.start)),to:clock(Number(application.held.end))}),tone:'info'};
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
- if(application.status==='released')return {title:t('Вы отказались от задания'),text:t('Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'info'};
+ // Q-753: the line of the card above already says «Вы отказались от задания.»: the plate says what happens next.
+ if(application.status==='released')return {title:t('Уборка вернулась в поиск'),text:t('Посмотрите другие уборки в «Найти задания».'),tone:'info'};
  // Taken back by the assignment to another cleaning at the same time (Q-426): the cleaner did not withdraw anything and cannot
  // answer again while busy (queue Q-471). `application.busy` is that cleaning (lib/job-steps.ts busyWith).
  if(application.status==='withdrawn'&&application.busy&&typeof application.busy==='object')return {title:t('Отклик снят'),text:t('В это время у вас уборка «{title}» {from}–{to}. Посмотрите другие уборки в «Найти задания».',{title:String(application.busy.title||t('жильё')),from:clock(Number(application.busy.start)),to:clock(Number(application.busy.end))}),tone:'info'};

@@ -84,6 +84,7 @@ import {termsFit} from '../../lib/cleaner-terms';
 import {FlatHub,FlatHubHead} from './FlatHub';
 import type {MenuIcon} from './AccountRows';
 import {FeedHead,FeedRow,UndoBar,useDeferred,type FeedItem} from './OwnerFeed';
+import {guestIssues,issueText} from '../../lib/guest-issues';
 import {payDue} from '../../lib/guest-trips';
 import {RevealProvider,useKeyboardOpen,useKeyboardReveal} from './Keyboard';
 import {readSkipped,saveSkipped} from './skipped-jobs';
@@ -651,8 +652,9 @@ function AutopilotLine({role,who='',onOpen}:{role:'owner'|'cleaner';who?:string;
 }
 // «1 в работе · 1 ищем»: the owner's cleanings as one line; «нет текущих» when all are in the past.
 function ownerCleanings(jobs:Row[]){
- const now=jobs.filter(j=>ownerJobTab(j)==='now'),need=now.filter(j=>j.status==='open'&&!j.assigned_to).length,work=now.length-need;
- return [work?tr('в работе: {n}',{n:work}):'',need?tr('ищем: {n}',{n:need}):''].filter(Boolean).join(' · ')||tr('нет текущих');
+ // Q-753: «в работе» only for the started ones (and those on the check); an assigned one not begun yet is «назначено».
+ const now=jobs.filter(j=>ownerJobTab(j)==='now'),need=now.filter(j=>j.status==='open'&&!j.assigned_to).length,set=now.filter(j=>j.status==='assigned').length,work=now.length-need-set;
+ return [work?tr('в работе: {n}',{n:work}):'',set?tr('назначено: {n}',{n:set}):'',need?tr('ищем: {n}',{n:need}):''].filter(Boolean).join(' · ')||tr('нет текущих');
 }
 
 // The owner's sheet, tab «Автопилот»: what the autopilot did by itself, the newest first. The guests' requests are not
@@ -788,6 +790,8 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  const chat=(kind:'booking'|'job',id:string):SwipeAction[]=>onChat?[{key:'chat',label:tr('Чат'),icon:'chat',tone:'grey',onPress:()=>onChat(kind,id)}]:[];
  const needs:FeedItem[]=[];
  if(door)needs.push({key:'door:'+door.id,badge:'!',tone:'alert',title:tr('Гость не может заселиться'),line:String(door.title||''),meta:doorLeftOf(door,now),onPress:()=>onOpenProcess('booking',door.id),rare:chat('booking',door.id)});
+ // Q-731: the guest's open appeal on a booking of this owner is a thing to do, not only a notice in the menu.
+ for(const {issue,booking} of guestIssues(data.administrator?.issues,data.bookings,uid))needs.push({key:'issue:'+issue.id,badge:'!',tone:'alert',title:tr('Гость сообщил о проблеме')+' · '+String(booking.title||''),line:issueText(issue),meta:tr('ответьте'),onPress:()=>onOpenProcess('booking',booking.id),rare:chat('booking',booking.id)});
  for(const o of offers)needs.push({key:'offer:'+o.id,badge:'?',tone:'wait',title:tr('Запрос гостя')+' · '+o.title,line:[date(Date.parse(o.filters.start)/1000)+' → '+date(Date.parse(o.filters.end)/1000),tr('гостей: {n}',{n:o.filters.guests}),money(o.amount)].join(' · '),meta:timeLeft(o.expires_at-now),onPress:()=>setShown(v=>v==='offer:'+o.id?'':'offer:'+o.id),
   main:{label:tr('Готов принять'),said:tr('Ответ «свободно и готово» отправлен гостю'),run:()=>act('respond',{offerId:o.id,decision:'accept',ready:true})},
   rare:[{key:'no',label:tr('Отказать'),icon:'cross',tone:'danger',onPress:()=>later('offer:'+o.id,tr('Отказ отправлен гостю'),()=>act('respond',{offerId:o.id,decision:'decline'}))}]});
@@ -835,10 +839,12 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  // A place with no point is not shown to guests, published or still waiting for its check (Q-589): the check itself asks
  // for the point, so the row is there before the approval too. A refused check is a row of its own (Q-590).
  // Q-608: a refused object without a pin keeps «Поставьте метку»: the administrator usually asks for the pin itself.
- const unpinned=mapData?.properties?flats.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
+ // Q-748: a private home ordered only for a cleaning («Мой дом») is not let: no Kaspi for guests, no pin (its address is text).
+ const renting=flats.filter(f=>f.details?.type!=='home');
+ const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
- const setup=flats.length>0?<ReadyLine payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
+ const setup=renting.length>0?<ReadyLine payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
  const placeStep=!live.length&&!unready?(refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
   :unpinned&&onEdit?<DayLine border={false} icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} onPress={()=>onEdit(String(unpinned.id),'place')}/>:null):null;

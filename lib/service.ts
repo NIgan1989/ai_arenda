@@ -495,7 +495,11 @@ export class RentalService {
     const version=body.expectedVersion===undefined?j.version:number(body.expectedVersion,'Версия задания',1,10000000);
     if(version!==j.version)throw new DomainError('Задание уже изменилось. Обновите карточку.',409);
     if(body.action==='repost'){
-      const window=await releaseWindow(this.db,j,t);
+      // Q-754: the owner may name a later start (within a day) so that several cleanings reposted at once do not all ask
+      // for the same hours: one cleaner holds one response for a time (Q-614), and the rest stayed without anybody.
+      const later=body.start===undefined||body.start===null||body.start===''?t:Math.floor(Date.parse(String(body.start))/1000);
+      if(!Number.isFinite(later)||later<t-300||later>t+86400)throw new DomainError('Новое время уборки: не раньше сейчас и не позже чем через сутки.');
+      const window=await releaseWindow(this.db,j,Math.max(t,later));
       if(!window)throw new DomainError('Новое время не найти: гость уже в жилье или следующий заезд меньше чем через полчаса. Закройте уборку, если убрали, или отмените её.',409);
       const r=await this.db.batch([
         this.query("UPDATE cleaning_jobs SET start=?,end=?,overdue_step=0 WHERE id=? AND version=? AND status='open' AND assigned_to IS NULL",window.start,window.end,j.id,j.version),

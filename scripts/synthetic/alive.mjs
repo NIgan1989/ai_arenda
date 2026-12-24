@@ -42,7 +42,8 @@ function listingFor(owner,j=0){
  * (боевая D1 через API Cloudflare или база стенда), `plan` — сколько новых участников зарегистрировать.
  */
 export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatars=[],plan={owner:0,cleaner:0,guest:0},keepDays=7,maxAuth=55,quick=false,now=()=>Date.now()/1000,log=()=>{}}){
- const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[]};
+ const report={startedAt:new Date().toISOString(),registered:[],steps:[],deviations:[],closedWithoutCleaner:[]};
+ let reposts=0;
  const note=(who,what,ok,detail='')=>{const row={who,what,ok,detail:String(detail).slice(0,300)};report.steps.push(row);if(!ok)report.deviations.push(row);log((ok?'✓ ':'✗ ')+who+': '+what+(detail?' — '+row.detail:''));};
  async function call(account,path,body,role){
   const res=await fetch(api+path,{method:body===undefined?'GET':'POST',headers:{...(account?.token?{Authorization:'Bearer '+account.token}:{}),...(role?{'X-Workspace-Role':role}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
@@ -211,9 +212,16 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
    // Срок уборки прошёл, исполнителя нет, и ИИ уже отдал решение владельцу (overdue_step=2, Q-579): искать на новое
    // время. Если нового времени нет (следующий гость уже рядом), владелец закрывает уборку как сделанную сам.
+   // Q-754: каждая следующая переопубликованная в ходе уборка начинается на 2 часа позже (по кругу 0, 2, 4 ч), иначе
+   // все встают на «сейчас», а исполнитель держит один отклик на время (Q-614), и большинство остаются без откликов.
+   // Если позднее время не подходит (гость приезжает раньше), владелец просит ближайшее.
    if(j.status==='open'&&!j.assigned_to&&Number(j.end)<now()&&Number(j.overdue_step)>=2){
+    const shift=(reposts++%3)*2*3600;
+    if(shift&&await step(owner,'уборка переопубликована','/api/jobs/'+j.id,{action:'repost',expectedVersion:j.version,start:new Date(Math.ceil((now()+shift)/900)*900*1000).toISOString()},'owner'))continue;
     if(await step(owner,'уборка переопубликована','/api/jobs/'+j.id,{action:'repost',expectedVersion:j.version},'owner'))continue;
-    await step(owner,'уборка закрыта владельцем','/api/jobs/'+j.id,{action:'close',confirmed:true},'owner');continue;
+    // Q-755: закрытие без исполнителя — не пройденная уборка: отдельная строка отчёта, а не «✓ уборка».
+    if(await step(owner,'уборка закрыта владельцем','/api/jobs/'+j.id,{action:'close',confirmed:true},'owner'))report.closedWithoutCleaner.push(j.id);
+    continue;
    }
    if(j.status==='open'&&app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
    if(j.status==='submitted')await step(owner,'принять уборку','/api/jobs/'+j.id,{action:'approve'},'owner');
@@ -229,6 +237,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   }
  }
  // 4. Исполнители: проверка личности, отклики, уборка с фото «до» и «после».
+ const pendingByJob=new Map();
+ try{for(const r of await db.query("SELECT a.job_id,COUNT(*) n FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id WHERE a.status='pending' AND j.status='open' GROUP BY a.job_id"))pendingByJob.set(r.job_id,Number(r.n)||0);}catch{}
  for(const cleaner of of('cleaner')){
   await accept(cleaner,'cleaner');
   let s=await state(cleaner,'cleaner');
@@ -248,7 +258,11 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   const held=(s.applications||[]).filter(a=>a.user_id===cleaner.id&&a.status==='pending').map(a=>(s.jobs||[]).find(o=>o.id===a.job_id&&o.status==='open')).filter(Boolean).map(o=>({id:o.id,start:Number(o.start),end:Number(o.end)}));
   // Q-706: свои назначенные первыми, затем открытые по сроку (раньше кончаются — раньше), и не больше 8 новых
   // откликов за ход. Раньше брались первые 8 любых уборок, и переопубликованные просроченные оставались без откликов.
-  const live=(s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).sort((a,b)=>(b.assigned_to===cleaner.id)-(a.assigned_to===cleaner.id)||Number(a.end)-Number(b.end));
+  // Q-754: среди открытых сначала те, у кого меньше всего ждущих откликов: исполнители расходятся по разным уборкам,
+  // а не откликаются все на одну, пока соседние стоят пустыми.
+  // Чужие отклики исполнитель в своём state не видит: число берётся из базы один раз за ход и растёт с каждым откликом хода.
+  const waiting=id=>pendingByJob.get(id)||0;
+  const live=(s.jobs||[]).filter(j=>['open','assigned','in_progress'].includes(j.status)).sort((a,b)=>(b.assigned_to===cleaner.id)-(a.assigned_to===cleaner.id)||(a.status==='open'?waiting(a.id):0)-(b.status==='open'?waiting(b.id):0)||Number(a.end)-Number(b.end));
   let applies=0;
   for(const j of live){
    // Откликом считается только живой (ждёт или принят) или закрытый навсегда: свой отказ, снятие, отказ владельца
@@ -260,7 +274,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    const holding=j.status==='open'&&!applied&&held.some(h=>h.id!==j.id&&h.start<Number(j.end)&&h.end>Number(j.start));
    if(busy&&!applied)note(cleaner.label,'откликнуться на уборку',true,'пропущено: занят своей уборкой');
    else if(holding)note(cleaner.label,'откликнуться на уборку',true,'пропущено: держит отклик на это время');
-   else if(j.status==='open'&&!applied&&applies<8){applies++;if(await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner'))held.push({id:j.id,start:Number(j.start),end:Number(j.end)});}
+   else if(j.status==='open'&&!applied&&applies<8){applies++;if(await step(cleaner,'откликнуться на уборку','/api/jobs/'+j.id,{action:'apply'},'cleaner')){held.push({id:j.id,start:Number(j.start),end:Number(j.end)});pendingByJob.set(j.id,waiting(j.id)+1);}}
    else if(mine&&j.status==='assigned')await clean(cleaner,j);
   }
  }
@@ -307,6 +321,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   const s=await state(cleaner,'cleaner');
   for(const j of (s.jobs||[]).filter(j=>j.assigned_to===cleaner.id&&j.status==='assigned'))await clean(cleaner,j);
  }
+ // Q-754: сколько открытых тестовых уборок осталось без единого ждущего отклика после хода.
+ try{report.jobsNoApplicants=Number((await db.query("SELECT COUNT(*) n FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND NOT EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.status='pending')"))[0]?.n)||0;}catch{report.jobsNoApplicants=null;}
  report.quick=quick;
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;

@@ -15,7 +15,7 @@ import {PhotoTap} from './PhotoGallery';
 import {processJourney} from '../../lib/process-journey';
 import {processStatus} from '../../lib/process-status';
 import {canRate} from '../../lib/review-window';
-import {recordSpan,hallLine} from '../../lib/record-span';
+import {recordSpan,hallLine,bookingWhen} from '../../lib/record-span';
 import type {ProcessThread} from '../../lib/process-threads';
 import type {MenuIcon} from './AccountRows';
 import {PopRow,PopSheet} from './PopSheet';
@@ -135,7 +135,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   const sum=money(kind==='job'?item.fee:item.amount),said=!!main&&status.label.toLowerCase().includes(main.title.toLowerCase().slice(0,8)),next=main?main.title.replace(/^Оплатил /,'Оплатить ').replace(/^Вернул /,'Вернуть '):'',label=item.title+', '+sum+', '+recordSpan(item.start,item.end)+', '+status.label+(item.demo_owner?t(', учебная'):'')+(main&&!said?t(', дальше: {next}',{next}):'');
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
    <View style={r.rowHead}><Text numberOfLines={2} style={[r.dealTitle,r.grow]}>{item.title}</Text><Text style={r.rowSum}>{sum}</Text></View>
-   <Text numberOfLines={1} style={r.rowWhen}>{recordSpan(item.start,item.end)}{kind==='booking'&&!!hallLine(item)&&<Text>{' · '+hallLine(item)}</Text>}{!!item.demo_owner&&<Text style={r.rowDemo}>{' · '+(kind==='job'?t('Учебное'):t('Учебная'))}</Text>}</Text>
+   <Text numberOfLines={1} style={r.rowWhen}>{kind==='booking'?bookingWhen(item):recordSpan(item.start,item.end)}{!!item.demo_owner&&<Text style={r.rowDemo}>{' · '+(kind==='job'?t('Учебное'):t('Учебная'))}</Text>}</Text>
    <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+next}</Text>}</Text>{!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={t('Маршрут')+': '+item.title} hitSlop={6} onPress={onRoute} style={({pressed})=>[r.rowRoute,pressed&&r.dim]}><Text style={r.rowRouteText}>{t('Маршрут')}</Text></Pressable>}<Text style={r.chevron}>⌄</Text></View>
   </Pressable>;
  }

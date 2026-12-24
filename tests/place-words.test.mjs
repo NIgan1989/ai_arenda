@@ -19,6 +19,6 @@ test('a hall page gives the price per guest and its two slots; housing keeps its
  const f=placeWords({price:15000,rooms:2,capacity:4,details:{type:'apartment',area:55,beds:4,bathrooms:1,floor:3,floors:5,checkinMethod:'lockbox',pets:true},policy:{hourly_price:2500,min_hours:2,nightly_price:0,checkin_minutes:840,checkout_minutes:720,deposit:10000}});
  assert.equal(f.kind,'Апартаменты · 2 комн. · 55 м²\nДо 4 гостей · 4 спальных места');
  assert.deepEqual(f.terms,['Заезд: 14:00 · выезд: 12:00','Сейф для ключей','Этаж 3 из 5 · санузлы: 1']);
- assert.deepEqual([f.rulesTitle,f.priceNote,f.choose],['Правила проживания','За начатые сутки · 24 часа','Проверить даты']);
+ assert.deepEqual([f.rulesTitle,f.priceNote,f.choose],['Правила проживания','За 1 сутки · 24 часа','Проверить даты']);
  assert.match(f.allowed,/питомцы: разрешены/);
 });
