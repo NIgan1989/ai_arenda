@@ -53,7 +53,7 @@ export async function importCalendar(db:D1Database,source:Row,text:string){
 }
 // Hosts that publish availability links. Subdomains count (admin.booking.com, www.airbnb.ru),
 // so the link an owner copies from the platform works as is.
-const calendarHosts=['airbnb.com','airbnb.ru','airbnb.kz','booking.com','calendar.google.com','outlook.office365.com','outlook.live.com','vrbo.com','sutochno.ru','avito.ru','ostrovok.ru','yandex.ru','icloud.com'];
+const calendarHosts=['airbnb.com','airbnb.ru','airbnb.kz','booking.com','calendar.google.com','outlook.office365.com','outlook.live.com','vrbo.com','sutochno.ru','sutochno.kz','avito.ru','ostrovok.ru','yandex.ru','icloud.com'];
 const allowedHost=(host:string,list:string[])=>list.some(h=>host===h||host.endsWith('.'+h));
 function allowedCalendarUrl(value:string,config:OperationConfig){const url=httpsEndpoint(value);const allowed=config.CALENDAR_ALLOWED_HOSTS?config.CALENDAR_ALLOWED_HOSTS.split(',').map(v=>v.trim().toLowerCase()).filter(Boolean):calendarHosts;if(!allowedHost(url.hostname.toLowerCase(),allowed))throw new DomainError('Ссылки с этого сайта пока не принимаются. Подойдут Airbnb, Booking, Суточно, Авито, Google и Outlook.');return url;}
 export function calendarProvider(value:string){const host=(()=>{try{return new URL(value).hostname.toLowerCase();}catch{return '';}})();

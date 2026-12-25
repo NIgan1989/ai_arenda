@@ -29,6 +29,7 @@ test('D-054: «Работа» knows since when the oldest thing of each list wai
 test('D-051: Суточно.kz is named as a platform of its own',()=>{
  assert.equal(calendarProvider('https://sutochno.kz/calendar/ical/1.ics').label,'Суточно');
  assert.equal(calendarProvider('https://www.airbnb.com/calendar/ical/1.ics').label,'Airbnb');
+ assert.match(src('lib/external-calendar.ts'),/calendarHosts=\[[^\]]*'sutochno\.kz'/,'the advertised Суточно.kz links pass the host check (Codex, PR #411)');
  const cal=src('mobile/src/FlatCalendars.tsx');
  assert.match(cal,/name:'Airbnb'[\s\S]*name:'Booking.com'[\s\S]*name:'Суточно.kz'/,'the three platforms as rows');
  assert.match(cal,/t\('Другая площадка'\)/);assert.match(cal,/t\('ОТДАТЬ НАШИ БРОНИ ПЛОЩАДКАМ'\)/);
