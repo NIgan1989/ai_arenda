@@ -95,3 +95,18 @@ test('D-056…D-058: demand is a layer, Kaspi in full words, the offer leads the
  assert.match(map,/const lead=proposal&&offer&&!doing\?'offer'/);assert.match(map,/tr\('Следующая уборка'\)/);
  assert.match(src('mobile/src/MainParts.tsx'),/stack \?/);
 });
+
+test('Q-782 (Codex): the job card offers «Откликнуться» to the regular cleaner after giving the job up',async()=>{
+ const {canReapply}=await load('application-status'),{cleanerStep}=await load('job-steps');
+ assert.equal(canReapply('released',0,1),true);
+ assert.equal(canReapply('released',0,0),false);
+ assert.equal(canReapply('removed',0,1),false);
+ assert.equal(cleanerStep({status:'open',regular:1},{status:'released'},'u')?.id,'apply');
+ assert.equal(cleanerStep({status:'open'},{status:'released'},'u'),null);
+ assert.match(readFileSync('mobile/App.tsx','utf8'),/canReapply\(application\.status,application\.owner_rejected,j\.regular\)/);
+});
+
+test('Q-789 (Codex): a move clears the previous report before it runs',()=>{
+ const src=readFileSync('scripts/synthetic/shift.mjs','utf8');
+ assert.ok(src.indexOf("rmSync('outputs/synthetic/'+f")<src.indexOf('spawnSync(process.execPath'));
+});

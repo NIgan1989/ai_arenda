@@ -11,7 +11,7 @@ export type JobStep = { id: JobStepId; label: string };
 // With the clock given, «Начать уборку» is not offered earlier than an hour before the start: the server refuses it (Q-642).
 export function cleanerStep(job: Row | null | undefined, application: Row | undefined, userId: string, clock?: number): JobStep | null {
   if (!job) return null;
-  if (job.status === 'open') return !application || canReapply(application.status, application.owner_rejected) ? { id: 'apply', label: t('Откликнуться') } : null;
+  if (job.status === 'open') return !application || canReapply(application.status, application.owner_rejected, job.regular) ? { id: 'apply', label: t('Откликнуться') } : null;
   if (job.assigned_to !== userId) return null;
   if (job.status === 'assigned') return job.checkout_confirmed && !tooEarly(job, clock) ? { id: 'start', label: t('Начать уборку') } : null;
   return job.status === 'in_progress' ? { id: 'report', label: t('Сдать отчёт') } : null;

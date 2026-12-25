@@ -10,5 +10,6 @@ export const CLOSED_APPLICATIONS=['rejected','withdrawn','released','removed'] a
 export const leftForGood=(status:unknown,ownerRejected?:unknown)=>status==='released'||status==='removed'||status==='rejected'&&!!Number(ownerRejected);
 export const isLiveApplication=(status:unknown)=>!CLOSED_APPLICATIONS.includes(String(status) as typeof CLOSED_APPLICATIONS[number]);
 // A response the cleaner may send again: after their own withdrawal or a reset by a new time, never after the owner's
-// «Отклонить» or giving the job up.
-export const canReapply=(status:unknown,ownerRejected?:unknown)=>status==='withdrawn'||status==='rejected'&&!Number(ownerRejected);
+// «Отклонить» or giving the job up. The regular cleaner of the object may take back a job they gave up (Q-782): the
+// server lets them, so every card offers «Откликнуться» to them too.
+export const canReapply=(status:unknown,ownerRejected?:unknown,regular?:unknown)=>status==='withdrawn'||status==='rejected'&&!Number(ownerRejected)||status==='released'&&!!Number(regular);

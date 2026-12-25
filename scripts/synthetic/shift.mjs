@@ -3,7 +3,7 @@
 // Смена длится до ~5,5 ч (предел задания GitHub 6 ч), потом workflow запускает следующую смену сам.
 // Каждый ход — отдельный процесс run.mjs; его отчёт копируется в outputs/synthetic/<время>-<вид>/.
 import {spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,writeFileSync,appendFileSync,rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 export const BIG=[9*60+10,14*60+10,19*60+10],FIRST=8*60+40,LAST=23*60+40,STEP=20;
@@ -33,6 +33,8 @@ async function shift({limitMs=330*60*1000,now=()=>Date.now(),run}={}){
 }
 
 function runMove(kind,at){
+ // A failed run writes no report: the previous move's must not be archived under this one.
+ for(const f of ['report.json','report.md'])rmSync('outputs/synthetic/'+f,{force:true});
  const r=spawnSync(process.execPath,[fileURLToPath(new URL('./run.mjs',import.meta.url))],{stdio:'inherit',env:{...process.env,SYNTHETIC_QUICK:kind==='quick'?'1':''}});
  const stamp=new Date(at+5*3600*1000).toISOString().slice(11,16).replace(':',''),dir='outputs/synthetic/'+stamp+'-'+kind;
  mkdirSync(dir,{recursive:true});
