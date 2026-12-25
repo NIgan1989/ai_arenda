@@ -9,7 +9,7 @@ import {AdminClasses} from '../AdminClasses';
 import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Line,Big,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,type Row} from './kit';
 import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
 import {Revenue,Accounting,Finance,FinanceSettings,Costs} from './AdminMoney';
@@ -176,17 +176,40 @@ function PeopleGroup({go}:{go:Go}){
  <Group space><AdminClasses/></Group>
  <Group space><BypassWatch/></Group></View>;
 }
+// D-060 (2026-12-25): the period as chips, the result in black with why it is below zero, one frame «начислено / пришло в
+// банк / расходы / ждут списания», the sections as plain rows without repeated sums. Red only for what is overdue or wrong.
+type MoneyPeriod=''|'prev'|'year';
 function MoneyGroup({go}:{go:Go}){
- const o=useAdmin('overview'),w=useAdmin('waiting');const m=o.data?.money,charges=Number(w.data?.waiting?.charges)||0;
+ const [period,setPeriod]=useState<MoneyPeriod>('');
+ const o=useAdmin('money'+(period?'?period='+period:'')),w=useAdmin('waiting');const m=o.data?.money,charges=Number(w.data?.waiting?.charges)||0;
+ const now=m?.period===''?m.month:'',name=(k:string)=>{const v=monthLabel(k);return v?v[0].toLocaleUpperCase('ru')+v.slice(1):'';};
+ const thisMonth=name(m&&!period?m.month:String(new Date().toISOString().slice(0,7))),prevMonth=name(shiftKey(m&&!period?m.month:new Date().toISOString().slice(0,7),-1));
+ const waitCharge=Number(m?.pending)||0;
+ const why=!m?'':m.net<0?(m.revenue>0?t('Расходы старта больше дохода.'):t('Расходы есть, дохода пока нет.'))+(waitCharge>0?' '+t('Комиссия пока по прогнозу: в банк не пришло.'):''):m.revenue>0?t('Доход больше расходов.'):t('Движения пока нет.');
+ const head=period==='year'?t('Итог года'):t('Итог {v}',{v:monthOf(m?.month||now)});
  return <View>
-  {m?<Big label={t('Чистая прибыль · {v}',{v:monthLabel(m.month)})} value={money(m.net)} red={m.net<0} note={t('Комиссия по прогнозу {a} · в банке {b}',{a:money(m.forecastRevenue),b:money(m.cash)})}/>:<Loading error={o.error}/>}
-  <Group>
-   <Line icon="wallet" title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} value={m?money(m.forecastRevenue):undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
-   <Line icon="file" title={t('Бухгалтерия')} note={m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} value={m?money(m.taxesDue):undefined} dot={m?.overdue?'red':undefined} count={m?.overdue?1:0} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>
-   <Line icon="chart" title={t('Финансист')} note={t('ОПИУ, ДДС, баланс')} value={m?money(m.net):undefined} onPress={()=>go({id:'finance',title:'Финансист'})}/>
+  <Tabs value={period} onChange={setPeriod} items={[['',thisMonth],['prev',prevMonth],['year',t('Год')]]}/>
+  {m?<>
+   <View accessible accessibilityLabel={head+': '+money(m.net)+'. '+why} style={mg.top}><Text style={a.note}>{head}</Text><Text style={mg.total}>{money(m.net)}</Text><Text style={a.note}>{why}</Text></View>
+   <View style={mg.frame}>{([[t('Комиссия начислена'),m.revenue,false],[t('Пришло в банк'),Number(m.received)||0,false],[t('Расходы'),m.expenses,false],[t('Ждут списания с карт'),waitCharge,true]] as [string,number,boolean][]).map(([k,v,soft],i)=><View key={k} accessible accessibilityLabel={k+': '+money(v)} style={[mg.cell,i>0&&mg.cellLine]}><Text style={[a.title,soft&&{color:C.muted,fontWeight:'400'}]}>{k}</Text><Text style={[a.title,soft?{color:C.muted,fontWeight:'400'}:{fontWeight:'600'}]}>{money(v)}</Text></View>)}</View>
+  </>:<Loading error={o.error}/>}
+  <Group title={t('Разделы')}>
+   <Line title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} dot={charges?'red':undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
+   <Line title={t('Бухгалтерия')} note={m?.overdue?t('Просрочено {v}',{v:money(m.overdue)}):m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} dot={m?.overdue?'red':undefined} count={m?.overdue?1:0} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>
+   <Line title={t('Финансист')} note={t('ОПИУ, ДДС, баланс')} onPress={()=>go({id:'finance',title:'Финансист'})}/>
   </Group>
  </View>;
 }
+// «декабря»: the month in the genitive, as Russian dates write it.
+const monthOf=(k:string)=>{const [y,mm]=String(k||'').split('-').map(Number);return y&&mm?new Date(Date.UTC(y,mm-1,15)).toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).replace(/^\d+\s*/,''):'';};
+const shiftKey=(k:string,by:number)=>{const [y,mm]=k.split('-').map(Number);return new Date(Date.UTC(y,mm-1+by,1)).toISOString().slice(0,7);};
+const mg=StyleSheet.create({
+ top:{gap:4,marginTop:8,marginBottom:12},
+ total:{fontSize:34,lineHeight:40,fontWeight:'700',color:C.ink},
+ frame:{borderWidth:1,borderColor:C.line,borderRadius:T.radius.md,paddingHorizontal:16,backgroundColor:C.surface},
+ cell:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},
+ cellLine:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line}
+});
 export const monthLabel=(m:string)=>{const [y,mm]=String(m||'').split('-').map(Number);return y&&mm?new Date(Date.UTC(y,mm-1,15)).toLocaleDateString('ru-RU',{month:'long',timeZone:'UTC'}):'';};
 function SettingsGroup({go}:{go:Go}){
  return <View><Group>

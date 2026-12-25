@@ -6,7 +6,7 @@ import { T } from './tokens';
 
 // The price of the guest's search as one slider «от — до» over the prices of the places found (design D-002,
 // Turo and Klook filters): the bars show how many places cost each step, the part between the thumbs is dark, and
-// the two fields under it take any number. An empty end means «any».
+// the two pills under it take any number. An empty end means «any».
 type Props = {
   min: number; // the cheapest and the dearest price found without a price (form-count.ts)
   max: number;
@@ -48,6 +48,7 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
   });
   const lowPan = useRef(thumb('low')).current, highPan = useRef(thumb('high')).current;
   const tallest = Math.max(1, ...bars);
+  // D-055: the two ends are pills «от 11 750 ₸» and «до 17 750 ₸» at the ends of the scale (Airbnb), typed in place.
   const field = (label: string, value: string, set: (v: string) => void, hint: number) => <View style={p.field}>
     <Text style={p.fieldLabel}>{label}</Text>
     <TextInput
@@ -55,17 +56,18 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
       style={p.fieldInput}
       keyboardType="number-pad"
       maxLength={9}
-      placeholder={money(hint) + ' ₸'}
-      placeholderTextColor={C.muted}
+      placeholder={money(hint)}
+      placeholderTextColor={C.ink}
       value={value ? money(Number(value)) : ''}
       onChangeText={text => set(text.replace(/[^\d]/g, ''))}
       editable={!disabled}
     />
+    <Text style={p.fieldLabel}>₸</Text>
   </View>;
   return <View style={p.box}>
     <View style={p.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{bars.map((n, i) => {
       const edge = min + (span * (i + 0.5)) / bars.length, inside = edge >= low && edge <= high;
-      return <View key={i} style={[p.bar, { height: 4 + (n / tallest) * 48 }, inside ? p.barIn : p.barOut]} />;
+      return <View key={i} style={[p.bar, { height: 3 + (n / tallest) * 53 }, inside && n > 0 ? p.barIn : p.barOut]} />;
     })}</View>
     <View style={p.track} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       <View style={p.rail} />
@@ -88,16 +90,16 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
 
 const p = StyleSheet.create({
   box: { gap: 4 },
-  bars: { height: 52, flexDirection: 'row', alignItems: 'flex-end', gap: 3, paddingHorizontal: THUMB / 2 },
-  bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  bars: { height: 56, flexDirection: 'row', alignItems: 'flex-end', gap: 2, paddingHorizontal: THUMB / 2 },
+  bar: { flex: 1, borderTopLeftRadius: 1, borderTopRightRadius: 1 },
   barIn: { backgroundColor: C.ink },
   barOut: { backgroundColor: C.line },
   track: { height: THUMB + 8, justifyContent: 'center' },
   rail: { position: 'absolute', left: THUMB / 2, right: THUMB / 2, height: 2, backgroundColor: C.line },
   railOn: { position: 'absolute', height: 3, backgroundColor: C.ink },
   thumb: { position: 'absolute', top: 4, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, shadowColor: C.ink, shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  fields: { flexDirection: 'row', gap: 12, marginTop: 8 },
-  field: { flex: 1, minHeight: 56, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.md, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: C.surface },
-  fieldLabel: { ...type.caption, color: C.muted },
-  fieldInput: { ...type.body, color: C.ink, fontWeight: '600', padding: 0 }
+  fields: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  field: { minHeight: T.control.compact, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.full, paddingHorizontal: 14, backgroundColor: C.surface },
+  fieldLabel: { ...type.label, color: C.ink },
+  fieldInput: { ...type.label, color: C.ink, minWidth: 56, padding: 0, textAlign: 'right' }
 });

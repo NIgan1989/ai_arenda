@@ -266,9 +266,14 @@ export class RentalService {
       if(staffOn){
         statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:own-staff:'||id,0,? FROM cleaning_jobs WHERE property_id=? AND status='assigned' AND assigned_to IS NOT NULL AND ${gate}`,id()+':','Владелец перевёл «'+p.title+'» на свой персонал. Назначенная уборка отменена, оплата за неё не удерживается.',now(),key,key,revision));
         statements.push(this.query(`UPDATE applications SET status='rejected' WHERE status='pending' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,key,key,revision));
+        // Q-781: an offer of a cancelled cleaning does not stay «offered» with a cleaner.
+        statements.push(this.query(`UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,now(),key,key,revision));
         statements.push(this.query(`UPDATE cleaning_jobs SET status='cancelled' WHERE property_id=? AND status IN ('open','assigned') AND ${gate}`,key,key,revision));
       }
     }
+    const dayMonthAlmaty=(at:number)=>new Date(at*1000).toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',day:'numeric',month:'short'});
+    // Q-781: the owner hears which cleanings left the search and are now the staff's own work.
+    const dropped=staffOn&&propertyId?await this.all("SELECT start FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned') ORDER BY start LIMIT 5",propertyId):[];
     const keys=Object.keys(policy);
     statements.push(this.query(`INSERT INTO property_policies(property_id,${keys.join(',')},version,revision,updated_at) SELECT ?,${keys.map(()=>'?').join(',')},?,?,? WHERE ${gate} ON CONFLICT(property_id) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')},version=excluded.version,revision=excluded.revision,updated_at=excluded.updated_at`,key,...Object.values(policy),policyVersion+1,id(),now(),key,revision));
     statements.push(this.query(`INSERT INTO audit_events SELECT ?,?,?,?,? WHERE ${gate}`,id(),this.userId,key,propertyId?'property.listing_updated':'property.listing_created',now(),key,revision));
@@ -295,7 +300,7 @@ export class RentalService {
     }
     // An approved flat that waited for its photos shows itself once they are there (lib/show-waiting.ts).
     if(propertyId)await showWaiting(this.db,key);
-    return {id:key,moved:shownBefore&&moved,message:(kept?'Адрес изменён. Гости действующих броней видят прежний адрес, пока новый не проверен и гость его не принял.':shownBefore&&moved?'Адрес изменён.':published?'Объявление опубликовано. Готовность и даты проверяются отдельно.':'Черновик сохранён. Гости его не видят.')+paused};
+    return {id:key,moved:shownBefore&&moved,message:(kept?'Адрес изменён. Гости действующих броней видят прежний адрес, пока новый не проверен и гость его не принял.':shownBefore&&moved?'Адрес изменён.':published?'Объявление опубликовано. Готовность и даты проверяются отдельно.':'Черновик сохранён. Гости его не видят.')+paused+(dropped.length?' '+(dropped.length===1?'Уборка '+dayMonthAlmaty(Number(dropped[0].start))+' снята с подбора: её делают ваши люди.':'Уборки ('+dropped.length+') сняты с подбора: их делают ваши люди.'):'')};
   }
   // Removing a flat: one with no history at all is deleted; otherwise it is archived (hidden from guests and
   // from the owner's lists) so bookings, cleanings and money records keep pointing at it.
@@ -375,12 +380,19 @@ export class RentalService {
     // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
     // Q-539: one participant by id (the owner opened from a place) gets the same full row as from «Люди».
     const only=String(body.id||'').slice(0,100);
-    const where=base+(only?' AND p.id=?':kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':''),now=Math.floor(Date.now()/1000),found=only?[...args,only]:args;
+    // D-059: «Ждут проверки» is the people with an ID or a place the administrator has not decided yet.
+    const waitingSql="((EXISTS(SELECT 1 FROM identity_docs i WHERE i.user_id=p.id AND i.checked_at IS NULL) AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=p.id AND c.checked_at IS NOT NULL)) OR EXISTS(SELECT 1 FROM participant_reviews r WHERE r.user_id=p.id AND r.status='pending'))";
+    const kindSql=kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':'';
+    const where=base+(only?' AND p.id=?':kindSql+(body.waiting?' AND '+waitingSql:'')),now=Math.floor(Date.now()/1000),found=only?[...args,only]:args;
     const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...found),
-      this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
-    const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...found,limit,page*limit);
+      this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week,SUM(${waitingSql}${kindSql}) waiting FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
+    const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count,
+      (SELECT MAX(checked_at) FROM identity_docs WHERE user_id=p.id) identity_checked,(SELECT MIN(created_at) FROM identity_docs WHERE user_id=p.id AND checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=p.id AND c.checked_at IS NOT NULL)) identity_waiting,
+      (SELECT MIN(created_at) FROM participant_reviews WHERE user_id=p.id AND status='pending') review_waiting,(SELECT pr.title FROM participant_reviews r JOIN properties pr ON pr.id=r.property_id WHERE r.user_id=p.id AND r.status='pending' ORDER BY r.created_at LIMIT 1) review_title,
+      (SELECT MAX(expires_at) FROM auth_mobile_sessions WHERE user_id=p.id)-${30*86400} signed_in
+      FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...found,limit,page*limit);
     await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,kind,page})).run();
-    const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0};
+    const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0,waiting:Number(split?.waiting)||0};
     return {users:users.map(p=>({...p,roles:JSON.parse(p.roles)})),total:total?.count||0,counts,page,limit};
   }
   async authorizeWorkspace(value:unknown,path:string,body:Row={}){

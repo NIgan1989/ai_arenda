@@ -80,7 +80,7 @@ test('«Оживление»: participants older than keepDays still log in whil
  sql.exec(`CREATE TABLE profiles(id TEXT,name TEXT,roles TEXT,synthetic INT,created_at INT);CREATE TABLE auth_accounts(id TEXT,phone TEXT);
   CREATE TABLE bookings(id TEXT,property_id TEXT,guest_id TEXT,status TEXT,start INT,end INT);CREATE TABLE properties(id TEXT,owner_id TEXT,published INT);
   CREATE TABLE cleaning_jobs(id TEXT,owner_id TEXT,assigned_to TEXT,status TEXT,start INT,end INT);CREATE TABLE payout_details(user_id TEXT,phone TEXT);
-  CREATE TABLE autopilot_plans(user_id TEXT,role TEXT,status TEXT);`);
+  CREATE TABLE autopilot_plans(user_id TEXT,role TEXT,status TEXT);CREATE TABLE applications(id TEXT,job_id TEXT,user_id TEXT,status TEXT);`);
  const owners=[1,2,3].map(n=>({id:'o'+n,phone:phoneOf(day,'owner',n)}));
  for(const o of owners){sql.prepare('INSERT INTO profiles VALUES(?,?,?,1,?)').run(o.id,'Владелец',"[\"owner\"]",old);sql.prepare('INSERT INTO auth_accounts VALUES(?,?)').run(o.id,o.phone);sql.prepare("INSERT INTO payout_details VALUES(?, '+77990000000')").run(o.id);sql.prepare("INSERT INTO autopilot_plans VALUES(?,'owner','active')").run(o.id);}
  for(let n=0;n<3;n++)sql.prepare('INSERT INTO properties VALUES(?,?,1)').run('p'+n,'o1');
@@ -127,5 +127,42 @@ test('«Оживление»: a cleaner answers the cleanings that end first, no
   assert.ok(applied.includes('/api/jobs/urgent'),'the urgent cleaning is answered');
   assert.equal(new Set(applied).size,8,'no more than 8 new answers a turn');
   assert.ok(f.calls.some(c=>c.path==='/api/jobs/mine'&&c.body?.action==='start'),'the assigned cleaning starts');
+ }finally{globalThis.fetch=was;}
+});
+
+test('«Оживление»: an owner whose open cleaning has answers comes into the quick turn and picks the next one when the first is refused (Q-773)',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const was=globalThis.fetch,at=Date.now()/1000,day=dayIndex(at)-14,old=at-14*86400;
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(`CREATE TABLE profiles(id TEXT,name TEXT,roles TEXT,synthetic INT,created_at INT);CREATE TABLE auth_accounts(id TEXT,phone TEXT);
+  CREATE TABLE bookings(id TEXT,property_id TEXT,guest_id TEXT,status TEXT,start INT,end INT);CREATE TABLE properties(id TEXT,owner_id TEXT,published INT);
+  CREATE TABLE cleaning_jobs(id TEXT,owner_id TEXT,assigned_to TEXT,status TEXT,start INT,end INT);CREATE TABLE payout_details(user_id TEXT,phone TEXT);
+  CREATE TABLE autopilot_plans(user_id TEXT,role TEXT,status TEXT);CREATE TABLE applications(id TEXT,job_id TEXT,user_id TEXT,status TEXT);`);
+ const owner={id:'o1',phone:phoneOf(day,'owner',1)};
+ sql.prepare('INSERT INTO profiles VALUES(?,?,?,1,?)').run(owner.id,'Владелец','["owner"]',old);sql.prepare('INSERT INTO auth_accounts VALUES(?,?)').run(owner.id,owner.phone);
+ sql.prepare("INSERT INTO payout_details VALUES(?, '+77990000000')").run(owner.id);sql.prepare("INSERT INTO autopilot_plans VALUES(?,'owner','active')").run(owner.id);
+ for(let n=0;n<3;n++)sql.prepare('INSERT INTO properties VALUES(?,?,1)').run('p'+n,'o1');
+ // The cleaning is later today, not overdue: only its answers make the owner due.
+ sql.prepare("INSERT INTO cleaning_jobs VALUES('j1','o1',NULL,'open',?,?)").run(at+4*3600,at+6*3600);
+ sql.prepare("INSERT INTO applications VALUES('a1','j1','c1','pending'),('a2','j1','c2','pending')").run();
+ const db={async query(q,params=[]){
+  if(/FROM profiles p JOIN auth_accounts/.test(q)||/FROM payout_details|autopilot_plans/.test(q)&&!/SELECT synthetic/.test(q))return sql.prepare(q).all(...params);
+  if(/SELECT synthetic FROM profiles/.test(q))return [{synthetic:1}];
+  return [];
+ }};
+ const calls=[];
+ try{
+  globalThis.fetch=async(url,init={})=>{
+   const path=String(url).replace('http://svc',''),body=init.body?JSON.parse(init.body):undefined;calls.push({path,body});
+   const json=(v,status=200)=>({status,json:async()=>v});
+   if(path==='/api/mobile/auth/login')return json({token:'t',user:{id:owner.id}});
+   if(path==='/api/state')return json({ownProperties:[],bookings:[],jobs:[{id:'j1',owner_id:'o1',status:'open',start:at+4*3600,end:at+6*3600}],applications:[{id:'a1',job_id:'j1',status:'pending'},{id:'a2',job_id:'j1',status:'pending'}],profile:{avatar_id:'a'}});
+   if(path==='/api/jobs/j1'&&body?.applicationId==='a1')return json({error:'Пересекается с другой уборкой'},409);
+   return json({});
+  };
+  await runAlive({api:'http://svc',seed:'s',db,quick:true});
+  assert.deepEqual(calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone),[owner.phone],'the owner with answers is due');
+  const tried=calls.filter(c=>c.path==='/api/jobs/j1'&&c.body?.action==='assign').map(c=>c.body.applicationId);
+  assert.deepEqual(tried.slice(0,2),['a1','a2'],'the second answer after the first is refused');
  }finally{globalThis.fetch=was;}
 });

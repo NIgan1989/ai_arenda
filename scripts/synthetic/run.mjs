@@ -49,7 +49,7 @@ const report=await runAlive({api,seed,db,photo:photos[0],photos,avatars,plan,qui
 report.plan=plan;report.api=api;
 mkdirSync('outputs/synthetic',{recursive:true});
 writeFileSync('outputs/synthetic/report.json',JSON.stringify(report,null,1));
-const md=['## Оживление: ход '+report.startedAt,'',`Участников в ходе: ${report.accounts}, новых: ${report.registered.length}, ждут следующего хода: ${report.waiting||0}, шагов: ${report.steps.length}, отклонений: ${report.deviations.length}.`,'',`Уборок без откликов после хода: ${report.jobsNoApplicants??'—'}. Закрыто без уборки (владелец сам, исполнителя не было): ${report.closedWithoutCleaner.length}.`,'',
+const md=['## Оживление: ход '+report.startedAt,'',`Участников в ходе: ${report.accounts}, новых: ${report.registered.length}, ждут следующего хода: ${report.waiting||0}, шагов: ${report.steps.length}, отклонений: ${report.deviations.length}.`,'',`Уборок без откликов после хода: ${report.jobsNoApplicants??'—'}. С откликами, но без исполнителя: ${report.jobsAppliedUnassigned??'—'}. Закрыто без уборки (владелец сам, исполнителя не было): ${report.closedWithoutCleaner.length}.`,'',
  ...(report.deviations.length?['### Отклонения','',...report.deviations.map(d=>`- ${d.who}: ${d.what} — ${d.detail}`)]:['Отклонений нет.']),'','### Все шаги','',...report.steps.map(s=>`- ${s.ok?'✓':'✗'} ${s.who}: ${s.what}${s.detail?' — '+s.detail:''}`)].join('\n');
 writeFileSync('outputs/synthetic/report.md',md);
 if(env.GITHUB_STEP_SUMMARY)appendFileSync(env.GITHUB_STEP_SUMMARY,md+'\n');
