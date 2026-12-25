@@ -26,7 +26,7 @@ import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} 
 import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity,confirmSeenIdentity} from './identity-docs';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
 import {bypassWatch,warnBypass} from './bypass-watch';
-import {adminClassList,adminSetClass} from './stay-class-db';
+import {adminClassList,adminSetClass,adminUndoClass} from './stay-class-db';
 import {billingState,billingOwners,saveBillingSettings,recordBalanceEntry} from './platform-billing';
 import {plansAdminState,savePlanSettings} from './autopilot-plans';
 import {markCleanerPayout} from './regular-cleaner';
@@ -48,7 +48,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const matching=await service.one("SELECT COUNT(*) active,SUM(status='ready') ready FROM matching_requests WHERE status IN ('searching','ready','booking') AND expires_at>unixepoch()");
   return {properties:entries.map(({longitude,latitude,...p})=>({...p,mapKey:'property:'+p.id,location:longitude!==null&&latitude!==null?publicPoint({longitude,latitude,source:'owner'}):null})),matching:{active:matching?.active||0,ready:matching?.ready||0},center:mapCities[entries[0]?.city]||mapCities['Павлодар'],limit:60,...await adminLiveMap(service.db)};
  }
- if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0});
+ if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0,id:params.id});
  if(route==='reviews'){
   const state=await securityState(service,'guest',true);
   // The AI administrator's checks travel with each request; requests it asks about come first, those waiting on the participant last.
@@ -63,7 +63,14 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   // not find what he had turned down). `resubmitted`: the participant has sent the same thing again since.
   const decided=(await service.all("SELECT r.id,r.user_id,r.role,r.property_id,r.status,r.reviewed_at,r.reviewer_id,r.notes,u.name,u.synthetic,p.title,p.city,EXISTS(SELECT 1 FROM participant_reviews n WHERE n.user_id=r.user_id AND n.role=r.role AND COALESCE(n.property_id,'')=COALESCE(r.property_id,'') AND n.created_at>r.reviewed_at) resubmitted FROM participant_reviews r JOIN profiles u ON u.id=r.user_id LEFT JOIN properties p ON p.id=r.property_id WHERE r.status IN ('approved','rejected') AND r.reviewer_id IS NOT NULL AND r.reviewed_at>? ORDER BY r.reviewed_at DESC LIMIT 60",Math.floor(Date.now()/1000)-7*86400)).map(r=>({...r,by:r.reviewer_id===AI_REVIEWER?'ai':r.reviewer_id===service.userId?'you':'admin'}));
   const policy=await service.one("SELECT ai_review,ai_decides,require_owner_review,require_cleaner_review,version FROM pilot_policy WHERE id='global'");
-  await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,decided,policy};
+  // Q-622: the decisions on IDs of the week sit beside those on requests (the audit log keeps them: lib/identity-docs.ts,
+  // lib/ai-decides.ts); a turned-down ID waits for the participant until a new photo or a later decision comes (Codex PR #410).
+  const ids=(await service.all("SELECT a.id,a.actor_id,a.entity_id user_id,a.action,a.created_at,u.name,u.synthetic,(EXISTS(SELECT 1 FROM identity_docs d WHERE d.user_id=a.entity_id AND d.created_at>a.created_at) OR EXISTS(SELECT 1 FROM audit_events b WHERE b.entity_id=a.entity_id AND (b.created_at>a.created_at OR (b.created_at=a.created_at AND b.rowid>a.rowid)) AND (b.action IN ('identity.checked','identity.ai_confirmed') OR instr(b.action,'\"identity.rejected\"')>0))) resubmitted FROM audit_events a JOIN profiles u ON u.id=a.entity_id WHERE a.created_at>? AND (a.action IN ('identity.checked','identity.ai_confirmed') OR instr(a.action,'\"identity.rejected\"')>0) ORDER BY a.created_at DESC LIMIT 60",Math.floor(Date.now()/1000)-7*86400)).map(a=>{
+   let reason='';if(String(a.action).startsWith('{'))try{reason=String(JSON.parse(a.action).reason||'');}catch{}
+   return {id:'identity:'+a.id,identity:true,user_id:a.user_id,role:'identity',name:a.name,synthetic:a.synthetic,status:String(a.action).includes('rejected')?'rejected':'approved',reviewed_at:a.created_at,notes:reason,resubmitted:a.resubmitted,by:a.actor_id===AI_REVIEWER||a.action==='identity.ai_confirmed'?'ai':a.actor_id===service.userId?'you':'admin'};
+  });
+  const all=[...decided,...ids].sort((x:Row,y:Row)=>Number(y.reviewed_at)-Number(x.reviewed_at));
+  await service.audit(service.userId,'admin.reviews_viewed').run();return {...state,pendingReviews,aiDecided,decided:all,policy};
  }
  if(route==='reports'){
   // Message text stays behind an audited «Открыть»; the list carries only who reported, why, and what the AI concluded.
@@ -205,6 +212,7 @@ export async function writePlatformAdmin(service:RentalService,route:string,body
  if(route==='rights/ai')return lookRightDocs(service,body,config);
  if(route==='restrictions/decide')return restrictAccount(service,body,true);
  if(route==='classes/set')return adminSetClass(service,body);
+ if(route==='classes/undo')return adminUndoClass(service,body);
  if(route==='bypass/warn')return warnBypass(service,body,true);
  if(route==='properties/unlist')return unlistPlace(service,body,true);
  if(route==='reviews/decide'){

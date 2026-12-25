@@ -70,7 +70,10 @@ export function Users({go}:Nav){
  </View>;
 }
 
-export function User({user:u,go,back}:{user:Row}&Nav){
+export function User({user:given,go,back}:{user:Row}&Nav){
+ // Q-539: opened from a place, the row has only the id and the name: the full one is read the way «Люди» reads it.
+ const thin=given.created_at===undefined,full=useAdmin(thin?'users?'+new URLSearchParams({id:String(given.id)}).toString():null);
+ const u:Row={...given,...((full.data?.users as Row[]|undefined)?.[0]||{})};
  // The owner's places right here, each opens its card (audit 2026-12-02: «Жильё: 5» could not be opened).
  const places=useAdmin(u.property_count||(Array.isArray(u.roles)&&u.roles.includes('owner'))?'properties?'+new URLSearchParams({ownerId:String(u.id)}).toString():null);
  const r=useAdmin('restrictions'),[asking,setAsking]=useState<'block'|'lift'|null>(null),[ids,setIds]=useState<Row|null>(null),[round,setRound]=useState(0);
