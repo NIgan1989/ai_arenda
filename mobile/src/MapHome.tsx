@@ -82,7 +82,7 @@ import {AiJournal,type JournalEntry} from './AiJournal';
 import {CleanerTermsForm,DEFAULT_TERMS,termsLine,type Terms} from './CleanerTerms';
 import {termsFit} from '../../lib/cleaner-terms';
 import {FlatHub,FlatHubHead} from './FlatHub';
-import type {MenuIcon} from './AccountRows';
+import {menuIcons,type MenuIcon} from './AccountRows';
 import {FeedHead,FeedRow,UndoBar,useDeferred,type FeedItem} from './OwnerFeed';
 import {guestIssues,issueText} from '../../lib/guest-issues';
 import {payDue} from '../../lib/guest-trips';
@@ -998,6 +998,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // Q-723: once the cleaner answered (lib/service.ts issueWrite appends «Ответ второй стороны (исполнитель…»), the
  // complaint is the administrator's to decide: it is not «ваш шаг» any more and does not hide Kaspi or payment.
  const claimed=(()=>{for(const i of (data.administrator?.issues||[]) as Row[]){if(i.status!=='open'||i.entity_kind!=='job'||i.opened_role!=='owner'||i.opened_by===userId||answeredClaim(i))continue;const job=jobs.find(j=>j.id===i.entity_id&&j.assigned_to===userId&&j.owner_id!==userId);if(job)return {issue:i,job};}return null;})();
+ // D-052: Kaspi asked before the work (Q-042); off the line it is a row under «Выйти на линию».
+ const needKaspi=!data.payout?.phone&&(applications.some(a=>a.user_id===userId&&isLiveApplication(a.status))||jobs.some(j=>j.assigned_to===userId&&j.owner_id!==userId&&['assigned','in_progress','submitted','completed'].includes(j.status)&&!j.settled_at));
  const answeredJob=jobs.find(j=>j.status==='open'&&applications.some(x=>x.job_id===j.id&&x.user_id===userId&&isLiveApplication(x.status)&&x.status!=='held'));
  const nowCard=lead==='offer'?offerCard:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
@@ -1005,7 +1007,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   :claimed?<NowFrame dot="alert" kicker={tr('Сейчас · ваш шаг')} title={tr('Владелец сообщил об ущербе · {title}',{title:String(claimed.job.title||tr('уборка'))})} line={String(claimed.issue.description||'').split('\n')[0].slice(0,120)}><DarkButton title={tr('Ответить')} onPress={()=>onOpenProcess('job',claimed.job.id)}/></NowFrame>
   // Q-042: Kaspi is asked before the work, not after the acceptance: a cleaner who answered a job or was assigned
   // and has no Kaspi sees it as the step of «Сейчас», so the owner knows where to pay.
-  :!data.payout?.phone&&(applications.some(a=>a.user_id===userId&&isLiveApplication(a.status))||jobs.some(j=>j.assigned_to===userId&&j.owner_id!==userId&&['assigned','in_progress','submitted','completed'].includes(j.status)&&!j.settled_at))?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr('Укажите Kaspi')} line={tr('На этот номер владелец переведёт оплату за принятую уборку.')}><DarkButton title={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')}/></NowFrame>
+  :needKaspi?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr('Укажите Kaspi')} line={tr('На этот номер владелец переведёт оплату за принятую уборку.')}><DarkButton title={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')}/></NowFrame>
   // Q-127: an answered job or an accepted offer waits for the owner: «Сейчас» says so, not «Новых заданий нет».
   :answeredJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={tr('Вы откликнулись · {title}',{title:String(answeredJob.title||tr('уборка'))})} line={recordSpan(answeredJob.start,answeredJob.end)+' · '+money(answeredJob.fee)}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',answeredJob.id)}/></NowFrame>
   // Q-296: jobs that are on the map but outside the terms are not «no jobs»: say so and lead to the terms.
@@ -1040,7 +1042,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const away=!!plate?.on&&pausedUntil>clock;
  async function comeBack(){if(backBusy)return;setBackBusy(true);setError('');try{const r=await request('/api/operations/autopilot/back',{},undefined,undefined,'cleaner');if(r?.state)readTerms(r.state);else setPausedUntil(0);}catch(e){setError(message(e));}finally{setBackBusy(false);}}
  const plateLine=!plate?'':away?tr('До завтра предложения не придут. Включите, чтобы вернуться'):proposal?tr('Ответьте до {t}',{t:jobClock(Number(proposal.expires_at))}):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(ahead[0].start,clock)}):waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет')):tr('Задания не придут');
- useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} on={plate.on&&!away} busy={plate.busy||backBusy} can={plate.can} title={away?tr('Сегодня не работаю'):plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={v=>{if(away&&v)void comeBack();else plate.onSwitch(v);}}>{dropped}</CleanerPlate>);},
+ useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} quiet={!plate.on&&!away} on={plate.on&&!away} busy={plate.busy||backBusy} can={plate.can} title={away?tr('Сегодня не работаю'):plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={v=>{if(away&&v)void comeBack();else plate.onSwitch(v);}}>{dropped}</CleanerPlate>);},
   [inset,plate?.on,plate?.busy,plate?.can,plateLine,away,backBusy,!!proposal,drop,pickDay,weekSum,termsKey,termsBusy,termsError,pilotLive,fittingIds,working,error,routeIds,own.map(j=>j.id+j.status).join(),mine.map(j=>j.id+j.status).join(),next,week.sum,nav.trip?.id,data.profile?.profile_version]);
  useEffect(()=>()=>setTop?.(null),[]);
  if(nav.trip)return <View style={h.block}><HeadSlot onHeight={onHead}>{(()=>{const id=nav.trip!.id,j=jobs.find(x=>x.id===id);return <TripHead nav={nav} address={j?.address||j?.open_address} detail={j?[j.title,money(j.fee)].join(' · '):undefined} onOpen={()=>{nav.close();onOpenProcess('job',id);}} onChat={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id):undefined} onCall={j&&onChat&&j.assigned_to===userId?()=>onChat('job',id,true):undefined} onArrived={j&&j.status==='assigned'&&!j.arrived_at?async()=>{/* After guests the door is «at_door» (lib/service.ts); «arrived» is for a home order (cleaner audit 2026-12-04: the swipe always failed). */await act(id,j.booking_id?'at_door':'arrived');nav.close();onOpenProcess('job',id);}:undefined}/>;})()}</HeadSlot></View>;
@@ -1048,8 +1050,23 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const objectClash=objectJob?clash(objectJob):undefined;
  const objectOffer=objectJob&&proposal&&proposal.job_id===objectJob.id?proposal:undefined;
  const objectSheet=<JobObject job={objectJob} visible={!!objectJob} busy={!!working} offerUntil={objectOffer?Number(objectOffer.expires_at):undefined} offerTakes={!!Number(objectOffer?.regular)} applied={!!objectJob&&applied(objectJob.id)} metres={objectJob?kmOf(objectJob):''} error={error} clash={objectClash?(objectClash.status==='open'?tr('Это время пересекается с вашим откликом {time}. Чтобы откликнуться, сначала отзовите его.',{time:jobClock(objectClash.start)}):tr('Это время занято вашей уборкой {time}. Откликнуться нельзя.',{time:jobClock(objectClash.start)})):undefined} onApply={()=>{if(objectOffer){setObjectId('');void answer(objectOffer,'accept');}else if(objectJob)void apply(objectJob.id);}} onClose={()=>{setObjectId('');setError('');}} onMore={()=>{const id=objectId;setObjectId('');onOpenProcess('job',id);}}/>;
+  // D-026, D-052: off the line the sheet says so in large type with how many jobs are near and one dark «Выйти на линию»,
+  // the terms the offers come by under it, and the cleaner's own step (Kaspi) as a row below, also when the sheet is folded.
+  const offline=!!plate&&!plate.on&&!away,cheapest=fitting.length?Math.min(...fitting.map(j=>Number(j.fee)||0).filter(Boolean)):0,own0=ahead[0];
+  const showOff=offline&&!['offer','decision','doing','next'].includes(String(lead))&&!claimed;
+  const offCard=!plate?null:<View style={{gap:12}}>
+   <View style={h.offHead}><View style={h.offRing}><Image source={menuIcons.zap} style={h.offIcon} accessibilityIgnoresInvertColors/></View><View style={{flex:1,minWidth:0,gap:2}}>
+    <Text accessibilityRole="header" style={h.offTitle}>{tr('Вы не на линии')}</Text>
+    <Text style={h.note}>{tr('Предложения не приходят.')+' '+(fitting.length?[plural(fitting.length,'Рядом {n} задание','Рядом {n} задания','Рядом {n} заданий').replace('{n}',String(fitting.length)),cheapest?tr('от {v}',{v:money(cheapest)}):''].filter(Boolean).join(' · '):tr('Рядом заданий нет'))}</Text>
+   </View></View>
+   {!!own0&&<IconRow icon="clock" title={timeLabel(own0.start,clock)+' · '+own0.title} value={money(own0.fee)} onPress={()=>onOpenProcess('job',own0.id)}/>}
+   <DarkButton title={tr('Выйти на линию')} disabled={plate.busy||!plate.can} onPress={()=>plate.onSwitch(true)}/>
+   <Text style={[h.note,{textAlign:'center'}]}>{tr('Принимаю: {v}',{v:(terms&&termsLine(terms))||tr('весь город')})}</Text>
+   {needKaspi&&<View style={h.offStep}><View style={h.offRing}><Image source={menuIcons.alert} style={h.offIcon} accessibilityIgnoresInvertColors/></View><View style={{flex:1,minWidth:0}}><Text style={h.offStepTitle}>{tr('Укажите Kaspi')}</Text><Text numberOfLines={1} style={h.note}>{tr('Владелец переведёт оплату на этот номер')}</Text></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')} style={({pressed})=>[h.offStepButton,pressed&&{opacity:.6}]}><Text style={h.offStepButtonText}>{tr('Указать')}</Text></Pressable></View>}
+  </View>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{nowCard}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {fee}',{fee:money(proposal.fee)})} value={tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})} onPress={()=>{setError('');expand(1);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{showOff?offCard:nowCard}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {fee}',{fee:money(proposal.fee)})} value={tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})} onPress={()=>{setError('');expand(1);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
@@ -1066,18 +1083,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the
  // autopilot did by itself and the open jobs nearby. The deal of the folded sheet stays on top.
  if(plate){
-  // D-026: off the line the sheet says so in large type with how many jobs are near, the nearest own cleaning as a row,
-  // and one dark «Выйти на линию»; the small line of the plate alone did not explain why nothing comes.
-  const offline=!plate.on&&!away,cheapest=fitting.length?Math.min(...fitting.map(j=>Number(j.fee)||0).filter(Boolean)):0,own0=ahead[0];
-  const offCard=<View style={{gap:8}}>
-   <Text accessibilityRole="header" style={h.offTitle}>{tr('Вы не на линии')}</Text>
-   <Text style={h.note}>{fitting.length?[plural(fitting.length,'Рядом сейчас {n} задание','Рядом сейчас {n} задания','Рядом сейчас {n} заданий').replace('{n}',String(fitting.length)),cheapest?tr('от {v}',{v:money(cheapest)}):''].filter(Boolean).join(' · '):tr('Рядом сейчас заданий нет')}</Text>
-   {!!own0&&<IconRow icon="clock" title={timeLabel(own0.start,clock)+' · '+own0.title} value={money(own0.fee)} onPress={()=>onOpenProcess('job',own0.id)}/>}
-   <DarkButton title={tr('Выйти на линию')} disabled={plate.busy||!plate.can} onPress={()=>plate.onSwitch(true)}/>
-   <Text style={[h.note,{textAlign:'center'}]}>{tr('На линии предложения придут пушем, время на ответ видно в предложении')}</Text>
-  </View>;
   const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
-  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{offline?offCard:<>{nowCard}{lead!=='offer'&&offerCard}</>}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;
+  return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{showOff?offCard:<>{nowCard}{lead!=='offer'&&offerCard}</>}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;
  }
  return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}{objectSheet}</View>;
 }

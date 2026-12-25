@@ -19,7 +19,8 @@ export function GuestMode({flat,busy,onChange,toggle=false}:{flat:Row;busy:boole
  // D-024: a switch per object right on the autopilot screen (Venmo's rows); the row itself still opens the three choices.
  const feeFirst=current!=='auto'&&!Number(flat.own_staff)&&!(Number(flat.cleaning_fee)>=100);
  const flip=(on:boolean)=>{if(on&&feeFirst){setMode('auto');setFee('');setOpen(true);return;}onChange({propertyId:flat.id,mode:on?'auto':'manual'});};
- const lines:Record<Mode,string>=/* i18n */{off:'Быстрые запросы выключены',manual:'Сейчас отвечаете вы',auto:'ИИ отвечает гостям'};
+ // D-050: two words per object on the autopilot screen: who leads it, the owner or the AI.
+ const lines:Record<Mode,string>=/* i18n */{off:'Ведёте сами',manual:'Ведёте сами',auto:'ИИ ведёт'};
  return <>
   {toggle?<View style={m.row}>
    <Pressable accessibilityRole="button" accessibilityLabel={t('Кто отвечает гостям: {title}',{title:flat.title})+'. '+t(titles[current])} disabled={busy} onPress={()=>{setMode(current);setFee('');setOpen(true);}} style={({pressed})=>[m.copy,pressed&&{opacity:.6}]}>

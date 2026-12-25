@@ -2,14 +2,14 @@ import {plural,t} from '../../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,Switch} from 'react-native';
 import {request} from '../api';
-import {Group,Btn,a,RowIcon} from '../AccountRows';
+import {Group,Btn,a,RowIcon,type MenuIcon} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {BypassWatch} from '../BypassWatch';
 import {AdminClasses} from '../AdminClasses';
 import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Line,Big,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,type Row} from './kit';
+import {useAdmin,Said,Loading,Line,Big,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,type Row} from './kit';
 import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
 import {Revenue,Accounting,Finance,FinanceSettings,Costs} from './AdminMoney';
@@ -139,13 +139,32 @@ export function waitingNote(c:Row){
  if(!reviews&&!ids)return t('Жильё, документы, удостоверения, исполнители');
  return t('Ждут: {v}',{v:[reviews?counted(reviews,['заявка','заявки','заявок'],['request','requests'],'өтінім'):'',ids?counted(ids,['удостоверение','удостоверения','удостоверений'],['ID card','ID cards'],'куәлік'):''].filter(Boolean).join(', ')});
 }
+// D-054: «Работа» says what is inside before it is opened (Avec's folders, Rover's «Unread 1»): on top «Ждут вас: N ·
+// давнее 25 мин» («Всё решено» at zero); each section with its count in a dark circle and, in amber, how long the oldest
+// waits or by when an appeal must be answered; a zero is grey, that section need not be opened.
 function WorkGroup({go}:{go:Go}){
- const w=useAdmin('waiting');const c=w.data?.waiting||{};
- return <View><Group>
-  <Line icon="shield" title={t('Проверки')} note={waitingNote(c)} count={(Number(c.reviews)||0)+(Number(c.ids)||0)} onPress={()=>go({id:'reviews',title:'Проверки',param:c.ids&&!c.reviews?{tab:'ids'}:undefined})}/>
-  <Line icon="messages" title={t('Обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} count={c.issues} onPress={()=>go({id:'issues',title:'Обращения'})}/>
-  <Line icon="flag" title={t('Жалобы')} note={t('Явное ИИ скрывает сам, остальное решаете вы')} count={c.reports} onPress={()=>go({id:'reports',title:'Жалобы'})}/>
- </Group><Said error={w.error}/></View>;
+ const w=useAdmin('waiting');const c=w.data?.waiting||{},g=w.data?.ages||{},now=Date.now()/1000;
+ const reviews=Number(c.reviews)||0,ids=Number(c.ids)||0,issues=Number(c.issues)||0,reports=Number(c.reports)||0,all=reviews+ids+issues+reports;
+ const old=(at:number)=>at?t('давнее {v}',{v:span(Math.max(0,now-at))}):'';
+ const hm=(at:number)=>{const d=new Date((at+5*3600)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
+ // The earliest of the times given, 0 when nothing waits.
+ const first=(...at:unknown[])=>{const v=at.map(Number).filter(x=>x>0);return v.length?Math.min(...v):0;};
+ const oldest=first(reviews&&g.reviewsSince,ids&&g.idsSince,issues&&g.issuesSince,reports&&g.reportsSince);
+ const places=Math.min(reviews,Number(g.places)||0),people=reviews-places;
+ const inside=[places?t('Жильё {n}',{n:places}):'',people?t('исполнители {n}',{n:people}):'',ids?t('удостоверения {n}',{n:ids}):''].filter(Boolean).join(' · ');
+ const row=(icon:MenuIcon,title:string,note:string,count:number,age:string,onPress:()=>void)=><Pressable accessibilityRole="button" accessibilityLabel={[title,note,count?t('ждут: {n}',{n:count}):t('ничего не ждёт'),age].filter(Boolean).join('. ')} onPress={onPress} style={({pressed})=>[h.workRow,pressed&&{opacity:.6}]}>
+  <View style={h.workRing}><RowIcon icon={icon}/></View>
+  <View style={{flex:1,minWidth:0,gap:2}}><Text style={a.title}>{title}</Text><Text numberOfLines={1} style={a.note}>{note}</Text></View>
+  <View style={h.workSide}>{count?<View style={h.workCount}><Text style={h.workCountText}>{count}</Text></View>:<Text style={h.workZero}>0</Text>}{!!count&&!!age&&<Text style={h.workAge}>{age}</Text>}</View>
+  <Text style={a.chevron}>›</Text>
+ </Pressable>;
+ if(!w.data)return <Loading error={w.error}/>;
+ return <View>
+  <View accessible style={h.workTop}><View style={[h.workDot,!all&&{backgroundColor:C.lineStrong}]}/><Text style={[a.note,{color:all?C.ink:C.muted}]}>{all?<><Text style={{fontWeight:'700'}}>{t('Ждут вас: {n}',{n:all})}</Text>{oldest?' · '+old(oldest):''}</>:t('Всё решено')}</Text></View>
+  {row('shield',t('Проверки'),reviews+ids?inside:t('Жильё, документы, удостоверения, исполнители'),reviews+ids,old(first(reviews&&g.reviewsSince,ids&&g.idsSince)),()=>go({id:'reviews',title:'Проверки',param:ids&&!reviews?{tab:'ids'}:undefined}))}
+  {row('messages',t('Обращения'),issues?(Number(g.urgent)?t('Срочных {n}',{n:Number(g.urgent)}):t('Просрочены или ваши')):t('ИИ ведёт сам, вам срочное и просроченное'),issues,Number(g.issuesDeadline)>now?t('ответ до {t}',{t:hm(Number(g.issuesDeadline))}):old(Number(g.issuesSince)),()=>go({id:'issues',title:'Обращения'}))}
+  {row('flag',t('Жалобы'),t('Явное ИИ скрывает сам, остальное решаете вы'),reports,old(Number(g.reportsSince)),()=>go({id:'reports',title:'Жалобы'}))}
+  <Said error={w.error}/></View>;
 }
 function PeopleGroup({go}:{go:Go}){
  const o=useAdmin('overview');const c=o.data?.counts||{};
@@ -294,6 +313,12 @@ function Promos({go}:{go:Go}){
 }
 
 const h=StyleSheet.create({
+ // D-054: «Работа».
+ workTop:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:16,marginBottom:8,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},workDot:{width:8,height:8,borderRadius:4,backgroundColor:C.warning},
+ workRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.line},
+ workRing:{width:40,height:40,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
+ workSide:{alignItems:'flex-end',gap:4},workCount:{minWidth:24,height:24,paddingHorizontal:8,borderRadius:12,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},workCountText:{...type.caption,color:C.surface,fontWeight:'700'},
+ workZero:{...type.label,color:C.muted},workAge:{...type.caption,color:C.warning},
  cells:{flexDirection:'row',gap:8,marginTop:8,marginBottom:4,position:'relative'},
  cell:{flex:1,height:56,borderRadius:T.radius.md,borderWidth:1.5,borderColor:C.line,alignItems:'center',justifyContent:'center',backgroundColor:C.surface},cellOn:{borderColor:C.ink},
  cellText:{...type.title,color:C.ink,fontWeight:'600'},
