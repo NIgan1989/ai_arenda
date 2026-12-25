@@ -10,9 +10,12 @@ import {HOME_TYPE,HOME_MIN_FEE,homeKind,homeRooms,homeWindows,homeAdvice,homeOrd
 
 const TYPE="json_extract(d.details,'$.type')";
 // Частные адреса заказчика: по ним второй заказ делается в два нажатия.
+// Q-750: с пожеланиями последнего заказа этого адреса («Кот дома, не выпускайте»): второй заказ подставляет их.
 export async function homePlaces(service:RentalService):Promise<Row[]>{
- return rows(service.db,`SELECT p.id,p.title,p.city,p.district,p.address,p.rooms FROM properties p JOIN property_details d ON d.property_id=p.id WHERE p.owner_id=? AND p.archived_at IS NULL AND ${TYPE}=? ORDER BY p.created_at DESC LIMIT 10`,service.userId,HOME_TYPE);
+ const list=await rows(service.db,`SELECT p.id,p.title,p.city,p.district,p.address,p.rooms,(SELECT j.description FROM cleaning_jobs j WHERE j.property_id=p.id ORDER BY j.created_at DESC LIMIT 1) last_description FROM properties p JOIN property_details d ON d.property_id=p.id WHERE p.owner_id=? AND p.archived_at IS NULL AND ${TYPE}=? ORDER BY p.created_at DESC LIMIT 10`,service.userId,HOME_TYPE);
+ return list.map(({last_description,...p})=>({...p,wishes:lastWishes(last_description)}));
 }
+export const lastWishes=(description:unknown)=>{const text=String(description||''),at=text.lastIndexOf(' Пожелания: ');return at<0?'':text.slice(at+12).trim().slice(0,600);};
 // Рынок города для совета по цене: заказы на дом за 90 дней, которые исполнитель взял, с их условиями.
 export async function homeDeals(service:RentalService,city:string):Promise<HomeDeal[]>{
  const found=await rows(service.db,`SELECT j.fee,j.description FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id JOIN property_details d ON d.property_id=p.id WHERE ${TYPE}=? AND p.city=? AND j.assigned_to IS NOT NULL AND j.status!='cancelled' AND j.created_at>? ORDER BY j.created_at DESC LIMIT 60`,HOME_TYPE,city,epoch()-90*86400);
