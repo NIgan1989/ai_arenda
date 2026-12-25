@@ -16,7 +16,8 @@ const SHORT=['first','backup','proof'];
 // старой версии»): the pinned cleaner is one card with what they did here; without one, the people to pin are rows to
 // choose from and «Закрепить» is pinned at the bottom. «Снять закрепление» is rare, so it lives in «⋯» and asks first.
 // «3 уборки у вас · последняя 18 дек.» and any no-shows: picking by more than a name (D-032).
-function candidateLine(c:Row){
+function candidateLine(c:Row,byPhone=false){
+ if(byPhone&&!c.here)return t('Ещё не работал у вас');
  const last=Number(c.last)?dateText(Number(c.last)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short'}):'';
  return [c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
 }
@@ -25,7 +26,7 @@ export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;on
  async function load(){try{setState(await request('/api/operations/regular/state',{propertyId}));}catch(x:any){setError(x?.message||t('Не удалось загрузить.'));}}
  useEffect(()=>{load();},[propertyId]);
  async function run(path:string,body:Row){if(busy)return;setBusy(true);setError('');setNote('');try{const r=await request(path,{propertyId,...body});setNote(r?.message||'');setConfirm(false);await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
- const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],candidates:Row[]=[...(found?[found]:[]),...(state?.candidates||[]).filter((c:Row)=>c.id!==found?.id)];
+ const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],known:Row[]=state?.candidates||[],foundNew=found&&!known.some(c=>c.id===found.id)?found:null,candidates:Row[]=[...(foundNew?[foundNew]:[]),...known];
  // D-032: a cleaner the owner knows, found by the whole number; the server answers with a name only.
  async function find(){if(looking)return;setLooking(true);setError('');setNote('');try{const r=await request('/api/operations/regular/find',{propertyId,phone});if(r?.cleaner){setFound(r.cleaner);setPick(r.cleaner.id);}else setNote(r?.message||'');}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setLooking(false);}}
  // The best-ranked person is chosen until the owner taps another; the button names who will be pinned.
@@ -40,11 +41,13 @@ export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;on
   {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся за ним, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
   {state&&!r&&(candidates.length?<>
    {!!state.property?.title&&<Text numberOfLines={1} style={e.note}>{state.property.title}</Text>}
-   <Text style={f.group}>{t('РАБОТАЛИ С ВАМИ')}</Text>
-   <View accessibilityRole="radiogroup">{candidates.map((c,i)=>{const on=chosen?.id===c.id,line=candidateLine(c);return <Pressable key={c.id} accessibilityRole="radio" accessibilityLabel={[c.name,line].filter(Boolean).join('. ')} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(c.id)} style={({pressed})=>[e.row,i<candidates.length-1&&e.rowLineBottom,pressed&&e.pressed]}>
+   {/* Q-779: a cleaner found by the number who never worked here is not «Работали с вами»: their own group and line. */}
+   {([[t('НАЙДЕН ПО НОМЕРУ'),foundNew?[foundNew]:[],true],[t('РАБОТАЛИ С ВАМИ'),known,false]] as [string,Row[],boolean][]).filter(([,list])=>list.length>0).map(([head,list,byPhone])=><View key={head}>
+   <Text style={f.group}>{head}</Text>
+   <View accessibilityRole="radiogroup">{list.map((c,i)=>{const on=chosen?.id===c.id,line=candidateLine(c,byPhone);return <Pressable key={c.id} accessibilityRole="radio" accessibilityLabel={[c.name,line].filter(Boolean).join('. ')} accessibilityState={{checked:on,disabled:busy}} disabled={busy} onPress={()=>setPick(c.id)} style={({pressed})=>[e.row,i<list.length-1&&e.rowLineBottom,pressed&&e.pressed]}>
     {avatar(c.name)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{c.name}</Text>{!!line&&<Text numberOfLines={1} style={e.rowLine}>{line}</Text>}</View>
     <View style={[f.radio,on&&f.radioOn]}>{on&&<View style={f.radioDot}/>}</View>
-   </Pressable>;})}</View>
+   </Pressable>;})}</View></View>)}
   </>:<EditNote text={t('Пока закрепить некого. После первой уборки через сервис здесь появится тот, кто её сделал.')}/>)}
   {state&&!r&&!confirm&&<View>
    <Text style={f.group}>{t('НАЙТИ ПО НОМЕРУ')}</Text>

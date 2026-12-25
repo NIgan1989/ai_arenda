@@ -53,21 +53,21 @@ const cap = (text: string) => (text ? text[0].toLocaleUpperCase('ru') + text.sli
 
 // A strip of equal parts (Airbnb «Type of place»): the chosen part is dark. `multi`: several parts may be chosen.
 // `empty` (4th of an option): nothing is found with it, so it is not offered; a chosen one can still be taken off.
-function Segments({ name, options, on, onPress, multi = false, disabled }: { name: string; options: [string, string, string?, boolean?][]; on: (id: string) => boolean; onPress: (id: string) => void; multi?: boolean; disabled?: boolean }) {
-  return <View style={f.seg} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={name}>{options.map(([id, title, sub, empty], at) => {
+function Segments({ name, options, on, onPress, multi = false, disabled, soft = false }: { name: string; options: [string, string, string?, boolean?][]; on: (id: string) => boolean; onPress: (id: string) => void; multi?: boolean; disabled?: boolean; soft?: boolean }) {
+  return <View style={soft ? f.segSoft : f.seg} accessibilityRole={multi ? undefined : 'radiogroup'} accessibilityLabel={name}>{options.map(([id, title, sub, empty], at) => {
     const chosen = on(id), off = disabled || (!!empty && !chosen);
-    return <Pressable key={id} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={sub ? title + ', ' + sub : title} accessibilityState={{ checked: chosen, disabled: off }} disabled={off} onPress={() => onPress(id)} style={({ pressed }) => [f.segPart, at > 0 && f.segLine, chosen && f.segOn, !!empty && !chosen && f.segEmpty, pressed && h.dim]}>
-      <Text numberOfLines={1} style={[f.segText, chosen && f.segTextOn]}>{title}</Text>
+    return <Pressable key={id} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={sub ? title + ', ' + sub : title} accessibilityState={{ checked: chosen, disabled: off }} disabled={off} onPress={() => onPress(id)} style={({ pressed }) => soft ? [f.segSoftPart, chosen && f.segSoftOn, pressed && h.dim] : [f.segPart, at > 0 && f.segLine, chosen && f.segOn, !!empty && !chosen && f.segEmpty, pressed && h.dim]}>
+      <Text numberOfLines={1} style={soft ? [f.segText, chosen && f.segSoftTextOn] : [f.segText, chosen && f.segTextOn]}>{title}</Text>
       {!!sub && <Text numberOfLines={1} style={[f.segSub, chosen && f.segSubOn]}>{sub}</Text>}
     </Pressable>;
   })}</View>;
 }
 
 // A chip that is one of several choices: the chosen one keeps its white and gets a dark frame (Airbnb amenities).
-function Pick({ title, on, icon, onPress, disabled }: { title: string; on: boolean; icon?: number; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityLabel={title} accessibilityState={{ checked: on, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [f.pick, on && f.pickOn, pressed && h.dim]}>
+function Pick({ title, on, icon, onPress, disabled, empty = false }: { title: string; on: boolean; icon?: number; onPress: () => void; disabled?: boolean; empty?: boolean }) {
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={title} accessibilityState={{ checked: on, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [f.pick, on && f.pickOn, empty && !on && f.pickEmpty, pressed && h.dim]}>
     {icon !== undefined && <Image source={icon} style={f.pickIcon} accessibilityIgnoresInvertColors />}
-    <Text style={[f.pickText, on && f.pickTextOn]}>{title}</Text>
+    <Text style={[f.pickText, on && f.pickTextOn, empty && !on && f.pickTextEmpty]}>{title}</Text>
   </Pressable>;
 }
 
@@ -115,6 +115,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const shownKinds = allKindsShown || kindList.length <= SHORT_KINDS + 1 ? kindList : kindList.filter(([id], at) => at < SHORT_KINDS || draft.kinds.includes(id));
   const shownWishes = allWishesShown || wishList.length <= SHORT_WISHES + 1 ? wishList : wishList.filter(([id], at) => at < SHORT_WISHES || draft.features.includes(id));
   const more = (shown: boolean, set: (v: boolean) => void, total: number, title: string) => <Pressable accessibilityRole="button" disabled={busy} onPress={() => set(!shown)} style={({ pressed }) => [f.more, pressed && h.dim]}><Text style={f.moreText}>{shown ? t('Свернуть') : title + ' (' + total + ')'}</Text></Pressable>;
+  const classEmpty = (id: string) => !!count && !count.classes[id as keyof typeof count.classes];
   const classNote = (draft.classes || []).filter(isStayClass).map(id => STAY_CLASS_LIST.find(([k]) => k === id)?.[1] + ': ' + stayClassNotes[id].toLocaleLowerCase('ru')).join('\n');
 
   // The slider «от — до» needs the prices of the places found (D-002); until they come, or for a budget for the whole
@@ -207,10 +208,12 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
         <Pressable accessibilityRole="button" disabled={busy} onPress={onNearMe} style={({ pressed }) => [f.link, { alignSelf: 'flex-end' }, (pressed || busy) && h.dim]}><Text style={f.linkText}>{t('Рядом со мной')}</Text></Pressable>
       )}</>,
     kind: <><View style={f.picks}>{shownKinds.map(([id, title]) => <Pick key={id} title={title} on={draft.kinds.includes(id)} onPress={() => toggleKind(id)} disabled={busy} />)}</View>{kindList.length > SHORT_KINDS + 1 && more(allKindsShown, setAllKindsShown, kindList.length, t('Все типы'))}</>,
-    class: <><View style={f.picks} accessibilityLabel={t('Класс жилья')}>{STAY_CLASS_LIST.map(([id, title]) => <Pick key={id} title={count ? title + ' · ' + (count.classes[id] || 0) : title} on={!!draft.classes?.includes(id)} onPress={() => toggleClass(id)} disabled={busy || (!!count && !count.classes[id] && !draft.classes?.includes(id))} />)}</View><Text style={f.hint}>{classNote || t('Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.')}</Text></>,
+    // D-055: the classes with free places first and with their count; an empty class is grey, without «· 0», and says why.
+    class: <><View style={f.picks} accessibilityLabel={t('Класс жилья')}>{[...STAY_CLASS_LIST].sort(([a], [b]) => Number(classEmpty(a)) - Number(classEmpty(b))).map(([id, title]) => <Pick key={id} title={count && !classEmpty(id) ? title + ' · ' + count.classes[id] : title} empty={classEmpty(id)} on={!!draft.classes?.includes(id)} onPress={() => toggleClass(id)} disabled={busy || (classEmpty(id) && !draft.classes?.includes(id))} />)}</View><Text style={f.hint}>{classNote || (STAY_CLASS_LIST.some(([id]) => classEmpty(id)) ? t('Серые — сейчас нет свободных на ваши даты') : t('Выберите один или несколько. Класс жилья предлагает ИИ, владелец подтверждает.'))}</Text></>,
     rooms: null,
     wishes: <><View style={f.picks}>{shownWishes.map(([id, title]) => <Pick key={id} title={title} icon={wishIcons[id]} on={draft.features.includes(id)} onPress={() => toggleWish(id)} disabled={busy} />)}</View>{wishList.length > SHORT_WISHES + 1 && more(allWishesShown, setAllWishesShown, wishList.length, venue ? t('Показать все') : t('Все удобства и правила'))}</>,
-    priority: <Segments name={t('Что важнее')} options={[['balanced', t('Баланс')], ['cheaper', t('Дешевле')], ['closer', t('Ближе')]]} on={id => draft.priority === id} onPress={id => onChange({ ...draft, priority: id as GuestDraft['priority'] })} disabled={busy} />
+    // D-055: three buttons on a light track, the chosen one white (iOS segmented control).
+    priority: <Segments soft name={t('Что важнее')} options={[['cheaper', t('Цена')], ['balanced', t('Баланс')], ['closer', t('Рядом')]]} on={id => draft.priority === id} onPress={id => onChange({ ...draft, priority: id as GuestDraft['priority'] })} disabled={busy} />
   };
   const titles = Object.fromEntries(SECTION_TITLES(draft)) as Record<Section, string>;
   const typed = venue ? draft.kinds.length < allKinds(category).length : draft.kinds.length > 0;
@@ -253,15 +256,16 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   latest.current = { onChange, onSubmit, draft };
   const resetLink = <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !reset }} disabled={busy || !reset} onPress={() => latest.current.onChange(resetDraft(latest.current.draft))} style={({ pressed }) => [f.reset, (pressed || busy || !reset) && h.dim]}><Text style={f.resetText}>{t('Сбросить')}</Text></Pressable>;
   // D-035: «Сбросить» on top of the whole form, the bottom one dark «Показать N вариантов» across the sheet.
-  const bar = <View style={f.bar}>{!whole && resetLink}<Pressable accessibilityRole="button" accessibilityLabel={busy ? t('Ищем…') : found} accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => latest.current.onSubmit()} style={({ pressed }) => [f.show, (pressed || busy) && h.dim]}><Text style={f.showText}>{busy ? t('Ищем…') : found}</Text></Pressable></View>;
+  // D-055: «Сбросить» at the left of the pinned bar for the whole form too (DoorDash «Clear all»), not on top.
+  const bar = <View style={f.bar}>{resetLink}<Pressable accessibilityRole="button" accessibilityLabel={busy ? t('Ищем…') : found} accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => latest.current.onSubmit()} style={({ pressed }) => [f.show, (pressed || busy) && h.dim]}><Text style={f.showText}>{busy ? t('Ищем…') : found}</Text></Pressable></View>;
   // As Airbnb's «Show 305 places»: the button stays at the bottom of the sheet however far the form is scrolled.
-  useEffect(() => { onFoot?.(bar); }, [onFoot, found, reset, busy, whole]);
+  useEffect(() => { onFoot?.(bar); }, [onFoot, found, reset, busy]);
   useEffect(() => () => onFoot?.(null), [onFoot]);
   const foot = <><Text style={h.note}>{hall ? t('Цена зала считается на гостя. При отмене вся оплата возвращается.') : (hourly ? t('Депозит оплачивается отдельно.') : t('Выезд до 12:00. Депозит оплачивается отдельно.'))}</Text>
     {!onFoot && bar}</>;
   // One token was tapped: only its part of the form, with the way to the rest.
   if (!whole) return <>{sections(partsOf(only), false)}{foot}</>;
-  return <>{reset && <View style={f.resetTop}>{resetLink}</View>}{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind' && !(only === 'rest' && id === 'when')), true)}{foot}</>;
+  return <>{sections((Object.keys(PARTS) as Section[]).flatMap(partsOf).filter(id => id !== 'kind' && !(only === 'rest' && id === 'when')), true)}{foot}</>;
 }
 
 const f = StyleSheet.create({
@@ -278,6 +282,8 @@ const f = StyleSheet.create({
   picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pick: { minHeight: T.control.compact, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 15, borderRadius: T.radius.full, borderWidth: 1, borderColor: C.lineStrong, backgroundColor: C.surface },
   pickOn: { borderWidth: 2, borderColor: C.ink, paddingHorizontal: 14 },
+  pickEmpty: { borderColor: C.line },
+  pickTextEmpty: { color: C.lineStrong },
   pickIcon: { width: 18, height: 18, tintColor: C.inkSoft },
   pickText: { ...type.label, color: C.inkSoft },
   pickTextOn: { color: C.ink, fontWeight: '600' },
@@ -288,6 +294,10 @@ const f = StyleSheet.create({
   segLine: { borderLeftWidth: 1, borderLeftColor: C.line },
   segOn: { backgroundColor: C.ink },
   segEmpty: { opacity: 0.4 },
+  segSoft: { flexDirection: 'row', padding: 3, borderRadius: 14, backgroundColor: C.line, gap: 3 },
+  segSoftPart: { flex: 1, minHeight: T.control.compact, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderRadius: 11 },
+  segSoftOn: { backgroundColor: C.surface, shadowColor: C.ink, shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segSoftTextOn: { color: C.ink, fontWeight: '600' },
   segText: { ...type.label, color: C.inkSoft },
   segTextOn: { color: C.surface, fontWeight: '600' },
   segSub: { fontSize: 11, lineHeight: 14, color: C.muted },
@@ -295,7 +305,6 @@ const f = StyleSheet.create({
   roomsRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   roomsBlock: { gap: 12, paddingVertical: 16 },
   headOpen: { minHeight: 48, flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 4 },
-  resetTop: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -8 },
   show: { flex: 1, minHeight: T.control.primary, borderRadius: T.radius.full, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   showText: { ...type.body, color: C.surface, fontWeight: '600' },
   counter: { flexDirection: 'row', alignItems: 'center', gap: 12 },

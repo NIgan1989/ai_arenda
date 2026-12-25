@@ -31,7 +31,7 @@ import {billingState,billingOwners,saveBillingSettings,recordBalanceEntry} from 
 import {plansAdminState,savePlanSettings} from './autopilot-plans';
 import {markCleanerPayout} from './regular-cleaner';
 import {accountingExport,reconcileStatement} from './accounting-export';
-import {companyFinance,saveFinanceSettings,saveCost,toggleCost,deleteCost,addCashEntry,deleteCashEntry,addCostPayment,deleteCostPayment,accountingState,payTaxes,deleteTaxPayment} from './company-finance';
+import {companyFinance,shiftMonth,saveFinanceSettings,saveCost,toggleCost,deleteCost,addCashEntry,deleteCashEntry,addCostPayment,deleteCostPayment,accountingState,payTaxes,deleteTaxPayment} from './company-finance';
 import {digitsSql,phoneDigits} from './phone-search';
 type Config=OperationConfig&{PLATFORM_ADMIN_IDS?:string;PLATFORM_OWNER_IDS?:string;ADMINISTRATOR_RUNNER_SECRET?:string;OPENAI_API_KEY?:string;OPENAI_MODEL?:string};
 type Row=Record<string,any>;
@@ -48,7 +48,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const matching=await service.one("SELECT COUNT(*) active,SUM(status='ready') ready FROM matching_requests WHERE status IN ('searching','ready','booking') AND expires_at>unixepoch()");
   return {properties:entries.map(({longitude,latitude,...p})=>({...p,mapKey:'property:'+p.id,location:longitude!==null&&latitude!==null?publicPoint({longitude,latitude,source:'owner'}):null})),matching:{active:matching?.active||0,ready:matching?.ready||0},center:mapCities[entries[0]?.city]||mapCities['Павлодар'],limit:60,...await adminLiveMap(service.db)};
  }
- if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0,id:params.id});
+ if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0,id:params.id,waiting:params.waiting==='1'});
  if(route==='reviews'){
   const state=await securityState(service,'guest',true);
   // The AI administrator's checks travel with each request; requests it asks about come first, those waiting on the participant last.
@@ -137,6 +137,8 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   if(!m)throw new DomainError('Фотография недоступна.',404);return service.mediaBody(m,config.BUCKET);
  }
  if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),ages:await adminWaitingAges(service.db,service.userId),signals:await adminSignals(service.db,service.userId),testSignals:await adminSignals(service.db,service.userId,undefined,true)};
+ // D-060: «Деньги» by period (this month, the last one, the year so far): what was charged, what reached the bank, the costs.
+ if(route==='money')return {money:await moneySummary(service.db,String(params.period||''))};
  if(route==='overview'){
   const [users,properties,bookings,jobs,reviews,issues,reports]=await Promise.all([
    service.one('SELECT SUM(synthetic=0) count,SUM(synthetic=1) test FROM profiles'),service.one("SELECT COUNT(*) count,SUM(p.published=1) published,SUM(p.published=0 AND p.archived_at IS NULL) drafts,SUM(p.archived_at IS NOT NULL) deleted,SUM(p.published=1 AND NOT EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id)) unmapped,SUM(p.published=1 AND COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0)=0) without_photos FROM properties p WHERE p.demo_owner IS NULL"),service.one("SELECT COUNT(*) count FROM bookings WHERE status IN ('requested','confirmed')"),service.one("SELECT COUNT(*) count FROM cleaning_jobs WHERE status IN ('open','assigned','in_progress','submitted')"),service.one("SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0)"),service.one("SELECT COUNT(*) count FROM administrator_issues i WHERE i.status<>'resolved' AND (NOT EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id) OR EXISTS(SELECT 1 FROM operator_tickets t WHERE t.issue_id=i.id AND t.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=unixepoch() OR t.assigned_to IS NOT NULL)))"),service.one("SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count")
@@ -154,11 +156,16 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
 }
 // The overview's money card: this month in fact, cash, and what is owed to the budget.
 // It never blocks the overview: before the finance tables exist the card is simply absent.
-async function moneySummary(db:D1Database){
+// period (D-060): '' this month, 'prev' the month before, 'year' the year up to this month.
+async function moneySummary(db:D1Database,period=''){
  try{
-  const [fin,acc,forecast]=await Promise.all([companyFinance(db,{basis:'fact'}),accountingState(db),companyFinance(db,{basis:'forecast'})]);
-  const pl=fin.current?.pl||{};
-  return {month:fin.month,revenue:pl.revenue||0,forecastRevenue:forecast.current?.pl?.revenue||0,net:pl.net||0,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
+  const now=(await companyFinance(db,{basis:'fact'})).month,month=period==='prev'?shiftMonth(now,-1):now;
+  const [fin,acc,forecast]=await Promise.all([month===now?companyFinance(db,{basis:'fact'}):companyFinance(db,{basis:'fact',month}),accountingState(db),companyFinance(db,{basis:'forecast',...(month===now?{}:{month})})]);
+  // Before the start of the books the month falls back to this one: the period then has nothing in it.
+  const none=fin.month!==month;
+  const pl=none?{}:period==='year'?fin.ytd?.pl||{}:fin.current?.pl||{},fpl=none?{}:period==='year'?forecast.ytd?.pl||{}:forecast.current?.pl||{};
+  const revenue=Number(pl.revenue)||0,net=Number(pl.net)||0;
+  return {month,period:period==='prev'||period==='year'?period:'',revenue,forecastRevenue:Number(fpl.revenue)||0,net,expenses:net-revenue,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
  }catch{return null;}
 }
 // «Принять всё без замечаний» (thread «Разгрузить проверки администратора», 2026-12-11): one swipe for the list.

@@ -112,6 +112,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   (CASE WHEN substr(a.phone,9,1)='1' AND NOT EXISTS(SELECT 1 FROM autopilot_plans ap WHERE ap.user_id=p.id AND ap.role='owner' AND ap.status IN ('trial','active','grace')) THEN 1 ELSE 0 END) noplan,
   (SELECT COUNT(*) FROM bookings b WHERE b.status='confirmed' AND b.start-900<? AND (b.guest_id=p.id OR EXISTS(SELECT 1 FROM properties x WHERE x.id=b.property_id AND x.owner_id=p.id)))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id)
+  +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.assigned_to IS NULL AND j.owner_id=p.id AND EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.status='pending'))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('assigned','in_progress','submitted') AND j.start-900<? AND (j.assigned_to=p.id OR j.owner_id=p.id)) due,
   (CASE WHEN substr(a.phone,9,1)='2' AND EXISTS(SELECT 1 FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND j.start-900<?) THEN 1 ELSE 0 END) helps
   FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%') WHERE created_at>? OR live>0 OR due>0 OR helps>0 ORDER BY created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
@@ -231,9 +232,16 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
     if(await step(owner,'уборка закрыта владельцем','/api/jobs/'+j.id,{action:'close',confirmed:true},'owner'))report.closedWithoutCleaner.push(j.id);
     continue;
    }
-   if(j.status==='open'&&app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
+   if(j.status==='open'&&app)await assignAny(owner,j,s);
    if(j.status==='submitted')await step(owner,'принять уборку','/api/jobs/'+j.id,{action:'approve'},'owner');
   }
+ }
+ // Q-773: владелец выбирает исполнителя из ждущих откликов по очереди: первый отказ сервера (пересечение с другой его
+ // уборкой, отклик отозван) не оставляет уборку без исполнителя до конца окна.
+ async function assignAny(owner,j,s){
+  for(const app of (s.applications||[]).filter(a=>a.job_id===j.id&&a.status==='pending').slice(0,5))
+   if(await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner'))return true;
+  return false;
  }
  // Своя назначенная уборка в её окне (за 30 минут до начала и до конца): начать, фото «до» и «после», сдать.
  async function clean(cleaner,j){
@@ -319,8 +327,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   const s=await state(owner,'owner'),own=new Set((s.ownProperties||[]).map(p=>p.id));
   for(const b of (s.bookings||[]).filter(b=>own.has(b.property_id)&&b.status==='requested'))await step(owner,'принять заявку','/api/bookings/'+b.id,{action:'confirm'},'owner');
   for(const j of (s.jobs||[]).filter(j=>j.owner_id===owner.id&&j.status==='open')){
-   const app=(s.applications||[]).find(a=>a.job_id===j.id&&a.status==='pending');
-   if(app)await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner');
+   await assignAny(owner,j,s);
   }
  }
  // 7. Q-706: исполнитель, которого владелец выбрал в шаге 6 на переопубликованную уборку «сейчас», начинает её в этом
@@ -331,6 +338,8 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  }
  // Q-754: сколько открытых тестовых уборок осталось без единого ждущего отклика после хода.
  try{report.jobsNoApplicants=Number((await db.query("SELECT COUNT(*) n FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND NOT EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.status='pending')"))[0]?.n)||0;}catch{report.jobsNoApplicants=null;}
+ // Q-773: открытые тестовые уборки с откликами, но без исполнителя после хода (должно быть 0).
+ try{report.jobsAppliedUnassigned=Number((await db.query("SELECT COUNT(*) n FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.status='pending')"))[0]?.n)||0;}catch{report.jobsAppliedUnassigned=null;}
  report.quick=quick;
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;

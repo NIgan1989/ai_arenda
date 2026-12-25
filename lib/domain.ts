@@ -21,6 +21,8 @@ export function assistantReply(text: string, role: Role, hasProfile: boolean) {
   // A request to pay ahead, to another card or under a threat to drop the booking is the usual fraud: it is answered
   // before the general payment rule, which only explains how a payment is marked (queue Q-233).
   if (/предоплат|заранее|аванс|друг[а-яё]* (kaspi|каспи|номер|карт|сч[её]т)|сним[а-яё]* брон|отмен[а-яё]* брон.*(если|иначе)|иначе.*(сним|отмен)/.test(s)) return {text:'Не переводите. Платите только по реквизитам из карточки брони и при заселении. Пожалуйтесь на это сообщение (долгое нажатие в чате) или нажмите «Есть проблема» в брони — администратор сервиса проверит владельца.', action:'bookings'};
+  // Q-774: rudeness, threats, a deposit held over the guest's head: the way to the administrator, not a search for housing.
+  if (/груб|хамит|хамств|угрож|грозит|оскорб|депозит[а-яё]*.*не (?:верн|отда)|не (?:верн|отда)[а-яё]* депозит|не отда[её]т ключ/.test(s)) return {text:'Если вам грубят или угрожают, долго нажмите на сообщение в чате → «Пожаловаться» или откройте бронь → «Есть проблема»: администратор сервиса разберёт. Депозит возвращается по условиям брони, удержание владелец обязан объяснить.', action:role === 'cleaner' ? 'jobs' : 'bookings'};
   // A person asks for a human: the issue goes to the service's administrator through «Есть проблема» (queue Q-270).
   if (/жив[а-яё]* человек|оператор|поддержк|администратор[а-яё]* сервис|соедин/.test(s)) return {text:'Передам вопрос администратору сервиса: откройте бронь и нажмите «Есть проблема» или напишите в обращении. Ответ придёт в уведомления.', action:role === 'cleaner' ? 'jobs' : 'bookings'};
   if (/не отвеча|молчит|не бер[её]т трубк|не выходит на связь/.test(s)) return role === 'guest'
