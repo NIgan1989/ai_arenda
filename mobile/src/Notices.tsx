@@ -30,9 +30,12 @@ export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(
 // owner: it folds into one row «Сделал автопилот», opened in place (2026-12-02).
 // Only the owner's: a cleaner's «offer» is a job to answer, not something done (lib/dispatch.ts).
 export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return key.startsWith('owner:')&&(key.startsWith('owner:offer:')||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body));}
+// Q-708: the head of a folded deal is its main event (cancelled, declined, expired), not merely the newest line, so
+// «Владелец отменил бронь» is not hidden under «Взамен …» and «и ещё 2 по этой сделке».
+export function mainNotice(v:Row){return /отмен|отклон|истекл|не приехал|күшін жой|бас тарт|cancel|declin|expired/i.test(noticeText(v.body));}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
- const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
- for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);continue;}more.set(d,0);out.push(v);}
+ const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),at=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
+ for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);const i=at.get(d)!;if(mainNotice(v)&&!mainNotice(out[i]))out[i]={...v,created_at:out[i].created_at,read:out[i].read};continue;}more.set(d,0);at.set(d,out.length);out.push(v);}
  return {list:out,auto,more:(v:Row)=>more.get(dealOfNotice(v))||0};
 }
 export function NoticeList({list:raw,now,onOpen,waiting=[],fresh,role}:{role?:string;list:Row[];now:number;onOpen?:(notice:Row)=>(()=>void)|undefined;waiting?:NoticeWaiting[];fresh?:(notice:Row)=>boolean}){
