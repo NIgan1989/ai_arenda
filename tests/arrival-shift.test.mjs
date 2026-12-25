@@ -12,7 +12,7 @@ async function between(inMinutes){
  R.prepare('UPDATE cleaning_jobs SET start=?,end=? WHERE booking_id=?').run(t+inMinutes*60+7200,t+inMinutes*60+7200+5400,f.booking);
  R.prepare("INSERT INTO bookings(id,property_id,guest_id,start,end,occupied_until,guests,amount,status,expires_at,payment_status,request_key,created_at) VALUES ('prev',?,'other',?,?,?,1,4000,'completed',0,'owner_verified','prev',?)").run(f.property,t-3*3600,t-600,t+80*60,t-4*3600);
  R.prepare("UPDATE property_operations SET readiness='awaiting_cleaning',active_booking_id=NULL WHERE property_id=?").run(f.property);
- return f;
+ f.t=t;return f;
 }
 
 test('cleaned early: the rest of the cleaning time is free and the owner may let the next guest in early',async()=>{
@@ -42,7 +42,8 @@ test('early check-in needs a ready, paid home and the owner',async()=>{
 });
 
 test('running late: the guest is asked to come later, and the cleaning before them gets the time',async()=>{
- const f=await between(40),R=f.db.raw,t=now();try{
+ // The same clock as the fixture: a second ticking between the two made the job end overlap the arrival (booking_overlap on CI).
+ const f=await between(40),R=f.db.raw,t=f.t;try{
   // The cleaning after the previous guest was cut at this arrival: its end is the booking's start itself, not a second
   // clock reading (a second ticking between the two made it overlap the arrival by 1 s, CI of PR #381).
   const arrival=R.prepare('SELECT start FROM bookings WHERE id=?').get(f.booking).start;
