@@ -45,7 +45,7 @@ export function ServiceBilling({role}:{role:'owner'|'cleaner'}){
    <View style={a.row}><RowIcon icon="wallet"/><View style={a.wide}><Text style={a.title}>{state.card?state.card.mask:tr('Карта не привязана')}</Text><Text style={a.note}>{state.card?(state.card.test?tr('Тестовая: деньги не списываются'):tr('Списания раз в неделю')):tr('Привяжите один раз, дальше сервис списывает сам')}</Text></View></View>
   </Group>
   {!!error&&<Text accessibilityRole="alert" style={[s.error,{marginTop:12}]}>{error}</Text>}{!!message&&<Text accessibilityLiveRegion="polite" style={b.done}>{message}</Text>}
-  {!state.card&&<Text style={a.footnote}>{tr('Привязывая карту, вы соглашаетесь, что сервис раз в неделю, по понедельникам, списывает с неё начисленную плату за свои услуги. Сумму и список начислений видно здесь заранее. Отвязать карту можно в любой момент, когда долга нет.')}</Text>}
+  {!state.card&&<Text style={a.footnote}>{tr('Привязывая карту, вы соглашаетесь, что сервис раз в неделю, по понедельникам, списывает с неё начисленную плату за свои услуги. Сумму и список начислений видно здесь заранее. Карта отвязывается в любой момент, когда долга нет.')}</Text>}
   {!state.card&&<Btn title={state.test?tr('Привязать тестовую карту'):tr('Привязать карту')} disabled={busy} onPress={()=>void act('link')}/>}
   {!!state.card&&state.due>0&&!state.stopped&&!state.checking&&<Btn title={tr('Оплатить сейчас {v}',{v:money(state.due)})} disabled={busy} onPress={()=>void act('pay')}/>}
   <Group space>

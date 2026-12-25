@@ -86,6 +86,9 @@ test('«Оживление»: participants older than keepDays still log in whil
  for(let n=0;n<3;n++)sql.prepare('INSERT INTO properties VALUES(?,?,1)').run('p'+n,'o1');
  sql.prepare("INSERT INTO cleaning_jobs VALUES('j1','o2',NULL,'open',?,?)").run(at-9000,at-1800);
  sql.prepare("INSERT INTO properties VALUES('p9','o3',1)").run();
+ // Q-739: an old cleaner with nothing of their own helps with the open overdue cleaning in the quick turn.
+ const helper={id:'c1',phone:phoneOf(day,'cleaner',1)};
+ sql.prepare('INSERT INTO profiles VALUES(?,?,?,1,?)').run(helper.id,'Исполнитель',"[\"cleaner\"]",old);sql.prepare('INSERT INTO auth_accounts VALUES(?,?)').run(helper.id,helper.phone);
  sql.prepare("INSERT INTO bookings VALUES('b1','p9','g1','confirmed',?,?)").run(at+86400,at+90000);
  const db={async query(q,params=[]){
   if(/FROM profiles p JOIN auth_accounts/.test(q)||/FROM payout_details|autopilot_plans/.test(q)&&!/SELECT synthetic/.test(q))return sql.prepare(q).all(...params);
@@ -97,17 +100,17 @@ test('«Оживление»: participants older than keepDays still log in whil
   globalThis.fetch=async(url,init={})=>{
    const path=String(url).replace('http://svc',''),body=init.body?JSON.parse(init.body):undefined;calls.push({path,body});
    const json=v=>({status:200,json:async()=>v});
-   if(path==='/api/mobile/auth/login')return json({token:'t',user:{id:owners.find(o=>o.phone===body.phone).id}});
+   if(path==='/api/mobile/auth/login')return json({token:'t',user:{id:[...owners,helper].find(o=>o.phone===body.phone).id}});
    if(path==='/api/state')return json({ownProperties:[],bookings:[],jobs:[],profile:{avatar_id:'a'}});
    return json({});
   };
   await runAlive({api:'http://svc',seed:'s',db});
   const logins=calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone).sort();
-  assert.deepEqual(logins,[owners[1].phone,owners[2].phone].sort(),'the old owner without anything live stays out of the turn');
+  assert.deepEqual(logins,[owners[1].phone,owners[2].phone,helper.phone].sort(),'the old owner without anything live stays out of the turn');
   // The hourly quick turn (Q-436) takes only who has something due now: the overdue cleaning, not tomorrow's stay.
   calls.length=0;
   const report=await runAlive({api:'http://svc',seed:'s',db,quick:true});
-  assert.deepEqual(calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone),[owners[1].phone]);
+  assert.deepEqual(calls.filter(c=>c.path==='/api/mobile/auth/login').map(c=>c.body.phone),[owners[1].phone,helper.phone],'the due owner, then a cleaner for the cleaning he reposts (Q-739)');
   assert.ok(!calls.some(c=>c.path==='/api/listings'||c.path==='/api/bookings'),'no new objects or stays in a quick turn');
   assert.equal(report.quick,true);
  }finally{globalThis.fetch=was;}

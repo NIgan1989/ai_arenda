@@ -120,7 +120,9 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    {open==='photos'&&<>
     <PhotoGrid photos={draft.photos} onChange={photos=>set({photos})} onBusy={setUploading} disabled={busy} pickRef={photoPick} slots={roomKinds.includes(d.type)?SLOTS.rooms:SLOTS[kindCategory(d.type) as keyof typeof SLOTS]||SLOTS.stay}/>
     {/* D-015: how ready the listing is, what is missing, and the photos in one strip. */}
-  {(()=>{const miss=EDIT_STEPS.filter(s=>stepNeeds(base,s.key)||(s.key==='place'&&unmapped)),ok=EDIT_STEPS.length-miss.length,pct=Math.round(ok/EDIT_STEPS.length*100),few=base.photos.length>0&&base.photos.length<5?5-base.photos.length:0;
+  {(()=>{const miss=EDIT_STEPS.filter(s=>stepNeeds(base,s.key)||(s.key==='place'&&unmapped)),few=base.photos.length>0&&base.photos.length<5?5-base.photos.length:0,
+    // Q-746: too few photos is a step not done yet: «7 из 8, 88%», never «100%» beside «Не хватает: ещё 1 фото».
+    ok=EDIT_STEPS.length-miss.length-(few&&!miss.some(s=>s.key==='photos')?1:0),pct=Math.round(ok/EDIT_STEPS.length*100);
    const lack=[...(few?[t('ещё {n} фото',{n:few})]:[]),...miss.map(s=>stepTitle(base.details.type,s.key).toLowerCase())];
    return <View style={x.ready} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(lack.length?'. '+t('Не хватает: {list}',{list:lack.join(', ')}):'')}>
     <View style={x.readyHead}><Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text><Text style={x.readyCount}>{t('{n} из {m}',{n:ok,m:EDIT_STEPS.length})}</Text></View>
@@ -225,7 +227,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <EditNumber title={t('Сутки')} unit="₸" value={draft.price} onChange={n=>set({price:n})}/>
     <EditNumber title={t('Час')} unit="₸" line={t('0 — без почасовой')} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
     {r.hourlyPrice>0&&<EditCount title={t('Минимум часов')} value={r.minHours} min={1} max={24} onChange={n=>setR({minHours:n})}/>}
-    <EditNumber title={t('Ночь')} unit="₸" line={t('Тариф «На ночь»: заезд с {from}, выезд до {to} · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
+    <EditNumber title={t('Ночь')} unit="₸" line={t('Цена за ночь, а не за 24 часа: заезд с {from}, выезд до {to} следующего дня. Обычно дешевле суток · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={3} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
     <EditNumber title={t('Депозит')} unit="₸" value={r.deposit} onChange={n=>setR({deposit:n})} last/>
    </View>}
    {open==='prices'&&<>
@@ -256,8 +258,10 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   </EditSheet>;
  }
 
+ // Q-591: «на проверке» comes from the server (review_pending) as soon as the screen opens, not only after a press.
+ const waiting=sent||!!p.review_pending;
  const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:unmapped?{dot:editDot.missing,text:t('Не на карте: поставьте метку в «Адрес»')}:{dot:editDot.ok,text:t('Гости видят на карте')})
-  :sent?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:t('Скрыто от гостей')};
+  :waiting?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:t('Скрыто от гостей')};
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[
   ...(p.id&&call&&unitKinds.includes(base.details.type)?[{key:'rooms' as Sub,icon:'building' as MenuIcon,title:t(unitWords(base.details.type).title),line:roomsLine(p)}]:[]),
@@ -296,7 +300,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   <Text style={[x.photoHint,base.photos.length<5&&{color:C.warning}]}>{base.photos.length<5?t('{n} фото из 8 · с 5 и больше фото гости выбирают чаще',{n:base.photos.length}):t('{n} фото из 8',{n:base.photos.length})}</Text>
   <View>
    {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}
-   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(sent&&!base.published)} onChange={v=>{if(sent&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
+   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(waiting&&!base.published)} onChange={v=>{if(waiting&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
   </View>
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}

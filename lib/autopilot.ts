@@ -58,7 +58,7 @@ export async function setGuestMode(s:RentalService,body:Row){
  const result=await db.batch(statements);
  if(policyChanged&&!result[1].meta.changes)throw new DomainError('Правила жилья уже изменились. Обновите экран.',409);
  await syncRoomUnits(db,p.id);
- return {message:mode==='auto'?(Number(p.own_staff)?'Автопилот включён: ИИ отвечает гостям и подтверждает брони в пределах ваших правил. Уборку делает ваш персонал.':'Автопилот включён: ИИ отвечает гостям, подтверждает брони и организует уборку в пределах ваших правил.'):mode==='manual'?'Запросы гостей приходят вам, отвечаете вы.':'Быстрые запросы гостей выключены.'};
+ return {message:mode==='auto'?(Number(p.own_staff)?'Автопилот включён: ИИ отвечает гостям и подтверждает брони в пределах ваших правил. Уборку делает ваш персонал.':'Автопилот включён: ИИ отвечает гостям, подтверждает брони и организует уборку в пределах ваших правил.'):mode==='manual'?'По «'+(p.title||'жильё')+'» гостям отвечаете вы.':'Быстрые запросы гостей выключены.'};
 }
 
 // SQL: the flat is under autopilot right now (one ? for the current time). Same conditions as guestModeSql's 'auto'.

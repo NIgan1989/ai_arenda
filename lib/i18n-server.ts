@@ -167,6 +167,7 @@ export const SERVER:Words={
  'Срок полномочий в правилах жилья истёк. Продлите его или очистите поле.':['Баспана ережелеріндегі өкілеттік мерзімі өтті. Оны ұзартыңыз немесе өрісті тазалаңыз.','The mandate in the rules of the place has expired. Extend it or clear the field.'],
  'Автопилот включён: ИИ отвечает гостям и подтверждает брони в пределах ваших правил. Уборку делает ваш персонал.':['Автопилот қосылды: ЖИ қонақтарға жауап беріп, ережеңіз шегінде броньдарды растайды. Тазалауды өз қызметкерлеріңіз жасайды.','The autopilot is on: the AI answers guests and confirms bookings within your rules. Your own staff does the cleaning.'],
  'Автопилот включён: ИИ отвечает гостям, подтверждает брони и организует уборку в пределах ваших правил.':['Автопилот қосылды: ЖИ қонақтарға жауап беріп, броньдарды растайды және ережеңіз шегінде тазалауды ұйымдастырады.','The autopilot is on: the AI answers guests, confirms bookings and arranges cleaning within your rules.'],
+ 'По «{title}» гостям отвечаете вы.':['«{title}» бойынша қонақтарға жауапты сіз бересіз.','For «{title}» you answer guests yourself.'],
  'Запросы гостей приходят вам, отвечаете вы.':['Қонақтардың сұраулары сізге келеді, жауапты сіз бересіз.','Guests\' requests come to you, you answer them.'],
  'Быстрые запросы гостей выключены.':['Қонақтардың жедел сұраулары өшірілді.','Quick requests from guests are off.'],
  'Операция недоступна.':['Операция қолжетімсіз.','The operation is not available.'],

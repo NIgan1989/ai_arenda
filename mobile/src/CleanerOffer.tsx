@@ -51,7 +51,7 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
    <Text numberOfLines={1} style={o.when}>{whenLine}</Text>
   </Pressable>
   <View style={o.rows}>
-   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance}):where,place.exact?place.address:t('Точный адрес после назначения'))}
+   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance}):where,place.exact?place.address:takes?t('Вы уже убирали здесь · адрес в задании после «да»'):t('Точный адрес после назначения'))}
    <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.line,o.place,pressed&&o.dim]}>
     <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/></View>
     <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text>{place.photos.length>0&&<Text numberOfLines={1} style={o.key}>{t('Фото: {n}',{n:place.photos.length})}</Text>}</View>
@@ -64,6 +64,7 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
     (cleaner audit 2026-12-04: «Проведите, чтобы взять» left a grey «Отклик ✓» and nothing in the day). With the owner's autopilot
     (auto_assign, the fee within the budget) the autopilot chooses among those who agreed (lib/administrator-runtime.ts), not
     the owner; it may wait for the owner's own time, so nothing is promised (Q-630). */}
+  {/* Q-751: the regular cleaner of the place is told so, and that the «да» assigns at once. */}{!!offer&&takes&&<Text style={o.key}>{t('Ваш постоянный клиент · ваше «да» сразу назначает вас')}</Text>}
   {!!offer&&!takes&&<Text style={o.key}>{auto?t('Исполнителя выберет автопилот владельца, ответ придёт уведомлением'):t('Назначит владелец, ответ придёт уведомлением')}</Text>}
   <SwipeConfirm label={offer?(takes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')):t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>
   {!offer&&<Pressable accessibilityRole="button" accessibilityLabel={t('Пропустить задание')} disabled={busy} onPress={onSkip} style={({pressed})=>[o.skip,(pressed||busy)&&o.dim]}><Text style={o.skipText}>{t('Пропустить')}</Text></Pressable>}
