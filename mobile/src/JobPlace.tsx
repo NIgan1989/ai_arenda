@@ -72,17 +72,20 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
 
 const money=(n:number)=>new Intl.NumberFormat('ru-RU').format(Math.round(n)).replace(/\s/g,' ')+' ₸';
 /** Where a cleaning is (D-045): 0 assigned, 1 waiting for the guest to leave, 2 cleaning, 3 the report; `done` once accepted. */
+const hasStay=(job:Row)=>job.booking_id!==null&&job.booking_id!==undefined&&job.booking_id!=='';
 export function jobStage(job:Row):{at:number;done:boolean}{
  const st=String(job.status||'');
  if(st==='completed')return {at:3,done:true};
  if(st==='submitted')return {at:3,done:false};
  if(st==='in_progress')return {at:2,done:false};
- if(st==='assigned')return {at:job.booking_id!==null&&job.booking_id!==undefined&&!job.checkout_confirmed?1:2,done:false};
+ // Q-727: a cleaning with no guest stay before it has no «Выезд гостя»: the second step is «На месте», and «Уборка»
+ // is current only once the cleaning has started.
+ if(st==='assigned')return {at:hasStay(job)&&job.checkout_confirmed?2:1,done:false};
  return {at:0,done:false};
 }
 function JobStages({job}:{job:Row}){
  if(!['assigned','in_progress','submitted','completed'].includes(String(job.status||'')))return null;
- const {at,done}=jobStage(job),stages=[tr('Назначены'),tr('Выезд гостя'),tr('Уборка'),tr('Отчёт')];
+ const {at,done}=jobStage(job),stages=[tr('Назначены'),hasStay(job)?tr('Выезд гостя'):tr('На месте'),tr('Уборка'),tr('Отчёт')];
  return <View accessible accessibilityLabel={tr('Этап: {v}',{v:stages[at]})+(done?', '+tr('принята'):'')} style={p.stages}>
   <View style={p.stageLine}/>
   {stages.map((label,i)=>{const past=i<at||done&&i===at,now=i===at&&!done;return <View key={label} style={p.stage}>

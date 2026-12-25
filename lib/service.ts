@@ -498,7 +498,11 @@ export class RentalService {
     const version=body.expectedVersion===undefined?j.version:number(body.expectedVersion,'Версия задания',1,10000000);
     if(version!==j.version)throw new DomainError('Задание уже изменилось. Обновите карточку.',409);
     if(body.action==='repost'){
-      const window=await releaseWindow(this.db,j,t);
+      // Q-754: the owner may name a later start (within a day) so that several cleanings reposted at once do not all ask
+      // for the same hours: one cleaner holds one response for a time (Q-614), and the rest stayed without anybody.
+      const later=body.start===undefined||body.start===null||body.start===''?t:Math.floor(Date.parse(String(body.start))/1000);
+      if(!Number.isFinite(later)||later<t-300||later>t+86400)throw new DomainError('Новое время уборки: не раньше сейчас и не позже чем через сутки.');
+      const window=await releaseWindow(this.db,j,Math.max(t,later));
       if(!window)throw new DomainError('Новое время не найти: гость уже в жилье или следующий заезд меньше чем через полчаса. Закройте уборку, если убрали, или отмените её.',409);
       const r=await this.db.batch([
         this.query("UPDATE cleaning_jobs SET start=?,end=?,overdue_step=0 WHERE id=? AND version=? AND status='open' AND assigned_to IS NULL",window.start,window.end,j.id,j.version),
@@ -546,12 +550,22 @@ export class RentalService {
       const window=await releaseWindow(this.db,j,t);if(!window)throw new DomainError('До следующего заезда меньше получаса: нового исполнителя не найти. Продлите срок или закройте уборку.',409);
       // The owner takes a started cleaning away: the part already done is not lost, an issue with both sides records it.
       const started=owner&&j.status==='in_progress',issue=started?await this.issueWrite(j,'job','Начатая уборка передана другому исполнителю. Договоритесь об оплате сделанной части: исполнитель описывает, что успел, владелец отмечает, сколько перевёл.'):null;
+      // Q-728: the owner took the cleaner off: their response counts as the owner's «no» (owner_rejected), so the
+      // cancelled job does not call them to respond again. Q-717: the others who answered for the same time and were
+      // only closed by that assignment (not by the owner) wait again, unless they are busy then.
+      const mine=owner?await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',j.id,j.assigned_to):null;
+      const same=owner&&window.start===Number(j.start)&&window.end===Number(j.end);
+      const when=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(window.start*1000));
       const r=await this.db.batch([...releaseStatements(this.db,j,window,t,owner?'rejected':'released'),
         ...(issue?[issue.statement]:[]),
-        this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец передал уборку «'+title+'» другому исполнителю.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':''):'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.','released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
-        this.audit(j.id,owner?'job.reassign_requested':'job.released_by_cleaner')]);
+        this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец снял вас с уборки «'+title+'» '+when+'.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':' Она больше не в ваших заданиях.'):'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.','released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
+        this.audit(j.id,owner?'job.reassign_requested':'job.released_by_cleaner'),
+        ...(mine?[this.query("INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",id(),this.userId,j.id,'job.application_rejected:'+mine.id,t,j.id),
+          this.query("INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",id(),this.userId,j.id,'job.owner_released:'+mine.id,t,j.id)]:[]),
+        ...(same?[this.query("UPDATE applications SET status='pending' WHERE job_id=? AND user_id<>? AND status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=applications.job_id AND e.action='job.closed_by_assign:'||applications.id) AND NOT EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=applications.job_id AND e.action='job.application_rejected:'||applications.id) AND NOT EXISTS(SELECT 1 FROM profile_details d WHERE d.user_id=applications.user_id AND d.work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs o WHERE o.assigned_to=applications.user_id AND o.status IN ('assigned','in_progress') AND o.id<>applications.job_id AND o.start<? AND o.end>?) AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",j.id,j.assigned_to,window.end,window.start,j.id)]:[])]);
       if(!r[0].meta.changes)throw new DomainError('Задание уже изменилось. Обновите карточку.',409);
-      return {message:owner?'Уборка снова в поиске. Новые отклики появятся в карточке.':'Вы отказались от задания. Владелец получит уведомление.'};
+      const back=same?Number(r[r.length-1].meta.changes)||0:0;
+      return {message:owner?(back?'Уборка снова в поиске. Откликнувшиеся раньше ждут вашего выбора в карточке: '+back+'.':'Уборка снова в поиске. Новые отклики появятся в карточке.'):'Вы отказались от задания. Владелец получит уведомление.'};
     }
     if(j.status!=='in_progress')throw new DomainError('Закрыть можно только начатую уборку.',409);
     if(body.confirmed!==true)throw new DomainError('Подтвердите, что уборка выполнена.');
@@ -638,7 +652,7 @@ export class RentalService {
         CASE WHEN j.owner_id=? AND j.assigned_to IS NOT NULL THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=j.assigned_to AND d.phone<>'') ELSE NULL END cleaner_pay_row
         FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN profiles o ON o.id=j.owner_id
         WHERE (j.owner_id=? OR j.assigned_to=? OR (j.status='open' AND j.end>? AND ${sameWorldSql('j.owner_id',this.userId)})) AND (p.demo_owner IS NULL OR p.demo_owner=?) ORDER BY j.start`, this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,this.userId,now(),this.userId),
-      this.all(`SELECT a.*,p.name,p.experience,p.availability,p.districts,(SELECT pr.demo_owner FROM properties pr WHERE pr.id=j.property_id) job_demo,CASE WHEN a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id) THEN 1 ELSE 0 END owner_rejected FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id JOIN profiles p ON p.id=a.user_id WHERE a.user_id=? OR j.owner_id=?`, this.userId,this.userId),
+      this.all(`SELECT a.*,p.name,p.experience,p.availability,p.districts,(SELECT pr.demo_owner FROM properties pr WHERE pr.id=j.property_id) job_demo,CASE WHEN a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id) THEN 1 ELSE 0 END owner_rejected,CASE WHEN a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.owner_released:'||a.id) THEN 1 ELSE 0 END owner_released FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id JOIN profiles p ON p.id=a.user_id WHERE a.user_id=? OR j.owner_id=?`, this.userId,this.userId),
       this.all('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 40', this.userId),
       this.all('SELECT * FROM (SELECT * FROM messages WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100) ORDER BY created_at', this.userId).then(rows=>rows.map(m=>({...m,...splitScreen(m.body)}) as Row)),
     ]);
@@ -1643,6 +1657,8 @@ export class RentalService {
       const results=await this.db.batch([
         this.query("UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND end>? AND version=? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND EXISTS(SELECT 1 FROM applications WHERE id=? AND job_id=cleaning_jobs.id AND user_id=? AND status='pending')"+mandateGate,a.user_id,jobId,now(),j.version,a.user_id,a.id,a.user_id,...(this.execution?[this.execution.policyVersion,now()]:[])),
         this.query('INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0',auditId,this.execution?'system:rental-policy':this.userId,jobId,auditAction,now()),
+        // Q-717: which responses were still waiting when the assignment closed them; only those wait again if the owner takes the cleaner off.
+        this.query("INSERT INTO audit_events SELECT lower(hex(randomblob(16))),?,job_id,'job.closed_by_assign:'||id,? FROM applications WHERE job_id=? AND status='pending' AND user_id<>? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",this.userId,now(),jobId,a.user_id,auditId),
         this.query("UPDATE applications SET status=CASE WHEN user_id=(SELECT assigned_to FROM cleaning_jobs WHERE id=?) THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status NOT IN ('released','removed') AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,jobId,auditId),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),(!homeOrderOf(j.description)?'Вас назначили на уборку «'+j.title+'». Адрес и чат с владельцем в задании.':'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.'),'cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
       ]);

@@ -7,7 +7,15 @@ export function recordSpan(start:number,end?:number){
  if(!start)return '—';
  const day=(v:number)=>part(v,{day:'numeric',month:'long'}),time=(v:number)=>part(v,{hour:'2-digit',minute:'2-digit'});
  if(!end)return day(start)+', '+time(start);
+ // Q-744: an end at midnight belongs to the day it ends: «31 декабря, 18:00–24:00», not «– 1 января, 00:00».
+ if(day(start)!==day(end)&&time(end)==='00:00'&&day(end-60)===day(start))return day(start)+', '+time(start)+'–24:00';
  return day(start)===day(end)?day(start)+', '+time(start)+'–'+time(end):day(start)+', '+time(start)+' – '+day(end)+', '+time(end);
+}
+// Q-744: a banquet's row says its day once and its hours once, from hallLine: «31 декабря · 18:00–24:00 · 25 гостей».
+export function bookingWhen(item:Record<string,any>){
+ const hall=hallLine(item);
+ if(hall&&isBanquet(item.property_type)&&item.start)return part(Number(item.start),{day:'numeric',month:'long'})+' · '+hall;
+ return recordSpan(Number(item.start),item.end?Number(item.end):undefined)+(hall?' · '+hall:'');
 }
 
 // A hall's request said in one line beside its sum (audit of 2026-11-22): «15:00–24:00 · 80 гостей · Свадьба, той»;
