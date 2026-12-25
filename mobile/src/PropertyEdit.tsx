@@ -276,7 +276,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const rights=!!p.id&&!p.demo_owner;
  // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
  const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
- const aheadText=ahead?t('Есть бронь {when}. Сначала отмените её в «Мои брони», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
+ const aheadText=ahead?t('Есть бронь {when}. Сначала откройте её в «Ленте дел» и выберите «Отменить бронь гостя», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
   menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
   foot={confirm?<View style={x.confirm}>
