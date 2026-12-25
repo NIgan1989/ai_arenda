@@ -144,7 +144,7 @@ export function NativeChats(props:Props){
  useEffect(()=>{
   generation.current++;pollLock.current=null;sendLock.current=false;setBusy(false);setLoading(false);olderAvailable.current=undefined;setFullPhoto(false);setPlaceDraft(null);setConversation(null);setMessageSearch('');setDetails(false);setNotice('');setError('');setRefused('');setUncertain(false);setBlocked(false);follow.current=true;draftSelection.current=selectionKey;setDraft(drafts.current.get(selectionKey)||emptyDraft());
   if(!selection)return;
-  const at=generation.current,first='administrator' in selection?firstText.current:'';firstText.current='';setLoading(true);if(first)setDraft(d=>({...d,text:first}));
+  const at=generation.current,first='administrator' in selection?firstText.current:'',prefill='administrator' in selection?'':firstText.current;firstText.current='';setLoading(true);if(first||prefill)setDraft(d=>({...d,text:first||prefill}));
   void refreshRef.current().finally(()=>{if(still(at))setLoading(false);}).then(()=>{if(first&&still(at))void sendRef.current(first);});
   if(roomId)void call('operations/discussion/blocks').then(value=>{const state=ownerOf(value);if(still(at))setBlocked(state.blocks.some((b:Row)=>b.room_id===roomId));}).catch(e=>void fail(e,at));
   const refresh=()=>{if(AppState.currentState==='active')void background(()=>refreshRef.current());},timer=setInterval(refresh,4000),subscription=AppState.addEventListener('change',state=>{if(state==='active')refresh();});
@@ -156,7 +156,7 @@ export function NativeChats(props:Props){
  async function open(initial:NativeChatInitial){
   if(sendLock.current)return;if(initial.administrator){const first=(initial.text||'').trim().slice(0,2000);if(first&&isAI(activeSelection.current)){setFromMap(!!initial.fromMap);void send(first);return;}firstText.current=first;choose({administrator:true},!!initial.fromMap);return;}if(initial.roomId){choose({roomId:initial.roomId});return;}
   if(!initial.kind||!initial.entityId)return;const at=generation.current;setBusy(true);sendLock.current=true;setError('');
-  try{const value=await call('operations/discussion/open',{kind:initial.kind,entityId:initial.entityId,channel:initial.channel||(initial.kind==='job'?'cleaning':'stay')});if(still(at)){dialNext.current=initial.call?String(value.roomId):'';setFromMap(!!initial.fromMap);setSelection({roomId:value.roomId});void refreshInbox();}}catch(e){await fail(e,at);}finally{sendLock.current=false;if(still(at))setBusy(false);}
+  try{const value=await call('operations/discussion/open',{kind:initial.kind,entityId:initial.entityId,channel:initial.channel||(initial.kind==='job'?'cleaning':'stay')});if(still(at)){dialNext.current=initial.call?String(value.roomId):'';/* Q-783: a text given with a deal's chat waits in the field as a draft; it is never sent by itself. */firstText.current=(initial.text||'').trim().slice(0,2000);setFromMap(!!initial.fromMap);setSelection({roomId:value.roomId});void refreshInbox();}}catch(e){await fail(e,at);}finally{sendLock.current=false;if(still(at))setBusy(false);}
  }
  // The call asked for with the chat starts once the conversation of that room is read (it says whether a call is possible).
  const dialNext=useRef('');

@@ -131,7 +131,10 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  //    уборка (Q-579): иначе бронь застревает `confirmed` на сутки, а жильё без уборки не сдаётся;
  // 2) владельцы без Kaspi (Q-578) и без режима «ИИ» (Q-437): без них заявки гостей истекают за 15 минут;
  // 3) остальные с делами, затем по кругу.
- known.sort((a,b)=>(Number(b.due)>0)-(Number(a.due)>0)||Number(b.nokaspi)-Number(a.nokaspi)||Number(b.noplan)-Number(a.noplan)||(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
+ // Q-790: гость с бронью в окне заезда первым — через 2 часа после заезда бронь снимается как неявка, а владелец и
+ // исполнитель подождут следующего хода.
+ const guestDue=k=>String(k.phone).charAt(8)==='3'&&Number(k.due)>0?1:0;
+ known.sort((a,b)=>guestDue(b)-guestDue(a)||(Number(b.due)>0)-(Number(a.due)>0)||Number(b.nokaspi)-Number(a.nokaspi)||Number(b.noplan)-Number(a.noplan)||(Number(b.busy)>0)-(Number(a.busy)>0)||turn(a.id)-turn(b.id));
  let skipped=0;
  for(const k of known){
   if(accounts.some(a=>a.id===k.id))continue;
@@ -225,9 +228,19 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
    // все встают на «сейчас», а исполнитель держит один отклик на время (Q-614), и большинство остаются без откликов.
    // Если позднее время не подходит (гость приезжает раньше), владелец просит ближайшее.
    if(j.status==='open'&&!j.assigned_to&&Number(j.end)<now()&&Number(j.overdue_step)>=2){
+    // Q-791: состояние владельца могло устареть — сервис сам переносит просроченные уборки (job.unclaimed_reposted).
+    // Решаем по свежей строке из базы: уже перенесена или взята — пропуск без трёх ✗ подряд.
+    const fresh=(await db.query('SELECT version,end,status,assigned_to FROM cleaning_jobs WHERE id=?',[j.id]))[0];
+    if(fresh&&(fresh.status!=='open'||fresh.assigned_to||Number(fresh.end)>now())){note(owner.label,'уборка переопубликована',true,'пропущено: сервис уже перенёс уборку или её взяли');continue;}
+    const version=Number(fresh?.version)||j.version,changed=r=>r.status===409&&/изменил/i.test(String(r.data?.error||''));
     const shift=(reposts++%3)*2*3600;
-    if(shift&&await step(owner,'уборка переопубликована','/api/jobs/'+j.id,{action:'repost',expectedVersion:j.version,start:new Date(Math.ceil((now()+shift)/900)*900*1000).toISOString()},'owner'))continue;
-    if(await step(owner,'уборка переопубликована','/api/jobs/'+j.id,{action:'repost',expectedVersion:j.version},'owner'))continue;
+    if(shift){const r=await call(owner,'/api/jobs/'+j.id,{action:'repost',expectedVersion:version,start:new Date(Math.ceil((now()+shift)/900)*900*1000).toISOString()},'owner').catch(e=>({status:0,data:{error:e.message}}));
+     if(r.status>=200&&r.status<300){note(owner.label,'уборка переопубликована',true);continue;}
+     if(changed(r)){note(owner.label,'уборка переопубликована',true,'пропущено: задание изменилось, решим в следующем ходе');continue;}}
+    const r=await call(owner,'/api/jobs/'+j.id,{action:'repost',expectedVersion:version},'owner').catch(e=>({status:0,data:{error:e.message}}));
+    if(r.status>=200&&r.status<300){note(owner.label,'уборка переопубликована',true);continue;}
+    // После «Задание изменилось» не закрываем: решение по свежей версии — в следующем ходе.
+    if(changed(r)){note(owner.label,'уборка переопубликована',true,'пропущено: задание изменилось, решим в следующем ходе');continue;}
     // Q-755: закрытие без исполнителя — не пройденная уборка: отдельная строка отчёта, а не «✓ уборка».
     if(await step(owner,'уборка закрыта владельцем','/api/jobs/'+j.id,{action:'close',confirmed:true},'owner'))report.closedWithoutCleaner.push(j.id);
     continue;
@@ -344,6 +357,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  report.finishedAt=new Date().toISOString();
  report.accounts=accounts.length;
  report.waiting=skipped;
+ // Q-790: кто вошёл по ролям и чьё дело в окне осталось без входа — по отчёту видно, почему бронь сняли как неявку.
+ report.entered={owner:of('owner').length,cleaner:of('cleaner').length,guest:of('guest').length};
+ report.dueMissed=known.filter(k=>Number(k.due)>0&&!accounts.some(a=>a.id===k.id)).map(k=>k.phone);
  return report;
 }
 

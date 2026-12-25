@@ -95,9 +95,14 @@ export async function adminClassList(s:RentalService,params:Row){
   WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) LIMIT 5000`,city,city);
  const groups=new Map<string,number[]>();for(const r of all){const c=hasClass(JSON.parse(r.details||'{}').type||'apartment')?classOfRow(r):null,price=Number(r.price)||0;if(!c||!price)continue;const k=r.city+'|'+c;groups.set(k,[...(groups.get(k)||[]),price]);}
  // Q-536: the cities with their published places, to switch between them, and how many places the shown hundred cut.
- const cities=(await rows(s.db,`SELECT p.city,COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND p.city<>'' AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) GROUP BY p.city ORDER BY n DESC,p.city LIMIT 30`)).map(c=>({city:String(c.city),n:Number(c.n)}));
+ // Q-787: «Все города · N» counts every city, not the sum of the chips; the city shown (the administrator's own by default)
+ // is always a chip and comes first, then the largest ones.
+ const counted=await rows(s.db,`SELECT p.city,COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND p.city<>'' AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) GROUP BY p.city ORDER BY n DESC,p.city`);
+ const allCities=counted.map(c=>({city:String(c.city),n:Number(c.n)})),own=allCities.find(c=>c.city===city);
+ const cities=[...(own?[own]:[]),...allCities.filter(c=>c.city!==city).slice(0,own?29:30)];
+ const everywhere=allCities.reduce((n,c)=>n+c.n,0),cityCount=allCities.length;
  const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0)`,city,city,...find))?.n)||0;
- return {city:city||'*',cities,total,shown:list.length,items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
+ return {city:city||'*',cities,everywhere,cityCount,total,shown:list.length,items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){
  return writeClass(s,required(body.propertyId,'Жильё',100),body.stayClass,'admin');

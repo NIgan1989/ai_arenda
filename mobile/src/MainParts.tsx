@@ -80,12 +80,14 @@ export function PlaceRow({ photo, title, dot, state, price, onPress, label }: { 
 }
 
 // A row of the sheet with an icon, as «Добавить жильё» and «Кто отвечает гостям · ИИ».
-export function IconRow({ icon, title, value, onPress, label, right }: { icon: MenuIcon; title: string; value?: string; onPress: () => void; label?: string; right?: ReactNode }) {
+// stack (D-056…D-058): the value under the title in full, not cut at the right edge («без него за…»); plate: a framed
+// warning on top of the sheet (Kaspi missing).
+export function IconRow({ icon, title, value, onPress, label, right, stack = false, plate = false }: { icon: MenuIcon; title: string; value?: string; onPress: () => void; label?: string; right?: ReactNode; stack?: boolean; plate?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label || [title, value].filter(Boolean).join(': ')} onPress={onPress} style={({ pressed }) => [m.line, m.lineTop, pressed && m.dim]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label || [title, value].filter(Boolean).join(': ')} onPress={onPress} style={({ pressed }) => [m.line, plate ? m.linePlate : m.lineTop, pressed && m.dim]}>
       <Image source={menuIcons[icon]} style={m.lineIcon} />
-      <Text numberOfLines={1} style={m.lineTitle}>{title}</Text>
-      {!!value && <Text numberOfLines={1} style={m.lineValue}>{value}</Text>}
+      {stack ? <View style={m.lineStack}><Text numberOfLines={1} style={m.lineTitle}>{title}</Text>{!!value && <Text numberOfLines={2} style={m.lineUnder}>{value}</Text>}</View>
+        : <><Text numberOfLines={1} style={m.lineTitle}>{title}</Text>{!!value && <Text numberOfLines={1} style={m.lineValue}>{value}</Text>}</>}
       {right || <Image source={menuIcons.chevron} style={m.chev} />}
     </Pressable>
   );
@@ -142,6 +144,9 @@ const m = StyleSheet.create({
   lineIcon: { width: 20, height: 20, tintColor: C.ink },
   lineTitle: { ...type.body, color: C.ink, fontWeight: '600', flexShrink: 0 },
   lineValue: { flex: 1, minWidth: 0, textAlign: 'right', ...type.label, color: C.muted },
+  lineStack: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 8 },
+  lineUnder: { ...type.label, color: C.muted },
+  linePlate: { borderWidth: 1, borderColor: C.warningLine, borderRadius: T.radius.lg, paddingHorizontal: 12, marginVertical: 8, backgroundColor: C.goldSoft },
   chev: { width: 16, height: 16, tintColor: C.lineStrong, marginLeft: 'auto' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   headTitle: { flex: 1, minWidth: 0, ...type.subtitle, color: C.ink, fontWeight: '600' },

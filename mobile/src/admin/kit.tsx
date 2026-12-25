@@ -83,9 +83,10 @@ export function State({ok,title,note,action}:{ok:boolean;title:string;note?:stri
  return <View accessible accessibilityLabel={title+(note?'. '+note:'')} style={k.state}><View style={[k.dot,!ok&&{backgroundColor:C.danger}]}/><Text style={[a.title,{flex:1}]}>{title}</Text>{!!note&&<Text style={a.note}>{note}</Text>}</View>;
 }
 /** D-047: the numbers of the day in one frame of cells («Новые люди 0 сегодня · Заявки 19 · Уборки 4 без исполнителя»). */
-export function Stats({items}:{items:{label:string;value:number;note:string;warn?:boolean}[]}){
- return <View style={k.stats}>{items.map((x,i)=><View key={x.label} accessible accessibilityLabel={x.label+': '+x.value+', '+x.note} style={[k.stat,i>0&&k.statLine]}>
-  <Text style={a.note} numberOfLines={1}>{x.label}</Text><Text style={[k.statValue,x.warn&&x.value>0&&{color:C.warning}]}>{x.value}</Text><Text style={a.note} numberOfLines={2}>{x.note}</Text></View>)}</View>;
+// Q-788: a number with onPress opens its list (the cell is a button).
+export function Stats({items}:{items:{label:string;value:number;note:string;warn?:boolean;onPress?:()=>void}[]}){
+ return <View style={k.stats}>{items.map((x,i)=><Pressable key={x.label} disabled={!x.onPress} accessibilityRole={x.onPress?'button':undefined} accessible accessibilityLabel={x.label+': '+x.value+', '+x.note} onPress={x.onPress} style={({pressed})=>[k.stat,i>0&&k.statLine,pressed&&{opacity:.6}]}>
+  <Text style={a.note} numberOfLines={1}>{x.label}</Text><Text style={[k.statValue,x.warn&&x.value>0&&{color:C.warning}]}>{x.value}</Text><Text style={a.note} numberOfLines={2}>{x.note}</Text></Pressable>)}</View>;
 }
 export function Quote({text}:{text:string}){return <Text style={k.quote}>{text}</Text>;}
 // `wait`: nothing checked yet (Q-078): a neutral mark, never a green tick that reads as a passed check.

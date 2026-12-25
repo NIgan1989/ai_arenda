@@ -42,6 +42,7 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'reports':return <Reports {...props} start={p.tab}/>;
   case 'report':return <Report report={p} {...props}/>;
   case 'users':return <Users {...props}/>;
+  case 'today':return <Today kind={p.kind==='jobs'?'jobs':'requests'}/>;
   case 'user':return <User user={p} {...props}/>;
   case 'properties':return <Properties {...props}/>;
   case 'property':return <Property place={p} {...props}/>;
@@ -100,7 +101,7 @@ function Home({go}:{go:Go}){
  const shown=all?items:items.slice(0,5);
  return <View>
   {/* D-047: the day in one frame (real participants only), then the state as a line with its own «Проверить». */}
-  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня')},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true}]}/>}
+  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня'),onPress:()=>go({id:'users',title:'Люди'})},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed}),onPress:()=>go({id:'today',title:'Заявки за сегодня',param:{kind:'requests'}})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true,onPress:()=>go({id:'today',title:'Уборки без исполнителя',param:{kind:'jobs'}})}]}/>}
   <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужна проверка')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Проверить'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
   <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
    {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
@@ -347,3 +348,19 @@ const h=StyleSheet.create({
  cellText:{...type.title,color:C.ink,fontWeight:'600'},
  hidden:{position:'absolute',left:0,right:0,top:0,bottom:0,opacity:0.02,color:'transparent',fontSize:1},
 });
+
+// Q-788: the lists behind the numbers of the day (real participants only, as the numbers): the day's requests and the
+// open cleanings nobody took, with the city and the start.
+const STATUS:Record<string,string>={requested:'ждёт владельца',confirmed:'подтверждена',completed:'завершена',cancelled:'отменена',expired:'истекла',rejected:'отклонена'};
+function Today({kind}:{kind:'requests'|'jobs'}){
+ const d=useAdmin('today/'+kind);
+ if(!d.data)return <Loading error={d.error}/>;
+ const items:Row[]=d.data.items||[];
+ return <View>
+  <Group>{items.length?items.map(x=>kind==='jobs'
+   ?<Line key={x.id} icon="brush" title={x.title||t('Объект')} note={[x.city,day(Number(x.start))+' '+when(Number(x.start)).split(', ').pop(),x.owner_name,Number(x.responses)?t('откликов: {n}',{n:x.responses}):t('откликов нет')].filter(Boolean).join(' · ')} value={money(Number(x.fee)||0)}/>
+   :<Line key={x.id} icon="clock" title={x.title||t('Объект')} note={[x.city,day(Number(x.start)),x.guest_name,t(STATUS[String(x.status)]||String(x.status))].filter(Boolean).join(' · ')} value={money(Number(x.amount)||0)}/>)
+   :<Line title={kind==='jobs'?t('Открытых уборок без исполнителя нет'):t('Заявок сегодня нет')}/>}</Group>
+  <Said error={d.error}/>
+ </View>;
+}

@@ -15,6 +15,10 @@ const clock=(at:number)=>{const d=new Date((at+ZONE)*1000);return String(d.getUT
 const DAYS=['пн','вт','ср','чт','пт','сб','вс'];
 const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 
+// Q-783: «Напомнить» opens the chat with the owner and this text waiting in its field: the sum, the day, where Kaspi is.
+export function remindText(job:Row){const at=Number(job.end||job.start)||0,d=new Date((at+ZONE)*1000);
+  return t('Напоминаю об оплате {sum} за уборку {date}. Мой Kaspi указан в задании.',{sum:tenge(Number(job.fee)||0),date:d.getUTCDate()+' '+t(MONTHS[d.getUTCMonth()])});}
+
 // The week of a cleaner in numbers, from the jobs already on the phone: what the accepted cleanings of this week paid
 // (Monday to Sunday, Kazakhstan time), by day. Pure, so the menu row and the screen say the same sum.
 export function cleanerWeek(jobs:Row[],userId:string,now:number){

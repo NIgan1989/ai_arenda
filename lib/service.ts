@@ -409,6 +409,13 @@ export class RentalService {
     if(role==='owner'&&jobs.some((j:Row)=>j.status==='open')){
       const offers=await this.all("SELECT o.job_id,o.expires_at,COALESCE(pr.name,'') name FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id LEFT JOIN profiles pr ON pr.id=o.worker_id WHERE j.owner_id=? AND j.status='open' AND o.status='offered' AND o.expires_at>? AND EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=o.worker_id)",this.userId,now());
       for(const o of offers){const j=jobs.find((x:Row)=>x.id===o.job_id);if(j)j.regular_offer={name:o.name,until:Number(o.expires_at)};}
+      // Q-785: no offer to the regular cleaner — the owner learns why (busy at that time, off the line, gave this one up)
+      // instead of «Ждём откликов» that does not say the promised «Уборки приходят первыми» was skipped.
+      const t0=now(),idle=jobs.filter((j:Row)=>j.status==='open'&&!j.regular_offer&&Number(j.end)>t0);
+      if(idle.length){
+        const regulars=await this.all("SELECT j.id job_id,rc.cleaner_id,COALESCE(pr.name,'') name,EXISTS(SELECT 1 FROM profile_details d WHERE d.user_id=rc.cleaner_id AND d.work_status='away') OR EXISTS(SELECT 1 FROM cleaner_autopilot a WHERE a.user_id=rc.cleaner_id AND a.paused_until>?) away,EXISTS(SELECT 1 FROM cleaning_jobs x WHERE x.assigned_to=rc.cleaner_id AND x.status IN ('assigned','in_progress','submitted') AND x.start<j.end AND x.end>j.start) busy,EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.user_id=rc.cleaner_id AND a.status IN ('released','withdrawn','removed','rejected')) declined FROM cleaning_jobs j JOIN regular_cleaners rc ON rc.property_id=j.property_id LEFT JOIN profiles pr ON pr.id=rc.cleaner_id WHERE j.owner_id=? AND j.status='open' AND j.end>?",t0,this.userId,t0);
+        for(const r of regulars){const j=idle.find((x:Row)=>x.id===r.job_id);const why=Number(r.declined)?'declined':Number(r.busy)?'busy':Number(r.away)?'away':'';if(j&&why)j.regular_wait={name:String(r.name||''),why};}
+      }
     }
     const jobIds=new Set(jobs.map((j:Row)=>j.id));
     const entityIds=[...bookings,...jobs].map((item:Row)=>item.id);
@@ -1460,7 +1467,7 @@ export class RentalService {
       const issue=required(body.issue,'Описание проблемы',1500);
       const receipt=await this.operationReceipt('booking_issue',body,[bookingId,issue]);if(receipt.previous)return receipt.previous;
       const issueWrite=await this.issueWrite(b,'booking',issue),result={message:issueWrite.added?'Дополнение записано в открытое обращение.':'Обращение сохранено в уведомлениях получателя. Для срочной связи используйте контакт в брони.'};
-      await this.db.batch([issueWrite.statement,this.notify(owner?b.guest_id:b.owner_id,`Обращение по «${b.title}»: ${issue}`,'issue:'+bookingId+':'+id(),owner?'guest':'owner'),this.audit(bookingId,'booking.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'booking_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
+      await this.db.batch([issueWrite.statement,this.notify(owner?b.guest_id:b.owner_id,owner&&(issueWrite.added||body.reply)?`Владелец ответил по «${b.title}»: ${issue}`:`Обращение по «${b.title}»: ${issue}`,'issue:'+bookingId+':'+id(),owner?'guest':'owner'),this.audit(bookingId,'booking.issue'),this.query('INSERT INTO operation_receipts VALUES (?,?,?,?,?,?)',this.userId,'booking_issue',receipt.key,receipt.digest,JSON.stringify(result),now())]);
       return result;
     }
     throw new DomainError('Действие недоступно.',403);
@@ -1636,7 +1643,9 @@ export class RentalService {
       if((await this.profile())?.work_status==='away')throw new DomainError('В профиле выключен приём заданий. Включите его перед откликом.',409);
       if(j.status!=='open'||j.end<=now()) throw new DomainError('Задание уже недоступно.',409);
       // Gave this job up once (Q-040): it is not taken back by a new response.
-      const left=await this.one("SELECT status FROM applications WHERE job_id=? AND user_id=? AND status IN ('released','removed')",jobId,this.userId);
+      // Q-782: the regular cleaner of the place may take a cleaning they gave up back, while it is still open.
+      const regular=!!await this.one('SELECT 1 x FROM regular_cleaners WHERE property_id=? AND cleaner_id=?',j.property_id,this.userId);
+      const left=await this.one("SELECT status FROM applications WHERE job_id=? AND user_id=? AND (status='removed' OR status='released' AND ?=0)",jobId,this.userId,regular?1:0);
       // Nor after the owner's «Отклонить» (Q-377): the same person came back to the owner with a new response.
       if(await this.one("SELECT 1 FROM applications a WHERE a.job_id=? AND a.user_id=? AND a.status='rejected' AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.application_rejected:'||a.id)",jobId,this.userId))throw new DomainError('Владелец уже отклонил ваш отклик на эту уборку. Посмотрите другие уборки в «Найти задания».',409);
       if(left)throw new DomainError(left.status==='removed'?'ИИ-администратор снял вас с этой уборки: она не началась вовремя. Посмотрите другие уборки в «Найти задания».':'Вы отказались от этого задания. Посмотрите другие уборки в «Найти задания».',409);
@@ -1647,7 +1656,7 @@ export class RentalService {
       // through, and when the owner chose the first one the second went quietly to «Отменённые».
       const held=await this.one("SELECT oj.start FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>? ORDER BY oj.start LIMIT 1",this.userId,jobId,j.end,j.start);
       if(held)throw new DomainError('Это время пересекается с вашим откликом на '+clockLabel(held.start)+'. Сначала отзовите его.',409);
-      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn')",id(),this.userId,now(),jobId,now(),this.userId),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
+      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn') OR applications.status='released' AND ?=1",id(),this.userId,now(),jobId,now(),this.userId,regular?1:0),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
       return {message:'Отклик отправлен. Назначение появится после подтверждения владельцем.'};
     }
