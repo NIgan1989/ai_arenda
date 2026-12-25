@@ -87,7 +87,7 @@ export function EditField({label,value,onChange,max=120,placeholder='',multiline
 // A choice of a few words: the chosen one is black, the others are outlined.
 export function EditChips<V extends string|number>({label,value,options,onChange,many=false,disabled=false}:{label?:string;value:V|V[];options:[V,string][];onChange:(v:V)=>void;many?:boolean;disabled?:boolean}){
  const on=(v:V)=>Array.isArray(value)?value.includes(v):value===v;
- return <View style={e.field}>{!!label&&<Text style={e.label}>{label}</Text>}<View accessibilityRole={many?undefined:'radiogroup'} accessibilityLabel={label} style={e.chips}>{options.map(([v,title])=><Pressable key={String(v)} accessibilityRole={many?'checkbox':'radio'} accessibilityState={{checked:on(v),disabled}} disabled={disabled} onPress={()=>onChange(v)} style={({pressed})=>[e.chip,on(v)&&e.chipOn,pressed&&e.dim]}><Text style={[e.chipText,on(v)&&e.chipTextOn]}>{title}</Text></Pressable>)}</View></View>;
+ return <View style={e.field}>{!!label&&<Text style={e.label}>{label}</Text>}<View accessibilityRole={many?undefined:'radiogroup'} accessibilityLabel={label} style={e.chips}>{options.map(([v,title])=><Pressable key={String(v)} accessibilityRole={many?'checkbox':'radio'} accessibilityState={{checked:on(v),disabled}} disabled={disabled} onPress={()=>onChange(v)} style={({pressed})=>[e.chip,on(v)&&e.chipOn,disabled&&!on(v)&&e.chipLocked,pressed&&e.dim]}><Text style={[e.chipText,on(v)&&e.chipTextOn,disabled&&!on(v)&&e.chipTextLocked]}>{title}</Text></Pressable>)}</View></View>;
 }
 
 // A heading over a group of rows, and the one grey line under a step.
@@ -129,7 +129,9 @@ export const editStyles=StyleSheet.create({
  area:{minHeight:128},
  chips:{flexDirection:'row',flexWrap:'wrap',gap:8},
  chip:{minHeight:H.compact,justifyContent:'center',paddingHorizontal:16,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
- chipOn:{backgroundColor:C.ink,borderColor:C.ink},chipText:{...type.label,color:C.ink},chipTextOn:{color:C.surface,fontWeight:'600'},
+ chipOn:{backgroundColor:C.ink,borderColor:C.ink},
+ // Q-762: a choice that cannot be taken now looks it: grey, not an ordinary chip that silently does nothing.
+ chipLocked:{backgroundColor:C.surfaceAlt,borderColor:C.line},chipTextLocked:{color:C.muted},chipText:{...type.label,color:C.ink},chipTextOn:{color:C.surface,fontWeight:'600'},
  heading:{...type.label,color:C.muted,fontWeight:'600',marginTop:12},
  note:{...type.label,color:C.muted},error:{color:C.danger},
 });

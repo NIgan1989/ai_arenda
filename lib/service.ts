@@ -339,7 +339,7 @@ export class RentalService {
       owner?this.all('SELECT property_id,version FROM property_access WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       owner?this.all("SELECT a.id FROM pilot_property_admissions a WHERE a.owner_reviewed=0 AND COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=1 AND a.id IN (SELECT value FROM json_each(?))",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       owner?this.all('SELECT id FROM pilot_property_admissions WHERE owner_reviewed=1 AND id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
-      owner?this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision)",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND substr(COALESCE(r.reference,''),1,26)<>'Проверка документа о праве' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision AND substr(COALESCE(x.reference,''),1,26)<>'Проверка документа о праве')",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       venuesFor(this.db),
       // Q-591: a place already sent for review shows «На проверке» at once, not only after the owner presses the switch.
       // Only the review of its current address by this owner (Codex, PR #408): a stale one cannot pass and must not lock the switch.
@@ -393,6 +393,11 @@ export class RentalService {
     const role=await this.authorizeWorkspace(value,'state'),state=await this.state(options.catalog!==false);
     const bookings=state.bookings.filter((b:Row)=>role==='owner'?b.owner_id===this.userId:role==='guest'&&b.guest_id===this.userId).map((b:Row):Row=>role==='owner'?{...b,agreed_row:undefined,stay_check:0}:{...b,...agreedFor(b),address:b.status==='confirmed'?(agreedOf(b)?.address??b.address):null,owner_contact:phoneOpens(b,state.serverTime)?b.owner_contact:null,stay_check:b.guest_id===this.userId?b.stay_check:0,guest_name:null,guest_contact:null});
     const jobs=role==='guest'?[]:state.jobs.filter((j:Row)=>role==='owner'?j.owner_id===this.userId:j.assigned_to===this.userId||(j.status==='open'&&j.end>state.serverTime)).map((j:Row)=>role==='owner'||j.assigned_to===this.userId&&j.status!=='cancelled'?j:{...j,address:null,owner_contact:null,report:'',checklist:'[]'});
+    // Q-765: an open cleaning offered first to the owner's regular cleaner says so, not «Ждём откликов» from nobody.
+    if(role==='owner'&&jobs.some((j:Row)=>j.status==='open')){
+      const offers=await this.all("SELECT o.job_id,o.expires_at,COALESCE(pr.name,'') name FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id LEFT JOIN profiles pr ON pr.id=o.worker_id WHERE j.owner_id=? AND j.status='open' AND o.status='offered' AND o.expires_at>? AND EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=o.worker_id)",this.userId,now());
+      for(const o of offers){const j=jobs.find((x:Row)=>x.id===o.job_id);if(j)j.regular_offer={name:o.name,until:Number(o.expires_at)};}
+    }
     const jobIds=new Set(jobs.map((j:Row)=>j.id));
     const entityIds=[...bookings,...jobs].map((item:Row)=>item.id);
     // The owner's advice, the guest's offers, the cleaner's offers, the shift, home cleanings and the administrator:
@@ -560,9 +565,12 @@ export class RentalService {
       const mine=owner?await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',j.id,j.assigned_to):null;
       const same=owner&&window.start===Number(j.start)&&window.end===Number(j.end);
       const when=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(window.start*1000));
+      // Q-752: when the AI looks for the replacement itself (the owner's rules, or the regular cleaner promised «Замена,
+      // если не сможет»), the owner is not told to wait for responses that may never come.
+      const aiFinds=!owner&&!!await this.one('SELECT 1 x FROM operation_rules WHERE property_id=? AND (auto_offers=1 OR auto_replace=1) UNION ALL SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=? LIMIT 1',j.property_id,j.property_id,j.assigned_to);
       const r=await this.db.batch([...releaseStatements(this.db,j,window,t,owner?'rejected':'released'),
         ...(issue?[issue.statement]:[]),
-        this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец снял вас с уборки «'+title+'» '+when+'.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':' Она больше не в ваших заданиях.'):'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.','released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
+        this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец снял вас с уборки «'+title+'» '+when+'.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':' Она больше не в ваших заданиях.'):(aiFinds?'Исполнитель отказался от уборки «'+title+'». ИИ ищет замену и сообщит, кто возьмёт.':'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.'),'released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
         this.audit(j.id,owner?'job.reassign_requested':'job.released_by_cleaner'),
         ...(mine?[this.query("INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",id(),this.userId,j.id,'job.application_rejected:'+mine.id,t,j.id),
           this.query("INSERT INTO audit_events SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open' AND assigned_to IS NULL)",id(),this.userId,j.id,'job.owner_released:'+mine.id,t,j.id)]:[]),

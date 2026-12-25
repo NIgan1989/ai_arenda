@@ -96,3 +96,21 @@ test('a document of the right turned down: the photos go and the owner gets the 
   assert.match(R.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:review:rr:%'").get().body,/не документ о собственности/);
  }finally{f.db.close();}
 });
+
+test('Q-756/757: the optional document neither hides an approved place nor its refusal hides it; the row says «Не принят»',async()=>{
+ const f=await fixture(),R=f.db.raw;try{
+  const {listRightDocs}=await load('property-rights');
+  const admin=new RentalService(f.db,'owner'),owner=new RentalService(f.db,'owner');
+  const admitted=()=>R.prepare('SELECT owner_reviewed FROM pilot_property_admissions WHERE id=?').get(f.property).owner_reviewed;
+  R.prepare("INSERT INTO participant_reviews(id,user_id,role,property_id,reference,status,reviewed_at,created_at) VALUES ('pub','owner','owner',?,'Показать гостям после проверки: «Test apartment»','approved',?,?)").run(f.property,now()-60,now()-120);
+  assert.equal(admitted(),1,'the place itself is approved');
+  R.prepare("INSERT INTO participant_reviews(id,user_id,role,property_id,reference,created_at) VALUES ('rr','owner','owner',?,?,?)").run(f.property,RIGHTS_REVIEW+': «Test apartment»',now());
+  assert.equal(admitted(),1,'a document waiting for its check keeps the place on the map');
+  await writePlatformAdmin(admin,'reviews/decide',{id:'rr',status:'rejected',expectedVersion:1,confirmed:true,method:'Администратор',notes:'Документ нечитаем.'},config);
+  assert.equal(admitted(),1,'a turned-down document keeps the place on the map');
+  const list=await listRightDocs(owner,f.property);
+  assert.equal(list.refused,'Документ нечитаем.');
+  const mine=(await owner.roleState('owner')).ownProperties.find(p=>p.id===f.property);
+  assert.equal(mine.review_refused,null,'the place card does not say «Проверка не пройдена» for the document');
+ }finally{f.db.close();}
+});

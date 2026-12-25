@@ -176,6 +176,9 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   const paid = accepted && (!j.assigned_to || Number(j.settlement_paid) >= Number(j.fee) || !!j.settled_at || j.guarantee === 'paid');
   // Владелец сам переводит исполнителю и отмечает оплату; «guarantee» остался только у старых уборок с резервом.
   const service = !!j.guarantee || !Number(j.fee);
+  // Q-766: the owner marked the transfer, the cleaner has not confirmed it yet: the deal is not «Готово ✓» and the step is
+  // the cleaner's. A week later an old cleaning without the confirmation is closed anyway.
+  const waitsCleaner = paid && !service && !!j.assigned_to && !j.payment_received_at && now - (Number(j.settled_at) || Number(j.completed_at) || 0) < 7 * 86400;
   const pending = (data?.applications || []).filter((a: Row) => a.job_id === j.id && a.status === 'pending').length;
   const policy = data?.ownProperties?.find((p: Row) => p.id === j.property_id)?.policy || {}, auto = !!Number(policy.auto_assign);
   const aiAccepts = did('ИИ принял уборку', 'ИИ проверил отчёт');
@@ -193,7 +196,8 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'pick', label: late ? tr('Срок прошёл') : tr('Подбор'), by: assigned ? (did('ИИ назначил исполнителя') ? 'ai' : 'owner') : auto && !late ? 'ai' : 'you', at: j.created_at,
       note: alone ? tr('Убрано без исполнителя') : late ? tr('Никто не взял уборку · решите в карточке') : assigned ? (did('ИИ назначил исполнителя') ? tr('ИИ назначил исполнителя') : tr('Исполнитель назначен'))
-        : pending ? (auto ? tr('Откликнулись: {pending} · ИИ выберет сам',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
+        : j.regular_offer && Number(j.regular_offer.until) > now ? (j.regular_offer.name ? tr('Предложили постоянному: {name} · ответ в течение {left}',{name:String(j.regular_offer.name),left:left(Number(j.regular_offer.until) - now)}) : tr('Предложили постоянному исполнителю · ответ в течение {left}',{left:left(Number(j.regular_offer.until) - now)}))
+        : pending ? (auto ? tr('Откликнулись: {pending} · ИИ назначит, если не выберете сами',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
           : later ? (auto ? tr('ИИ ищет исполнителя на {when}',{when:threadWhen(j.start, now)}) : tr('Ждём откликов на {when}',{when:threadWhen(j.start, now)}))
             : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
     // A cleaning without a booking (a home cleaning, the owner's own order) waits for nobody's departure, only for its time.
@@ -205,11 +209,11 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
     // card no longer says «ИИ проверяет фото» (owner audit 2026-12-04, 9).
     { key: 'check', label: tr('Приёмка'), by: accepted ? (aiAccepts ? 'ai' : 'owner') : auto && !flagged ? 'ai' : 'you', at: j.submitted_at || j.end,
       note: accepted ? (aiAccepts ? tr('ИИ принял уборку') : tr('Уборка принята')) : flagged ? tr('ИИ нашёл замечания · проверьте отчёт сами') : auto ? tr('ИИ проверяет фото') : tr('Отчёт ждёт вашей проверки') },
-    { key: 'pay', label: tr('Оплата'), by: service ? 'ai' : 'you', at: j.settled_at || undefined, note: accepted && !j.assigned_to ? tr('Убрано без исполнителя') : paid ? (service || j.payment_received_at ? tr('Исполнитель подтвердил получение') : tr('Вы отметили перевод · ждём подтверждения исполнителя')) : service ? tr('Сервис заплатит из резерва') : tr('Ждём ваш перевод · переведите исполнителю напрямую и отметьте оплату') },
+    { key: 'pay', label: tr('Оплата'), by: service ? 'ai' : waitsCleaner ? 'cleaner' : 'you', at: j.settled_at || undefined, note: accepted && !j.assigned_to ? tr('Убрано без исполнителя') : paid ? (service || j.payment_received_at ? tr('Исполнитель подтвердил получение') : tr('Вы отметили перевод · ждём подтверждения исполнителя')) : service ? tr('Сервис заплатит из резерва') : tr('Ждём ваш перевод · переведите исполнителю напрямую и отметьте оплату') },
   ];
   // Without a booking the step is the performer's arrival: «Я на месте», or the start of the work itself.
   const came = j.booking_id !== null ? !!j.checkout_confirmed : !!j.arrived_at || working || reported;
-  const done = alone ? [true, true, true, true, true] : [assigned, came && assigned, reported, accepted, paid];
+  const done = alone ? [true, true, true, true, true] : [assigned, came && assigned, reported, accepted, paid && !waitsCleaner];
   const t = place(steps, done, i => i === 0 || i === 3 || i === 4 || (i === 1 ? now >= j.start - 3600 : working));
   const mine = j.owner_id === userId;
   const yours = mine && !t.finished && t.steps[t.current].by === 'you' && (t.current !== 0 || pending > 0 || late);

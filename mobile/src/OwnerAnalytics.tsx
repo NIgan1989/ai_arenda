@@ -59,7 +59,7 @@ export function OwnerAnalytics({tint=C.accent}:{tint?:string}){
   <Card title={tr('По объектам')} value={data.places.length?String(data.places.length):undefined} open={open==='places'} onPress={()=>toggle('places')}>
    {data.places.length?data.places.map(p=><View key={p.id} style={{gap:8}}><View style={st.line}><Text numberOfLines={1} style={[st.lineLabel,{fontWeight:'600',color:C.ink}]}>{p.title}</Text><Text style={st.lineValue}>{tenge(p.revenue)}</Text></View><View style={st.track}><Grow value={p.occupancy/100} style={[st.fill,{backgroundColor:tint}]}/></View><Text style={st.note}>{tr('загрузка {n}% · броней {bookings} · чистыми {net}',{n:p.occupancy,bookings:p.bookings,net:tenge(p.net)})}</Text></View>):<Text style={st.note}>{tr('Объектов пока нет.')}</Text>}
   </Card>
-  <Card title={tr('Гости и спрос')} value={data.funnel.views?tr('{v} показов',{v:count(data.funnel.views)}):undefined} open={open==='guests'} onPress={()=>toggle('guests')}>
+  <Card title={tr('Гости и спрос')} value={data.funnel.views?tr(forms(data.funnel.views,'{v} показ','{v} показа','{v} показов'),{v:count(data.funnel.views)}):undefined} open={open==='guests'} onPress={()=>toggle('guests')}>
    <Line label={data.funnel.days<data.days?tr('Показы в поиске (30 дней)'):tr('Показы в поиске')} value={count(data.funnel.views)}/>
    <Line label={tr('Заявки')} value={String(data.funnel.requests)}/>
    {data.funnel.conversion!==null&&<Line label={tr('Из показа в заявку')} value={String(data.funnel.conversion).replace('.',',')+'%'}/>}

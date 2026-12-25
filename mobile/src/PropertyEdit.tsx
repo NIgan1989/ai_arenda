@@ -232,8 +232,10 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    </View>}
    {open==='prices'&&<>
     {/* «Предоплата или оплата при заселении» (lib/prepay.ts): a new place is paid at the door until five completed stays. */}
+    {/* Q-762: while prepayment is locked, the reason stands above the grey chips, read before a tap. */}
+    {prepayState(r.prepayPercent,Number(p.prepay?.completed)||0).left>0&&<EditNote text={prepayNote(prepayState(r.prepayPercent,Number(p.prepay?.completed)||0))}/>}
     <EditChips label={t('Как гость платит')} value={r.prepayPercent} options={PREPAY_CHOICES.map(n=>[n,n?t('Предоплата {n}%',{n}):isVenue(d.type)?t('На месте'):t('При заселении')] as [number,string])} disabled={prepayState(r.prepayPercent,Number(p.prepay?.completed)||0).left>0} onChange={n=>setR({prepayPercent:n})}/>
-    <EditNote text={prepayNote(prepayState(r.prepayPercent,Number(p.prepay?.completed)||0))}/>
+    {!prepayState(r.prepayPercent,Number(p.prepay?.completed)||0).left&&<EditNote text={prepayNote(prepayState(r.prepayPercent,Number(p.prepay?.completed)||0))}/>}
     {/* «Скидка постоянного гостя» (lib/rental-policy.ts): a guest who already stayed books again in the app, not by phone. */}
     <EditChips label={t('Скидка постоянным гостям')} value={r.repeatDiscount} options={REPEAT_CHOICES.map(n=>[n,n?'−'+n+'%':t('Нет')] as [number,string])} onChange={n=>setR({repeatDiscount:n})}/>
     <EditNote text={isVenue(d.type)?t('Гость, который уже был у вас, забронирует снова через приложение, а не по телефону.'):t('Гость, который уже жил у вас, забронирует снова через приложение, а не по телефону.')}/>
