@@ -21,7 +21,7 @@ export const sweepRightObjects=(db:D1Database,bucket:R2Bucket|undefined,cursor='
 export const RIGHT_KINDS={owner:'Я собственник',sublease:'Сдаю в субаренду'} as const;
 export type RightKind=keyof typeof RIGHT_KINDS;
 export const RIGHT_DOCS:Record<RightKind,string>={
- owner:'документ о праве собственности: выписка из eGov, договор купли-продажи или свидетельство',
+ owner:'выписка из eGov, договор купли-продажи или свидетельство о праве собственности',
  sublease:'договор аренды и нотариально заверенное согласие собственника на сдачу в субаренду',
 };
 export const RIGHT_LIMIT=4;
@@ -90,7 +90,9 @@ export async function listRightDocs(s:RentalService,propertyId:string,platformAd
  // The review waiting on this document, so the administrator can accept or turn it down from the place's page.
  const review=platformAdmin&&pending.length?await one(s.db,"SELECT id,version,reference FROM participant_reviews WHERE property_id=? AND role='owner' AND status='pending' ORDER BY created_at DESC LIMIT 1",p.id):null;
  const list=await Promise.all(docs.map(async({print:_p,ai:_a,...d})=>({...d,label:RIGHT_KINDS[d.kind as RightKind]||'',...(platformAdmin&&!d.checked_at?{flags:await docFlags(s.db,{id:d.id,print:_p,source:d.source},String(p.owner_id))}:{})})));
- return {docs:list,kinds:RIGHT_KINDS,need:RIGHT_DOCS,...(platformAdmin?{checks,aiChecked:!!setLook(pending),review}:{}),...(names?{names:{profile:names.name||'',recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
+ // Q-757: the last document check turned down and nothing new attached since: the row says «Не принят» with the reason.
+ const last=pending.length?null:await one(s.db,"SELECT status,notes FROM participant_reviews WHERE property_id=? AND role='owner' AND substr(COALESCE(reference,''),1,?)=? ORDER BY COALESCE(reviewed_at,created_at) DESC,rowid DESC LIMIT 1",p.id,RIGHTS_REVIEW.length,RIGHTS_REVIEW);
+ return {docs:list,kinds:RIGHT_KINDS,need:RIGHT_DOCS,refused:last?.status==='rejected'?String(last.notes||'')||'—':null,...(platformAdmin?{checks,aiChecked:!!setLook(pending),review}:{}),...(names?{names:{profile:names.name||'',recipient:names.recipient||'',pendingRecipient:names.pending_recipient||''}}:{})};
 }
 export async function readRightDoc(s:RentalService,docId:string,config:OperationConfig={},platformAdmin=false){
  const d=await one(s.db,'SELECT d.*,p.owner_id place_owner FROM property_right_docs d JOIN properties p ON p.id=d.property_id WHERE d.id=?',docId);

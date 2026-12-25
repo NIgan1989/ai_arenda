@@ -126,6 +126,8 @@ export const ADDRESS_REVIEW='Проверка нового адреса';
 // A place already shown to guests whose owner attached the document of the right to let later: the review only checks
 // the document and gives the mark «Жильё проверено»; it neither hides nor shows the place.
 export const RIGHTS_REVIEW='Проверка документа о праве';
+// Q-756: SQL that leaves the document review out of the place's own check (substr: D1 caps LIKE patterns at 50 bytes).
+export const NOT_RIGHTS=(a='r')=>`substr(COALESCE(${a}.reference,''),1,${RIGHTS_REVIEW.length})<>'${RIGHTS_REVIEW}'`;
 const READY_SQL="length(p.description)>=80 AND COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0)>0";
 const CURRENT_REVISION='COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0)';
 // The owner never has to ask for the check by hand: as soon as a saved draft is ready for guests and the platform
@@ -144,7 +146,7 @@ export async function ensurePublishReview(service:RentalService,propertyId:strin
  if(known)return null;
  // A refused check of this address is not sent again by any save (a new price, say): the owner fixes the reason and
  // presses «Отправить на проверку снова»; a new address is a new check by itself (publication audit 2026-11-22).
- const last=await one(service.db,`SELECT r.status FROM participant_reviews r WHERE r.property_id=? AND r.user_id=? AND r.role='owner' AND r.property_revision=${CURRENT_REVISION} ORDER BY COALESCE(r.reviewed_at,r.created_at) DESC,r.created_at DESC,r.rowid DESC LIMIT 1`,propertyId,service.userId);
+ const last=await one(service.db,`SELECT r.status FROM participant_reviews r WHERE r.property_id=? AND r.user_id=? AND r.role='owner' AND r.property_revision=${CURRENT_REVISION} AND ${NOT_RIGHTS()} ORDER BY COALESCE(r.reviewed_at,r.created_at) DESC,r.created_at DESC,r.rowid DESC LIMIT 1`,propertyId,service.userId);
  if(last?.status==='rejected')return null;
  // A shown flat comes here after an address change: the same check, asked for the new address.
  return requestParticipantReview(service,'owner',{propertyId,reference:(p.published?ADDRESS_REVIEW:PUBLISH_REVIEW)+': «'+(p.title||'жильё')+'», '+[p.city,p.address].filter(Boolean).join(', ')},config);

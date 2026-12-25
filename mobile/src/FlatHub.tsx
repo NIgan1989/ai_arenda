@@ -1,4 +1,4 @@
-import {dateText,t as tr} from '../../lib/i18n';
+import {dateText,forms,t as tr} from '../../lib/i18n';
 import React,{useState,type ReactNode} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import type {Approval} from '../../lib/approvals';
@@ -19,6 +19,7 @@ import {ownerThreads} from '../../lib/process-threads';
 import {T} from './tokens';
 import {RightsRow} from './RightDocs';
 import {EditRow} from './EditSheet';
+import {PlaceReviews} from './PlaceReviews';
 import {formKind} from '../../lib/listing-forms';
 import {isVenue} from '../../lib/listings';
 import {stayWords} from '../../lib/stay-words';
@@ -82,7 +83,9 @@ function HomeRepeat({flat,data,now,onChanged}:Pick<Props,'flat'|'data'|'now'|'on
 // list: in the card that is one list the empty day is not said twice (the head already says «Сегодня свободно»).
 export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:Omit<Props,'onTab'|'onBack'>&{list?:boolean}){
  const today=dayStart(now),view=hubToday(calendarEntries(data,'owner',flat.id,now),now),policy=flat.policy||{};
- const [busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean;review?:boolean}|null>(null);
+ const [busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;error:boolean;review?:boolean}|null>(null),[reviews,setReviews]=useState(false);
+ // Q-758: the guests' rating and reviews on the owner's own card, not only in «Как видит гость».
+ const rated=Number(flat.rating?.count)||0;
  const card=((data.approvals||[]) as Approval[]).find(c=>c.canDecide&&(c.kind==='price'&&c.price?.propertyId===flat.id||c.kind==='window'&&c.window?.propertyId===flat.id));
  async function decide(action:string){
   if(!card||busy)return;setBusy(true);setSaid(null);
@@ -145,9 +148,11 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:O
   <View>
    <EditRow icon="file" title={tr('Объявление')} line={isVenue(flat.details?.type)?tr('Фото, описание, удобства, вход'):tr('Фото, описание, удобства, заезд')} onPress={()=>onEdit(null)}/>
    <EditRow icon="shield" title={tr('Готовность и автопилот')} line={tr('Подтверждение броней, скидки, цена уборки')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
-   {!flat.demo_owner&&<RightsRow propertyId={flat.id} approved={!!flat.approved} onPress={()=>onEdit('rights')} last={!!Number(flat.own_staff)}/>}
+   {!flat.demo_owner&&<RightsRow propertyId={flat.id} approved={!!flat.verified} onPress={()=>onEdit('rights')} last={!!Number(flat.own_staff)}/>}
    {!Number(flat.own_staff)&&<EditRow icon="users" title={tr('Постоянный исполнитель')} line={flat.regular_cleaner_name||tr('Не закреплён')} onPress={()=>onEdit('cleaner')} last/>}
   </View>
+  {rated>0&&<EditRow icon="star" title={tr('Отзывы гостей')} line={tr(forms(rated,'Оценка {v} · {n} отзыв','Оценка {v} · {n} отзыва','Оценка {v} · {n} отзывов'),{v:(Number(flat.rating?.average)||0).toFixed(1).replace('.',','),n:rated})} onPress={()=>setReviews(!reviews)} last/>}
+  {rated>0&&reviews&&<PlaceReviews id={flat.id} rated/>}
  </View>;
 }
 

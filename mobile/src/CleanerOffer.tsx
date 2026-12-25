@@ -51,7 +51,7 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
    <Text numberOfLines={1} style={o.when}>{whenLine}</Text>
   </Pressable>
   <View style={o.rows}>
-   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance}):where,place.exact?place.address:takes?t('Вы уже убирали здесь · адрес в задании после «да»'):t('Точный адрес после назначения'))}
+   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance}):where,place.exact?place.address:takes?t('Вы постоянный исполнитель здесь · адрес в задании после «да»'):t('Точный адрес после назначения'))}
    <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.line,o.place,pressed&&o.dim]}>
     <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/></View>
     <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text>{place.photos.length>0&&<Text numberOfLines={1} style={o.key}>{t('Фото: {n}',{n:place.photos.length})}</Text>}</View>

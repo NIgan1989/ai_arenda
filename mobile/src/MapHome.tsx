@@ -76,7 +76,7 @@ import {isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel} from '../../lib/
 import {guestPin,guestTrips} from '../../lib/guest-trips';
 import type {HubTab} from '../../lib/property-hub';
 import {cleanerLine,cleanerStep,tooEarly} from '../../lib/job-steps';
-import {ownerResponses,ownerWaiting} from '../../lib/now-card';
+import {autopilotPick,ownerResponses,ownerWaiting} from '../../lib/now-card';
 import {CleanerPlate,OwnerPlate,PlateRow,WeekLoad,WeekPick,type CleanerDrop,type OwnerDrop} from './OwnerPlate';
 import {AiJournal,type JournalEntry} from './AiJournal';
 import {CleanerTermsForm,DEFAULT_TERMS,termsLine,type Terms} from './CleanerTerms';
@@ -746,7 +746,7 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
  const ownRows=day.yours.filter((y:Row)=>!(y.kind==='booking'&&(asks.some(b=>b.id===y.id)||changed.has(String(y.id))))&&!(y.kind==='job'&&replies.some(r=>r.job.id===y.id))).length;
  // «Отметьте готовность» is a row of «Нужны вы» too (Q-414), and not while a cleaning of the place is under way (Q-413).
  const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock,6,(data.jobs||[]).filter((j:Row)=>j.owner_id===uid));
- const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
+ const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.filter(r=>!autopilotPick(data,r.job,r.applications,clock)).length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.
  const cleanings:Row[]=(data.jobs||[]).filter((j:Row)=>j.owner_id===uid&&['open','assigned','in_progress','submitted'].includes(j.status)&&(j.status!=='open'||Number(j.end)>clock)).sort((a:Row,b:Row)=>Number(a.start)-Number(b.start)).slice(0,6);
@@ -808,7 +808,9 @@ function OwnerPanel({accountId,data,mapData,publish,snap,showNow,expand,onHead,o
    main:card?{label:tr('Принять'),said:tr('Новые условия приняты: {title}',{title:String(b.title||'')}),run:()=>decide(card,'accept')}:undefined,
    rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>later('change:'+c.id,tr('Новые условия отклонены: {title}',{title:String(b.title||'')}),()=>decide(card,'reject'))}]:[])]});}
  for(const r of replies){const one=r.applications.length===1?r.applications[0]:null,card=one?cardOf('application:'+one.id):undefined,name=one?.worker?.name||one?.name||tr('исполнитель');
-  needs.push({key:'reply:'+r.job.id,badge:String(r.count),tone:'wait',title:tr('Отклики на уборку: {n}',{n:r.count}),line:[String(r.job.title||''),timeLabel(Number(r.job.start),clock),money(Number(r.job.fee)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('job',r.job.id),
+  needs.push({key:'reply:'+r.job.id,badge:String(r.count),tone:'wait',title:tr('Отклики на уборку: {n}',{n:r.count}),line:[String(r.job.title||''),timeLabel(Number(r.job.start),clock),money(Number(r.job.fee)||0)].filter(Boolean).join(' · '),
+   // Q-719: with the autopilot the row says who it will assign and when, and it is not counted in «Ждут вас».
+   ...(autopilotPick(data,r.job,r.applications,clock)?{tone:'ai' as const,meta:autopilotPick(data,r.job,r.applications,clock)}:{}),onPress:()=>onOpenProcess('job',r.job.id),
    main:card?{label:tr('Назначить'),said:tr('Назначен: {name}',{name}),run:()=>decide(card,'accept')}:undefined,rare:chat('job',r.job.id)});}
  // A place of its own staff after its guests (Q-401): one row with «Баня готова» (undo bar first), as the booking card has.
  for(const p of staffCleanups(flats,data.bookings||[],data.jobs||[],clock)){
