@@ -72,6 +72,10 @@ test('Q-622/648/649: ID decisions are in «Решено», a refused ID is marke
   identityDoc(f.db,'cleaner');
   const again=(await identityQueue(f.db)).find(q=>q.user_id==='cleaner');
   assert.equal(again.refusal,'Селфи размыто');assert.ok(again.refused_at);
+  // Refused a second time: only the latest refusal waits for the participant (Codex PR #410).
+  await decideIdentity(f.other,{userId:'cleaner',action:'reject',reason:'Нет оборота'},ADMIN);
+  const later=(await readPlatformAdmin(f.other,'reviews',{},ADMIN)).decided.filter(r=>r.role==='identity'&&r.user_id==='cleaner');
+  assert.equal(later.length,2);assert.deepEqual(later.filter(r=>!Number(r.resubmitted)).map(r=>r.notes),['Нет оборота']);
   f.db.raw.prepare("INSERT INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES ('n-adm','owner','Жильё ждёт проверки.','admin:review:x:owner',0,?)").run(now());
   const owner=await f.owner.roleState('owner',{catalog:false});
   assert.ok(owner.notifications.some(n=>n.dedupe==='admin:review:x:owner'));
