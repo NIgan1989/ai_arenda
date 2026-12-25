@@ -6,7 +6,7 @@ import {mediaData} from './media-store';
 import {one,rows,q,uuid,epoch,type Row} from './operation-core';
 import {amenities as AMENITIES} from './listings';
 import {leadOf} from './room-units';
-import {RENOVATIONS,STAY_CLASSES,classOfRow,hasClass,isStayClass,suggestClass,type Renovation} from './stay-class';
+import {RENOVATIONS,STAY_CLASSES,classLabel,classOfRow,hasClass,isStayClass,suggestClass,type Renovation} from './stay-class';
 
 // The class of a place to stay on the server (lib/stay-class.ts): the AI's guess while the owner adds a place, the
 // owner's choice, and an administrator's correction. Every change is written to the audit log.
@@ -46,20 +46,26 @@ export async function guessStayClass(s:RentalService,body:Row,config:AIConfig&{B
 }
 
 // Who may set the class: the owner of the place ('owner', or 'ai' when he keeps the AI's guess) or a platform administrator.
-async function writeClass(s:RentalService,asked:string,stayClass:unknown,by:'ai'|'owner'|'admin'){
+async function writeClass(s:RentalService,asked:string,stayClass:unknown,by:'ai'|'owner'|'admin',restore?:'ai'|'owner'|'estimate',undo=false){
  // Rooms of one type (lib/room-units.ts) copy their card: the class is set on the card and on every room of it at once.
  const propertyId=await leadOf(s.db,asked);
  if(!isStayClass(stayClass))throw new DomainError('Выберите класс: '+STAY_CLASSES.length+' варианта.');
- const p=await one(s.db,"SELECT p.id,p.owner_id,p.stay_class,p.stay_class_by,json_extract(d.details,'$.type') type FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=? AND p.archived_at IS NULL",propertyId);
+ const p=await one(s.db,"SELECT p.id,p.owner_id,p.title,p.stay_class,p.stay_class_by,json_extract(d.details,'$.type') type FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=? AND p.archived_at IS NULL",propertyId);
  if(!p||(by!=='admin'&&p.owner_id!==s.userId))throw new DomainError('Жильё не найдено.',404);
  if(!hasClass(p.type||'apartment'))throw new DomainError('Класс есть только у жилья, не у бани и не у зала.');
  if(p.stay_class_by==='admin'&&by!=='admin')throw new DomainError('Класс поправил администратор сервиса. Если не согласны, напишите ИИ-администратору.',409);
- if(p.stay_class===stayClass&&p.stay_class_by===by)return {stayClass,by};
+ if(!undo&&p.stay_class===stayClass&&p.stay_class_by===by)return {stayClass,by};
  await s.db.batch([
-  q(s.db,'UPDATE properties SET stay_class=?,stay_class_by=? WHERE id=? OR id IN (SELECT property_id FROM room_units WHERE lead_id=?)',stayClass,by,propertyId,propertyId),
-  q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,propertyId,JSON.stringify({action:'property.class',from:p.stay_class||null,to:stayClass,by}),epoch()),
+  // An administrator's «Отменить» (Q-537) puts back who had set the class before him, so the owner may change it again.
+  q(s.db,'UPDATE properties SET stay_class=?,stay_class_by=? WHERE id=? OR id IN (SELECT property_id FROM room_units WHERE lead_id=?)',restore==='estimate'?null:stayClass,restore==='estimate'?null:restore||by,propertyId,propertyId),
+  q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,propertyId,JSON.stringify({action:'property.class',from:p.stay_class||null,fromBy:p.stay_class_by||null,to:stayClass,by:restore||by}),epoch()),
+  // Q-537: the owner learns at once that an administrator changed the class of his place, and how to dispute it.
+  ...(by==='admin'&&p.owner_id?[q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),p.owner_id,
+   undo?'Администратор сервиса вернул прежний класс «'+p.title+'»'+(restore==='estimate'?' по оценке сервиса.':': '+classLabel(stayClass)+'.')
+    :'Администратор сервиса изменил класс «'+p.title+'»: '+(classLabel(p.stay_class)||'без класса')+' → '+classLabel(stayClass)+'. Класс влияет на то, рядом с каким жильём вас показывают гостям. Не согласны — напишите в «Помощь».',
+   'owner:class:'+propertyId+':'+epoch(),epoch())]:[]),
  ]);
- return {stayClass,by};
+ return {stayClass,by:restore||by};
 }
 
 /** The owner keeps the AI's class ('ai') or chooses his own ('owner'). An administrator's class is changed only by him. */
@@ -73,8 +79,11 @@ export async function setStayClass(s:RentalService,body:Row){
 export async function adminClassList(s:RentalService,params:Row){
  // The administrator's own city by default (the pilot is one city); ?city= names another, ?city=* every city.
  const asked=String(params.city||'').trim().slice(0,80),city=asked==='*'?'':asked||String((await s.profile())?.city||'');
+ // Q-536: a search by the title (instr, not LIKE: D1 caps a LIKE pattern at 50 bytes), as typed, lower and capitalised —
+ // SQLite's lower() leaves Cyrillic as it is.
+ const text=String(params.q||'').trim().slice(0,60),find=[text,text,text.toLocaleLowerCase('ru'),text.charAt(0).toLocaleUpperCase('ru')+text.slice(1)];
  const list=await rows(s.db,`SELECT p.id,p.title,p.city,p.district,p.price,p.rooms,p.capacity,p.description,p.stay_class,p.stay_class_by,d.details FROM properties p LEFT JOIN property_details d ON d.property_id=p.id
-  WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) ORDER BY CASE WHEN p.stay_class_by='admin' THEN 1 ELSE 0 END,p.created_at DESC LIMIT 100`,city,city);
+  WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0) ORDER BY CASE WHEN p.stay_class_by='admin' THEN 1 ELSE 0 END,p.created_at DESC LIMIT 100`,city,city,...find);
  const items=list.filter(p=>hasClass(JSON.parse(p.details||'{}').type||'apartment')).map(p=>({id:p.id,title:p.title,city:p.city,district:p.district,price:Number(p.price)||0,stayClass:classOfRow(p),by:p.stay_class_by||'estimate',
   // The rules' own estimate (board D-029): a class set by the owner that the estimate does not share is «спорный».
   estimate:classOfRow({...p,stay_class:null})}));
@@ -85,8 +94,22 @@ export async function adminClassList(s:RentalService,params:Row){
  const all=await rows(s.db,`SELECT p.city,p.price,p.rooms,p.capacity,p.description,p.stay_class,d.details FROM properties p LEFT JOIN property_details d ON d.property_id=p.id
   WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) LIMIT 5000`,city,city);
  const groups=new Map<string,number[]>();for(const r of all){const c=hasClass(JSON.parse(r.details||'{}').type||'apartment')?classOfRow(r):null,price=Number(r.price)||0;if(!c||!price)continue;const k=r.city+'|'+c;groups.set(k,[...(groups.get(k)||[]),price]);}
- return {items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
+ // Q-536: the cities with their published places, to switch between them, and how many places the shown hundred cut.
+ const cities=(await rows(s.db,`SELECT p.city,COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND p.city<>'' AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) GROUP BY p.city ORDER BY n DESC,p.city LIMIT 30`)).map(c=>({city:String(c.city),n:Number(c.n)}));
+ const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0)`,city,city,...find))?.n)||0;
+ return {city:city||'*',cities,total,shown:list.length,items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){
  return writeClass(s,required(body.propertyId,'Жильё',100),body.stayClass,'admin');
+}
+/** Q-537: «Отменить» right after an administrator's change: the class and who set it come back from the audit log. */
+export async function adminUndoClass(s:RentalService,body:Row){
+ const propertyId=await leadOf(s.db,required(body.propertyId,'Жильё',100));
+ const last=await one(s.db,"SELECT actor_id,action FROM audit_events WHERE entity_id=? AND (CASE WHEN json_valid(action) THEN json_extract(action,'$.action') END)='property.class' ORDER BY created_at DESC,rowid DESC LIMIT 1",propertyId);
+ const d=last?JSON.parse(String(last.action||'{}')):{};
+ if(!last||last.actor_id!==s.userId||d.by!=='admin')throw new DomainError('Отменить можно только своё последнее изменение класса.',409);
+ const fromBy=d.fromBy==='ai'||d.fromBy==='owner'||d.fromBy==='admin'?d.fromBy:'estimate';
+ if(fromBy!=='estimate'&&!isStayClass(d.from))throw new DomainError('Прежний класс не сохранился.',409);
+ const back=await writeClass(s,propertyId,fromBy==='estimate'?(isStayClass(d.from)?d.from:STAY_CLASSES[0]):d.from,'admin',fromBy==='admin'?undefined:fromBy,true);
+ return {...back,stayClass:fromBy==='estimate'?null:back.stayClass};
 }

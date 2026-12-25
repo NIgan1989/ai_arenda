@@ -32,8 +32,9 @@ export async function discussionContext(service:RentalService,role:Role,body:Row
 }
 export async function discussionCandidates(service:RentalService,role:Role){
  await service.authorizeWorkspace(role,'operations');
- const bookings=role==='cleaner'?[]:await rows(service.db,`SELECT b.id,'booking' kind,p.title,b.start,b.end,b.status FROM bookings b JOIN properties p ON p.id=b.property_id WHERE ${role==='owner'?'p.owner_id':'b.guest_id'}=? ORDER BY b.created_at DESC LIMIT 100`,service.userId);
- const jobs=role==='guest'?[]:await rows(service.db,`SELECT j.id,'job' kind,p.title,j.start,j.end,j.status FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE ${role==='owner'?'j.owner_id':'j.assigned_to'}=? ORDER BY j.created_at DESC LIMIT 100`,service.userId);
+ const bookings=role==='cleaner'?[]:await rows(service.db,`SELECT b.id,'booking' kind,p.title,b.start,b.end,b.status FROM bookings b JOIN properties p ON p.id=b.property_id WHERE ${role==='owner'?'p.owner_id':'b.guest_id'}=? AND b.status<>'cancelled' AND NOT (b.status='requested' AND b.expires_at<=?) ORDER BY b.created_at DESC LIMIT 100`,service.userId,epoch());
+ // Q-509: a cleaning chat opens only with a cleaner on it, and a cancelled one has nobody to write to.
+ const jobs=role==='guest'?[]:await rows(service.db,`SELECT j.id,'job' kind,p.title,j.start,j.end,j.status FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE ${role==='owner'?'j.owner_id':'j.assigned_to'}=? AND j.assigned_to IS NOT NULL AND j.status<>'cancelled' ORDER BY j.created_at DESC LIMIT 100`,service.userId);
  return {items:[...bookings,...jobs],note:'Выберите конкретную бронь или уборку. Переписка открывается только её участникам.'};
 }
 export async function openDiscussion(service:RentalService,role:Role,body:Row){

@@ -370,10 +370,12 @@ export class RentalService {
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
     const {role,search,kind,page,limit}=userSearchInput(body),phone=phoneDigits(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR instr(lower(p.name),lower(?))>0 OR instr(lower(COALESCE(p.contact,'')),lower(?))>0 OR instr(lower(COALESCE(p.city,'')),lower(?))>0 OR (?<>'' AND instr("+digitsSql('p.contact')+",?)>0))",args=[role,role,search,search,search,search,phone,phone];
     // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
-    const where=base+(kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':''),now=Math.floor(Date.now()/1000);
-    const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...args),
+    // Q-539: one participant by id (the owner opened from a place) gets the same full row as from «Люди».
+    const only=String(body.id||'').slice(0,100);
+    const where=base+(only?' AND p.id=?':kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':''),now=Math.floor(Date.now()/1000),found=only?[...args,only]:args;
+    const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...found),
       this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
-    const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...args,limit,page*limit);
+    const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...found,limit,page*limit);
     await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,kind,page})).run();
     const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0};
     return {users:users.map(p=>({...p,roles:JSON.parse(p.roles)})),total:total?.count||0,counts,page,limit};
@@ -434,6 +436,8 @@ export class RentalService {
       if(/^(guest|owner|cleaner):/.test(n.dedupe))return n.dedupe.startsWith(role+':');
       // The service's own notices to the person (fees, warnings about deals outside the service): every role but the guest.
       if(n.dedupe.startsWith('service:'))return role!=='guest';
+      // Q-649: an administrator's own signals (checks, IDs: lib/doc-checks.ts tellAdmins) are listed too, outside the guest's map.
+      if(n.dedupe.startsWith('admin:'))return role!=='guest';
       const legacyRole=/^(booking|checkout-reported|application|submitted|overdue):/.test(n.dedupe)?'owner':/^(confirmed|paid):/.test(n.dedupe)?'guest':/^(assigned|approved):/.test(n.dedupe)?'cleaner':null;
       return legacyRole===role&&entityIds.some(entityId=>n.dedupe.includes(entityId));
     });

@@ -1,6 +1,6 @@
 import {t} from '../../lib/i18n';
 import React,{useState} from 'react';
-import {View,Text,Pressable,StyleSheet} from 'react-native';
+import {View,Text,Pressable,StyleSheet,TextInput,ScrollView} from 'react-native';
 import {request} from './api';
 import {Row,a} from './AccountRows';
 import {s,C,type} from './styles';
@@ -18,16 +18,28 @@ const BY:Record<Item['by'],string>={ai:'ИИ',owner:'владелец',admin:'а
 // a tap on another class corrects it, and the owner then cannot change it back without asking.
 export function AdminClasses({tint}:{tint?:string}){
  const [open,setOpen]=useState(false),[items,setItems]=useState<Item[]|null>(null),[all,setAll]=useState(false),[picked,setPicked]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState('');
- async function load(){setBusy('list');setError('');try{setItems((await request('/api/admin/classes')).items||[]);}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
+ // Q-536: the city and a search by the title; the server names the cities and how many places there are.
+ const [city,setCity]=useState(''),[query,setQuery]=useState(''),[cities,setCities]=useState<{city:string;n:number}[]>([]),[more,setMore]=useState(0);
+ // Q-537: the last change of the administrator, to take it back with «Отменить».
+ const [undo,setUndo]=useState<{id:string;title:string;from:StayClass|null}|null>(null);
+ async function load(where=city,text=query){setBusy('list');setError('');try{const qs=new URLSearchParams({...(where?{city:where}:{}),...(text.trim()?{q:text.trim()}:{})}).toString();const r=await request('/api/admin/classes'+(qs?'?'+qs:''));setItems(r.items||[]);setCities(r.cities||[]);setCity(String(r.city||where));setMore(Math.max(0,Number(r.total||0)-Number(r.shown||0)));}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
+ async function takeBack(){
+  if(!undo||busy)return;setBusy(undo.id);setError('');
+  try{const r=await request('/api/admin/classes/undo',{propertyId:undo.id});setItems(list=>list?.map(x=>x.id===undo.id?{...x,stayClass:r.stayClass??x.estimate??null,by:r.by==='estimate'?'estimate':r.by}:x)||null);setUndo(null);}
+  catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}
+ }
  function toggle(){setOpen(v=>!v);if(!open&&!items)void load();}
  async function set(p:Item,stayClass:StayClass){
   if(busy||p.stayClass===stayClass&&p.by==='admin')return;setBusy(p.id);setError('');
-  try{await request('/api/admin/classes/set',{propertyId:p.id,stayClass});setItems(list=>list?.map(x=>x.id===p.id?{...x,stayClass,by:'admin'}:x)||null);}
+  try{await request('/api/admin/classes/set',{propertyId:p.id,stayClass});setItems(list=>list?.map(x=>x.id===p.id?{...x,stayClass,by:'admin'}:x)||null);setUndo({id:p.id,title:p.title,from:p.stayClass});setPicked('');}
   catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}
  }
  return <>
   <Row icon="star" tint={tint} title={t('Классы жилья')} note={t('Проверить класс, который поставили ИИ и владельцы')} open={open} onPress={toggle}/>
   {open&&<View style={a.body}>
+   {cities.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={c.tabs} accessibilityRole="tablist">{[{city:'*',n:cities.reduce((n,x)=>n+x.n,0),label:t('Все города')},...cities.map(x=>({...x,label:x.city}))].map(x=>{const on=city===x.city;return <Pressable key={x.city} accessibilityRole="tab" accessibilityState={{selected:on}} disabled={!!busy} onPress={()=>void load(x.city)} style={[c.tab,on&&c.on]}><Text style={[c.text,on&&c.textOn]}>{x.label+' · '+x.n}</Text></Pressable>;})}</ScrollView>}
+   <TextInput accessibilityLabel={t('Найти жильё по названию')} placeholder={t('Найти по названию')} placeholderTextColor={C.muted} value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} returnKeyType="search" style={c.search}/>
+   {!!undo&&<View style={c.undo}><Text style={[s.meta,{flex:1}]} numberOfLines={2}>{t('Класс «{v}» изменён. Владельцу пришло уведомление.',{v:undo.title})}</Text><Pressable accessibilityRole="button" disabled={!!busy} onPress={()=>void takeBack()} hitSlop={8}><Text style={c.undoText}>{t('Отменить')}</Text></Pressable></View>}
    {busy==='list'&&!items&&<Text style={s.meta}>{t('Загружаем…')}</Text>}
    {items&&!items.length&&<Text style={s.meta}>{t('Опубликованного жилья пока нет.')}</Text>}
    {!!items?.length&&(()=>{const hard=items.filter(disputed),list=all||!hard.length?items:hard;return <>
@@ -42,6 +54,7 @@ export function AdminClasses({tint}:{tint?:string}){
      {openOne&&<View accessibilityRole="radiogroup" accessibilityLabel={t('Класс жилья')}>{STAY_CLASSES.map(id=>{const on=p.stayClass===id;return <Pressable key={id} accessibilityRole="radio" accessibilityLabel={stayClasses[id]} accessibilityState={{checked:on,disabled:!!busy}} disabled={!!busy} onPress={()=>void set(p,id)} style={({pressed})=>[c.radioRow,(pressed||busy===p.id)&&{opacity:.6}]}><Text style={c.radioText}>{stayClasses[id]}</Text><View style={[c.radio,on&&c.radioOn]}>{on&&<View style={c.radioDot}/>}</View></Pressable>;})}</View>}
     </View>;})}
    </>;})()}
+   {more>0&&<Text style={s.meta}>{t('Ещё {n}: выберите город или найдите по названию.',{n:more})}</Text>}
    {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>}
  </>;
@@ -54,4 +67,6 @@ const c=StyleSheet.create({
  radioRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44,paddingHorizontal:4,borderTopWidth:1,borderTopColor:C.line},radioText:{...type.label,color:C.ink},
  radio:{width:22,height:22,borderRadius:12,borderWidth:1.5,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},radioDot:{width:12,height:12,borderRadius:8,backgroundColor:C.ink},
  text:{...type.caption,color:C.inkSoft,fontWeight:'600'},textOn:{color:C.onAccent},
+ search:{minHeight:44,borderWidth:1,borderColor:C.line,borderRadius:T.radius.md,paddingHorizontal:12,marginBottom:8,color:C.ink,backgroundColor:C.surface},
+ undo:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,marginBottom:8},undoText:{...type.label,color:C.accentPressed,fontWeight:'600'},
 });

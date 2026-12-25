@@ -45,8 +45,16 @@ const KIT = ['washer', 'iron', 'linen', 'towels', 'kitchen', 'elevator'];
 
 // «Сменить бельё, помыть ванную и кухню, вынести мусор» → three lines. Text that does not split cleanly stays whole.
 export function cleaningTasks(text: unknown): string[] {
-  const value = typeof text === 'string' ? text.trim() : '';
-  if (!value) return [];
+  const full = typeof text === 'string' ? text.trim() : '';
+  if (!full) return [];
+  // Q-473: the client's wishes of a home order (lib/home-cleaning.ts homeDescription) stay whole, as the client wrote
+  // them: cut at commas, «Кот дома, не выпускайте» read as a house rule of its own.
+  const at = full.search(/(?:^|\s)Пожелания:\s/u);
+  if (at >= 0) {
+    const wishes = full.slice(at).replace(/^\s*Пожелания:\s*/u, '').trim();
+    return [...(at > 0 ? cleaningTasks(full.slice(0, at)) : []), ...(wishes ? ['Пожелания клиента: ' + wishes] : [])];
+  }
+  const value = full;
   // «Уборка после выезда: сменить бельё, …»: the heading before the colon is not a task of its own.
   const body = value.replace(/^[^:\n,.;]{3,40}:\s+(?=\S)/u, '');
   const parts = body.split(/\s*(?:\n|;|•|•|,\s+(?=[а-яёa-z])|\.\s+(?=[А-ЯЁA-Z]))\s*/u)

@@ -29,7 +29,8 @@ function GuestAnswers({onSaved}:{onSaved:()=>void}){
   <Text style={h.note}>{tr('Отвечает гостям, подтверждает заявки по вашим правилам, зовёт исполнителя. Ночью 23:00–08:00 только пишет. Оплату проверяете вы.')}</Text>
   {!!note&&<Text accessibilityLiveRegion="polite" style={h.note}>{note}</Text>}
   {list.length>0&&<Text style={o.group}>{tr('ОБЪЕКТЫ')}</Text>}
-  {list.map(p=><GuestMode key={p.id} flat={p} busy={busy} onChange={save} toggle/>)}
+  {/* Q-553: a card of rooms of one type is one row, with how many rooms it holds. */}
+  {list.map(p=><GuestMode key={p.id} flat={Number(p.units)>1?{...p,title:tr('{v} · номеров: {n}',{v:p.title,n:Number(p.units)})}:p} busy={busy} onChange={save} toggle/>)}
   {!list.length&&<Text style={h.note}>{tr('Включить можно после добавления жилья.')}</Text>}
  </View>;
 }

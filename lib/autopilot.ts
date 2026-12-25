@@ -1,6 +1,7 @@
 import {DomainError,number,required} from './domain';
 import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,type Row} from './operation-core';
+import {leadOf,syncRoomUnits} from './room-units';
 import {ensurePlan} from './autopilot-plans';
 
 // The owner's autopilot for one flat is one choice instead of five switches on two screens:
@@ -21,7 +22,8 @@ export async function setGuestMode(s:RentalService,body:Row){
  await s.requireRole('owner');
  const mode=body.mode as GuestMode;
  if(!guestModes.includes(mode))throw new DomainError('Выберите, кто отвечает гостям.');
- const p=await one(s.db,'SELECT id,title,own_staff FROM properties WHERE id=? AND owner_id=?',required(body.propertyId,'Жильё',100),s.userId);
+ // Q-553: a room of one type follows its card: the choice is made on the card and copied to every room.
+ const p=await one(s.db,'SELECT id,title,own_staff FROM properties WHERE id=? AND owner_id=?',await leadOf(s.db,required(body.propertyId,'Жильё',100)),s.userId);
  if(!p)throw new DomainError('Объект недоступен.',404);
  const t=epoch(),auto=mode==='auto'?1:0,db=s.db;
  const policy=await one(db,'SELECT * FROM property_policies WHERE property_id=?',p.id),rules=await one(db,'SELECT * FROM operation_rules WHERE property_id=?',p.id);
@@ -55,6 +57,7 @@ export async function setGuestMode(s:RentalService,body:Row){
  statements.push(q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.id,JSON.stringify({action:'property.guest_mode',mode,cleaningFee:auto?fee:undefined}),t));
  const result=await db.batch(statements);
  if(policyChanged&&!result[1].meta.changes)throw new DomainError('Правила жилья уже изменились. Обновите экран.',409);
+ await syncRoomUnits(db,p.id);
  return {message:mode==='auto'?(Number(p.own_staff)?'Автопилот включён: ИИ отвечает гостям и подтверждает брони в пределах ваших правил. Уборку делает ваш персонал.':'Автопилот включён: ИИ отвечает гостям, подтверждает брони и организует уборку в пределах ваших правил.'):mode==='manual'?'Запросы гостей приходят вам, отвечаете вы.':'Быстрые запросы гостей выключены.'};
 }
 
