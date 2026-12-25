@@ -37,7 +37,7 @@ export function JobPlace({job,compact=false,fold=false,onRoute}:{job:Row;compact
   // sees where the cleaning is and what comes next. The time is not repeated in a row below.
   const fee=Number(job.fee)||0;
   return <View style={p.flat}>
-   {(!!span||fee>0)&&<View accessible accessibilityLabel={[span,fee>0?money(fee):''].filter(Boolean).join(', ')} style={p.head}><Text style={p.headText}>{[span.replace(' — ','–'),fee>0?money(fee):''].filter(Boolean).join(' · ')}</Text>{v.minutes>0&&<Text style={p.rowNote}>{tr('≈ {v} работы',{v:cleaningTime(v.minutes)})}</Text>}</View>}
+   {(!!span||fee>0)&&<View accessible accessibilityLabel={[span,fee>0?money(fee):''].filter(Boolean).join(', ')} style={p.head}><Text style={p.headText}>{[span.replace(' — ','–'),fee>0?money(fee):''].filter(Boolean).join(' · ')}</Text>{v.minutes>0&&<Text style={p.rowNote}>{tr('{v} работы',{v:cleaningTime(v.minutes)})}</Text>}</View>}
    <JobStages job={job}/>
    {v.photos.length>0&&<View style={p.strip}>{v.photos.slice(0,3).map((id,i)=><PhotoTap key={id} ids={v.photos} index={i} title={job.title||v.kind} style={[p.stripTile,i===0&&p.stripBig]}><Photo id={id} fill alt={tr('Фото жилья: {v}, {n} из {length}',{v:job.title||v.kind,n:i+1,length:v.photos.length})}/>{i===2&&more>0&&<View style={p.stripMore}><Text style={p.stripMoreText}>+{more}</Text></View>}</PhotoTap>)}</View>}
    <View style={p.line}>{icon('pin')}<View style={p.rowText}><Text numberOfLines={2} style={p.lineTitle}>{v.address||v.street||v.where||tr('Район не указан')}</Text><Text numberOfLines={2} style={p.rowNote}>{[v.floor,v.address||v.street?v.where:'',!v.exact?(v.street?tr('Квартира и контакт откроются после назначения'):tr('Точный адрес откроется после назначения')):''].filter(Boolean).join(' · ')}</Text></View>

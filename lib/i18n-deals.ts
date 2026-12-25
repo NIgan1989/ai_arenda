@@ -35,6 +35,8 @@ export const DEALS:Words={
  'Владелец ответит за 15 минут.':['Иесі 15 минут ішінде жауап береді.','The owner will answer within 15 minutes.'],
  'Сейчас деньги не списываются.':['Қазір ақша алынбайды.','Nothing is charged now.'],
  '{price} за гостя × {n}.':['Бір қонаққа {price} × {n}.','{price} per guest × {n}.'],
+ 'Цена за {least} гостей: это наименьший заказ зала. У вас {guests}.':['Баға {least} қонаққа: бұл залдың ең аз тапсырысы. Сізде {guests}.','The price is for {least} guests, the least order of the hall. You have {guests}.'],
+ 'за {v} · наименьший заказ':['{v} үшін · ең аз тапсырыс','for {v} · least order'],
  'Наименьший заказ зала: {least} гостей.':['Залға ең аз тапсырыс: {least} қонақ.','The smallest order for the hall: {least} guests.'],
  'При отмене вся оплата возвращается: заведение может заявить только расходы на ваш заказ, подтверждённые документами.':['Бас тартқанда бүкіл төлем қайтарылады: мекеме тек тапсырысыңызға жұмсалған, құжатпен расталған шығынды ғана талап ете алады.','On cancellation the whole payment is returned: the venue can only claim costs for your order that are confirmed by documents.'],
  'В цене гостей: {included}. Доплата за ещё {extra}: {sum}.':['Бағаға кіретін қонақтар: {included}. Тағы {extra} қонаққа қосымша ақы: {sum}.','Guests in the price: {included}. Extra for {extra} more: {sum}.'],
