@@ -16,13 +16,13 @@ import {s,C} from './styles';
 // preset: the start of the text (a quick problem that still needs words, Q-321); choices: the cleaner's quick list before
 // the start too, a tap puts its text in the field (Q-323). A prefix alone is not a message.
 // reply (Q-726): the answer to the other side's complaint, with its own words and the cleaner's own photos.
-export function IssueForm({lead,busy,onSubmit,preset='',choices=false,photoJob='',reply=false}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean;photoJob?:string;reply?:boolean}){
+export function IssueForm({lead,busy,onSubmit,preset='',choices=false,photoJob='',reply=false}:{lead:string;busy:boolean;onSubmit:(issue:string)=>void;preset?:string;choices?:boolean;photoJob?:string;reply?:boolean|'guest'}){
  const [text,setText]=useState(preset),[shots,setShots]=useState(0);
  if(choices)return <IssueChoices lead={lead} busy={busy} onSubmit={onSubmit} preset={preset} photoJob={photoJob}/>;
  const own=text.trim(),bare=JOB_PROBLEMS.some(p=>p.ask&&own===p.issue.trim());
  return <SheetPane style={{gap:12}} footer={<SwipeConfirm label={reply?t('Проведите: отправить ответ'):t('Проведите: сообщить о проблеме')} disabled={busy||own.length<3||bare} onConfirm={()=>onSubmit((own+(shots?' '+t('Фото: {n}, в отчёте уборки.',{n:shots}):'')).slice(0,1500))}/>}>
   <Text style={s.text}>{lead}</Text>
-  <TextInput accessibilityLabel={reply?t('Ваш ответ владельцу'):t('Что случилось?')} placeholder={reply?t('Ваш ответ владельцу'):t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
+  <TextInput accessibilityLabel={reply==='guest'?t('Ваш ответ гостю'):reply?t('Ваш ответ владельцу'):t('Что случилось?')} placeholder={reply==='guest'?t('Ваш ответ гостю'):reply?t('Ваш ответ владельцу'):t('Что случилось?')} placeholderTextColor={C.muted} value={text} onChangeText={setText} maxLength={1500} multiline style={[s.field,{minHeight:96,textAlignVertical:'top'}]} editable={!busy} autoFocus/>
   {!!photoJob&&<JobPhotos jobId={photoJob} phase="damage" role="cleaner" title={reply?t('Ваши фото, если есть'):t('Фото, если есть')} disabled={busy} limit={3} onCount={setShots}/>}
  </SheetPane>;
 }

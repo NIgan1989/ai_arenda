@@ -1,5 +1,5 @@
 import {t} from '../../lib/i18n';
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,StyleSheet,TextInput,ScrollView} from 'react-native';
 import {request} from './api';
 import {Row,a} from './AccountRows';
@@ -19,10 +19,13 @@ const BY:Record<Item['by'],string>={ai:'ИИ',owner:'владелец',admin:'а
 export function AdminClasses({tint}:{tint?:string}){
  const [open,setOpen]=useState(false),[items,setItems]=useState<Item[]|null>(null),[all,setAll]=useState(false),[picked,setPicked]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState('');
  // Q-536: the city and a search by the title; the server names the cities and how many places there are.
- const [city,setCity]=useState(''),[query,setQuery]=useState(''),[cities,setCities]=useState<{city:string;n:number}[]>([]),[more,setMore]=useState(0);
+ const [city,setCity]=useState(''),[query,setQuery]=useState(''),[cities,setCities]=useState<{city:string;n:number}[]>([]),[more,setMore]=useState(0),[everywhere,setEverywhere]=useState(0),[cityCount,setCityCount]=useState(0);
  // Q-537: the last change of the administrator, to take it back with «Отменить».
  const [undo,setUndo]=useState<{id:string;title:string;from:StayClass|null}|null>(null);
- async function load(where=city,text=query){setBusy('list');setError('');try{const qs=new URLSearchParams({...(where?{city:where}:{}),...(text.trim()?{q:text.trim()}:{})}).toString();const r=await request('/api/admin/classes'+(qs?'?'+qs:''));setItems(r.items||[]);setCities(r.cities||[]);setCity(String(r.city||where));setMore(Math.max(0,Number(r.total||0)-Number(r.shown||0)));}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
+ async function load(where=city,text=query){setBusy('list');setError('');try{const qs=new URLSearchParams({...(where?{city:where}:{}),...(text.trim()?{q:text.trim()}:{})}).toString();const r=await request('/api/admin/classes'+(qs?'?'+qs:''));setItems(r.items||[]);setCities(r.cities||[]);setEverywhere(Number(r.everywhere)||0);setCityCount(Number(r.cityCount)||0);setCity(String(r.city||where));setMore(Math.max(0,Number(r.total||0)-Number(r.shown||0)));}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
+ // Q-787: the search runs while typing, after a short pause, as in «Люди» and «Объекты».
+ const typed=useRef(false);
+ useEffect(()=>{if(!typed.current){typed.current=true;return;}if(!open)return;const timer=setTimeout(()=>void load(city,query),400);return()=>clearTimeout(timer);},[query]);
  async function takeBack(){
   if(!undo||busy)return;setBusy(undo.id);setError('');
   try{const r=await request('/api/admin/classes/undo',{propertyId:undo.id});setItems(list=>list?.map(x=>x.id===undo.id?{...x,stayClass:r.stayClass??x.estimate??null,by:r.by==='estimate'?'estimate':r.by}:x)||null);setUndo(null);}
@@ -37,7 +40,7 @@ export function AdminClasses({tint}:{tint?:string}){
  return <>
   <Row icon="star" tint={tint} title={t('Классы жилья')} note={t('Проверить класс, который поставили ИИ и владельцы')} open={open} onPress={toggle}/>
   {open&&<View style={a.body}>
-   {cities.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={c.tabs} accessibilityRole="tablist">{[{city:'*',n:cities.reduce((n,x)=>n+x.n,0),label:t('Все города')},...cities.map(x=>({...x,label:x.city}))].map(x=>{const on=city===x.city;return <Pressable key={x.city} accessibilityRole="tab" accessibilityState={{selected:on}} disabled={!!busy} onPress={()=>void load(x.city)} style={[c.tab,on&&c.on]}><Text style={[c.text,on&&c.textOn]}>{x.label+' · '+x.n}</Text></Pressable>;})}</ScrollView>}
+   {cities.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={c.tabs} accessibilityRole="tablist">{[{city:'*',n:everywhere||cities.reduce((n,x)=>n+x.n,0),label:t('Все города')},...cities.map(x=>({...x,label:x.city}))].map(x=>{const on=city===x.city;return <Pressable key={x.city} accessibilityRole="tab" accessibilityState={{selected:on}} disabled={!!busy} onPress={()=>void load(x.city)} style={[c.tab,on&&c.on]}><Text style={[c.text,on&&c.textOn]}>{x.label+' · '+x.n}</Text></Pressable>;})}</ScrollView>}
    <TextInput accessibilityLabel={t('Найти жильё по названию')} placeholder={t('Найти по названию')} placeholderTextColor={C.muted} value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} returnKeyType="search" style={c.search}/>
    {!!undo&&<View style={c.undo}><Text style={[s.meta,{flex:1}]} numberOfLines={2}>{t('Класс «{v}» изменён. Владельцу пришло уведомление.',{v:undo.title})}</Text><Pressable accessibilityRole="button" disabled={!!busy} onPress={()=>void takeBack()} hitSlop={8}><Text style={c.undoText}>{t('Отменить')}</Text></Pressable></View>}
    {busy==='list'&&!items&&<Text style={s.meta}>{t('Загружаем…')}</Text>}
@@ -54,6 +57,7 @@ export function AdminClasses({tint}:{tint?:string}){
      {openOne&&<View accessibilityRole="radiogroup" accessibilityLabel={t('Класс жилья')}>{STAY_CLASSES.map(id=>{const on=p.stayClass===id;return <Pressable key={id} accessibilityRole="radio" accessibilityLabel={stayClasses[id]} accessibilityState={{checked:on,disabled:!!busy}} disabled={!!busy} onPress={()=>void set(p,id)} style={({pressed})=>[c.radioRow,(pressed||busy===p.id)&&{opacity:.6}]}><Text style={c.radioText}>{stayClasses[id]}</Text><View style={[c.radio,on&&c.radioOn]}>{on&&<View style={c.radioDot}/>}</View></Pressable>;})}</View>}
     </View>;})}
    </>;})()}
+   {cityCount>cities.length&&<Text style={s.meta}>{t('Городов с жильём: {n}. Показаны город проверки и самые крупные.',{n:cityCount})}</Text>}
    {more>0&&<Text style={s.meta}>{t('Ещё {n}: выберите город или найдите по названию.',{n:more})}</Text>}
    {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>}

@@ -197,6 +197,7 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
     { key: 'pick', label: late ? tr('Срок прошёл') : tr('Подбор'), by: assigned ? (did('ИИ назначил исполнителя') ? 'ai' : 'owner') : auto && !late ? 'ai' : 'you', at: j.created_at,
       note: alone ? tr('Убрано без исполнителя') : late ? tr('Никто не взял уборку · решите в карточке') : assigned ? (did('ИИ назначил исполнителя') ? tr('ИИ назначил исполнителя') : tr('Исполнитель назначен'))
         : j.regular_offer && Number(j.regular_offer.until) > now ? (j.regular_offer.name ? tr('Предложили постоянному: {name} · ответ в течение {left}',{name:String(j.regular_offer.name),left:left(Number(j.regular_offer.until) - now)}) : tr('Предложили постоянному исполнителю · ответ в течение {left}',{left:left(Number(j.regular_offer.until) - now)}))
+        : j.regular_wait && !pending ? regularWait(j.regular_wait)
         : pending ? (auto ? tr('Откликнулись: {pending} · ИИ назначит, если не выберете сами',{pending}) : tr('Откликнулись: {pending} · выберите исполнителя',{pending}))
           : later ? (auto ? tr('ИИ ищет исполнителя на {when}',{when:threadWhen(j.start, now)}) : tr('Ждём откликов на {when}',{when:threadWhen(j.start, now)}))
             : auto ? tr('ИИ ищет исполнителя') : tr('Ждём откликов исполнителей') },
@@ -397,3 +398,11 @@ export function dayRibbon(threads: ProcessThread[], data: Row | null | undefined
   return { from, to, now: now >= from && now <= to ? now : null, ticks, bars };
 }
 export const ribbonX = (r: DayRibbon, at: number) => Math.max(0, Math.min(100, (at - r.from) / (r.to - r.from) * 100));
+
+// Q-785: why the regular cleaner was not asked first; the search for someone else goes on.
+function regularWait(w: Row) {
+  const name = String(w.name || '') || tr('постоянный исполнитель');
+  return w.why === 'busy' ? tr('{name}: другая уборка в это время · ищем другого исполнителя', {name})
+    : w.why === 'away' ? tr('{name}: не на линии · предложим, когда выйдет, или найдём другого', {name})
+      : tr('{name}: отказ от этой уборки · ищем другого исполнителя', {name});
+}
