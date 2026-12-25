@@ -37,6 +37,10 @@ export function Grip({color}:{color?:string}){
 const R=T.radius,H=T.control,shadow={shadowColor:C.ink,shadowOffset:{width:0,height:2},shadowOpacity:.12,shadowRadius:8,elevation:3};
 export const h=StyleSheet.create({
  offTitle:{fontSize:22,lineHeight:28,fontWeight:'700',color:C.ink},
+ // D-052: the round mark of «Вы не на линии» and the row of the cleaner's own step under the button.
+ offHead:{flexDirection:'row',alignItems:'center',gap:12},offRing:{width:40,height:40,borderRadius:24,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},offIcon:{width:20,height:20,tintColor:C.ink},
+ offStep:{flexDirection:'row',alignItems:'center',gap:12,paddingTop:12,borderTopWidth:8,borderTopColor:C.surfaceAlt},offStepTitle:{...type.body,color:C.ink,fontWeight:'600'},
+ offStepButton:{minHeight:40,paddingHorizontal:16,borderRadius:24,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},offStepButtonText:{...type.label,color:C.ink,fontWeight:'600'},
  // «Мои брони» in one line under the guest's button (concept of 2026-11-25).
  tripsLine:{minHeight:48,flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,borderRadius:16,backgroundColor:C.surfaceAlt},tripsDot:{width:8,height:8,borderRadius:4,backgroundColor:C.warning},tripsTitle:{...type.label,color:C.ink,fontWeight:'600'},tripsGo:{...type.body,color:C.ink,fontWeight:'600'},
  attention:{minHeight:44,flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,borderRadius:12,backgroundColor:C.dangerSoft},attentionDot:{width:8,height:8,borderRadius:4,backgroundColor:C.danger},attentionGo:{fontSize:14,lineHeight:20,color:C.danger,fontWeight:'600'},

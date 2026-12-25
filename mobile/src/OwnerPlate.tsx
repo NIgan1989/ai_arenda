@@ -36,14 +36,15 @@ export function OwnerPlate({inset,title,line,alert=false,caret=true,drop,onDrop,
 // cleaner on the line or takes them off it (green while on), the words say the day, then «Мой день» and the terms on
 // which cleanings come. What opens drops under the plate.
 export type CleanerDrop=''|'day'|'terms';
-export function CleanerPlate({inset,on,busy=false,can=true,title,line,alert=false,drop,onDrop,onSwitch,children}:{inset:number;on:boolean;busy?:boolean;can?:boolean;title:string;line:string;alert?:boolean;drop:CleanerDrop;onDrop:(drop:CleanerDrop)=>void;onSwitch:(on:boolean)=>void;children?:ReactNode}){
+// D-052 `quiet`: off the line the sheet holds the big «Выйти на линию», so the plate says only «● Не на линии».
+export function CleanerPlate({inset,on,busy=false,can=true,title,line,alert=false,drop,onDrop,onSwitch,children,quiet=false}:{quiet?:boolean;inset:number;on:boolean;busy?:boolean;can?:boolean;title:string;line:string;alert?:boolean;drop:CleanerDrop;onDrop:(drop:CleanerDrop)=>void;onSwitch:(on:boolean)=>void;children?:ReactNode}){
  const {height}=useWindowDimensions(),toggle=(d:CleanerDrop)=>onDrop(drop===d?'':d);
  return <>{!!drop&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>onDrop('')} style={StyleSheet.absoluteFill}/>}<View style={h.capRow}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
    <View style={{width:inset}}/>
-   {can&&<Round icon="zap" on={on} tone={C.success} switched={on} busy={busy} label={tr('Принимаю предложения')} onPress={()=>onSwitch(!on)}/>}
-   <Pressable accessibilityRole="button" accessibilityLabel={title+'. '+line} accessibilityState={{expanded:drop==='day'}} onPress={()=>toggle('day')} style={({pressed})=>[h.grow,h.capWords,o.mid,pressed&&h.dim]}>
-    <View style={[h.capCity,o.fit]}><Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capTitle,{flexShrink:1},!on&&{color:C.muted}]}>{title}</Text></View>
-    {!!line&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line}</Text>}
+   {can&&!quiet&&<Round icon="zap" on={on} tone={C.success} switched={on} busy={busy} label={tr('Принимаю предложения')} onPress={()=>onSwitch(!on)}/>}
+   <Pressable accessibilityRole="button" accessibilityLabel={title+(quiet?'':'. '+line)} accessibilityState={{expanded:drop==='day'}} onPress={()=>toggle('day')} style={({pressed})=>[h.grow,h.capWords,o.mid,pressed&&h.dim]}>
+    <View style={[h.capCity,o.fit]}>{quiet&&<View style={o.offDot}/>}<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capTitle,{flexShrink:1},!on&&!quiet&&{color:C.muted}]}>{title}</Text></View>
+    {!!line&&!quiet&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line}</Text>}
    </Pressable>
    <Round icon="calendar" on={drop==='day'} label={tr('Мой день')} onPress={()=>toggle('day')}/>
    <Round icon="sliders" on={drop==='terms'} label={tr('Условия')} onPress={()=>toggle('terms')}/>
@@ -79,6 +80,7 @@ export function WeekLoad({days}:{days:{label:string;share:number;date?:number;bu
 
 const R=T.radius;
 const o=StyleSheet.create({
+ offDot:{width:8,height:8,borderRadius:4,backgroundColor:C.lineStrong,marginRight:8},
  badge:{position:'absolute',top:-4,right:-4,minWidth:16,height:16,borderRadius:R.full,paddingHorizontal:4,backgroundColor:C.danger,alignItems:'center',justifyContent:'center'},
  badgeText:{fontSize:T.font.caption[0],lineHeight:16,fontWeight:'600',color:C.onAccent},
  alert:{color:C.warning,fontWeight:'600'},chats:{width:44,height:44,alignItems:'center',justifyContent:'center'},mid:{minWidth:0},fit:{maxWidth:'100%'},
