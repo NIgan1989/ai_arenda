@@ -565,9 +565,9 @@ export class RentalService {
       const mine=owner?await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',j.id,j.assigned_to):null;
       const same=owner&&window.start===Number(j.start)&&window.end===Number(j.end);
       const when=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(window.start*1000));
-      // Q-752: when the AI looks for the replacement itself (the owner's rules, or the regular cleaner promised «Замена,
-      // если не сможет»), the owner is not told to wait for responses that may never come.
-      const aiFinds=!owner&&!!await this.one('SELECT 1 x FROM operation_rules WHERE property_id=? AND (auto_offers=1 OR auto_replace=1) UNION ALL SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id=? LIMIT 1',j.property_id,j.property_id,j.assigned_to);
+      // Q-752: when the AI looks for the replacement itself (the same gate as the open-job dispatch, lib/dispatch.ts:
+      // auto offers within the budget and the mandate, or another regular cleaner), the owner is not told to wait for responses.
+      const aiFinds=!owner&&!!await this.one('SELECT 1 x FROM operation_rules r JOIN property_policies pp ON pp.property_id=r.property_id WHERE r.property_id=? AND r.auto_offers=1 AND ?<=pp.cleaning_budget AND (pp.mandate_until=0 OR pp.mandate_until>?) UNION ALL SELECT 1 FROM regular_cleaners WHERE property_id=? AND cleaner_id<>? LIMIT 1',j.property_id,Number(j.fee)||0,t,j.property_id,j.assigned_to);
       const r=await this.db.batch([...releaseStatements(this.db,j,window,t,owner?'rejected':'released'),
         ...(issue?[issue.statement]:[]),
         this.notify(owner?j.assigned_to:j.owner_id,owner?'Владелец снял вас с уборки «'+title+'» '+when+'.'+(started?' Вы уже начали работу: напишите в обращении по уборке, что успели сделать, чтобы договориться об оплате.':' Она больше не в ваших заданиях.'):(aiFinds?'Исполнитель отказался от уборки «'+title+'». ИИ ищет замену и сообщит, кто возьмёт.':'Исполнитель отказался от уборки «'+title+'». Уборка снова в поиске, выберите нового исполнителя из откликов.'),'released:'+j.id+':'+j.version,owner?'cleaner':'owner'),
