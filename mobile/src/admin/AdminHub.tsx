@@ -184,14 +184,14 @@ function MoneyGroup({go}:{go:Go}){
  const o=useAdmin('money'+(period?'?period='+period:'')),w=useAdmin('waiting');const m=o.data?.money,charges=Number(w.data?.waiting?.charges)||0;
  const now=m?.period===''?m.month:'',name=(k:string)=>{const v=monthLabel(k);return v?v[0].toLocaleUpperCase('ru')+v.slice(1):'';};
  const thisMonth=name(m&&!period?m.month:String(new Date().toISOString().slice(0,7))),prevMonth=name(shiftKey(m&&!period?m.month:new Date().toISOString().slice(0,7),-1));
- const waitCharge=m?Math.max(0,(m.revenue||0)-(m.cash>0?Math.min(m.cash,m.revenue||0):0)):0;
+ const waitCharge=Number(m?.pending)||0;
  const why=!m?'':m.net<0?(m.revenue>0?t('Расходы старта больше дохода.'):t('Расходы есть, дохода пока нет.'))+(waitCharge>0?' '+t('Комиссия пока по прогнозу: в банк не пришло.'):''):m.revenue>0?t('Доход больше расходов.'):t('Движения пока нет.');
  const head=period==='year'?t('Итог года'):t('Итог {v}',{v:monthOf(m?.month||now)});
  return <View>
   <Tabs value={period} onChange={setPeriod} items={[['',thisMonth],['prev',prevMonth],['year',t('Год')]]}/>
   {m?<>
    <View accessible accessibilityLabel={head+': '+money(m.net)+'. '+why} style={mg.top}><Text style={a.note}>{head}</Text><Text style={mg.total}>{money(m.net)}</Text><Text style={a.note}>{why}</Text></View>
-   <View style={mg.frame}>{([[t('Комиссия начислена'),m.revenue,false],[t('Пришло в банк'),Math.min(Math.max(0,m.cash),m.revenue||0),false],[t('Расходы'),m.expenses,false],[t('Ждут списания с карт'),waitCharge,true]] as [string,number,boolean][]).map(([k,v,soft],i)=><View key={k} accessible accessibilityLabel={k+': '+money(v)} style={[mg.cell,i>0&&mg.cellLine]}><Text style={[a.title,soft&&{color:C.muted,fontWeight:'400'}]}>{k}</Text><Text style={[a.title,soft?{color:C.muted,fontWeight:'400'}:{fontWeight:'600'}]}>{money(v)}</Text></View>)}</View>
+   <View style={mg.frame}>{([[t('Комиссия начислена'),m.revenue,false],[t('Пришло в банк'),Number(m.received)||0,false],[t('Расходы'),m.expenses,false],[t('Ждут списания с карт'),waitCharge,true]] as [string,number,boolean][]).map(([k,v,soft],i)=><View key={k} accessible accessibilityLabel={k+': '+money(v)} style={[mg.cell,i>0&&mg.cellLine]}><Text style={[a.title,soft&&{color:C.muted,fontWeight:'400'}]}>{k}</Text><Text style={[a.title,soft?{color:C.muted,fontWeight:'400'}:{fontWeight:'600'}]}>{money(v)}</Text></View>)}</View>
   </>:<Loading error={o.error}/>}
   <Group title={t('Разделы')}>
    <Line title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} dot={charges?'red':undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>

@@ -164,8 +164,11 @@ async function moneySummary(db:D1Database,period=''){
   // Before the start of the books the month falls back to this one: the period then has nothing in it.
   const none=fin.month!==month;
   const pl=none?{}:period==='year'?fin.ytd?.pl||{}:fin.current?.pl||{},fpl=none?{}:period==='year'?forecast.ytd?.pl||{}:forecast.current?.pl||{};
-  const revenue=Number(pl.revenue)||0,net=Number(pl.net)||0;
-  return {month,period:period==='prev'||period==='year'?period:'',revenue,forecastRevenue:Number(fpl.revenue)||0,net,expenses:net-revenue,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
+  // Codex (PR #413): what reached the bank is the period's inflow, not the cash left after costs; the rest of the charged
+  // commission still waits for the card charges.
+  const cf=none?{}:period==='year'?fin.ytd?.cf||{}:fin.current?.cf||{};
+  const revenue=Number(pl.revenue)||0,net=Number(pl.net)||0,received=Number(cf.inflow)||0,pending=Math.max(0,(Number(pl.gross)||0)-received);
+  return {month,period:period==='prev'||period==='year'?period:'',revenue,forecastRevenue:Number(fpl.revenue)||0,net,expenses:net-revenue,received,pending,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
  }catch{return null;}
 }
 // «Принять всё без замечаний» (thread «Разгрузить проверки администратора», 2026-12-11): one swipe for the list.

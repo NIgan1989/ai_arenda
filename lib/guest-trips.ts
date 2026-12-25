@@ -37,6 +37,8 @@ export function guestMoneyWaits(b: Row | null | undefined): number {
   if (!b || !['cancelled', 'expired'].includes(String(b.status))) return 0;
   const t = b.terms || {}, refund = (Number(t.refunded_amount) || 0) + (Number(t.deposit_returned_amount) || 0);
   if (refund > 0 && !t.refund_confirmed_at) return refund;
+  // What is still with the owner: the server's balance (partial returns counted), else the old way for an older server.
+  if (t.deposit_balance !== undefined && t.deposit_balance !== null) return t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, Number(t.deposit_balance) || 0) : 0;
   const deposit = t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, (Number(t.deposit) || 0) - (Number(t.deposit_kept) || 0)) : 0;
   return deposit;
 }

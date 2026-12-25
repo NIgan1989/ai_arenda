@@ -23,6 +23,8 @@ test('Q-775: a cancelled booking with a refund the guest has not confirmed stays
  // A deposit the owner holds and has not returned keeps it on top too.
  assert.equal(guestMoneyWaits({...refund,terms:{deposit:5000,deposit_status:'owner_verified'}}),5000);
  assert.equal(guestMoneyWaits({...refund,status:'confirmed'}),0);
+ // Codex (PR #413): a deposit partly returned counts only what is still with the owner.
+ assert.equal(guestMoneyWaits({...refund,terms:{deposit:10000,deposit_status:'owner_verified',deposit_balance:6000,refunded_amount:0,deposit_returned_amount:4000,refund_confirmed_at:at}}),6000);
 });
 
 test('Q-781: «Свой персонал» withdraws the offers of the cancelled cleanings and tells the owner',async()=>{
@@ -64,6 +66,7 @@ test('D-060: «Деньги» reads a period: this month, the one before and the
    if(r.money===null)continue; // before the finance tables exist the card is simply absent
    assert.equal(r.money.period,period);
    assert.equal(r.money.expenses,r.money.net-r.money.revenue);
+   assert.equal(typeof r.money.received,'number');assert.ok(r.money.pending>=0);
   }
   await assert.rejects(readPlatformAdmin(f.owner,'money',{},assigned),e=>e.status===403);
  }finally{f.db.close();}
