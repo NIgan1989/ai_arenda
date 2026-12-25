@@ -126,6 +126,7 @@
 -- migration 0122_ai_decides.sql sha256:6706005523e4e356c6ad91f03ebaef0d607a224e6afbeb7a45535e968b37d8ab
 -- migration 0123_admin_test_signals.sql sha256:08741a3ab5e09a704715a1c930e5fde6459e4de8aaed852cb7313d0712aaae8a
 -- migration 0124_review_property_index.sql sha256:adac44a6c6273186e74cd03d9dc1641c5ef3c3bf432d0b8b2ee7899ed50ceeec
+-- migration 0125_rights_review_apart.sql sha256:59d90a1cd997fc49a4ffb8d91a6ad1b51da540e422b95d0d2f27905c68e8df64
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -1967,6 +1968,7 @@ CREATE VIEW pilot_property_admissions AS
  COALESCE((SELECT r.status='approved' AND (r.valid_until IS NULL OR r.valid_until>unixepoch())
   FROM participant_reviews r WHERE r.user_id=p.owner_id AND r.role='owner' AND r.property_id=COALESCE((SELECT u.lead_id FROM room_units u WHERE u.property_id=p.id),p.id)
   AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=COALESCE((SELECT u.lead_id FROM room_units u WHERE u.property_id=p.id),p.id)),0)
+  AND substr(COALESCE(r.reference,''),1,26)<>'Проверка документа о праве'
   ORDER BY COALESCE(r.reviewed_at,r.created_at) DESC,r.created_at DESC,r.rowid DESC LIMIT 1),0) owner_reviewed,
  EXISTS(SELECT 1 FROM phone_verifications v WHERE v.user_id=p.owner_id AND v.verified_at IS NOT NULL) owner_phone_verified
  FROM properties p;
