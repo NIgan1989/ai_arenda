@@ -92,7 +92,7 @@ test('D-056…D-058: demand is a layer, Kaspi in full words, the offer leads the
  const map=src('mobile/src/MapHome.tsx');
  assert.match(map,/demand\?\{heat:/);assert.match(map,/accessibilityLabel=\{tr\('Спрос гостей'\)\}/);
  assert.match(map,/kaspiLine\(true\)/);assert.match(map,/title:tr\('Ответить на заявку'\)/);
- assert.match(map,/const lead=proposal&&offer&&!doing\?'offer'/);assert.match(map,/tr\('Следующая уборка'\)/);
+ assert.match(map,/const lead=proposal&&offer&&!doing&&!holdOwn\?'offer'/);assert.match(map,/tr\('Следующая уборка'\)/);
  assert.match(src('mobile/src/MainParts.tsx'),/stack \?/);
 });
 

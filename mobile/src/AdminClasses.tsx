@@ -22,7 +22,10 @@ export function AdminClasses({tint}:{tint?:string}){
  const [city,setCity]=useState(''),[query,setQuery]=useState(''),[cities,setCities]=useState<{city:string;n:number}[]>([]),[more,setMore]=useState(0),[everywhere,setEverywhere]=useState(0),[cityCount,setCityCount]=useState(0);
  // Q-537: the last change of the administrator, to take it back with «Отменить».
  const [undo,setUndo]=useState<{id:string;title:string;from:StayClass|null}|null>(null);
- async function load(where=city,text=query){setBusy('list');setError('');try{const qs=new URLSearchParams({...(where?{city:where}:{}),...(text.trim()?{q:text.trim()}:{})}).toString();const r=await request('/api/admin/classes'+(qs?'?'+qs:''));setItems(r.items||[]);setCities(r.cities||[]);setEverywhere(Number(r.everywhere)||0);setCityCount(Number(r.cityCount)||0);setCity(String(r.city||where));setMore(Math.max(0,Number(r.total||0)-Number(r.shown||0)));}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
+ async function load(where=city,text=query){setBusy('list');setError('');try{
+  // Q-787 (вернуть): a search by the title looks in all cities, not only in the chosen one: «Экибастуз» typed from
+  // Павлодар found nothing, and most cities are not among the chips.
+  const scope=text.trim()?'*':where;const qs=new URLSearchParams({...(scope?{city:scope}:{}),...(text.trim()?{q:text.trim()}:{})}).toString();const r=await request('/api/admin/classes'+(qs?'?'+qs:''));setItems(r.items||[]);setCities(r.cities||[]);setEverywhere(Number(r.everywhere)||0);setCityCount(Number(r.cityCount)||0);setCity(String(r.city||where));setMore(Math.max(0,Number(r.total||0)-Number(r.shown||0)));}catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));}finally{setBusy('');}}
  // Q-787: the search runs while typing, after a short pause, as in «Люди» and «Объекты».
  const typed=useRef(false);
  useEffect(()=>{if(!typed.current){typed.current=true;return;}if(!open)return;const timer=setTimeout(()=>void load(city,query),400);return()=>clearTimeout(timer);},[query]);
