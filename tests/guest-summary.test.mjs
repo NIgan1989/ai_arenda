@@ -20,7 +20,7 @@ test('an open form with a refusal under it keeps the sheet',()=>{
 test('«Вы заселились?» shows the line «Мои брони» on the map even without another booking',()=>{
  const home=read('mobile/src/MapHome.tsx');
  assert.match(home,/const stayChecks=\(data\.approvals\|\|\[\]\)\.filter\(\(c:Row\)=>c\.kind==='stay-check'&&c\.canDecide\)\.length;/);
- assert.equal((home.match(/\(tripThreads\.length>0\|\|stayChecks>0\)/g)||[]).length,2);
+ assert.equal((home.match(/\(tripThreads\.length>0\|\|stayChecks>0\|\|refunds\.length>0\)/g)||[]).length,2);
 });
 
 test('«Вы заселились?» is asked on the cancelled booking in «Мои брони», the answer is a line on the card',()=>{

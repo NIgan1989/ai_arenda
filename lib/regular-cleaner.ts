@@ -102,7 +102,8 @@ export async function pinRegular(service:RentalService,body:Row){
  ];
  if(before)statements.push(service.notify(before.cleaner_id,`Владелец закрепил за объектом «${p.title}» другого исполнителя. Уже назначенные вам уборки остаются за вами.`,'regular-ended:'+p.id+':'+at,'cleaner'));
  await service.db.batch(statements);
- return {message:`${c.name} теперь ваш постоянный исполнитель. Уборки «${p.title}» будут приходить сначала к нему.`};
+ // Q-819: без рода — имя может быть и женским.
+ return {message:`Постоянный исполнитель «${p.title}»: ${c.name}. Уборки этого объекта сначала предлагаются этому исполнителю.`};
 }
 
 // Either side can end the pair: the owner from the flat, the cleaner from her list.

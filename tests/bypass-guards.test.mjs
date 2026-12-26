@@ -186,7 +186,7 @@ test('«Не на линии» answers open personal offers with «нет», and
   f.db.raw.prepare("INSERT INTO cleaning_offers(id,job_id,worker_id,job_version,start,end,fee,created_at,expires_at) VALUES ('off-q322',?,'cleaner',?,?,?,?,?,?)").run(j.id,j.version,j.start,j.end,j.fee,now(),now()+600);
   const p=await f.cleaner.profile(),body={name:p.name,contact:p.contact,city:p.city,districts:p.districts,experience:p.experience||'Опыт 3 года',availability:p.availability,avatarId:p.avatar_id,expectedVersion:p.profile_version};
   await f.cleaner.editProfile({...body,workStatus:'away'});
-  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE id='off-q322'").get().status,'declined');
+  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE id='off-q322'").get().status,'superseded');
   f.db.raw.prepare("UPDATE cleaning_offers SET status='offered',decided_at=NULL WHERE id='off-q322'").run();
   await assert.rejects(decideOffer(f.cleaner,{id:'off-q322',action:'accept'}),e=>e.status===409&&/На линии/.test(e.message));
  }finally{f.db.close();}
