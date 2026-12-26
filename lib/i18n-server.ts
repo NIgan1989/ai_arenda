@@ -495,7 +495,7 @@ export const SERVER:Words={
  'Здесь убирает свой персонал: постоянный исполнитель не нужен.':['Мұнда өз қызметкерлері тазалайды: тұрақты орындаушы керек емес.','Your own staff cleans here: no regular cleaner is needed.'],
  'Исполнитель не найден.':['Орындаушы табылмады.','Cleaner not found.'],
  '{name} уже ваш постоянный исполнитель.':['{name} сіздің тұрақты орындаушыңыз болып тұр.','{name} is already your regular cleaner.'],
- '{name} теперь ваш постоянный исполнитель. Уборки «{title}» будут приходить сначала к нему.':['{name} енді сіздің тұрақты орындаушыңыз. «{title}» тазалаулары алдымен соған келеді.','{name} is now your regular cleaner. Cleanings of “{title}” will come to them first.'],
+ 'Постоянный исполнитель «{title}»: {name}. Уборки этого объекта сначала предлагаются этому исполнителю.':['«{title}» тұрақты орындаушысы: {name}. Бұл нысанның тазалаулары алдымен осы орындаушыға ұсынылады.','Regular cleaner of “{title}”: {name}. Cleanings of this place are offered to this cleaner first.'],
  'Закрепление не найдено.':['Бекіту табылмады.','The link was not found.'],
  'Закрепление снято.':['Бекіту алынды.','The link is removed.'],
  'Вы больше не постоянный исполнитель этого объекта.':['Сіз енді бұл нысанның тұрақты орындаушысы емессіз.','You are no longer the regular cleaner of this place.'],

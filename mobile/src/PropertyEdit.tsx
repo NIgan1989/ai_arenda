@@ -76,8 +76,8 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  async function commit(next:EditBody,what:EditStep|'publish',stay=false){
   if(busy||uploading)return;setBusy(true);setError('');
   try{const got=await onSave(editRequest(next,p)),said=String(got?.save_message||'');const fresh:Row|undefined=got?{...got,save_message:undefined}:got;let saved:Row=fresh||{...p,listing_version:(p.listing_version||0)+1};
-   // Q-781: what the save changed beyond the form (a cleaning taken off matching by «Свой персонал») is said after «Сохранено.».
-   const also=(said.match(/[^.]*с подбора[^.]*\./g)||[]).map(v=>v.trim()).join(' ');const b=fresh?editBody(fresh):next;
+   // Q-781: the whole phrase from «Уборк» — the date «28 дек.» has its own dot. What the save changed beyond the form (a cleaning taken off matching by «Свой персонал») is said after «Сохранено.».
+   const also=(said.match(/Уборк[^]*?с подбора[^.]*\./g)||[]).map(v=>v.trim()).join(' ');const b=fresh?editBody(fresh):next;
    const pinned=what==='place'?await savePin(saved):null;if(pinned!==null)saved={...saved,mapped:pinned||saved.mapped};
    setP(saved);setBase(b);setDraft(b);if(!stay)setOpen(null);setHeld(false);setError('');
    setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]+(also?' '+also:''));}
@@ -103,7 +103,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const toOverview=()=>setSub(null);
 
  if(sub==='calendars'&&p.id)return <FlatCalendars propertyId={p.id} onBack={back('calendars',toOverview)} onClose={onClose}/>;
- if(sub==='cleaner'&&p.id)return <RegularCleaner propertyId={p.id} onBack={back('cleaner',toOverview)} onClose={onClose}/>;
+ if(sub==='cleaner'&&p.id)return <RegularCleaner propertyId={p.id} onBack={back('cleaner',toOverview)} onClose={onClose} onChanged={name=>setP((o:Row)=>o.regular_cleaner_name===name?o:{...o,regular_cleaner_name:name||null})}/>;
  if(sub==='halls'&&p.id&&call)return <VenueHalls property={p} call={call} onBack={back('halls',toOverview)} onClose={onClose} onOpen={onOpenHall} onChanged={venue=>setP((o:Row)=>({...o,venue:venue?{id:venue.id,title:venue.title,halls:venue.halls.length}:undefined}))}/>;
  if(sub==='posts'&&p.id)return <EditSheet title={t('Посты')} onBack={back('posts',toOverview)} onClose={onClose}><PostsOf propertyId={p.id}/></EditSheet>;
  if(sub==='staff'&&p.id)return <PropertyStaff propertyId={p.id} kind={base.details.type} onBack={back('staff',toOverview)} onClose={onClose} onChanged={name=>setP((o:Row)=>({...o,staff_name:name}))}/>;

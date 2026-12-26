@@ -21,9 +21,10 @@ function candidateLine(c:Row,byPhone=false){
  const last=Number(c.last)?dateText(Number(c.last)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short'}):'';
  return [c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
 }
-export function RegularCleaner({propertyId,onBack,onClose}:{propertyId:string;onBack:()=>void;onClose:()=>void}){
+// Q-819: onChanged tells the form who is pinned now, so «Постоянный исполнитель» under the sheet is not «Не закреплён».
+export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId:string;onBack:()=>void;onClose:()=>void;onChanged?:(name:string)=>void}){
  const [state,setState]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[confirm,setConfirm]=useState(false),[pick,setPick]=useState(''),[phone,setPhone]=useState(''),[found,setFound]=useState<Row|null>(null),[looking,setLooking]=useState(false);
- async function load(){try{setState(await request('/api/operations/regular/state',{propertyId}));}catch(x:any){setError(x?.message||t('Не удалось загрузить.'));}}
+ async function load(){try{const got=await request('/api/operations/regular/state',{propertyId});setState(got);onChanged?.(String(got?.regular?.name||''));}catch(x:any){setError(x?.message||t('Не удалось загрузить.'));}}
  useEffect(()=>{load();},[propertyId]);
  async function run(path:string,body:Row){if(busy)return;setBusy(true);setError('');setNote('');try{const r=await request(path,{propertyId,...body});setNote(r?.message||'');setConfirm(false);await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
  const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],known:Row[]=state?.candidates||[],foundNew=found&&!known.some(c=>c.id===found.id)?found:null,candidates:Row[]=[...(foundNew?[foundNew]:[]),...known];
