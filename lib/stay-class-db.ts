@@ -101,7 +101,7 @@ export async function adminClassList(s:RentalService,params:Row){
  const allCities=counted.map(c=>({city:String(c.city),n:Number(c.n)})),own=allCities.find(c=>c.city===city);
  const cities=[...(own?[own]:[]),...allCities.filter(c=>c.city!==city).slice(0,own?29:30)];
  const everywhere=allCities.reduce((n,c)=>n+c.n,0),cityCount=allCities.length;
- const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0)`,city,city,...find))?.n)||0;
+ const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.city,?)>0)`,city,city,...find,find[3]))?.n)||0;
  return {city:city||'*',cities,everywhere,cityCount,total,shown:list.length,items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){

@@ -36,7 +36,8 @@ test('Q-781: the save of an object says what it took off matching',()=>{
 
 test('Q-787: a search of classes looks in all cities and by the city name',()=>{
  assert.match(src('mobile/src/AdminClasses.tsx'),/const scope=text\.trim\(\)\?'\*':where/);
- assert.match(src('lib/stay-class-db.ts'),/instr\(p\.city,\?\)>0/);
+ // Codex PR #416: the count of «ещё N» uses the same predicate as the list.
+ assert.equal((src('lib/stay-class-db.ts').match(/instr\(p\.city,\?\)>0/g)||[]).length,2);
 });
 
 test('Q-197, Q-713, Q-765, Q-487: short words of the owner and the guest',async()=>{
