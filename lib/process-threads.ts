@@ -243,8 +243,9 @@ export function jobThread(j: Row, data: Row, now: number): ProcessThread {
     { key: 'clean', label: tr('Уборка'), by: 'you', at: j.start, progress: working ? part(Number(j.started_at) || j.start, j.end, now) : undefined,
       // The time left is the card's own timer (cleaner audit 2026-12-04: the same time three times in the card).
       note: working ? (j.end > now ? tr('Идёт уборка · затем отчёт') : tr('Срок прошёл · отправьте отчёт')) : tr('Начать уборку') },
-    { key: 'check', label: tr('Приёмка'), by: did('ИИ принял уборку', 'ИИ проверил отчёт') ? 'ai' : 'owner', at: j.submitted_at || undefined,
-      note: accepted ? tr('Уборка принята') : tr('На приёмке у владельца') },
+    // Q-457: a report the AI accepted for a silent owner says so, so the cleaner knows the owner may not have seen it.
+    { key: 'check', label: tr('Приёмка'), by: Number(j.ai_accepted) || did('ИИ принял уборку', 'ИИ проверил отчёт') ? 'ai' : 'owner', at: j.submitted_at || undefined,
+      note: accepted ? (Number(j.ai_accepted) ? tr('Принято ИИ-администратором') : tr('Уборка принята')) : tr('На приёмке у владельца') },
     { key: 'pay', label: tr('Оплата'), by: j.guarantee || !Number(j.fee) ? 'ai' : paid && !got ? 'you' : 'owner', at: j.settled_at || undefined, note: paid ? (got ? tr('Вы подтвердили получение') : home ? tr('Заказчик отметил перевод · подтвердите, что деньги пришли') : tr('Владелец отметил перевод · подтвердите, что деньги пришли')) : j.guarantee ? tr('Сервис заплатит из резерва') : accepted ? (home ? tr('Заказчик переведёт вам напрямую') : tr('Владелец переведёт вам напрямую')) : home ? tr('Заказчик переведёт вам напрямую после приёмки') : tr('Владелец переведёт вам напрямую после приёмки') },
   ];
   const came = j.booking_id !== null ? !!j.checkout_confirmed : !!j.arrived_at || working || reported;

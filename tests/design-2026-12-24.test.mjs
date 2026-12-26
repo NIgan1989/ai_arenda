@@ -48,7 +48,7 @@ test('D-049, D-050, D-052, D-053: the screens follow the boards',()=>{
  assert.match(pilot,/accessibilityLabel=\{tr\('Автопилот: все объекты'\)\}/);
  assert.match(src('mobile/src/GuestMode.tsx'),/off:'Ведёте сами',manual:'Ведёте сами',auto:'ИИ ведёт'/);
  const map=src('mobile/src/MapHome.tsx');
- assert.match(map,/\{showOff\?offCard:nowCard\}/,'off the line the folded sheet says so too');
+ assert.match(map,/\{showOff\?offCard:<>\{nowCard\}\{offRow\}<\/>\}/,'off the line the folded sheet says so too (Q-736: with a row under an own cleaning)');
  assert.match(map,/needKaspi&&<View style=\{h\.offStep\}>/,'Kaspi is a row under «Выйти на линию»');
  const money=src('mobile/src/CleanerEarnings.tsx');
  assert.doesNotMatch(money,/successSoft/,'no mint bars');
