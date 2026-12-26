@@ -14,7 +14,7 @@ test('Q-793: an own cleaning within the hour or at the door keeps the top over a
 
 test('Q-813: an owner with a report older than an hour logs in right after the guests at the door',()=>{
  const alive=src('scripts/synthetic/alive.mjs');
- assert.match(alive,/j\.status='submitted' AND j\.owner_id=p\.id AND COALESCE\(j\.submitted_at,j\.end\)</);
+ assert.match(alive,/j\.status='submitted' AND j\.owner_id=p\.id AND j\.start</);
  assert.match(alive,/OR stale>0 ORDER BY created_at/);
  assert.match(alive,/guestDue\(b\)-guestDue\(a\)\|\|stale\(b\)-stale\(a\)/);
 });

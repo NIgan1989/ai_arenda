@@ -116,7 +116,7 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.end<? AND j.owner_id=p.id)
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='open' AND j.assigned_to IS NULL AND j.owner_id=p.id AND EXISTS(SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.status='pending'))
   +(SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status IN ('assigned','in_progress','submitted') AND j.start-900<? AND (j.assigned_to=p.id OR j.owner_id=p.id)) due,
-  (SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='submitted' AND j.owner_id=p.id AND COALESCE(j.submitted_at,j.end)<${Math.floor(now()-3600)}) stale,
+  (SELECT COUNT(*) FROM cleaning_jobs j WHERE j.status='submitted' AND j.owner_id=p.id AND j.start<${Math.floor(now()-3600)}) stale,
   (CASE WHEN substr(a.phone,9,1)='2' AND EXISTS(SELECT 1 FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id WHERE o.synthetic=1 AND j.status='open' AND j.assigned_to IS NULL AND j.start-900<?) THEN 1 ELSE 0 END) helps
   FROM profiles p JOIN auth_accounts a ON a.id=p.id WHERE p.synthetic=1 AND a.phone LIKE '+7799%') WHERE created_at>? OR live>0 OR due>0 OR helps>0 OR stale>0 ORDER BY created_at`,[Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()),Math.floor(now()-keepDays*DAY)]);
  // Короткий ход раз в час (Q-436): только участники с бронью или уборкой в окне. Сроки сервиса (15 минут на заявку,
