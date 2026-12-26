@@ -42,3 +42,8 @@ test('Q-805/816/817: profile text without check-in, the reasons of the risk, the
  assert.match(service,/riskWhy\(risk\)/);
  assert.match(src('lib/participant-security.ts'),/'owner:review-fix:'\+id\+':'/);
 });
+
+test('Codex PR #417: the lapsed notice comes first; an unverified phone stays a reason of the risk',()=>{
+ assert.match(src('mobile/src/MapHome.tsx'),/const offerCard=lapsed\?<Text/);
+ assert.match(src('lib/service.ts'),/r!=='телефон подтверждён'/);
+});

@@ -103,7 +103,7 @@ const guestPayout=(pay:Row,open:boolean)=>open||!pay.link?pay:{...pay,phone:''};
 const PHONE_OPEN_SQL="(b.status='completed' OR (b.status='confirmed' AND CAST(strftime('%s','now') AS INTEGER)>=b.start-86400))";
 // Q-805: one text for every role: a cleaner or an owner has no check-in to wait for.
 // Q-816: the level of the risk says why in one or two reasons, so a new owner is not scared by a bare «Риск средний».
-const riskWhy=(risk:{level:'low'|'medium'|'high';reasons?:string[]})=>{const why=risk.level==='low'?[]:(risk.reasons||[]).filter(r=>!/подтверждён$|без замечаний$/.test(r)).slice(0,2);return riskLabel[risk.level]+(why.length?': '+why.join(', '):'');};
+const riskWhy=(risk:{level:'low'|'medium'|'high';reasons?:string[]})=>{const why=risk.level==='low'?[]:(risk.reasons||[]).filter(r=>r!=='телефон подтверждён'&&!/без замечаний$/.test(r)).slice(0,2);return riskLabel[risk.level]+(why.length?': '+why.join(', '):'');};
 const PROFILE_CONTACTS='Уберите из профиля телефон, ссылки и мессенджеры: участники связываются через чат сервиса.';
 // What a kind of place is sold by, the same for a new booking and for a change of one (audit of 2026-11-22): a bath or
 // a sauna by the hour only, a banquet hall or a cafe only by the lunch or the evening of one day, by the Kazakhstan clock.
