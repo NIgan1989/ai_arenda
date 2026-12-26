@@ -64,6 +64,8 @@ test('Q-760, Q-775: a refund the owner marked is not «Возвращено» un
  const b={status:'cancelled',owner_cancelled:1,guest_id:'g',terms:{refunded_amount:3500}};
  assert.match(processStatus('booking',b,'guest','g').label,/^Владелец вернул 3 500 ₸ · проверьте$/);
  assert.equal(processStatus('booking',{...b,terms:{refunded_amount:3500,refund_confirmed_at:1}},'guest','g').label,'Отменил владелец');
+ // Codex PR #418: a deposit still held is not a refund the owner marked.
+ assert.equal(processStatus('booking',{...b,terms:{deposit:10000,deposit_status:'owner_verified',deposit_balance:10000}},'guest','g').label,'Отменил владелец');
  assert.match(src('mobile/App.tsx'),/\[owner\?tr\('Возвращено'\):tr\('Владелец отметил возврат'\),money\(returned\)\]/);
  const map=src('mobile/src/MapHome.tsx');
  assert.match(map,/const refunds=\(data\.bookings\|\|\[\]\)\.filter\(\(b:Row\)=>b\.guest_id===data\.user\?\.id&&guestMoneyWaits\(b\)>0\)/);
