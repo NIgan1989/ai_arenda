@@ -15,6 +15,7 @@ const clock=(at:number)=>{const d=new Date((at+ZONE)*1000);return String(d.getUT
 const DAYS=['пн','вт','ср','чт','пт','сб','вс'];
 const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 
+// Q-802: without Kaspi saved «Напомнить» opens «Реквизиты для оплаты» first: the reminder promises Kaspi in the job.
 // Q-783: «Напомнить» opens the chat with the owner and this text waiting in its field: the sum, the day, where Kaspi is.
 export function remindText(job:Row){const at=Number(job.end||job.start)||0,d=new Date((at+ZONE)*1000);
   return t('Напоминаю об оплате {sum} за уборку {date}. Мой Kaspi указан в задании.',{sum:tenge(Number(job.fee)||0),date:d.getUTCDate()+' '+t(MONTHS[d.getUTCMonth()])});}
@@ -92,7 +93,7 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind}:
    {owed.map(j=><View key={j.id} style={e.row}>
     <View style={e.thumb}>{!!pic(j)&&<Photo id={pic(j)} alt={t('{title}, фото',{title:String(j.title||'')})} fill/>}</View>
     <View style={e.grow}><Text numberOfLines={1} style={e.rowTitle}>{j.title}</Text><Text numberOfLines={1} style={e.note}>{dayName(Number(j.completed_at||j.end))+' · '+t('принята владельцем')}</Text></View>
-    <View style={e.owedSide}><Text style={e.rowValue}>{tenge(Number(j.fee))}</Text>{!!onRemind&&<Pressable accessibilityRole="button" accessibilityLabel={t('Напомнить владельцу: {v}',{v:String(j.title||'')})} onPress={()=>onRemind(String(j.id))} hitSlop={6} style={({pressed})=>pressed&&{opacity:.6}}><Text style={e.remind}>{t('Напомнить')}</Text></Pressable>}</View>
+    <View style={e.owedSide}><Text style={e.rowValue}>{tenge(Number(j.fee))}</Text>{!!onRemind&&<Pressable accessibilityRole="button" accessibilityLabel={t('Напомнить владельцу: {v}',{v:String(j.title||'')})} onPress={()=>kaspi===false&&onKaspi?onKaspi():onRemind(String(j.id))} hitSlop={6} style={({pressed})=>pressed&&{opacity:.6}}><Text style={e.remind}>{kaspi===false&&onKaspi?t('Сначала Kaspi'):t('Напомнить')}</Text></Pressable>}</View>
    </View>)}
   </View>}
   <View>
