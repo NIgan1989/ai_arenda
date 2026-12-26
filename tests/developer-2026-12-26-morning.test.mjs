@@ -76,3 +76,10 @@ test('Q-551: a pin of a home free only later does not move the whole search, the
  assert.doesNotMatch(m,/if\(state\.state==='later'&&state\.from\)arriveBy\(state\.from\);\},\[selected\]\)/);
  assert.match(m,/onPress=\{\(\)=>arriveBy\(laterPick\.from\)\}/);
 });
+
+test('Q-643 (Codex PR #415): the regular cleaner waits out the pause too; the floating results panel shows «Искать с …»',()=>{
+ assert.match(src('lib/dispatch.ts'),/if\(regular&&await one\(db,"SELECT 1 x FROM cleaning_offers WHERE worker_id=\? AND status='declined' AND decided_at>\? LIMIT 1",job\.regular_id,at-DECLINE_PAUSE\)\)continue;/);
+ const m=src('mobile/src/MapHome.tsx');
+ assert.ok(m.indexOf('const laterRow=')<m.indexOf(' const body=requestId'),'defined before the body uses it');
+ assert.match(m,/\{!!laterRow&&<View style=\{h\.floatCard\}>\{laterRow\}<\/View>\}/);
+});
