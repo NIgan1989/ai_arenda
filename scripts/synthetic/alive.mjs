@@ -21,6 +21,8 @@ const KINDS=[
 ];
 const pick=(list,n)=>list[((n%list.length)+list.length)%list.length];
 const pad=(v,n)=>String(v).padStart(n,'0');
+/** Сколько объектов гость пробует, если жильё занято на эти сутки (Q-792). */
+export const QUOTE_TRIES=6;
 export const dayIndex=(at=Date.now()/1000)=>Math.floor((at-EPOCH)/DAY);
 /** Номер тестового участника: +7 799 ДДД Р ННН (день с 1.12.2026, роль 1 владелец / 2 исполнитель / 3 гость, номер). */
 export const phoneOf=(day,role,n)=>'+7799'+pad(day%1000,3)+{owner:1,cleaner:2,guest:3}[role]+pad(n,3);
@@ -330,9 +332,20 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   if(!list.length){note(guest.label,'поиск жилья',false,'нет объектов владельцев с Kaspi и «Автопилотом»');continue;}
   // Сутки с 14:00 завтра до 12:00 послезавтра (Алматы): у суток длинное окно заселения, ходы по расписанию GitHub
   // опаздывают на часы, а почасовая бронь успевала бы закончиться между ходами.
-  const place=pick(list,Number(guest.phone.slice(-4))),local=Math.floor((now()+ZONE)/DAY)*DAY-ZONE,start=local+DAY+14*3600,end=local+2*DAY+12*3600;
-  const body={propertyId:place.id,start:new Date(start*1000).toISOString(),end:new Date(end*1000).toISOString(),billingMode:'daily',guests:1+Number(guest.phone.slice(-1))%2,requestKey:randomUUID(),acceptTerms:true};
-  if(await step(guest,'цена','/api/quote',body,'guest'))await step(guest,'заявка на бронь','/api/bookings',body,'guest');
+  // Q-792: жильё, занятое на эти сутки (бронь или уборка), отвечает 409 — гость пробует следующие объекты списка,
+  // как живой гость листает выдачу. Отклонение — только если заняты все попытки.
+  const local=Math.floor((now()+ZONE)/DAY)*DAY-ZONE,start=local+DAY+14*3600,end=local+2*DAY+12*3600,first=Number(guest.phone.slice(-4));
+  let busy=0,booked=false;
+  for(let k=0;k<Math.min(QUOTE_TRIES,list.length)&&!booked;k++){
+   const place=pick(list,first+k);
+   const body={propertyId:place.id,start:new Date(start*1000).toISOString(),end:new Date(end*1000).toISOString(),billingMode:'daily',guests:1+Number(guest.phone.slice(-1))%2,requestKey:randomUUID(),acceptTerms:true};
+   const q=await call(guest,'/api/quote',body,'guest');
+   if(q.status===409){busy++;continue;}
+   if(q.status<200||q.status>=300){note(guest.label,'цена',false,q.status+' '+(q.data?.error||''));break;}
+   note(guest.label,'цена',true,busy?'занятых до этого: '+busy:'');
+   booked=!!await step(guest,'заявка на бронь','/api/bookings',body,'guest');
+  }
+  if(!booked&&busy)note(guest.label,'цена',false,'409: все '+busy+' объектов заняты на эти сутки');
  }
  // 6. Владелец отвечает в пределах 15 минут на заявки и отклики, пришедшие в этом же ходе (Codex, PR #364): иначе
  // между ходами по расписанию заявка истекает.

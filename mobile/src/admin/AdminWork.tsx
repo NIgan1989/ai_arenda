@@ -45,7 +45,7 @@ export function Reviews({go,start}:Nav&{start?:string}){
  const order=(list:Row[])=>[...list].sort((x,y)=>((Number(x.created_at)||0)-(Number(y.created_at)||0))*(newest?-1:1));
  const places=order(yours.filter((r:Row)=>r.role==='owner')),people=order(yours.filter((r:Row)=>r.role!=='owner'));
  // D-048: a place line is its cover, «город · адрес · цена» and, in amber, «ждёт 12 мин · что сказал ИИ».
- const row=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} thumb={r.role==='owner'&&r.property_id?{propertyId:r.property_id,photoId:r.cover||undefined}:undefined} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={r.role==='owner'?[r.city,r.address,r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('исполнитель')} note2={[waited(r.created_at),mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
+ const row=(r:Row)=><Line key={r.id+':'+r.version} icon={r.role==='owner'?'building':'user'} thumb={r.role==='owner'&&r.property_id?{propertyId:r.property_id,photoId:r.cover||undefined}:undefined} title={r.role==='owner'?(r.title||t('Без названия')):r.name} note={r.role==='owner'?[r.city,r.address,r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '):t('исполнитель')} cta={r.role==='owner'?t('Открыть'):undefined} note2={[waited(r.created_at),mode==='decide'&&r.ai_verdict==='approve'&&Number(r.rights_waiting)?t('Правила пройдены, ИИ проверит документ о праве в ближайшие минуты'):reviewSummary(r)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Проверка',param:r})}/>;
  // D-048: a circle picks a place for the batch below («Отклонить» with one remark, «Открыть выбранное (N)» one by one).
  const pick=(id:string)=>setPicked(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
  const line=(r:Row)=>r.role!=='owner'||tab!=='yours'||Number(r.synthetic)?row(r):<View key={r.id+':'+r.version} style={w.pickRow}>
@@ -61,8 +61,9 @@ export function Reviews({go,start}:Nav&{start?:string}){
  const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={q.refusal||q.refused_at?t('Удостоверение · повторно · фото: {n}',{n:q.photos}):t('Удостоверение · фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,refusal:q.refusal,refused_at:q.refused_at,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
  const none=<Line title={t('Нет ожидающих')}/>;
+ // Q-577: an empty count is left out, so the third chip «Решено» fits the strip on a 390 pt phone.
  return <View>
-  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length+realIds.length],['waiting',t('Ждут участника'),waiting.length],['done',t('Решено'),decided.length]]}/>
+  <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length+realIds.length],['waiting',t('Ждут участника'),waiting.length||undefined],['done',t('Решено'),decided.length||undefined]]}/>
   <View style={w.sortRow}><Pressable accessibilityRole="button" accessibilityLabel={t('Порядок: {v}. Сменить',{v:newest?t('сначала новые'):t('сначала давние')})} onPress={()=>setNewest(v=>!v)} hitSlop={8} style={({pressed})=>[w.sort,pressed&&{opacity:.6}]}><Text style={a.note}>{newest?t('сначала новые'):t('сначала давние')} ▾</Text></Pressable>
    <View style={{flex:1}}><Toggle title={t('Тестовые')+((test.length+testIds.length)?' · '+(test.length+testIds.length):'')} value={showTest} onChange={setShowTest}/></View></View>
   {tab==='yours'&&<>
@@ -140,15 +141,18 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 // Q-641: one reason is one remark: a check of the AI about the same thing the place still misses (text, photos, the point)
 // is not counted and sent a second time.
 const SAME:Record<string,RegExp>={description:/описан|сипаттам|description/i,photos:/фото|photo/i,map:/карт|map/i};
-export const coveredBy=(c:Row,missing:string[])=>!!SAME[String(c.key)]&&missing.some(m=>SAME[String(c.key)].test(m));
+// Q-499: a check under another key that names the same thing before its colon («Фото: 1, нужно не меньше 3») is the same remark too.
+const sameOf=(c:Row)=>SAME[String(c.key)]||Object.values(SAME).find(re=>{const head=String(c.note||'').split(':');return head.length>1&&re.test(head[0]);});
+export const coveredBy=(c:Row,missing:string[])=>{const re=sameOf(c);return !!re&&missing.some(m=>re.test(m));};
 export function Review({review:r,back,go}:{review:Row}&Nav){
- const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),[recipient,setRecipient]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
+ const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[showPassed,setShowPassed]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),[recipient,setRecipient]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
  const owner=r.role==='owner',rightsOnly=String(r.reference||'').startsWith('Проверка документа о праве'),checks:Row[]=r.ai_checks||[],risks=checks.filter(c=>c.state==='risk'),fixes=checks.filter(c=>c.state==='fix');
  if(r.identity)return <View><Title title={r.name||t('Участник')} note={r.refused_at?t('Удостоверение личности · повторно'):t('Удостоверение личности')}/>
   {/* Q-648: what was wrong last time, so the administrator checks exactly that on the new photos. */}
   {!!r.refused_at&&<Group><Line icon="alert" title={t('Отклонено {date}',{date:when(r.refused_at)})} note={String(r.refusal||'').trim()||undefined}/></Group>}
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
   <IdentityDecide userId={r.user_id} onDone={back}/></View>;
+ const passed=checks.filter(c=>c.state!=='risk'&&c.state!=='fix');
  const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].filter(c=>!coveredBy(c,missing)).map(c=>String(c.note))];
  const decide=async(status:'approved'|'rejected',reason='')=>{
   const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,identityOnly:status==='approved'?idSeen:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
@@ -161,7 +165,10 @@ export function Review({review:r,back,go}:{review:Row}&Nav){
     while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
   {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
-  {checks.length?checks.filter(c=>!coveredBy(c,missing)).map(c=><Check key={c.key} ok={c.state!=='risk'&&c.state!=='fix'} text={c.note}/>):<Check ok wait={!r.ai_verdict} text={reviewSummary(r)}/>}
+  {/* Q-499: only what is not passed is a row; the passed checks fold into one line «Пройдено: N». */}
+  {checks.length?<>{checks.filter(c=>!coveredBy(c,missing)&&(c.state==='risk'||c.state==='fix')).map(c=><Check key={c.key} ok={false} text={c.note}/>)}
+   {passed.length>0&&<Pressable accessibilityRole="button" accessibilityState={{expanded:showPassed}} onPress={()=>setShowPassed(v=>!v)} style={({pressed})=>[pressed&&{opacity:.6}]}><Check ok text={t('Пройдено: {n}',{n:passed.length})+(showPassed?'':' ›')}/></Pressable>}
+   {showPassed&&passed.map(c=><Check key={c.key} ok text={c.note}/>)}</>:<Check ok wait={!r.ai_verdict} text={reviewSummary(r)}/>}
   {owner&&!!r.property_id&&<View style={{marginTop:8}}><PlaceView place={place} error={error} compact/></View>}
   <Group>
    {owner&&!r.property_id&&<Line title={t('Адрес')} note={r.address||t('не указан')}/>}

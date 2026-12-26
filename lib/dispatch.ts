@@ -7,6 +7,8 @@ import {assertPilotAllowed,cleanerAdmission,requestCleanerAdmission} from './pil
 import {availableSql,cleanerRegulars} from './regular-cleaner';
 import {autopilotFits,livePlanSql} from './autopilot-plans';
 import {isQuiet,nightCleaning,urgentNote} from './night-hours';
+/** Q-643: the pause after a cleaner turns an offer down, and how long a home she turned down is not offered to her again. */
+export const DECLINE_PAUSE=10*60,DECLINED_PLACE=12*3600;
 
 export async function saveOperationRules(service:RentalService,body:Row){
  await service.requireRole('owner');const propertyId=required(body.propertyId,'Жильё',100);if(!await service.one('SELECT id FROM properties WHERE id=? AND owner_id=?',propertyId,service.userId))throw new DomainError('Жильё недоступно.',403);
@@ -139,6 +141,9 @@ export async function coordinateDispatch(service:RentalService){
   else{
    const candidates=await rows(db,`SELECT p.id,p.name FROM profiles p LEFT JOIN worker_dispatch d ON d.user_id=p.id WHERE (d.receive_offers=1 OR ${livePlanSql('p.id','cleaner')}) AND ${sameWorldSql('p.id',String(job.owner_id||''))} AND p.city=? AND EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value='cleaner') AND p.id<>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=p.id AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaner_autopilot WHERE user_id=p.id AND paused_until>?) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE assigned_to=p.id AND status IN ('assigned','in_progress','submitted') AND start<? AND end>?) AND NOT EXISTS(SELECT 1 FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=p.id AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE job_id=? AND worker_id=p.id AND (job_version=? OR status IN ('declined','expired') AND start=? AND end=? AND fee=? AND (status='declined' OR replacement_allowed=1))) AND NOT EXISTS(SELECT 1 FROM cleaning_offers WHERE worker_id=p.id AND status='offered' AND expires_at>?) ORDER BY (SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id AND status='completed') DESC,p.created_at,p.id LIMIT 20`,job.city,service.userId,at,job.end,job.start,job.id,job.end,job.start,job.id,job.version,job.start,job.end,job.fee,at);
    for(let k=candidates.length-1;k>=0;k--)if(gone.has(String(candidates[k].id)))candidates.splice(k,1);
+   // Q-643: after «Отказаться» the next offer comes no sooner than DECLINE_PAUSE, and a home the cleaner turned down is
+   // not offered to her again for DECLINED_PLACE on other days (nine offers in 28 minutes, the same homes over and over).
+   for(let k=candidates.length-1;k>=0;k--)if(await one(db,"SELECT 1 x FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE o.worker_id=? AND o.status='declined' AND (o.decided_at>? OR (j.property_id=? AND o.decided_at>?)) LIMIT 1",candidates[k].id,at-DECLINE_PAUSE,job.property_id,at-DECLINED_PLACE))candidates.splice(k,1);
    // Whose profile the platform turned down cannot be assigned (Q-383), so an offer would only lead to a dead end.
    for(let k=candidates.length-1;k>=0;k--)if(await cleanerAdmission(db,String(candidates[k].id))==='rejected')candidates.splice(k,1);
    // Cleaners on the «Автопилот» plan whose rules fit this cleaning get it first; among them, as among

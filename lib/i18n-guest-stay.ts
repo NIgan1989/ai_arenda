@@ -143,4 +143,13 @@ export const GUEST_STAY:Words={
  '{name}: не на линии · предложим, когда выйдет, или найдём другого':['{name}: желіде емес · шыққанда ұсынамыз немесе басқасын табамыз','{name}: off the line · we will offer when back or find another'],
  '{name}: отказ от этой уборки · ищем другого исполнителя':['{name}: бұл тазалаудан бас тартты · басқа орындаушы іздеудеміз','{name}: gave this cleaning up · looking for another cleaner'],
  'постоянный исполнитель':['тұрақты орындаушы','the regular cleaner'],
+ 'Вы не на линии':['Сіз желіде емессіз','You are off the line'],
+ 'Выйти на линию':['Желіге шығу','Go on the line'],
+ 'Предложения не приходят':['Ұсыныстар келмейді','Offers do not come'],
+ 'Принято ИИ-администратором':['ЖИ-әкімші қабылдады','Accepted by the AI administrator'],
+ 'Пройдено: {n}':['Өтті: {n}','Passed: {n}'],
+ '{v} свободно с {t}':['{v} {t} бастап бос','{v} is free from {t}'],
+ 'На ваше время занято':['Сіздің уақытыңызда бос емес','Taken at your time'],
+ 'Искать с {t}':['{t} бастап іздеу','Search from {t}'],
+ 'Владелец отказал на эти даты':['Иесі осы күндерге бас тартты','The owner turned these dates down'],
 };

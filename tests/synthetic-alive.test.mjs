@@ -166,3 +166,38 @@ test('«Оживление»: an owner whose open cleaning has answers comes int
   assert.deepEqual(tried.slice(0,2),['a1','a2'],'the second answer after the first is refused');
  }finally{globalThis.fetch=was;}
 });
+
+test('«Оживление»: a guest whose place is taken for those days tries the next places instead of giving up (Q-792)',async()=>{
+ const was=globalThis.fetch,day=dayIndex(Date.now()/1000),phone=phoneOf(day,'guest',1),calls=[];
+ const places=['p1','p2','p3','p4'].map(id=>({id}));
+ const db={async query(sql){
+  if(/FROM profiles p JOIN auth_accounts/.test(sql))return [{id:'g1',phone,name:'Гость',busy:0,due:0}];
+  if(/SELECT synthetic FROM profiles/.test(sql))return [{synthetic:1}];
+  if(/SELECT x\.id FROM properties x/.test(sql))return places;
+  return [];
+ }};
+ try{
+  for(const free of [2,null]){
+   calls.length=0;let quotes=0;
+   globalThis.fetch=async(url,init={})=>{
+    const path=String(url).replace('http://svc',''),body=init.body?JSON.parse(init.body):undefined;calls.push({path,body});
+    const json=(v,status=200)=>({status,json:async()=>v});
+    if(path==='/api/mobile/auth/login')return json({token:'g1',user:{id:'g1'}});
+    if(path==='/api/state')return json({bookings:[],profile:{avatar_id:'a'}});
+    if(path==='/api/catalog')return json({properties:places});
+    if(path==='/api/quote'){quotes++;return quotes===free?json({total:1}):json({error:'Этот интервал уже занят, включая время уборки.'},409);}
+    return json({});
+   };
+   const report=await runAlive({api:'http://svc',seed:'s',db});
+   const tried=calls.filter(c=>c.path==='/api/quote').map(c=>c.body.propertyId),booked=calls.filter(c=>c.path==='/api/bookings');
+   if(free){
+    assert.equal(tried.length,2);assert.notEqual(tried[0],tried[1],'another place, not the same one again');
+    assert.equal(booked.length,1);assert.equal(booked[0].body.propertyId,tried[1]);
+    assert.ok(!report.deviations.some(d=>d.what==='цена'),'a taken place on the way is not a deviation');
+   }else{
+    assert.equal(new Set(tried).size,places.length,'every place once');assert.equal(booked.length,0);
+    assert.equal(report.deviations.filter(d=>d.what==='цена').length,1,'one deviation when all are taken');
+   }
+  }
+ }finally{globalThis.fetch=was;}
+});

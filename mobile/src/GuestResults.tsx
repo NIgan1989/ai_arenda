@@ -77,6 +77,7 @@ type Props = {
   onFoot?: (bar: React.ReactNode | null) => void;
   // The guest's catalogue (state.properties): a favourite that this search did not find is still shown in «Избранное».
   catalog?: Row[];
+  refused?: string[]; // Q-635: homes whose owner turned this guest down for these dates
 };
 
 // The carousel: a card is a little narrower than the screen, so the next one peeks out and says «swipe».
@@ -208,7 +209,7 @@ export function homeLine(flat: Row) {
   return [kind, level, rooms > 0 && flat.details?.type !== 'studio' && !roomKinds.includes(flat.details?.type) && kindCategoryOf(flat.details?.type) === 'stay' ? t('{rooms} комн.',{rooms}) : '', capacity > 0 && kindCategoryOf(flat.details?.type) !== 'auto' ? t('до {guests}',{guests:capacity + ' ' + plural(capacity, 'гостя', 'гостей', 'гостей')}) : ''].filter(Boolean).join(' · ');
 }
 
-export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, onFavorite, selected, onSelect, onFocus, onBook, onOpen, onRefine, onWiden, onTry, onBookEdge, busy, steps = [], tried = [], from = null, onStep, onBack, anchor = '', full = false, readiness, float = false, onChips, onMap, onFoot, catalog = [] }: Props) {
+export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, onFavorite, selected, onSelect, onFocus, onBook, onOpen, onRefine, onWiden, onTry, onBookEdge, busy, steps = [], tried = [], from = null, onStep, onBack, anchor = '', full = false, readiness, float = false, onChips, onMap, onFoot, catalog = [], refused = [] }: Props) {
   // «Избранное» in the full list: the heart in its head shows only the homes the guest saved (2026-11-27).
   const [favOnly, setFavOnly] = useState(false);
   const [order, setOrder] = useState<ResultOrder>('best');
@@ -216,7 +217,8 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
   // Dear cards the guest swiped past without reading, in this answer.
   const [pricey, setPricey] = useState(0);
   const context = { draft, from, tried, pricey, taken: steps };
-  const flats = steps.length ? narrowed(found, steps, context) : found;
+  // Q-635: homes whose owner turned this guest down for these dates go last (a stable sort keeps the rest in order).
+  const flats = (steps.length ? narrowed(found, steps, context) : found).map((flat, i) => ({ flat, i })).sort((x, y) => Number(refused.includes(x.flat.id)) - Number(refused.includes(y.flat.id)) || x.i - y.i).map(x => x.flat);
   const chosen = float ? undefined : flats.find(flat => flat.id === selected);
   const width = useWindowDimensions().width,
     card = Math.min(CARD_MAX, width - 64),
