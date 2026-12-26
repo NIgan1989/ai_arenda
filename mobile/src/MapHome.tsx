@@ -979,7 +979,10 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  const soonOwn=!!coming&&coming.status==='assigned'&&Number(coming.start)-clock<3600;
  // D-058: an offer made to this person with its time leads always (DoorDash, Waymo): the next own cleaning, even within
  // the hour, stays under it as one row with its «Поехали» (soonRow), so neither is missed.
- const lead=proposal&&offer&&!doing?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
+ // Q-793: but an own cleaning within the hour, or one the cleaner is already at the door of, keeps the top (as the audit of
+ // 2026-12-04 asked): the offer then waits in the row «Предложение · ответ до …» under it. D-058 stays for a later own cleaning.
+ const holdOwn=soonOwn||!!coming?.arrived_at;
+ const lead=proposal&&offer&&!doing&&!holdOwn?'offer':doing?'doing':yours[0]?'decision':coming?'next':offer?'offer':'calm';
  const soonRow=lead==='offer'&&!!proposal&&!!coming&&coming.status==='assigned';
  const offerId=lead==='offer'&&offer?offer.id:'';
  // A personal offer waiting for an answer draws its way on the map even under the next own cleaning (D-039).

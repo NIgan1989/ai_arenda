@@ -1508,6 +1508,7 @@ export const OWNER:Words={
  'Загружается файлом':['Файлмен жүктеледі','Loaded from a file'],
  'Не обновлялся {span} · заявки стоят':['{span} жаңартылмады · өтінімдер тоқтады','Not updated for {span} · requests stopped'],
  'Не загружен · заявки стоят':['Жүктелмеді · өтінімдер тоқтады','Not loaded · requests stopped'],
+ 'Есть бронь {when}. Сначала отмените её: «Открыть бронь» → «Ещё» → «Отменить бронь», затем удалите.':['{when} брондау бар. Алдымен оны болдырмаңыз: «Броньды ашу» → «Тағы» → «Броньды болдырмау», содан кейін жойыңыз.','There is a booking {when}. Cancel it first: «Open booking» → «More» → «Cancel booking», then delete.'],
  'Есть бронь {when}. Сначала откройте её в «Ленте дел» и выберите «Отменить бронь гостя», затем удалите.':['{when} брондау бар. Алдымен оны «Істер таспасында» ашып, «Қонақтың броньын болдырмау» таңдаңыз, содан кейін жойыңыз.','There is a booking on {when}. Open it in the task feed and choose «Cancel the guest\'s booking» first, then remove.'],
  'Так видит гость · своё жильё бронировать нельзя':['Қонақ осылай көреді · өз баспанаңызды брондауға болмайды','This is what a guest sees · you cannot book your own home'],
  'Гость сразу получит отказ, вернуть заявку нельзя.':['Қонақ бірден бас тарту алады, өтінімді қайтару мүмкін емес.','The guest gets the refusal at once; the request cannot be brought back.'],
@@ -1523,5 +1524,6 @@ export const OWNER:Words={
  'Занято {n} · закрыто {k} из {m} {days}':['{m} {days} ішінде бос емес {n} · жабық {k}','Booked {n} · closed {k} of {m} {days}'],
  'дня':['күн','days'],
  'дней':['күн','days'],
+ 'Заезд с {from}, выезд до {to} утром · 0 — без ночной':['{from} бастап кіру, таңертең {to} дейін шығу · 0 — түнгісіз','Check-in from {from}, check-out by {to} in the morning · 0 — no night rate'],
  'Цена за ночь, а не за 24 часа: заезд с {from}, выезд до {to} следующего дня. Обычно дешевле суток · 0 — без ночной':['24 сағат емес, түн үшін баға: кіру {from}, келесі күні {to} дейін шығу. Әдетте тәуліктен арзан · 0 — түнгісіз','Price per night, not per 24 hours: check-in from {from}, check-out by {to} the next day. Usually cheaper than a day · 0 — no night rate'],
 };

@@ -64,7 +64,7 @@ export function placeWords(p:Row):PlaceWords{
   rulesTitle:t('Правила проживания'),// Strict house rules without the word «вечеринки» (the owner's rule for every text).
   allowed:[smoking,d.pets?t('питомцы: разрешены'):t('питомцы: не допускаются')].join(' · '),
   addressNote:t('Точный адрес доступен после подтверждения брони. Доступность проверим на выбранные даты с учётом уборки.'),
-  price:money(p.price),priceNote:bed?t('За место · 1 сутки'):t('За 1 сутки · 24 часа'),choose:t('Проверить даты')};
+  price:money(p.price),priceNote:bed?t('За место · 1 сутки'):t('За 1 сутки'),choose:t('Проверить даты')};
 }
 
 /** The price an owner sees for one of their places, in the list and on its pin (simulation of 2026-11-28). A home has

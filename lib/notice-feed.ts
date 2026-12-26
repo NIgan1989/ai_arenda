@@ -27,11 +27,12 @@ export function silentNotice(dedupe:unknown,body?:unknown){
 }
 // The notices of one role (the key of a notice starts with its role), newest first, events only. The fees of the
 // service (lib/service-dues.ts, keys «service:…») belong to the person, not to one role: the owner and the performer
-// both see them; a guest pays the service nothing. A key may end with
+// both see them; a guest pays the service nothing. The tasks of an administrator («admin:…», Q-649) come to the
+// owner and performer screens too (the server sends them only to administrators). A key may end with
 // the revision of its task or the version of its cleaning: a later notice about the same thing replaces the earlier.
 export function roleEvents<T extends {dedupe?:unknown;body?:unknown;created_at?:unknown}>(list:T[]|null|undefined,role:string):T[]{
  const seen=new Set<string>();
- return (list||[]).filter(n=>typeof n?.dedupe==='string'&&(n.dedupe.startsWith(role+':')||(role!=='guest'&&n.dedupe.startsWith('service:')))&&noticeTone(n)==='event')
+ return (list||[]).filter(n=>typeof n?.dedupe==='string'&&(n.dedupe.startsWith(role+':')||(role!=='guest'&&(n.dedupe.startsWith('service:')||n.dedupe.startsWith('admin:'))))&&noticeTone(n)==='event')
   .sort((a,b)=>(Number(b.created_at)||0)-(Number(a.created_at)||0))
   .filter(n=>{const key=String(n.dedupe).replace(/:\d+$/,'');if(seen.has(key))return false;seen.add(key);return true;});
 }

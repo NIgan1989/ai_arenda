@@ -80,10 +80,10 @@ export async function adminClassList(s:RentalService,params:Row){
  // The administrator's own city by default (the pilot is one city); ?city= names another, ?city=* every city.
  const asked=String(params.city||'').trim().slice(0,80),city=asked==='*'?'':asked||String((await s.profile())?.city||'');
  // Q-536: a search by the title (instr, not LIKE: D1 caps a LIKE pattern at 50 bytes), as typed, lower and capitalised —
- // SQLite's lower() leaves Cyrillic as it is.
+ // SQLite's lower() leaves Cyrillic as it is. Q-787: the name of a city finds its places too («Экибастуз»).
  const text=String(params.q||'').trim().slice(0,60),find=[text,text,text.toLocaleLowerCase('ru'),text.charAt(0).toLocaleUpperCase('ru')+text.slice(1)];
  const list=await rows(s.db,`SELECT p.id,p.title,p.city,p.district,p.price,p.rooms,p.capacity,p.description,p.stay_class,p.stay_class_by,d.details FROM properties p LEFT JOIN property_details d ON d.property_id=p.id
-  WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0) ORDER BY CASE WHEN p.stay_class_by='admin' THEN 1 ELSE 0 END,p.created_at DESC LIMIT 100`,city,city,...find);
+  WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.city,?)>0) ORDER BY CASE WHEN p.stay_class_by='admin' THEN 1 ELSE 0 END,p.created_at DESC LIMIT 100`,city,city,...find,find[3]);
  const items=list.filter(p=>hasClass(JSON.parse(p.details||'{}').type||'apartment')).map(p=>({id:p.id,title:p.title,city:p.city,district:p.district,price:Number(p.price)||0,stayClass:classOfRow(p),by:p.stay_class_by||'estimate',
   // The rules' own estimate (board D-029): a class set by the owner that the estimate does not share is «спорный».
   estimate:classOfRow({...p,stay_class:null})}));
@@ -101,7 +101,7 @@ export async function adminClassList(s:RentalService,params:Row){
  const allCities=counted.map(c=>({city:String(c.city),n:Number(c.n)})),own=allCities.find(c=>c.city===city);
  const cities=[...(own?[own]:[]),...allCities.filter(c=>c.city!==city).slice(0,own?29:30)];
  const everywhere=allCities.reduce((n,c)=>n+c.n,0),cityCount=allCities.length;
- const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0)`,city,city,...find))?.n)||0;
+ const total=Number((await one(s.db,`SELECT COUNT(*) n FROM properties p WHERE p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id) AND (?='' OR p.city=?) AND (?='' OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.title,?)>0 OR instr(p.city,?)>0)`,city,city,...find,find[3]))?.n)||0;
  return {city:city||'*',cities,everywhere,cityCount,total,shown:list.length,items:items.map(p=>{const g=p.stayClass?groups.get(p.city+'|'+p.stayClass)||[]:[],m=g.length>=3?median(g):0;return {...p,pricey:!!m&&p.price>m*1.5,classMedian:m?Math.round(m):0};})};
 }
 export async function adminSetClass(s:RentalService,body:Row){

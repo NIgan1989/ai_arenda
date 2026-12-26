@@ -632,6 +632,7 @@ export const GUEST:Words={
  'Что ещё важно: где ключи, средства, особые просьбы':['Тағы не маңызды: кілт қайда, тазалау құралдары, ерекше өтініштер','Anything else important: where the keys are, supplies, special requests'],
  'за выполнение':['орындағаны үшін','for the job'],
  'Опубликовать задание':['Тапсырманы жариялау','Publish the job'],
+ 'Сначала предложим постоянному: {name}. Нет ответа — другим исполнителям. Время Казахстана.':['Алдымен тұрақты орындаушыға ұсынамыз: {name}. Жауап болмаса — басқа орындаушыларға. Қазақстан уақыты.','First we offer it to your regular cleaner: {name}. No answer — to other cleaners. Kazakhstan time.'],
  'Исполнители увидят район и условия, точный адрес — после назначения. Время Казахстана.':['Орындаушылар аудан мен шарттарды көреді, нақты мекенжайды тағайындалған соң ғана. Қазақстан уақыты.','Cleaners will see the district and the terms, and the exact address only after they are assigned. Kazakhstan time.'],
  'Заказ, отклики исполнителей и ход уборки видны на карте.':['Тапсырыс, орындаушылардың өтінімдері және тазалау барысы картада көрінеді.','The order, cleaner applications and the progress of the cleaning are shown on the map.'],
 

@@ -39,7 +39,7 @@ const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из
 // name in the head, the steps as rows with a black line icon and one grey line of what is there, a dot where
 // something is missing. Each step opens its own sheet, its «Сохранить» pinned at the bottom; photos are saved as soon
 // as they change. Removing the place is under «⋯». Same rules as the site (lib/listing-edit.ts).
-export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHall,step,call,bookings=[]}:{bookings?:Row[];property:Row;onSave:(body:Row)=>Promise<Row|undefined>;onReview?:(body:Row)=>Promise<unknown>;onRemove?:()=>Promise<unknown>;onClose:()=>void;onOpenHall?:(id:string)=>void|Promise<void>;step?:EditStep|Exclude<Sub,'kind'>|null;call?:(path:string,body:Row)=>Promise<Row>}){
+export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHall,onOpenBooking,step,call,bookings=[]}:{bookings?:Row[];onOpenBooking?:(id:string)=>void;property:Row;onSave:(body:Row)=>Promise<Row|undefined>;onReview?:(body:Row)=>Promise<unknown>;onRemove?:()=>Promise<unknown>;onClose:()=>void;onOpenHall?:(id:string)=>void|Promise<void>;step?:EditStep|Exclude<Sub,'kind'>|null;call?:(path:string,body:Row)=>Promise<Row>}){
  const [p,setP]=useState(property),[base,setBase]=useState<EditBody>(()=>editBody(property)),[draft,setDraft]=useState<EditBody>(base);
  const [open,setOpen]=useState<EditStep|null>(step&&EDIT_STEPS.some(x=>x.key===step)?step as EditStep:null),[sub,setSub]=useState<Sub|null>(step&&!EDIT_STEPS.some(x=>x.key===step)?step as Sub:null);
  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(''),[held,setHeld]=useState(false),[sent,setSent]=useState(false);
@@ -75,10 +75,12 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  // stay: the step stays open after the save (the photos, saved as they change).
  async function commit(next:EditBody,what:EditStep|'publish',stay=false){
   if(busy||uploading)return;setBusy(true);setError('');
-  try{const fresh=await onSave(editRequest(next,p));let saved=fresh||{...p,listing_version:(p.listing_version||0)+1};const b=fresh?editBody(fresh):next;
+  try{const got=await onSave(editRequest(next,p)),said=String(got?.save_message||'');const fresh:Row|undefined=got?{...got,save_message:undefined}:got;let saved:Row=fresh||{...p,listing_version:(p.listing_version||0)+1};
+   // Q-781: what the save changed beyond the form (a cleaning taken off matching by «Свой персонал») is said after «Сохранено.».
+   const also=(said.match(/[^.]*с подбора[^.]*\./g)||[]).map(v=>v.trim()).join(' ');const b=fresh?editBody(fresh):next;
    const pinned=what==='place'?await savePin(saved):null;if(pinned!==null)saved={...saved,mapped:pinned||saved.mapped};
    setP(saved);setBase(b);setDraft(b);if(!stay)setOpen(null);setHeld(false);setError('');
-   setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]);}
+   setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]+(also?' '+also:''));}
   catch(e:any){const message=e?.message||t('Не удалось сохранить.');errorRu.current=String(e?.ru||message);
    // Publishing waits for the administrator: the place is sent for review instead of failing, and is shown once approved.
    if(what==='publish'&&next.published&&onReview&&needsReview(errorRu.current)){try{const kept={...next,published:false};if(held){const fresh=await onSave(editRequest(kept,p));setP(fresh||p);const b=fresh?editBody(fresh):kept;setBase(b);setDraft(b);}await onReview(reviewRequest({id:p.id,title:next.title,city:next.city,address:next.address}));if(call&&p.id){try{const now=await call('map/spot',{propertyId:p.id});setP((o:Row)=>({...o,mapped:!!now.saved}));}catch{}}setSent(true);setHeld(false);setDone(t('Отправлено на проверку. Объявление покажется гостям само после одобрения администратора.'));setError('');setOpen(null);return;}catch(r:any){setError(r?.message||message);setHeld(true);setOpen(null);return;}}
@@ -227,7 +229,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <EditNumber title={t('Сутки')} unit="₸" value={draft.price} onChange={n=>set({price:n})}/>
     <EditNumber title={t('Час')} unit="₸" line={t('0 — без почасовой')} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
     {r.hourlyPrice>0&&<EditCount title={t('Минимум часов')} value={r.minHours} min={1} max={24} onChange={n=>setR({minHours:n})}/>}
-    <EditNumber title={t('Ночь')} unit="₸" line={t('Цена за ночь, а не за 24 часа: заезд с {from}, выезд до {to} следующего дня. Обычно дешевле суток · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={3} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
+    <EditNumber title={t('Ночь')} unit="₸" line={t('Заезд с {from}, выезд до {to} утром · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={2} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
     <EditNumber title={t('Депозит')} unit="₸" value={r.deposit} onChange={n=>setR({deposit:n})} last/>
    </View>}
    {open==='prices'&&<>
@@ -278,12 +280,14 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const rights=!!p.id&&!p.demo_owner;
  // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
  const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
- const aheadText=ahead?t('Есть бронь {when}. Сначала откройте её в «Ленте дел» и выберите «Отменить бронь гостя», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
+ const aheadText=ahead?t('Есть бронь {when}. Сначала отмените её: «Открыть бронь» → «Ещё» → «Отменить бронь», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
   menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
   foot={confirm?<View style={x.confirm}>
    <Text style={x.confirmText}><Text style={x.strong}>{t('Удалить «{title}»?',{title:base.title||t('без названия')})} </Text>{t('Гости больше его не увидят. Если по нему были брони, история броней и оплат сохранится.')}</Text>
    {!!aheadText&&<EditNote text={aheadText} tone="error"/>}
+   {/* Q-487: the booking that holds the removal is one tap away, not to be looked for in «Лента дел». */}
+   {!!ahead&&!!onOpenBooking&&<EditButton title={t('Открыть бронь')} disabled={busy} onPress={()=>onOpenBooking(String(ahead.id))}/>}
    {!!removeError&&<EditNote text={removeError} tone="error"/>}
    {!ahead&&<SwipeConfirm key={removeError} label={t('Проведите, чтобы удалить')} disabled={busy} onConfirm={()=>void remove()}/>}
    <EditButton line title={t('Не удалять')} disabled={busy} onPress={()=>{setConfirm(false);setRemoveError('');}}/>

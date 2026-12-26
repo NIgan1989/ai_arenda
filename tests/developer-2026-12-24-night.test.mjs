@@ -81,5 +81,5 @@ test('Q-714, Q-753, Q-713: words of cancelled bookings, a released job and the d
  assert.equal(processStatus('booking',{status:'cancelled',owner_cancelled:1,guest_id:'g'},'guest','g').label,'Отменил владелец');
  assert.equal(processStatus('booking',{status:'cancelled',guest_id:'g'},'guest','g').label,'Бронь отменена');
  assert.equal(cleanerNext({status:'open'},{status:'released'},'approved','c').title,'Уборка вернулась в поиск');
- assert.equal(placeWords({price:12500,details:{type:'apartment'},policy:{}}).priceNote,'За 1 сутки · 24 часа');
+ assert.equal(placeWords({price:12500,details:{type:'apartment'},policy:{}}).priceNote,'За 1 сутки');
 });
