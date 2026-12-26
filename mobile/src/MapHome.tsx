@@ -684,21 +684,23 @@ function PilotFeed({role='owner',onOpenProcess,onOpenPage}:{role?:'owner'|'clean
 // head: the row brings its own «Нужны вы» when nothing else is needed, so the title never stands empty (Q-510).
 // refused: a place the administrator did not approve (Q-590): the remark is on the place itself, so the row opens it.
 // only (D-057): 'money' — the Kaspi/card row alone, framed on top of the day; 'rest' — the pin and the refused check alone.
-function ReadyLine({payout,onOpenPage,unpinned,onPin,refused,onRefused,head=false,only,framed=false}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
+// door (Q-815): a confirmed stay within a day at a place without «Как заселиться»: the row asks how the guest gets in.
+function ReadyLine({payout,onOpenPage,unpinned,onPin,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
  const [card,setCard]=useState<boolean|null>(null);
  usePoll(async()=>{try{const v:Row=await request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner');setCard(!!v?.card);}catch{/* Unknown: the row asks only for Kaspi. */}},120000,true);
  useEffect(()=>onCardChange(setCard),[]);
  const noKaspi=!payout?.phone,noCard=card===false;
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
+ const entry=door&&onDoor?<IconRow icon="key" title={tr('Как гостю войти')} value={String(door.flat.title||'')+' · '+tr('заезд {when}',{when:door.when})} label={tr('Нет инструкции заселения: напишите, как гостю войти')} onPress={()=>onDoor(String(door.flat.id))}/>:null;
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
- if(only==='rest')return pin||fix?<>{title}{fix}{pin}</>:null;
- if(!noKaspi&&!noCard)return only||!(pin||fix)?null:<>{title}{fix}{pin}</>;
+ if(only==='rest')return pin||fix||entry?<>{title}{entry}{fix}{pin}</>:null;
+ if(!noKaspi&&!noCard)return only||!(pin||fix||entry)?null:<>{title}{entry}{fix}{pin}</>;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
  // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
  const row=<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>;
  if(only==='money')return row;
- return <>{title}{fix}{pin}{row}</>;
+ return <>{title}{entry}{fix}{pin}{row}</>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
@@ -866,12 +868,15 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const renting=flats.filter(f=>f.details?.type!=='home');
  const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
+ // Q-815: a confirmed stay in the next 24 h at a place with no «Как заселиться» (access_version 0), not «Мой дом».
+ const doorStay=(data.bookings||[]).filter((b:Row)=>b.status==='confirmed'&&Number(b.start)>clock-3600&&Number(b.start)<clock+86400).sort((x:Row,y:Row)=>Number(x.start)-Number(y.start)).find((b:Row)=>{const f=renting.find(f=>f.id===b.property_id);return !!f&&!f.demo_owner&&!Number(f.access_version);});
+ const entryDoor=doorStay?{flat:renting.find(f=>f.id===doorStay.property_id)!,when:arrivalClock(doorStay.start,clock)}:undefined;
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
- const setup=renting.length>0?<ReadyLine only="rest" payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
+ const setup=renting.length>0?<ReadyLine only="rest" payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
  // D-056/D-057: Kaspi (or the card) is its own row in full words: framed on top of the day, a row under «Нужны вы» folded.
  const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
- const placeStep=!live.length&&!unready?(refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
+ const placeStep=!live.length&&!unready?(entryDoor&&onEdit?<DayLine border={false} icon="key" title={tr('Как гостю войти')} value={String(entryDoor.flat.title||'')+' · '+tr('заезд {when}',{when:entryDoor.when})} onPress={()=>onEdit(String(entryDoor.flat.id),'checkin')}/>:refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
   :unpinned&&onEdit?<DayLine border={false} icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} onPress={()=>onEdit(String(unpinned.id),'place')}/>:null):null;
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');
@@ -966,6 +971,9 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // A cleaning offered to this person with a time to answer (lib/dispatch.ts) comes first, wherever it is: it waits for
  // this answer only. Its card counts the time down and leaves when the time is up or the answer is given.
  const [passed,setPassed]=useState<string[]>([]);
+ // Q-797: a personal offer whose time ran out does not vanish silently: for a few seconds its place says why.
+ const [lapsed,setLapsed]=useState(false);
+ useEffect(()=>{if(!lapsed)return;const id=setTimeout(()=>setLapsed(false),8000);return ()=>clearTimeout(id);},[lapsed]);
  const personal=((data as Row).cleaningOffers||[]).filter((o:Row)=>!passed.includes(o.id)&&Number(o.expires_at)>clock&&jobs.some(j=>j.id===o.job_id)) as Row[];
  const idle=!mine.some(j=>j.status==='in_progress')&&!nav.trip,proposal=idle?personal[0]:undefined;
  const offer=proposal?jobs.find(j=>j.id===proposal.job_id):idle?offers[0]:undefined;
@@ -1020,12 +1028,15 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  async function answer(o:Row,action:'accept'|'decline'){if(lock.current)return;lock.current=true;setWorking(o.job_id);setError('');try{await request('/api/operations/dispatch/offer',{id:o.id,action},undefined,'offer-'+action+':'+o.id,'cleaner');setPassed(v=>[...v,o.id]);if(action==='decline')skip(o.job_id);await onChanged();}catch(e){setError(message(e));}finally{lock.current=false;setWorking('');}}
  // As a taxi order in the concept: while there is a new job, the collapsed sheet is its card alone; the AI line and the
  // rest are one pull of the sheet away, with the card on top of them.
- const offerCard=offer?(proposal?<CleanerOffer job={offer} offer={proposal} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>setPassed(v=>[...v,proposal.id])} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
+ // Codex PR #417: the notice of a lapsed offer comes before the next card, which would otherwise replace it silently.
+ const offerCard=lapsed?<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={h.note}>{tr('Время ответа вышло · уборку предложили другому')}</Text>:offer?(proposal?<CleanerOffer job={offer} offer={proposal} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>{setPassed(v=>[...v,proposal.id]);setLapsed(true);}} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
   :<CleanerOffer job={offer} left={offers.length-1} busy={!!working} distance={kmOf(offer)} onApply={()=>apply(offer.id)} onSkip={()=>skip(offer.id)} onOpen={()=>openObject(offer)} onMore={()=>{setPilotTab('near');setSheetTab('near');expand(2);}}/>):null;
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
   const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next,late=j.status==='assigned'&&Number(j.start)<clock;
-  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):step?.id==='start'&&j.arrived_at?tr('Сейчас · начните уборку'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{/* Q-042 (вернуть 23.12): an assigned cleaner without Kaspi is asked before the work, inside the card of the cleaning, not after «Сдать отчёт». */}{j.owner_id!==userId&&!data.payout?.phone&&<IconRow stack icon="wallet" title={j.status==='assigned'||j.status==='open'?tr('Перед работой: укажите Kaspi'):tr('Укажите Kaspi')} value={tr('Сюда владелец переведёт оплату')} onPress={()=>onOpenPage('account:payout')} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Указать')}</Text></View>}/>}{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
+  // Q-794: after «я на месте» the cleaner stands at the door while the guest is still inside: no way there, no second «я на месте».
+  const here=j.status==='assigned'&&!!j.arrived_at&&step?.id!=='start';
+  return <NowFrame dot={j.status==='in_progress'?'ok':late?'alert':'ink'} kicker={j.status==='in_progress'?tr('Сейчас · уборка идёт'):step?.id==='start'&&j.arrived_at?tr('Сейчас · начните уборку'):here?tr('Вы на месте · ждём выезда гостя'):tooEarly(j,clock)?tr('Следующая уборка'):tr('Сейчас · следующая уборка')} title={(order.get(j.id)?order.get(j.id)+' · ':'')+j.title} line={[recordSpan(j.start,j.end),money(j.fee)].join(' · ')}>{/* Q-042 (вернуть 23.12): an assigned cleaner without Kaspi is asked before the work, inside the card of the cleaning, not after «Сдать отчёт». */}{j.owner_id!==userId&&!data.payout?.phone&&<IconRow stack icon="wallet" title={tr('Укажите Kaspi')} value={j.status==='assigned'||j.status==='open'?tr('Перед работой · сюда владелец переведёт оплату'):tr('Сюда владелец переведёт оплату')} onPress={()=>onOpenPage('account:payout')} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Указать')}</Text></View>}/>}{step?.id==='start'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:step?.id==='report'?<DarkButton title={step.label} onPress={()=>onOpenProcess('job',j.id)}/>:isNext&&!here?<DarkButton title={tr('Поехали')} disabled={!!nav.trip} onPress={()=>go(j)}/>:<DarkButton title={tr('Открыть задание')} onPress={()=>onOpenProcess('job',j.id)}/>}</NowFrame>;
  };
  const decision=yours[0];
  // Q-723: once the cleaner answered (lib/service.ts issueWrite appends «Ответ второй стороны (исполнитель…»), the

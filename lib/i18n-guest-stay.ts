@@ -152,4 +152,13 @@ export const GUEST_STAY:Words={
  'На ваше время занято':['Сіздің уақытыңызда бос емес','Taken at your time'],
  'Искать с {t}':['{t} бастап іздеу','Search from {t}'],
  'Владелец отказал на эти даты':['Иесі осы күндерге бас тартты','The owner turned these dates down'],
+ // Очередь 26.12, запуск 17:13 (Q-794…817).
+ 'Вы на месте · ждём выезда гостя':['Сіз орындасыз · қонақтың шығуын күтеміз','You are there · waiting for the guest to leave'],
+ 'Перед работой · сюда владелец переведёт оплату':['Жұмыс алдында · иесі төлемді осында аударады','Before the work · the owner will send the payment here'],
+ 'Время ответа вышло · уборку предложили другому':['Жауап уақыты өтті · тазалау басқаға ұсынылды','The time to answer is over · the cleaning was offered to someone else'],
+ '≈ {v} ч работы':['≈ {v} сағ жұмыс','≈ {v} h of work'],
+ 'Сначала Kaspi':['Алдымен Kaspi','Kaspi first'],
+ 'Дом по адресу не найден. Передвиньте карту к своему дому: без этого метка не сохранится.':['Мекенжай бойынша үй табылмады. Картаны үйіңізге жылжытыңыз: онсыз белгі сақталмайды.','The house was not found by the address. Move the map to your house: otherwise the pin is not saved.'],
+ 'Как гостю войти':['Қонақ қалай кіреді','How the guest gets in'],
+ 'Нет инструкции заселения: напишите, как гостю войти':['Кіру нұсқауы жоқ: қонақтың қалай кіретінін жазыңыз','No check-in instructions: write how the guest gets in'],
 };
