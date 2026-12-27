@@ -94,8 +94,9 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
  }
  // After a checkout the home waits for a cleaning; when no cleaning is on the way (cancelled, never created), nobody
  // would ever make it ready again, so the owner is told what to do.
+ // Own staff cleans it (Q-402): the owner already got «Когда ваш персонал уберёт…», nobody orders a cleaning there.
  for(const p of data.properties||[]){
-  if(p.readiness!=='awaiting_cleaning'||(data.jobs||[]).some((j:Row)=>j.property_id===p.id&&['open','assigned','in_progress','submitted'].includes(j.status)))continue;
+  if(p.readiness!=='awaiting_cleaning'||Number(p.own_staff)||(data.jobs||[]).some((j:Row)=>j.property_id===p.id&&['open','assigned','in_progress','submitted'].includes(j.status)))continue;
   add({id:p.id,property_id:p.id},'property','not-ready',owner,'owner','Жильё ждёт уборки',(p.title||'Жильё')+' · гость выехал, уборки нет. Закажите уборку или отметьте готовность в карточке брони',t,2);
  }
  for(const issue of data.issues||[]){

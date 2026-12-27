@@ -23,6 +23,7 @@ export const wishIcons: Record<string, number> = {
   pets: require('../assets/wishes/pets.png'),
   plunge: require('../assets/wishes/plunge.png'),
   pool: require('../assets/wishes/pool.png'),
+  sauna: require('../assets/wishes/sauna.png'),
   prayer: require('../assets/wishes/prayer.png'),
   selfcheckin: require('../assets/wishes/selfcheckin.png'),
   smoking: require('../assets/wishes/smoking.png'),
@@ -33,5 +34,6 @@ export const wishIcons: Record<string, number> = {
   tv: require('../assets/wishes/tv.png'),
   washer: require('../assets/wishes/washer.png'),
   wifi: require('../assets/wishes/wifi.png'),
-  workspace: require('../assets/wishes/workspace.png')
+  workspace: require('../assets/wishes/workspace.png'),
+  yard: require('../assets/wishes/yard.png')
 };

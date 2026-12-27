@@ -163,7 +163,9 @@ export async function autoReview(db:D1Database,reviewId:string,config:ReviewConf
  // should not wait in silence for something only they can add.
  if(verdict==='fix'){
   const missing=checks.filter(c=>c.state==='fix'),tag=(await hash(missing.map(c=>c.key).join(','))).slice(0,8);
-  await note(db,review.user_id,'Чтобы пройти проверку, осталось: '+missing.map(c=>c.note.charAt(0).toLowerCase()+c.note.slice(1)).join('; ')+(auto?'. ИИ-администратор проверит снова сам.':'. После правки заявку посмотрит администратор.'),review.role+':review-fix:'+reviewId+':'+tag,at).run();
+  // Q-355: the owner of several objects hears which one, and the row opens it (the object's id ends the key).
+  const whose=review.role==='owner'&&review.property_id?'«'+(review.title||'Без названия')+'»: ':'';
+  await note(db,review.user_id,whose+(whose?'чтобы':'Чтобы')+' пройти проверку, осталось: '+missing.map(c=>c.note.charAt(0).toLowerCase()+c.note.slice(1)).join('; ')+(auto?'. ИИ-администратор проверит снова сам.':'. После правки заявку посмотрит администратор.'),review.role+':review-fix:'+reviewId+':'+tag+(whose?':'+review.property_id:''),at).run();
   if(auto)return verdict;
  }
  const list=admins(config);if(list.length){
