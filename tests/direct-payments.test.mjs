@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {fixture,load} from './helpers/platform.mjs';
+import {fixture,load,now} from './helpers/platform.mjs';
 const {paymentMode,testPayment}=await load('finance'),{savePayout,payoutOf,payoutPhone,payoutLink}=await load('payout'),{payDue,guestSteps}=await load('guest-trips');
 
 // Direct settlements: the guest pays the owner outside the service; the service keeps only the marks of both sides.
@@ -98,5 +98,13 @@ test('a cleaner who gives Kaspi after the owner accepted the work tells that own
   await savePayout(f.cleaner,{phone:'+7 701 555 44 33',recipient:'Айгерим К.',link:''},'cleaner');
   const told=f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe=?").get('owner:job:'+f.job.id);
   assert.ok(told);assert.match(told.body,/Исполнитель указал Kaspi .*Переведите 3 000 ₸/);
+ }finally{f.db.close();}
+});
+test('the Kaspi notice asks only what is still owed after a partial transfer (Q-511, Codex)',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to='cleaner',status='completed',fee=3000,settled_at=NULL,payment_received_at=NULL WHERE id=?").run(f.job.id);
+  f.db.raw.prepare("INSERT INTO finance_entries(id,owner_id,property_id,booking_id,job_id,kind,amount,currency,source,external_reference,note,actor_id,request_key,created_at) VALUES ('fe1','owner',?,NULL,?,'job_payment',1000,'KZT','owner','','','owner','fe1',?)").run(f.property,f.job.id,now());
+  await savePayout(f.cleaner,{phone:'+7 701 555 44 33',recipient:'Айгерим К.',link:''},'cleaner');
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe=?").get('owner:job:'+f.job.id).body,/Переведите 2 000 ₸/);
  }finally{f.db.close();}
 });
