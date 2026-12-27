@@ -111,14 +111,17 @@ function PhotoPlace({jobId,role,phase,title,readOnly,disabled,limit,onCount,onMi
  const shot=(x:Shot,label?:string)=><View key={x.id} style={q.placeCell}><View style={[q.tile,q.placeTile]}>{x.uri?<Image source={{uri:x.uri}} style={q.img} alt={label||title}/>:<View style={[q.img,{backgroundColor:C.line}]}/>}
   <Pressable accessibilityRole="button" accessibilityLabel={t('Убрать фото: {v}',{v:label||title})} disabled={busy||disabled} onPress={()=>void drop(x.id)} hitSlop={8} style={q.drop}><Text style={q.dropText}>✕</Text></Pressable></View>
   {!!label&&<Text numberOfLines={1} style={q.placeLabel}>{label} ✓</Text>}</View>;
- if(tiles&&!readOnly&&places)return <View style={{gap:8}}>
-  <Text style={s.meta}>{phase==='before'?t('По одному фото каждого места — владелец сверит с фото после.'):t('Те же места, что и до уборки.')}</Text>
+ // D-064 (Q-810, agreed 2026-12-27): the grid takes the whole width of the sheet, three places in a row (inside the row of
+ // JobPhotoPair it used to size to its content and the third column and «Галерея» went past the edge). The next place is
+ // framed, the button names it («Снять: Комната 3»), «2 из 6» counts the places done.
+ if(tiles&&!readOnly&&places)return <View style={q.whole}>
+  <Text style={s.meta}>{phase==='before'?t('По одному фото каждого места — владелец сверит с фото после.'):t('Те же места, что и до уборки.')}{placed.length?' · '+t('{a} из {b}',{a:placed.filter(x=>x.photo).length,b:placed.length}):''}</Text>
   <View style={q.tiles}>
-   {placed.map(({label,photo})=>photo?shot(photo,label):<View key={label} style={q.placeCell}><Pressable accessibilityRole="button" accessibilityLabel={t('{v}: снять камерой',{v:label})} disabled={off} onPress={()=>void add(true,label)} style={({pressed})=>[q.tile,q.placeTile,q.tileHint,(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/></Pressable><Text numberOfLines={1} style={[q.placeLabel,{color:C.muted}]}>{label}</Text></View>)}
+   {placed.map(({label,photo})=>photo?shot(photo,label):<View key={label} style={q.placeCell}><Pressable accessibilityRole="button" accessibilityLabel={t('{v}: снять камерой',{v:label})} disabled={off} onPress={()=>void add(true,label)} style={({pressed})=>[q.tile,q.placeTile,q.tileHint,label===nextPlace&&q.tileNext,(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.plusIcon} accessibilityElementsHidden importantForAccessibility="no"/></Pressable><Text numberOfLines={1} style={[q.placeLabel,label===nextPlace?{fontWeight:'600'}:{color:C.muted}]}>{label}</Text></View>)}
    {loose.map(x=>shot(x))}
   </View>
   {!full&&<View style={q.placeButtons}>
-   <Pressable accessibilityRole="button" accessibilityLabel={nextPlace?t('Снять следующее: {v}',{v:nextPlace}):t('Снять ещё фото')} disabled={off} onPress={()=>void add(true,nextPlace)} style={({pressed})=>[q.placeButton,{flex:2},(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={q.buttonIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={q.placeButtonText}>{busy?t('Сохраняем…'):nextPlace?t('Снять следующее'):t('Снять ещё')}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={nextPlace?t('Снять следующее: {v}',{v:nextPlace}):t('Снять ещё фото')} disabled={off} onPress={()=>void add(true,nextPlace)} style={({pressed})=>[q.placeButton,q.placeMain,{flex:2},(pressed||off)&&{opacity:.6}]}><Image source={require('../assets/menu/camera.png')} style={[q.buttonIcon,{tintColor:C.surface}]} accessibilityElementsHidden importantForAccessibility="no"/><Text numberOfLines={1} style={[q.placeButtonText,{color:C.surface,flexShrink:1}]}>{busy?t('Сохраняем…'):nextPlace?t('Снять: {v}',{v:nextPlace}):t('Снять ещё')}</Text></Pressable>
    <Pressable accessibilityRole="button" accessibilityLabel={t('{title}: выбрать из галереи',{title})} disabled={off} onPress={()=>void add(false)} style={({pressed})=>[q.placeButton,{flex:1},(pressed||off)&&{opacity:.6}]}><Text style={q.placeButtonText}>{t('Галерея')}</Text></Pressable>
   </View>}
   {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
@@ -146,6 +149,7 @@ const q=StyleSheet.create({
  pair:{flexDirection:'row',gap:8},
  tiles:{flexDirection:'row',flexWrap:'wrap',gap:8},tile:{width:76,height:76,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
  tileAdd:{borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',gap:4},tileText:{...type.caption,color:C.ink},tilePlus:{fontSize:22,lineHeight:24,color:C.ink},
+ whole:{flex:1,minWidth:0,gap:8},tileNext:{borderStyle:'solid',borderWidth:2,borderColor:C.ink},placeMain:{backgroundColor:C.ink,borderColor:C.ink},
  placeCell:{width:'31%',gap:4},placeTile:{width:'100%',height:undefined,aspectRatio:1},placeLabel:{...type.caption,color:C.ink},
  drop:{position:'absolute',top:4,right:4,width:24,height:24,borderRadius:12,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},dropText:{...type.caption,color:C.ink,fontWeight:'600'},
  placeButtons:{flexDirection:'row',gap:8},placeButton:{minHeight:T.control.compact,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:12},

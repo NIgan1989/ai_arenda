@@ -83,3 +83,40 @@ test('a signal about the test world is marked «Тест», sent nowhere and lis
   assert.equal((await adminSignals(db,'cleaner',undefined,true)).length,0);assert.equal((await adminWaiting(db,'cleaner')).signals,1);
  }finally{f.db.close();}
 });
+
+test('Q-824/825: a signal opens its booking with the people, closes itself after the step and urgent ones stay after «Убрать все»',async()=>{
+ const f=await fixture();try{
+  const {adminSignalCase}=await load('admin-waiting');
+  notice(f,'owner','admin:photo-twins:'+f.property+':x:owner','Фото повторяют другие объекты.',now()-10);
+  notice(f,'owner','admin:silence-checkin:'+f.booking+':owner','Гость оплатил и ждёт заселения.',now()-600);
+  notice(f,'owner','admin:overdue-job:'+f.job.id+':9:owner','Уборка просрочена.',now()-5);
+  // The most urgent first, though it is the oldest; the repeated photos last.
+  let list=await adminSignals(f.db,'owner');
+  assert.deepEqual(list.map(s=>s.kind),['silence-checkin','overdue-job','photo-twins']);
+  assert.equal(list[0].urgent,true);assert.equal(list[0].entity,'booking');assert.equal(list[0].subject,f.booking);
+  const c=await adminSignalCase(f.db,'owner',list[0].id);
+  assert.equal(c.place.title,'Test apartment');
+  assert.deepEqual(c.people.map(p=>p.role),['owner','guest']);assert.equal(c.people[1].name,'Guest');
+  assert.ok(f.db.raw.prepare("SELECT 1 FROM audit_events WHERE entity_id LIKE 'admin-signal:%'").get());
+  await assert.rejects(adminSignalCase(f.db,'guest',list[0].id),e=>e.status===404);
+  // «Убрать все» keeps the guest at the door.
+  await adminSignalDone(f.db,'owner',{all:true});
+  list=await adminSignals(f.db,'owner');assert.deepEqual(list.map(s=>s.kind),['silence-checkin']);
+  // The guest is let in: the signal leaves by itself.
+  f.db.raw.prepare('UPDATE booking_terms SET actual_checkin=? WHERE booking_id=?').run(now(),f.booking);
+  assert.equal((await adminSignals(f.db,'owner')).length,0);
+  assert.equal((await adminWaiting(f.db,'owner')).signals,0);
+ }finally{f.db.close();}
+});
+
+test('Codex PR #420: 300 newer finished signals do not hide an older open one',async()=>{
+ const f=await fixture();try{
+  notice(f,'owner','admin:silence-checkin:'+f.booking+':owner','Гость ждёт заселения.',now()-3600);
+  // 310 newer report signals about a cleaning that is not «submitted» any more: each is closed by its step.
+  for(let i=0;i<310;i++)notice(f,'owner','admin:silence-report:'+f.job.id+':'+i+':owner','Отчёт ждёт владельца.',now()-60);
+  assert.notEqual(f.db.raw.prepare('SELECT status FROM cleaning_jobs WHERE id=?').get(f.job.id).status,'submitted');
+  const list=await adminSignals(f.db,'owner');
+  assert.deepEqual(list.map(s=>s.kind),['silence-checkin']);
+  assert.equal((await adminWaiting(f.db,'owner')).signals,1);
+ }finally{f.db.close();}
+});

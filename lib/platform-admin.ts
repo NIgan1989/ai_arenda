@@ -13,7 +13,7 @@ import {setTestPayments} from './finance';
 import {cardChargesAdmin,cardChargesAction} from './service-dues';
 import {buildRuntimeHealth} from './runtime-health';
 import {integrationStatus} from './delivery';
-import {adminWaiting,adminWaitingAges,adminSignals,adminSignalDone} from './admin-waiting';
+import {adminWaiting,adminWaitingAges,adminSignals,adminSignalDone,adminSignalCase} from './admin-waiting';
 import {securityState,decideParticipantReview,adminApproveProperty,RIGHTS_REVIEW} from './participant-security';
 import {governanceState,savePilotPolicy,updateOperatorTicket} from './pilot-governance';
 import {operationalHealth,retryBackgroundJob} from './background';
@@ -136,6 +136,8 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const m=await service.one("SELECT m.data,m.object_key,m.width,m.height FROM media m JOIN property_details d ON d.property_id=? JOIN json_each(d.photos) f ON f.value=m.id WHERE m.id=? AND m.kind='property'",id,photo);
   if(!m)throw new DomainError('Фотография недоступна.',404);return service.mediaBody(m,config.BUCKET);
  }
+ // Q-824: a signal opened: the booking or the cleaning with the owner, the guest and the cleaner to call.
+ if(route==='signal')return adminSignalCase(service.db,service.userId,String(params.id||''));
  if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),ages:await adminWaitingAges(service.db,service.userId),signals:await adminSignals(service.db,service.userId),testSignals:await adminSignals(service.db,service.userId,undefined,true)};
  // D-060: «Деньги» by period (this month, the last one, the year so far): what was charged, what reached the bank, the costs.
  // Q-788: the numbers of the day on the admin home open their lists: the day's requests, the open cleanings with nobody.
