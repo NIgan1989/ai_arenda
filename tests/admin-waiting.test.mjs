@@ -108,3 +108,15 @@ test('Q-824/825: a signal opens its booking with the people, closes itself after
   assert.equal((await adminWaiting(f.db,'owner')).signals,0);
  }finally{f.db.close();}
 });
+
+test('Codex PR #420: 300 newer finished signals do not hide an older open one',async()=>{
+ const f=await fixture();try{
+  notice(f,'owner','admin:silence-checkin:'+f.booking+':owner','Гость ждёт заселения.',now()-3600);
+  // 310 newer report signals about a cleaning that is not «submitted» any more: each is closed by its step.
+  for(let i=0;i<310;i++)notice(f,'owner','admin:silence-report:'+f.job.id+':'+i+':owner','Отчёт ждёт владельца.',now()-60);
+  assert.notEqual(f.db.raw.prepare('SELECT status FROM cleaning_jobs WHERE id=?').get(f.job.id).status,'submitted');
+  const list=await adminSignals(f.db,'owner');
+  assert.deepEqual(list.map(s=>s.kind),['silence-checkin']);
+  assert.equal((await adminWaiting(f.db,'owner')).signals,1);
+ }finally{f.db.close();}
+});

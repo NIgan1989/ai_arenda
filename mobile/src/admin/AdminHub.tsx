@@ -292,24 +292,30 @@ function SwitchLine({title,note,on,disabled,onChange}:{title:string;note:string;
 // Q-828: the background tasks by kind, one line each («Контроль объектов · 181 · последний запуск 09:34»), a failed task
 // on its own red line with «Повторить»; every kind has a name.
 const jobKinds:Row={owner:'Контроль объектов','finance-history':'История расчётов',calendar:'Календари',discovery:'Поиск задач',delivery:'Доставка уведомлений',backup:'Резервная копия','local-backup':'Локальная резервная копия','admin-autocheck':'Проверка заявок ИИ','admin-issues':'Обращения','autopilot-plans':'Списания с карт','matching-dispatch':'Подбор исполнителей','photo-prints':'Повторы фото','room-units':'Номера гостиниц'};
-export function jobGroups(jobs:Row[]){
- const by=new Map<string,{kind:string;count:number;last:number;running:number;dead:Row[]}>();
- for(const j of jobs){const k=String(j.kind||'');const g=by.get(k)||{kind:k,count:0,last:0,running:0,dead:[]};g.count++;g.last=Math.max(g.last,Number(j.last_completed)||0);if(j.status==='running')g.running++;if(j.status==='dead')g.dead.push(j);by.set(k,g);}
- return [...by.values()].sort((x,y)=>y.dead.length-x.dead.length||y.count-x.count);
+// kinds: the server's counts over the whole queue (Codex PR #420: the list of jobs is cut at 100 rows); the dead rows of
+// the list keep their «Повторить».
+export function jobGroups(jobs:Row[],kinds?:Row[]){
+ const by=new Map<string,{kind:string;count:number;last:number;running:number;dead:Row[];failed:number}>();
+ if(kinds?.length){
+  for(const k of kinds)by.set(String(k.kind||''),{kind:String(k.kind||''),count:Number(k.count)||0,last:Number(k.last)||0,running:Number(k.running)||0,dead:jobs.filter(j=>j.kind===k.kind&&j.status==='dead'),failed:Number(k.dead)||0});
+  return [...by.values()].sort((x,y)=>y.failed-x.failed||y.count-x.count);
+ }
+ for(const j of jobs){const k=String(j.kind||'');const g=by.get(k)||{kind:k,count:0,last:0,running:0,dead:[],failed:0};g.count++;g.last=Math.max(g.last,Number(j.last_completed)||0);if(j.status==='running')g.running++;if(j.status==='dead'){g.dead.push(j);g.failed++;}by.set(k,g);}
+ return [...by.values()].sort((x,y)=>y.failed-x.failed||y.count-x.count);
 }
 function Health(){
  const h=useAdmin('health');
  if(!h.data)return <Loading error={h.error}/>;
  const r=h.data.runtime||{},c=r.checks||{},i=h.data.integrations||{},jobs:Row[]=h.data.queue?.jobs||[];
  const backup=(h.data.queue?.backups||[]).reduce((m:number,b:Row)=>Math.max(m,b.last_completed||0),0);
- const groups=jobGroups(jobs),dead=groups.flatMap(g=>g.dead);
+ const groups=jobGroups(jobs,h.data.queue?.kinds),dead=groups.flatMap(g=>g.dead),failed=groups.reduce((n,g)=>n+g.failed,0);
  const at=(v:number)=>when(v).split(', ').pop()||'';
  // What is broken and what it threatens, in words.
  const problems:[string,string][]=[];
  if(c.database&&!c.database.ready)problems.push([t('База данных недоступна'),t('приложение не сохраняет и не показывает данные')]);
  if(c.scheduler&&!c.scheduler.fresh)problems.push([t('Фоновый контроль не запускался'),t('брони и уборки не проверяются сами')]);
  else if(c.scheduler?.hasError)problems.push([t('Фоновый контроль с ошибкой'),t('часть проверок броней и уборок не прошла')]);
- if(dead.length||Number(c.queue?.dead))problems.push([t('Фоновые задачи с ошибкой · {n}',{n:dead.length||Number(c.queue?.dead)}),t('повторите их ниже')]);
+ if(failed||Number(c.queue?.dead))problems.push([t('Фоновые задачи с ошибкой · {n}',{n:failed||Number(c.queue?.dead)}),t('повторите их ниже')]);
  if(Number(c.queue?.overdue)||Number(c.queue?.expiredLeases))problems.push([t('Фоновые задачи опаздывают'),t('напоминания и проверки приходят позже')]);
  if(Number(c.delivery?.dead)||Number(c.delivery?.expiredLeases))problems.push([t('Уведомления не доставлены'),t('участники не узнают о новых делах')]);
  if(Number(c.calendars?.stale)||Number(c.calendars?.failed))problems.push([t('Календари площадок не обновились'),t('возможны брони на занятые даты')]);
@@ -335,7 +341,7 @@ function Health(){
   <Text style={[a.note,{marginBottom:8}]} onPress={()=>void h.load()}>{t('проверено в {v} · обновить',{v:at(r.serverTime||Date.now()/1000)})}</Text>
   <Group title={t('Работает')}>{working.map(x=><Line key={x.title} title={x.title} note={x.value} dot={broken(x.title)||!x.on?'red':'ink'}/>)}</Group>
   {!!off.length&&<Group title={t('Не подключено до запуска · {n}',{n:off.length})}>{off.map(x=><Line key={x.title} title={x.title} note={x.value} dot="grey"/>)}</Group>}
-  <Group title={t('Фоновые задачи')}>{groups.length?groups.map(g=><Line key={g.kind} dot={g.dead.length?'red':'ink'} title={t(jobKinds[g.kind]||'Фоновая задача')+(g.count>1?' · '+g.count:'')} note={[g.last?t('последний запуск {v}',{v:when(g.last)}):t('ещё не запускалась'),g.dead.length?t('ошибок {n}',{n:g.dead.length}):t('ошибок 0'),g.running?t('идёт {n}',{n:g.running}):''].filter(Boolean).join(' · ')}/>):<Line title={t('Задач нет')}/>}</Group>
+  <Group title={t('Фоновые задачи')}>{groups.length?groups.map(g=><Line key={g.kind} dot={g.failed?'red':'ink'} title={t(jobKinds[g.kind]||'Фоновая задача')+(g.count>1?' · '+g.count:'')} note={[g.last?t('последний запуск {v}',{v:when(g.last)}):t('ещё не запускалась'),g.failed?t('ошибок {n}',{n:g.failed}):t('ошибок 0'),g.running?t('идёт {n}',{n:g.running}):''].filter(Boolean).join(' · ')}/>):<Line title={t('Задач нет')}/>}</Group>
   {dead.slice(0,10).map(j=><Link key={j.id} danger title={t('Повторить: {v}',{v:t(jobKinds[j.kind]||'Фоновая задача')})} disabled={h.busy} onPress={()=>void h.save('background/retry',{id:j.id})}/>)}
   <Note text={t('Состояние этого сервера. Облачное размещение и восстановление из внешних копий проверяются отдельно.')}/>
   <Said error={h.error} note={h.note}/>

@@ -135,7 +135,9 @@ export async function operationalHealth(service:RentalService,role:Role,platform
  const jobs=await rows(service.db,`SELECT id,kind,status,attempts,available_at,last_completed,last_error,updated_at FROM background_jobs WHERE ${where} ORDER BY status='dead' DESC,updated_at DESC LIMIT 100`,...args);
  const heartbeat=await one(service.db,"SELECT checked_at,last_success,last_error FROM administrator_runs WHERE id='scheduler'");
  const backups=await rows(service.db,"SELECT kind,status,last_completed,last_error FROM background_jobs WHERE id IN ('local-backup','cloud-backup')");
- return {jobs,heartbeat,backups,serverTime:epoch(),cloudBackupConfigured:false,note:'Очередь сохраняет задания и повторяет сбои. Внешние доставки имеют собственный журнал попыток.'};
+ // Q-828 (Codex PR #420): the kinds are counted over the whole queue, the 100 rows above stay for the «Повторить» of each.
+ const kinds=await rows(service.db,`SELECT kind,COUNT(*) count,MAX(COALESCE(last_completed,0)) last,SUM(status='running') running,SUM(status='dead') dead FROM background_jobs WHERE ${where} GROUP BY kind`,...args);
+ return {jobs,kinds,heartbeat,backups,serverTime:epoch(),cloudBackupConfigured:false,note:'Очередь сохраняет задания и повторяет сбои. Внешние доставки имеют собственный журнал попыток.'};
 }
 export async function retryBackgroundJob(service:RentalService,body:Row,platformAdmin=false){
  const job=await one(service.db,'SELECT * FROM background_jobs WHERE id=?',String(body.id||''));if(!job||!platformAdmin&&job.scope!==service.userId)throw new DomainError('Операция недоступна.',403);

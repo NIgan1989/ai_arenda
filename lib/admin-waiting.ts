@@ -52,23 +52,31 @@ async function doneSubjects(db:D1Database,list:Row[]){
  const done=new Set<string>();
  const ask=async(table:'booking'|'job',kinds:Row)=>{
   for(const [kind,cond] of Object.entries(kinds)){
-   const ids=[...new Set(list.map(n=>signalSubject(n.dedupe)).filter(x=>x.kind===kind&&x.id).map(x=>x.id))].slice(0,90);
-   if(!ids.length)continue;
+   const all=[...new Set(list.map(n=>signalSubject(n.dedupe)).filter(x=>x.kind===kind&&x.id).map(x=>x.id))];
+   for(let i=0;i<all.length;i+=90){const ids=all.slice(i,i+90);
    const marks=ids.map(()=>'?').join(',');
    const found=table==='booking'
     ?await rows(db,`SELECT b.id FROM bookings b LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE b.id IN (${marks}) AND (${cond})`,...ids)
     :await rows(db,`SELECT j.id FROM cleaning_jobs j WHERE j.id IN (${marks}) AND (${cond})`,...ids);
    for(const r of found)done.add(kind+':'+r.id);
+   }
   }
  };
  await ask('booking',BOOKING_DONE);await ask('job',JOB_DONE);
  return done;
 }
 // The open signals of an administrator: the step not done yet, the most urgent first, then the newest.
+// Codex PR #420: the resolution is checked page by page over the whole window, so newer finished signals never push an
+// older open one out of the list or the count.
 async function openSignals(db:D1Database,userId:string,now:number,test:boolean){
- const list=await rows(db,`SELECT n.id,n.body,n.dedupe,n.created_at FROM notifications n WHERE ${test?testWhere:signalWhere} ORDER BY n.created_at DESC LIMIT 300`,...signalArgs(userId,now));
- const done=await doneSubjects(db,list);
- return list.filter(n=>{const s=signalSubject(n.dedupe);return !(s.id&&done.has(s.kind+':'+s.id));})
+ const open:Row[]=[],PAGE=200;
+ for(let page=0;page<25;page++){
+  const list=await rows(db,`SELECT n.id,n.body,n.dedupe,n.created_at FROM notifications n WHERE ${test?testWhere:signalWhere} ORDER BY n.created_at DESC,n.id LIMIT ${PAGE} OFFSET ${page*PAGE}`,...signalArgs(userId,now));
+  const done=await doneSubjects(db,list);
+  open.push(...list.filter(n=>{const s=signalSubject(n.dedupe);return !(s.id&&done.has(s.kind+':'+s.id));}));
+  if(list.length<PAGE)break;
+ }
+ return open
   .sort((x,y)=>rank(signalSubject(x.dedupe).kind)-rank(signalSubject(y.dedupe).kind)||Number(y.created_at)-Number(x.created_at));
 }
 // A charge is «started» for the few seconds the bank needs; one older than 15 minutes waits for the administrator.
