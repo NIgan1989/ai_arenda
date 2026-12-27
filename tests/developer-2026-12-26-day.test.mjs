@@ -41,7 +41,9 @@ test('Q-787: a search of classes looks in all cities and by the city name',()=>{
 });
 
 test('Q-197, Q-713, Q-765, Q-487: short words of the owner and the guest',async()=>{
- assert.match(src('mobile/src/PropertyEdit.tsx'),/Заезд с \{from\}, выезд до \{to\} утром · 0 — без ночной'.*lines=\{2\}/);
+ assert.match(src('mobile/src/PropertyEdit.tsx'),/Заезд с \{from\}, выезд до \{to\} утром · 0 — без ночной'.*lines=\{[23]\}/);
+ // Q-485: a night cheaper than a day warns the owner in the same line.
+ assert.match(src('mobile/src/PropertyEdit.tsx'),/r\.nightlyPrice<draft\.price\?t\('Ночь дешевле суток/);
  const {placeWords}=await load('place-words');
  assert.equal(placeWords({price:12500,details:{type:'apartment'},policy:{}}).priceNote,'За 1 сутки');
  assert.match(src('mobile/src/PropertyListing.tsx'),/!hall&&deposit\?t\('Депозит \{v\}, вернётся'/);

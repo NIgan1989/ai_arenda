@@ -56,6 +56,8 @@ export function Revenue(_:Nav){
    {([[t('Комиссия'),money(l.projected)],[t('Оборот'),money(l.turnover)],[t('Заселений'),String(l.bookings||0)]] as [string,string][]).map(([k,v],i)=><View key={k} style={[m.cell,i>0&&m.cellLine]}><Text numberOfLines={1} style={a.note}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={m.cellValue}>{v}</Text></View>)}
   </View>
   <Text style={[a.note,{marginTop:8}]}>{t('{p} · списано с карт {v}',{p:periodName(period),v:money(l.charged)})}</Text>
+  {/* Q-517: test participants are never in these figures, only told apart for 30 days. */}
+  {b.tests30?.bookings?<Text style={a.note}>{t('Без тестовых: ещё {n} заселений · {v} за 30 дней',{n:b.tests30.bookings,v:money(b.tests30.projected)})}</Text>:null}
   <Group title={t('Условия')}>
    <Line icon="zap" title={t('Плата с участников')} note={t(phases[b.phase]||'Плата')+(b.phase==='scheduled'?' · '+day(st.starts_at):b.phase==='active'?' · '+t('с {v}',{v:day(st.starts_at)}):'')} dot={b.phase==='active'?'ink':'grey'} value={st.enabled?t('Выключить'):t('Включить')} onPress={()=>st.enabled?ask(t('Плата выключится для всех владельцев'),t('Проведите, чтобы выключить'),'billing/settings',body(initial,false)):ask(t('Владельцы начнут платить {v} с заселения',{v:percent(st.rate_bp)}),t('Проведите, чтобы включить плату'),'billing/settings',body(initial,true))}/>
    <Line icon="wallet" title={t('С заселения')} value={percent(st.rate_bp)+(st.max_fee?' · '+t('до {v}',{v:money(st.max_fee)}):'')} onPress={()=>setEditing(true)}/>

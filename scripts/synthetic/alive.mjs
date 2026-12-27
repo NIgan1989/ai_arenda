@@ -273,7 +273,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  }
  // Своя назначенная уборка в её окне (за 30 минут до начала и до конца): начать, фото «до» и «после», сдать.
  async function clean(cleaner,j){
-  if(j.start-now()>=1800||j.end<=now())return;
+  // Q-836: просроченная своя уборка тоже доводится до отчёта (до 12 ч после срока): иначе после пропущенного хода
+  // назначение висело «assigned» без начала, пока сервис не снимет исполнителя.
+  if(j.start-now()>=1800||j.end<=now()-12*3600)return;
   if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
    await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');
    await step(cleaner,'фото после','/api/operations/evidence',{jobId:j.id,phase:'after',data:photo,note:'После уборки'},'cleaner');

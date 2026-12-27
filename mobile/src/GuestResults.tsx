@@ -327,7 +327,9 @@ export function GuestResults({ preview, draft, mine, held = {}, heldWhen = {}, o
   // The same readiness on every row is said once, under the list's head (D-003).
   const saids = list.map(flat => readiness?.(flat)), firstSaid = saids[0];
   const commonReady = list.length > 1 && !!firstSaid && !firstSaid.check && saids.every(x => !!x && !x.check && x.text === firstSaid.text) ? firstSaid.text : '';
-  const what = (flat: Row) => [venueName(flat), mark(flat), perGuest(flat) ? t('{v} за гостя',{v:money(perGuest(flat))}) : '', bathSum(flat), roomsLeft(flat), homeLine(flat), bathSum(flat) ? '' : flat.district].filter(Boolean).join(' · ');
+  // Q-550: many hours of a home cost more than its day; the guest is told before paying three times over.
+  const dayCheaper = (flat: Row) => { const e = flat.estimate || {}; return draft.mode === 'hourly' && e.billingMode === 'hourly' && !isHourly(kindCategoryOf(flat.details?.type)) && Number(flat.price) > 0 && Number(e.amount) >= Number(flat.price) ? t('На сутки дешевле: {v}',{v:money(Number(flat.price))}) : ''; };
+  const what = (flat: Row) => [dayCheaper(flat), venueName(flat), mark(flat), perGuest(flat) ? t('{v} за гостя',{v:money(perGuest(flat))}) : '', bathSum(flat), roomsLeft(flat), homeLine(flat), bathSum(flat) ? '' : flat.district].filter(Boolean).join(' · ');
   const bestWords = quiet ? t('Подходит лучше других') : t('Лучший выбор');
   const trail = steps.length > 0 && !!onBack && <HelperTrail words={stepWords(steps, draft)} count={flats.length + ' ' + plural(flats.length, 'вариант', 'варианта', 'вариантов')} onBack={onBack} busy={busy} />;
   const tips = <GuestHelpers helpers={helpers} busy={busy} onPress={helper => onStep?.(helper.id, list[index]?.id || '')} />;

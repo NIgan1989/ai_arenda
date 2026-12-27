@@ -107,7 +107,8 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
  const ink=menuInk(active),experience=experienceFor(active);
  const edit=()=>setEditing(true);
  // A line of «О вас», as Airbnb's personal info: the name, the value under it, and «Изменить» or «Добавить» on the right.
- const info=(title:string,value:any)=><Pressable key={title} accessibilityRole="button" accessibilityLabel={title+'. '+(value?t('Изменить'):t('Добавить'))} onPress={edit} style={({pressed})=>[m.info,pressed&&a.pressed]}><View style={a.wide}><Text style={a.title}>{title}</Text><Text numberOfLines={2} style={a.note}>{value||t('Не указано')}</Text></View><Text style={m.link}>{value?t('Изменить'):t('Добавить')}</Text></Pressable>;
+ // D-067: «О вас» as rows — the name on top, the value under it, an empty one as grey «+ Добавить», the whole row taps.
+ const info=(title:string,value:any)=><Pressable key={title} accessibilityRole="button" accessibilityLabel={title+'. '+(value?String(value)+'. '+t('Изменить'):t('Добавить'))} onPress={edit} style={({pressed})=>[m.info,pressed&&a.pressed]}><View style={a.wide}><Text style={a.note}>{title}</Text><Text numberOfLines={2} style={value?a.title:m.add}>{value||'+ '+t('Добавить')}</Text></View><Text style={a.chevron}>›</Text></Pressable>;
  const privacy=(patch:Data,body:Data)=>instant(o=>({...o,profile:{...o.profile,...patch}}),()=>request('/api/profile/edit',{name:p.name,contact:p.contact,city:p.city,districts:p.districts,experience:p.experience,availability:p.availability,avatarId:p.avatar_id||null,workStatus:p.work_status||'available',expectedVersion:p.profile_version||0,...body}));
  const work=(v:boolean)=>instant(o=>({...o,profile:{...o.profile,work_status:v?'available':'away'}}),async()=>{await request('/api/profile/edit',{name:p.name,contact:p.contact,city:p.city,districts:p.districts,experience:p.experience,availability:p.availability,avatarId:p.avatar_id||null,workStatus:v?'available':'away',expectedVersion:p.profile_version||0});await onChanged?.();});
  if(editing)return <ProfileEditor onHead={onHead} profile={p} onClose={()=>setEditing(false)} onSaved={async()=>{setAccount(await request('/api/account'));setMessage(t('Профиль сохранён.'));await onChanged?.();}}/>;
@@ -123,6 +124,8 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
  const hint=steps.length>0&&<Pressable accessibilityRole="button" onPress={edit} style={a.next}><RowIcon icon="shanyrak"/><View style={{flex:1}}><Text style={a.title}>{steps[0]}</Text>{steps.length>1&&<Text style={a.note}>{t('и ещё {n} {word} до полного профиля',{n:steps.length-1,word:plural(steps.length-1,['шаг','шага','шагов'],['step','steps'],'қадам')})}</Text>}</View><Text style={[a.chevron,{color:C.ink}]}>›</Text></Pressable>;
  const since=Number(p.created_at)?new Date(Number(p.created_at)*1000).getUTCFullYear():0,trustValue=account.reliability as {score:number|null;label:string;facts:string[];identity?:boolean}|undefined;
  // The score is the reliability, not the guests' rating: «Надёжность 4,7», no star (owner audit 2026-12-07, Q-030).
+ // Q-830: the number of stays from the reliability facts («1 проживание»), 0 when there are none.
+ const stays=Number((trustValue?.facts||[]).map(f=>/прожив/i.test(f)?f.match(/\d+/)?.[0]:'').find(Boolean)||0);
  const reputation=[trustValue?.score!=null?t('Надёжность {v}',{v:trustValue.score.toFixed(1).replace('.',',')}):trustValue?.label?(TRUST_LABELS.includes(trustValue.label)?t(trustValue.label):trustValue.label):'',trustValue?.facts?.[0]?tLine(trustValue.facts[0]):'',since?t('с {year} года',{year:since}):''].filter(Boolean).join(' · ')||p.city||'';
  const idOk=!!(trustValue?.identity??account.identity?.checked);
  const guestSteps:{key:string;title:string;sub:string;done:boolean;action:string;onPress:()=>void}[]=[
@@ -160,24 +163,31 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
   {/* As the concept (Airbnb's host profile): a card with the photo and the numbers others see, the identity in one
       line with «Подтвердить», then the data as rows with «Изменить». The photo of the ID is taken after the tap. */}
   {view==='profile'&&<>
-   <View accessible accessibilityLabel={(owner?t('Как вас видят гости'):t('Как вас видят владельцы'))+': '+[scoreText,trustLabel,...(trustValue?.facts||[]).map(tLine)].filter(Boolean).join(', ')} style={m.card}>
+   {active==='guest'?<View>
+    {/* D-067: the guest's head without frames — photo, name, since when; three numbers in a row the owner reads. */}
+    <View style={m.head}><Photo id={p.avatar_id} avatar size={64} name={p.name} alt={t('Мой профиль')}/><View style={a.wide}><Text accessibilityRole="header" numberOfLines={2} style={m.statValue}>{p.name||t('Мой профиль')}</Text><Text numberOfLines={1} style={a.note}>{[since?t('с {year} года',{year:since}):'',p.city].filter(Boolean).join(' · ')}</Text></View></View>
+    <View accessible accessibilityLabel={t('Как вас видят владельцы')+': '+[t('надёжность')+' '+(scoreText||trustLabel||t('нет оценок')),t('проживаний')+' '+stays,idOk?t('личность подтверждена'):t('личность не подтверждена')].join(', ')} style={m.trio}>
+     {([[t('Надёжность'),scoreText||'—',false],[t('Проживаний'),String(stays),false],[t('Личность'),idOk?t('подтв.'):t('не подтв.'),!idOk]] as [string,string,boolean][]).map(([k,v,warn],i)=><View key={k} style={[m.cell,i>0&&m.cellLine]}><Text numberOfLines={1} style={a.note}>{k}</Text><Text numberOfLines={1} style={[m.cellValue,warn&&{color:C.warning}]}>{v}</Text></View>)}
+    </View>
+   </View>:<View accessible accessibilityLabel={(owner?t('Как вас видят гости'):t('Как вас видят владельцы'))+': '+[scoreText,trustLabel,...(trustValue?.facts||[]).map(tLine)].filter(Boolean).join(', ')} style={m.card}>
     <Photo id={p.avatar_id} avatar size={72} name={p.name} alt={t('Мой профиль')}/>
     <View style={{flex:1,minWidth:0}}>
      {/* The person's name first, then the rating (guest audit 2026-12-02: the card said only «Новый участник»). */}{!!p.name&&<Text numberOfLines={1} style={m.statValue}>{p.name}</Text>}
      <View style={m.stat}><Text style={p.name?m.fact:m.statValue}>{scoreText||trustLabel||'—'}</Text>{!!scoreText&&!!trustLabel&&<Text style={m.statLabel}>{trustLabel}</Text>}</View>
      {(trustValue?.facts||[]).slice(0,3).map(f=><View key={f} style={[m.stat,m.statLine]}><Text style={m.fact}>{tLine(f)}</Text></View>)}
     </View>
-   </View>
+   </View>}
    {active==='guest'?<>
     {/* D-031: how ready the guest's profile is, one bar and the steps with a circle and a button in the row; what the owner sees in one line. */}
-    <View style={m.ready}><View style={m.readyHead}><Text style={m.readyTitle}>{t('Профиль готов на {n}%',{n:readyPercent})}</Text>{readyLeft>0&&<Text style={a.note}>{t('ещё {n} {word}',{n:readyLeft,word:plural(readyLeft,['шаг','шага','шагов'],['step','steps'],'қадам')})}</Text>}</View>
+    {/* D-067: «Заполните профиль · 1 из 3» with a bar, steps with circles, the done ones ticked and struck through; the
+        first open step's button is dark, the others light. */}
+    <View style={m.ready}><View style={m.readyHead}><Text style={m.readyTitle}>{t('Заполните профиль')}</Text><Text style={a.note}>{t('{a} из {b}',{a:guestSteps.length-readyLeft,b:guestSteps.length})}</Text></View>
      <View style={m.readyBar}><View style={[m.readyFill,{width:`${readyPercent}%`}]}/></View>
-     <Text style={a.note}>{t('Владелец видит: «{v}»',{v:[trustLabel||t('Новый участник'),idOk?t('личность подтверждена'):t('личность не подтверждена')].join(' · ')})}</Text></View>
-    <Text style={s.groupTitle}>{t('Шаги')}</Text>
-    {guestSteps.filter(step=>!(step.key==='city'&&step.done)).map(step=><View key={step.key}><View style={m.stepRow}><View style={[m.circle,step.done&&m.circleOn]}>{step.done&&<Text style={m.tick}>✓</Text>}</View><View style={a.wide}><Text style={[a.title,step.done&&{color:C.inkSoft}]}>{step.title}</Text><Text numberOfLines={1} style={a.note}>{step.sub}</Text></View>{!step.done&&<Pressable accessibilityRole="button" accessibilityLabel={step.action+': '+step.title} onPress={step.onPress} style={({pressed})=>[m.stepButton,pressed&&a.pressed]}><Text style={m.stepButtonText}>{step.action}</Text></Pressable>}</View>
+     <Text style={a.note}>{t('Владелец видит: «{v}»',{v:[trustLabel||t('Новый участник'),idOk?t('личность подтверждена'):t('личность не подтверждена')].join(' · ')})}{idOk?'':' '+t('С подтверждением заявки принимают чаще.')}</Text></View>
+    {guestSteps.filter(step=>!(step.key==='city'&&step.done)).map(step=>{const main=!step.done&&step.key===guestSteps.find(x=>!x.done)?.key;return <View key={step.key}><View style={m.stepRow}><View style={[m.circle,step.done&&m.circleOn]}>{step.done&&<Text style={m.tick}>✓</Text>}</View><View style={a.wide}><Text style={[a.title,step.done&&{color:C.inkSoft,textDecorationLine:'line-through'}]}>{step.title}</Text><Text numberOfLines={1} style={a.note}>{step.sub}</Text></View>{!step.done&&<Pressable accessibilityRole="button" accessibilityLabel={step.action+': '+step.title} onPress={step.onPress} style={({pressed})=>[m.stepButton,main&&m.stepMain,pressed&&a.pressed]}><Text style={[m.stepButtonText,main&&{color:C.surface}]}>{step.action}</Text></Pressable>}</View>
      {step.key==='id'&&idOpen&&!idOk&&<IdentityDocs role={active}/>}
      {step.key==='phone'&&phoneOpen&&!!account.phoneCheck&&!account.phoneCheck.verified&&<PhoneCheck state={account.phoneCheck} role={active} onDone={()=>{setPhoneOpen(false);void request('/api/account').then(setAccount).catch(()=>undefined);}}/>}
-    </View>)}
+    </View>;})}
    </>:<>
    <Pressable accessibilityRole="button" accessibilityState={{expanded:idOpen}} disabled={idOk} onPress={()=>setIdOpen(v=>!v)} style={({pressed})=>[m.idRow,pressed&&a.pressed]}><RowIcon icon="shield"/><Text style={[a.title,a.wide]}>{idOk?t('✓ Личность подтверждена'):t('Личность не подтверждена')}</Text>{!idOk&&<Text style={m.link}>{idOpen?t('Свернуть'):t('Подтвердить')}</Text>}</Pressable>
    {idOpen&&!idOk&&<IdentityDocs role={active}/>}
@@ -201,7 +211,11 @@ export function AccountControl({favorites=0,adminWaiting,onHead,waiting=[],jobs=
  </View></FlatMenu.Provider>;
 }
 const m=StyleSheet.create({
- ready:{gap:8,marginTop:12,padding:16,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},
+ ready:{gap:8,marginTop:16},
+ head:{flexDirection:'row',alignItems:'center',gap:16,paddingVertical:8},
+ trio:{flexDirection:'row',marginTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line},
+ cell:{flex:1,minWidth:0,gap:2,paddingVertical:12,paddingHorizontal:8},cellLine:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},cellValue:{...type.body,color:C.ink,fontWeight:'700'},
+ add:{...type.body,color:C.muted},stepMain:{backgroundColor:C.ink,borderColor:C.ink},
  readyHead:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:8},readyTitle:{...type.body,color:C.ink,fontWeight:'700'},
  readyBar:{height:4,borderRadius:2,backgroundColor:C.line,overflow:'hidden'},readyFill:{height:4,backgroundColor:C.accent},
  stepRow:{minHeight:60,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},

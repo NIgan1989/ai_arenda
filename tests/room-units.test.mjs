@@ -24,6 +24,10 @@ test('a hotel card of three rooms is one card that books three guests and then i
   // The owner sees one card with the count, never the copies.
   const own=(await f.owner.roleState('owner')).ownProperties.filter(p=>p.title==='Test apartment');
   assert.equal(own.length,1);assert.equal(own[0].units.total,3);
+  // Q-522: the owner's bookings of the rooms say which room, the guest's say only the card.
+  const titles=[...new Set((await f.owner.roleState('owner')).bookings.map(b=>b.title))].sort();
+  assert.deepEqual(titles,['Test apartment · №1 из 3','Test apartment · №2 из 3','Test apartment · №3 из 3']);
+  assert.ok((await (await guestNamed(f,'g-a')).roleState('guest')).bookings.every(b=>b.title==='Test apartment'));
   // Rooms with stays ahead are not taken away.
   await assert.rejects(setRoomCount(f.owner,{propertyId:f.property,count:1}),/не меньше 3/);
  }finally{f.db.close();}

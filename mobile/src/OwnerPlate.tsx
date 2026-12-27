@@ -1,6 +1,7 @@
 import {t as tr} from '../../lib/i18n';
 import React,{type ReactNode} from 'react';
-import {Image,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {menuIcons,type MenuIcon} from './AccountRows';
 import {Photo} from './ListingMedia';
 import {h} from './SheetParts';
@@ -49,7 +50,15 @@ export function CleanerPlate({inset,on,busy=false,can=true,title,line,alert=fals
    <Round icon="calendar" on={drop==='day'} label={tr('Мой день')} onPress={()=>toggle('day')}/>
    <Round icon="sliders" on={drop==='terms'} label={tr('Условия')} onPress={()=>toggle('terms')}/>
   </View></View>
-  {!!drop&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
+  {/* D-070: «Условия» open as a sheet over the whole screen, not a list dropped over the job card (its «Поехали» hid the
+      last rows and «Показать подходящие»); the form draws its own head and pinned foot. */}
+  {drop==='terms'&&<Modal visible animationType="slide" onRequestClose={()=>onDrop('')}><TermsScreen>{children}</TermsScreen></Modal>}
+  {drop==='day'&&<View style={[h.cityList,{maxHeight:Math.max(280,Math.min(560,height-240))}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={o.body}><View style={o.clip}><View style={o.pull}>{children}</View></View></ScrollView></View>}</>;
+}
+
+function TermsScreen({children}:{children?:ReactNode}){
+ const insets=useSafeAreaInsets();
+ return <View style={[o.whole,{paddingTop:insets.top,paddingBottom:insets.bottom}]} accessibilityViewIsModal>{children}</View>;
 }
 
 /** The week as seven days to pick from: the day, its date and how many cleanings it holds; the picked one is dark. */
@@ -80,6 +89,7 @@ export function WeekLoad({days}:{days:{label:string;share:number;date?:number;bu
 
 const R=T.radius;
 const o=StyleSheet.create({
+ whole:{flex:1,backgroundColor:C.surface},
  offDot:{width:8,height:8,borderRadius:4,backgroundColor:C.lineStrong,marginRight:8},
  badge:{position:'absolute',top:-4,right:-4,minWidth:16,height:16,borderRadius:R.full,paddingHorizontal:4,backgroundColor:C.danger,alignItems:'center',justifyContent:'center'},
  badgeText:{fontSize:T.font.caption[0],lineHeight:16,fontWeight:'600',color:C.onAccent},

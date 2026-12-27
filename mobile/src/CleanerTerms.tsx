@@ -1,7 +1,7 @@
 import {t as tr} from '../../lib/i18n';
 import React,{useState} from 'react';
 import {DarkButton} from './MainParts';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SIZE_ANY,SIZE_LARGE,SIZE_SMALL,TERM_KINDS,TERM_RADII,type CleanerTerms,type TermKind} from '../../lib/cleaner-terms';
 import {IconRow} from './MainParts';
 import {money} from './model';
@@ -37,7 +37,30 @@ function Line({name,value,open,onOpen,children}:{name:string;value:string;open:b
 }
 const Group=({title}:{title:string})=><Text style={c.group}>{title}</Text>;
 
-export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry,onShow}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void}){
+/** How many terms differ from the defaults: the number in «Условия · N» (D-070). */
+export function changedTerms(terms:Terms){
+ const d=DEFAULT_TERMS;
+ return [terms.radiusKm!==d.radiusKm,terms.minFee!==d.minFee,terms.maxPerDay!==d.maxPerDay,terms.days!==d.days,terms.fromMinute!==d.fromMinute||terms.toMinute!==d.toMinute,terms.kinds.length>0,terms.sizes!==d.sizes,terms.askNewOwner!==d.askNewOwner].filter(Boolean).length;
+}
+// D-070: a sheet over the whole screen — «✕ · Условия · N · Сбросить» on top, the rows, and «Показать подходящие · N»
+// pinned at the bottom; at zero a hint on what to widen.
+export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry,onShow,onClose}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void;onClose?:()=>void}){
+ const changed=terms?changedTerms(terms):0;
+ const reset=()=>{if(!terms)return;if(terms.radiusKm)onRadius(0);const {radiusKm:_r,home:_h,...rest}=DEFAULT_TERMS;onChange(rest);};
+ return <View style={c.whole}>
+  <View style={c.head}>
+   {!!onClose&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть условия')} hitSlop={8} onPress={onClose} style={({pressed})=>[c.close,pressed&&h.dim]}><Text style={c.closeText}>✕</Text></Pressable>}
+   <Text accessibilityRole="header" style={c.title}>{changed?tr('Условия · {n}',{n:changed}):tr('Условия')}</Text>
+   {changed>0?<Pressable accessibilityRole="button" accessibilityLabel={tr('Сбросить условия')} disabled={busy} hitSlop={8} onPress={reset} style={({pressed})=>[pressed&&h.dim]}><Text style={c.reset}>{tr('Сбросить')}</Text></Pressable>:<View style={c.close}/>}
+  </View>
+  <ScrollView style={{flex:1}} contentContainerStyle={c.scroll} keyboardShouldPersistTaps="handled"><TermsRows terms={terms} live={live} busy={busy} error={error} onChange={onChange} onRadius={onRadius} onAutopilot={onAutopilot} onRetry={onRetry}/></ScrollView>
+  {!!terms&&<View style={c.footBox}>
+   {fitting===0&&<Text style={c.foot}>{changed?tr('Под условия нет заданий. Расширьте «Время» или «Расстояние».'):tr('Сейчас рядом нет заданий. Новые придут уведомлением.')}</Text>}
+   {onShow?<DarkButton title={tr('Показать подходящие · {n}',{n:fitting})} onPress={onShow}/>:<Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>}
+  </View>}
+ </View>;
+}
+function TermsRows({terms,live,busy,error,onChange,onRadius,onAutopilot,onRetry}:{terms:Terms|null;live:boolean;busy:boolean;error:string;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void}){
  const [open,setOpen]=useState('');
  // Terms that were not read are not shown as chips: a tap would save defaults over what the cleaner chose before.
  if(!terms)return error?<View><Text accessibilityRole="alert" style={h.error}>{error}</Text><IconRow icon="sliders" title={tr('Повторить')} onPress={onRetry}/></View>:<View style={c.wait}><Thinking/></View>;
@@ -65,13 +88,17 @@ export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadiu
   <Group title={tr('АВТОПИЛОТ')}/>
   <Line {...L('owners')} name={tr('Чьи заказы берёт')} value={terms.askNewOwner?tr('только свои'):tr('все')}><Chip busy={busy} on={!terms.askNewOwner} title={tr('Все')} onPress={()=>onChange({askNewOwner:false})}/><Chip busy={busy} on={terms.askNewOwner} title={tr('Только свои')} onPress={()=>onChange({askNewOwner:true})}/></Line>
   <IconRow icon="shanyrak" title={tr('Автопилот берёт сам')} value={live?tr('Включён'):tr('Выключен')} onPress={onAutopilot}/>
-  {onShow?<View style={{paddingTop:12}}><DarkButton title={tr('Показать подходящие · {n}',{n:fitting})} onPress={onShow}/></View>:<Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>}
+  <Text style={c.name}>{tr('Откликается за вас по этим условиям')}</Text>
  </View>;
 }
 
 const R=T.radius;
 const c=StyleSheet.create({
  wait:{minHeight:56,alignItems:'center',justifyContent:'center'},
+ whole:{flex:1},head:{flexDirection:'row',alignItems:'center',gap:8,minHeight:56,paddingHorizontal:16},
+ close:{width:36,height:36,borderRadius:R.full,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},closeText:{...type.body,color:C.ink},
+ title:{...type.subtitle,color:C.ink,fontWeight:'600',flex:1,textAlign:'center'},reset:{...type.label,color:C.ink,fontWeight:'600',textDecorationLine:'underline'},
+ scroll:{paddingHorizontal:16,paddingBottom:24},footBox:{gap:8,paddingHorizontal:16,paddingTop:8,paddingBottom:16,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  line:{gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48},rowName:{...type.body,color:C.ink,flex:1},rowValue:{...type.body,color:C.muted,flexShrink:1},chev:{...type.body,color:C.muted,width:16,textAlign:'center'},
  group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:12,marginBottom:4},

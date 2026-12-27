@@ -23,6 +23,35 @@ function spacedPhone(text:string){
  for(const m of text.match(SPACED)||[]){const d=digitsIn(m);if(d.length===11&&/^[78]7/.test(d)||d.length===10&&d[0]==='7')return true;}
  return false;
 }
+// A number said in words, «восемь семь ноль один 555 44 33» or «семьсот один» (Q-502), is turned into digits first,
+// so the same phone checks catch it. Russian and Kazakh words; «семьсот один» is one group, 701.
+const UNITS:Record<string,number>={ноль:0,нуль:0,один:1,одна:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,
+ нөл:0,бір:1,екі:2,үш:3,төрт:4,бес:5,алты:6,жеті:7,сегіз:8,тоғыз:9};
+const TEENS:Record<string,number>={десять:10,одиннадцать:11,двенадцать:12,тринадцать:13,четырнадцать:14,пятнадцать:15,шестнадцать:16,семнадцать:17,восемнадцать:18,девятнадцать:19};
+const TENS:Record<string,number>={двадцать:20,тридцать:30,сорок:40,пятьдесят:50,шестьдесят:60,семьдесят:70,восемьдесят:80,девяносто:90,
+ жиырма:20,отыз:30,қырық:40,елу:50,алпыс:60,жетпіс:70,сексен:80,тоқсан:90};
+const HUNDREDS:Record<string,number>={сто:100,двести:200,триста:300,четыреста:400,пятьсот:500,шестьсот:600,семьсот:700,восемьсот:800,девятьсот:900};
+export function numberWordsToDigits(text:string){
+ return String(text||'').replace(/[а-яёәіңғүұқөһ]+(?:[\s,.\-]+[а-яёәіңғүұқөһ]+)*/gi,run=>{
+  const words=run.split(/([\s,.\-]+)/),out:string[]=[];let group:number|null=null,stage=0,changed=false;
+  const flush=()=>{if(group!==null){out.push(String(group));group=null;stage=0;}};
+  for(const part of words){
+   const w=part.toLowerCase();
+   if(!w.trim()||/^[\s,.\-]+$/.test(w)){if(group===null)out.push(part);continue;}
+   let value:number|null=null,kind=0;
+   if(w in HUNDREDS){value=HUNDREDS[w];kind=3;}else if(w==='жүз'){value=100;kind=3;}else if(w in TENS){value=TENS[w];kind=2;}else if(w in TEENS){value=TEENS[w];kind=1.5;}else if(w in UNITS){value=UNITS[w];kind=1;}
+   if(value===null){if(group!==null){flush();out.push(' ');}out.push(part);continue;}
+   changed=true;
+   // «жеті жүз» = 700: the Kazakh hundred multiplies the unit before it.
+   if(w==='жүз'&&group!==null&&stage===1&&group<10){group*=100;stage=3;continue;}
+   const joins=group!==null&&(stage===3&&kind<3&&group%100===0||stage===2&&kind===1&&group%10===0);
+   if(joins){group=(group as number)+value;stage=kind;continue;}
+   flush();out.push(' ');group=value;stage=kind;
+  }
+  flush();
+  return changed?out.join('').replace(/\s+/g,' '):run;
+ });
+}
 // «Пишите в WhatsApp», «мой телеграм», «@nick»: a way to talk outside the service.
 const MESSENGER=/(whats\s?app|ватс\s?ап|вотс\s?ап|вацап|вотсап|ватсапп|telegram|телеграм|телеграмм|телегу|instagram|инстаграм|инсту|viber|вайбер|\B@[a-z0-9_.]{3,})/i;
 const PAY=/(перевед|переведи|перевести|переводом|предоплат|аванс|задат|оплат|каспи|kaspi|halyk|халык|реквизит|на карту|на номер)/i;
@@ -38,7 +67,7 @@ export function chatGuard(text:string,o:{phoneOpen:boolean}):ChatGuard{
  const t=String(text||'');
  if(LINK.test(t))return {ok:false,reason:'Ссылки в чате брони не отправляются: мошенники уводят по ним оплату мимо сервиса. Фото и адрес есть в карточке брони.'};
  if(CARD.test(t)&&digitsIn(t.match(CARD)![0]).length===16)return {ok:false,reason:'Номер карты в чате не отправляется. Реквизиты для оплаты только в карточке брони.'};
- const phone=PHONE.test(t)||spacedPhone(t);
+ const said=numberWordsToDigits(t),phone=PHONE.test(t)||spacedPhone(t)||PHONE.test(said)||spacedPhone(said);
  if(phone&&!o.phoneOpen)return {ok:false,reason:'Номер телефона откроется за сутки до заезда. До этого пишите здесь, в чате: так бронь под защитой сервиса.'};
  if(!o.phoneOpen&&MESSENGER.test(t))return {ok:false,reason:'Мессенджеры и ники откроются за сутки до заезда. До этого пишите здесь, в чате: так бронь под защитой сервиса.'};
  if(phone&&PAY.test(t))return {ok:false,reason:'Реквизиты для оплаты только в карточке брони: так гость платит тому, кто прошёл проверку. Номер для перевода в чате не отправляется.'};
