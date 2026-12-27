@@ -22,8 +22,10 @@ export function WorkerRow({worker:w,label}:{worker:Row;label?:string}){
 // Q-654: the button names the person by the first word: «Назначить Арман», never a line cut at the city.
 export const firstName=(name:string)=>String(name||'').split(/[\s·,]+/).filter(Boolean)[0]||'';
 // bare: inside another card (the owner's «Заявки»), without its own frame and title.
-export function ApplicantPick({applications,approvals,busy,onDecide,bare=false}:{applications:Row[];approvals:Row[];busy:boolean;onDecide:(body:Row)=>void;bare?:boolean}){
+// waiting (Q-778): who was asked first while nobody responded, instead of «Откликов пока нет».
+export function ApplicantPick({applications,approvals,busy,onDecide,bare=false,waiting}:{applications:Row[];approvals:Row[];busy:boolean;onDecide:(body:Row)=>void;bare?:boolean;waiting?:string}){
  const [open,setOpen]=useState(''),[chosen,setChosen]=useState('');
+ if(!applications.length&&waiting)return <View style={[a.box,a.empty]}><Text style={a.emptyTitle}>{waiting}</Text><Text style={a.note}>{tr('Если откажется, ИИ предложит уборку другим.')}</Text></View>;
  if(!applications.length)return <View style={[a.box,a.empty]}><Text style={a.emptyTitle}>{tr('Откликов пока нет')}</Text><Text style={a.note}>{tr('Исполнитель появится здесь, как только откликнется. Назначить можно одной кнопкой.')}</Text></View>;
  // D-038 (2026-12-22, agreed): the best by rating first, marked «Рекомендуем» (then more cleanings, then nearer); a circle
  // chooses, one dark «Назначить исполнителя» at the end says whom. Three «Выбрать» buttons assigned by a slip of the finger.

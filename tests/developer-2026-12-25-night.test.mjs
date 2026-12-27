@@ -10,8 +10,11 @@ test('Q-782: the regular cleaner takes back a cleaning they gave up; anyone else
   f.db.raw.prepare("INSERT INTO applications VALUES ('a1',?,'cleaner','released',?)").run(f.job.id,now());
   await assert.rejects(f.cleaner.jobAction(f.job.id,{action:'apply'}),/отказались/);
   await pinRegular(f.owner,{propertyId:f.property,cleanerId:'cleaner'});
-  await f.cleaner.jobAction(f.job.id,{action:'apply'});
-  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id).status,'pending');
+  // Q-804: their response is the assignment, as their «да» to an offer.
+  assert.equal((await f.cleaner.jobAction(f.job.id,{action:'apply'})).assigned,true);
+  assert.equal(f.db.raw.prepare("SELECT status FROM applications WHERE job_id=? AND user_id='cleaner'").get(f.job.id).status,'accepted');
+  assert.equal(f.db.raw.prepare('SELECT assigned_to FROM cleaning_jobs WHERE id=?').get(f.job.id).assigned_to,'cleaner');
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe LIKE 'owner:regular-assigned:%'").get().body,/снова взял уборку/);
  }finally{f.db.close();}
 });
 

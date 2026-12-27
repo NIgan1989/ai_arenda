@@ -12,3 +12,7 @@ test('each day says what happens on it',()=>{const now=day13+3600,entries=calend
 test('roles and the flat filter limit the entries',()=>{const now=day13;assert.equal(calendarEntries(data,'guest','',now).some(e=>e.kind==='job'),false);assert.deepEqual(calendarEntries(data,'cleaner','',now).filter(e=>e.kind==='job').map(e=>e.id),['j1']);assert.deepEqual(calendarEntries(data,'owner','p2',now).map(e=>e.id),['b2']);});
 test('an unconfirmed checkout keeps the flat taken and is marked',()=>{const now=day13+4*DAY,stay=calendarEntries(data,'owner','',now).find(e=>e.id==='b1');assert.equal(stay.tone,'late');assert.equal(stay.status,'Выезд не подтверждён');assert.equal(entriesOn([stay],day13+4*DAY).length,1);assert.equal(dayLine(stay,day13+4*DAY),'Весь день');
  const done=calendarEntries({bookings:[{...data.bookings[0],status:'completed',terms:{actual_checkout:day13+2*DAY+11*3600}}]},'owner','',now)[0];assert.equal(done.tone,'done');assert.equal(entriesOn([done],day13+4*DAY).length,0);assert.equal(dayLine(done,day13+2*DAY),'Выезд до 11:00');});
+test('a bath booking speaks the words of a bath, not «Выезд подтверждён» (Q-404)',()=>{
+ const list=calendarEntries({user:{id:'me'},bookings:[{id:'v1',status:'completed',title:'Баня',property_id:'p9',property_type:'banya',start:day13+10*3600,end:day13+13*3600,terms:{actual_checkout:day13+13*3600}}]},'owner','',day13+DAY);
+ assert.notEqual(list[0].status,'Выезд подтверждён');assert.doesNotMatch(list[0].status,/Выезд/);
+});

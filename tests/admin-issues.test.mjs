@@ -128,3 +128,25 @@ test('without the reporter\'s permission the issue goes by the word rules, and t
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'guest:issue-advice:%'").get().n,0);
  }finally{f.db.close();}
 });
+test('a test participant’s urgent issue never calls the administrator and stays out of «Ждут вас» and the summary (Q-433)',async()=>{
+ const f=await fixture();try{
+  const {digestFacts}=await load('admin-digest'),{adminWaiting}=await load('admin-waiting');
+  f.db.raw.prepare("UPDATE profiles SET synthetic=1 WHERE id='guest'").run();
+  await f.guest.bookingAction(f.booking,{action:'issue',issue:'Не могу попасть в квартиру, ключа нет',requestKey:'i9'});
+  const r=await sweepIssues(f.db,{PLATFORM_ADMIN_IDS:'admin'});assert.equal(r.triaged,1);assert.equal(r.escalated,0);
+  assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM notifications WHERE dedupe LIKE 'admin:issue-urgent:%'").get().n,0);
+  assert.equal((await adminWaiting(f.db,'admin')).issues,0);
+  const facts=await digestFacts(f.db);assert.equal(facts.newIssues,0);assert.equal(facts.testIssues,1);
+ }finally{f.db.close();}
+});
+test('an addition to an open appeal is shown first and triaged by its own words (Q-730)',async()=>{
+ const {latestIssue,issueTitle}=await load('issue-text');
+ assert.deepEqual(latestIssue('Владелец просит предоплату на Kaspi брата'),{text:'Владелец просит предоплату на Kaspi брата',added:false});
+ const both='Владелец просит предоплату на Kaspi брата\nДополнение: Не могу попасть в квартиру, ключа нет';
+ assert.equal(latestIssue(both).text,'Не могу попасть в квартиру, ключа нет');assert.match(issueTitle(both),/^Дополнение: Не могу попасть/);
+ const f=await fixture();try{
+  f.db.raw.prepare("INSERT INTO administrator_issues(id,entity_kind,entity_id,property_id,owner_id,opened_by,opened_role,other_user,other_role,description,status,version,created_at) SELECT 'iss',  'booking',b.id,b.property_id,'owner',b.guest_id,'guest','owner','owner',?,'open',2,? FROM bookings b WHERE b.id=?").run(both,now(),f.booking);
+  await sweepIssues(f.db,{PLATFORM_ADMIN_IDS:'admin'});
+  assert.match(f.db.raw.prepare("SELECT body FROM operator_history WHERE issue_id='iss'").get().body,/дополнено, тема «доступ в жильё»/);
+ }finally{f.db.close();}
+});

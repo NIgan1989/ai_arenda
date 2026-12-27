@@ -144,7 +144,9 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  if(done)return <Closed text={result||tr('Заявка отправлена')} note={tr('Заявка и её статус доступны в «Мои брони».')}/>;
  // A car place books only a start the day's free times offer: a day with none, or still loading, cannot be sent (Codex, PR #292).
  const slotOk=!service||!onSlots||(!!slots&&slots.includes(span.start));
- const ready=!!quote&&!checking&&!busy&&slotOk,risky=!property.verified&&!property.demo_owner;
+ // Q-368: the guest already holds this time in another place: said before the swipe, not as a 409 after it.
+ const held=quote?.held?String(quote.held.title||''):'';
+ const ready=!!quote&&!checking&&!busy&&slotOk&&!held,risky=!property.verified&&!property.demo_owner;
  // The price in one line, as Airbnb: «10 000 ₸ + депозит 5 000 ₸ ›»; what it is made of opens by a tap.
  const priceLine=quote?(Number(quote.beds)>1?tr(type==='hostel'?forms(Number(quote.beds),'{n} место','{n} места','{n} мест'):forms(Number(quote.beds),'{n} номер','{n} номера','{n} номеров'),{n:Number(quote.beds)})+' · ':'')+money(quote.amount)+(quote.policy?.deposit?' + '+tr('депозит {v}',{v:money(quote.policy.deposit)}):''):'';
  const perk=quote?.window?windowBadge(quote.window):quote?.repeat?tr('Скидка постоянного гостя −{n}%',{n:quote.repeat.percent}):'';
@@ -181,6 +183,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   {/* Q-741: the price is for the least order of the hall, said in full where the guests are fewer. */}
   {hall&&guests<least&&<Text style={p.lead}>{tr('Цена за {least} гостей: это наименьший заказ зала. У вас {guests}.',{least,guests})}</Text>}
   {!!quote&&<Text style={p.lead}>{quote.policy?.auto_confirm?tr('Сейчас платить не нужно. Бронь подтвердится сразу.'):tr('Сейчас платить не нужно. Владелец ответит за 15 минут.')}</Text>}
+  {!!held&&<Text accessibilityRole="alert" style={p.lead}>{tr('На эти даты у вас уже есть бронь «{v}». Чтобы взять другое, сначала отмените её в «Мои брони».',{v:held})}</Text>}
   <SwipeConfirm label={tr('Проведите: отправить заявку')} disabled={!ready} onConfirm={()=>{if(quote)onConfirm({...body(),expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true});}}/>
   <Text style={[p.note,p.center]}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места.'):tr('Проводя, вы соглашаетесь с датами, ценой, депозитом и правилами.'))}</Text>
   <PopSheet visible={sheet==='rules'&&!!quote?.policy?.house_rules} title={tr('Правила дома')} onClose={()=>setSheet('')}><Text style={p.fact}>{String(quote?.policy?.house_rules||'')}</Text></PopSheet>

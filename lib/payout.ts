@@ -59,6 +59,12 @@ async function confirmPassword(db:D1Database,userId:string,password:unknown){
 const note=(db:D1Database,user:string,role:string,body:string,tag:string,at:number)=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),user,body,role+':payout:'+tag+':'+user+':'+at,at);
 const auditOf=(db:D1Database,user:string,action:Row,at:number)=>q(db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),user,'payout:'+user,JSON.stringify(action),at);
 
+async function tellOwnersKaspi(db:D1Database,user:string,phone:string,recipient:string,at:number){
+ const owed=await rows(db,"SELECT j.id,j.owner_id,j.fee-COALESCE((SELECT SUM(e.amount) FROM finance_entries e WHERE e.job_id=j.id AND e.kind='job_payment'),0) owed,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.assigned_to=? AND j.owner_id<>? AND j.status='completed' AND j.fee>0 AND j.settled_at IS NULL AND j.payment_received_at IS NULL ORDER BY j.end DESC LIMIT 20",user,user).then(list=>list.filter(j=>Number(j.owed)>0));
+ if(!owed.length)return;
+ const sum=(n:number)=>new Intl.NumberFormat('ru-RU').format(n).replace(/\u00a0|\u202f/g,' ')+' ₸';
+ await db.batch(owed.map(j=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),j.owner_id,`Исполнитель указал Kaspi ${payoutPhoneText(phone)} (${recipient}). Переведите ${sum(Number(j.owed))} за уборку «${String(j.title||'')}» и отметьте «Оплатил уборку».`,'owner:job:'+j.id,at)));
+}
 export async function savePayout(service:RentalService,body:Row,role:'owner'|'cleaner'='owner'){
  const db=service.db,user=service.userId,at=epoch();
  if(body.action==='cancel'){
@@ -74,6 +80,9 @@ export async function savePayout(service:RentalService,body:Row,role:'owner'|'cl
  if(!row?.phone){
   await q(db,'INSERT INTO payout_details(user_id,phone,recipient,link,version,updated_at) VALUES (?,?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET phone=excluded.phone,recipient=excluded.recipient,link=excluded.link,version=version+1,updated_at=excluded.updated_at',user,phone,recipient,link,at).run();
   await auditOf(db,user,{action:'payout.set'},at).run();
+  // Q-511: owners who accepted this cleaner's work and still owe for it were told «ещё не указал, куда переводить»; they
+  // hear at once where to pay now, each job opening from its notice. Partial transfers already recorded are subtracted.
+  if(role==='cleaner')await tellOwnersKaspi(db,user,phone,recipient,at);
   // Each role is told who sees them (Q-054, Q-065): a cleaner has no bookings, an owner is not paid for cleanings.
   return {message:role==='cleaner'?'Реквизиты сохранены. Их увидит только владелец, который платит вам за принятую уборку.':'Реквизиты сохранены. Их увидит только гость с подтверждённой бронью.',payout:next,pending:null};
  }

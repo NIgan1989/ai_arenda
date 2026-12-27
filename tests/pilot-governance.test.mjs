@@ -125,3 +125,14 @@ test('a flat sent for review from «Показать гостям» reaches the 
   const told=f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:review:%'").get();assert.match(told.body,/показано гостям/);
  }finally{f.db.close();}
 });
+test('an owner paused for unpaid service fees disappears from the guest catalogue until the pause is lifted (Q-505)',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare('UPDATE properties SET published=1 WHERE id=?').run(f.property);
+  const shown=()=>f.db.raw.prepare('SELECT COUNT(*) n FROM properties p WHERE p.id=? AND '+pilotPropertyVisibleSql()).get(f.property).n;
+  assert.equal(shown(),1);
+  f.db.raw.prepare("INSERT INTO service_billing(user_id,failed_at,paused_at,updated_at) VALUES ('owner',?,?,?)").run(now()-8*86400,now(),now());
+  assert.equal(shown(),0);
+  f.db.raw.prepare("UPDATE service_billing SET paused_at=NULL WHERE user_id='owner'").run();
+  assert.equal(shown(),1);
+ }finally{f.db.close();}
+});
