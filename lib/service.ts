@@ -101,7 +101,10 @@ const KEEP_SHIFT=3*3600;
 const guestPayout=(pay:Row,open:boolean)=>open||!pay.link?pay:{...pay,phone:''};
 // The phone of the other side of a booking opens a day before the check-in of a confirmed booking (lib/chat-guard.ts phoneOpens).
 const PHONE_OPEN_SQL="(b.status='completed' OR (b.status='confirmed' AND CAST(strftime('%s','now') AS INTEGER)>=b.start-86400))";
-const PROFILE_CONTACTS='Уберите из профиля телефон, ссылки и мессенджеры: участники связываются через чат сервиса, а телефон открывается за сутки до заезда.';
+// Q-805: one text for every role: a cleaner or an owner has no check-in to wait for.
+// Q-816: the level of the risk says why in one or two reasons, so a new owner is not scared by a bare «Риск средний».
+const riskWhy=(risk:{level:'low'|'medium'|'high';reasons?:string[]})=>{const why=risk.level==='low'?[]:(risk.reasons||[]).filter(r=>r!=='телефон подтверждён'&&!/без замечаний$/.test(r)).slice(0,2);return riskLabel[risk.level]+(why.length?': '+why.join(', '):'');};
+const PROFILE_CONTACTS='Уберите из профиля телефон, ссылки и мессенджеры: участники связываются через чат сервиса.';
 // What a kind of place is sold by, the same for a new booking and for a change of one (audit of 2026-11-22): a bath or
 // a sauna by the hour only, a banquet hall or a cafe only by the lunch or the evening of one day, by the Kazakhstan clock.
 // One card per lead (lib/room-units.ts): the first of its rooms found stands for it, with the count of rooms found.
@@ -206,10 +209,11 @@ export class RentalService {
       this.query('UPDATE profiles SET name=?,contact=?,city=?,districts=?,experience=?,availability=? WHERE id=? AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)',name,contact,city,districts,experience,availability,this.userId,this.userId,revision),
       this.query('INSERT INTO profile_preferences SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?) ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio,languages=excluded.languages,avatar_visibility=excluded.avatar_visibility,show_presence=excluded.show_presence,show_receipts=excluded.show_receipts',this.userId,bio,languages,visibility,presence,receipts,this.userId,revision),
       // «Не на линии» answers the open personal offers with «нет», so they go to the next cleaner at once instead of
-      // waiting out their ten minutes with a swipe that can only fail (Q-322).
+      // waiting out their ten minutes with a swipe that can only fail (Q-322). Q-803: not as a «no» — that would start the
+      // ten-minute pause of Q-643, and the owner's regular cleaner back on the line would wait it out for nothing.
       ...(body.workStatus==='away'?[
         this.query("UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE worker_id=? AND status='offered') AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",this.userId,this.userId,this.userId,revision),
-        this.query("UPDATE cleaning_offers SET status='declined',decided_at=? WHERE worker_id=? AND status='offered' AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",now(),this.userId,this.userId,revision)]:[])
+        this.query("UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE worker_id=? AND status='offered' AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",now(),this.userId,this.userId,revision)]:[])
     ]);
     if(!r[0].meta.changes)throw new DomainError('Профиль уже изменился. Обновите форму.',409);
     await this.audit(this.userId,'profile.form_updated').run();return {message:'Профиль сохранён.'};
@@ -1050,7 +1054,7 @@ export class RentalService {
     if(autoConfirm&&!risk.held&&!unready){
       // The owner was told the AI accepted it; if the confirmation fails after all, the owner decides and is told so.
       try{await (instant||accepted?new RentalService(this.db,owner!.owner_id):new RentalService(this.db,owner!.owner_id,{propertyId:p.id,policyVersion:policy.version})).bookingAction(bookingId,{action:'confirm',cleaningFee:policy.cleaning_fee});
-        await this.notify(owner!.owner_id,accepted?`Бронь на «${checked.title}» подтверждена по вашему ответу «Готов».${event} ${riskLabel[risk.level]}.`:`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskLabel[risk.level]}.`,`booking:${bookingId}`,'owner').run();}
+        await this.notify(owner!.owner_id,accepted?`Бронь на «${checked.title}» подтверждена по вашему ответу «Готов».${event} ${riskWhy(risk)}.`:`ИИ-администратор принял бронь на «${checked.title}» по вашим правилам.${event} ${riskWhy(risk)}.`,`booking:${bookingId}`,'owner').run();}
       catch(error){if(!(error instanceof DomainError))throw error;await this.notify(owner!.owner_id,`ИИ-администратор не смог подтвердить заявку на «${checked.title}» сам: ${error.message} Решите в течение ${minutesLabel(answer)}.`,`booking-held:${bookingId}`,'owner').run();return {id:bookingId,amount,message:'Заявка отправлена. Интервал зарезервирован на '+minutesLabel(answer)+' до решения владельца.'};}
       return {id:bookingId,amount,message:accepted?'Бронь подтверждена: владелец уже ответил «Готов». Оплата и депозит учитываются отдельно.':'Бронь подтверждена автоматически по правилам владельца. Оплата и депозит учитываются отдельно.'};}
     return {id:bookingId,amount,message:'Заявка отправлена. Интервал зарезервирован на '+minutesLabel(answer)+' до решения владельца.'};

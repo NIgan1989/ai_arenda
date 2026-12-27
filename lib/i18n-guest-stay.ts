@@ -119,6 +119,9 @@ export const GUEST_STAY:Words={
  'Броней пока нет':['Әзірге брондау жоқ','No bookings yet'],
  'Впереди':['Алда','Upcoming'],
  'Проверьте возврат {sum}':['Қайтарымды тексеріңіз {sum}','Check the refund of {sum}'],
+ 'проверьте возврат {sum}':['қайтарымды тексеріңіз {sum}','check the refund of {sum}'],
+ 'Владелец отметил возврат':['Иесі қайтарымды белгіледі','The owner marked the refund'],
+ 'Владелец вернул {sum} · проверьте':['Иесі {sum} қайтарды · тексеріңіз','The owner returned {sum} · check it'],
  'Ещё не работал у вас':['Сізде әлі жұмыс істемеген','Has not worked for you yet'],
  'НАЙДЕН ПО НОМЕРУ':['НӨМІР БОЙЫНША ТАБЫЛДЫ','FOUND BY NUMBER'],
  'Есть непрочитанное':['Оқылмаған хабар бар','There is an unread message'],
@@ -166,4 +169,13 @@ export const GUEST_STAY:Words={
  'в клетке занятые часы':["ұяшықта бос емес сағаттар","busy hours in each day"],
  'до {date}, иначе пауза':["{date} дейін, әйтпесе үзіліс","by {date}, otherwise a pause"],
  'Время выезда {v} прошло. Уйдите и проведите «{what}» или продлите':["Шығу уақыты {v} өтті. Шығып, «{what}» деп сырғытыңыз немесе ұзартыңыз","Check-out time {v} has passed. Leave and swipe «{what}», or extend"],
+ // Очередь 26.12, запуск 17:13 (Q-794…817).
+ 'Вы на месте · ждём выезда гостя':['Сіз орындасыз · қонақтың шығуын күтеміз','You are there · waiting for the guest to leave'],
+ 'Перед работой · сюда владелец переведёт оплату':['Жұмыс алдында · иесі төлемді осында аударады','Before the work · the owner will send the payment here'],
+ 'Время ответа вышло · уборку предложили другому':['Жауап уақыты өтті · тазалау басқаға ұсынылды','The time to answer is over · the cleaning was offered to someone else'],
+ '≈ {v} ч работы':['≈ {v} сағ жұмыс','≈ {v} h of work'],
+ 'Сначала Kaspi':['Алдымен Kaspi','Kaspi first'],
+ 'Дом по адресу не найден. Передвиньте карту к своему дому: без этого метка не сохранится.':['Мекенжай бойынша үй табылмады. Картаны үйіңізге жылжытыңыз: онсыз белгі сақталмайды.','The house was not found by the address. Move the map to your house: otherwise the pin is not saved.'],
+ 'Как гостю войти':['Қонақ қалай кіреді','How the guest gets in'],
+ 'Нет инструкции заселения: напишите, как гостю войти':['Кіру нұсқауы жоқ: қонақтың қалай кіретінін жазыңыз','No check-in instructions: write how the guest gets in'],
 };

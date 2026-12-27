@@ -15,6 +15,9 @@ const clock=(at:number)=>{const d=new Date((at+ZONE)*1000);return String(d.getUT
 const DAYS=['пн','вт','ср','чт','пт','сб','вс'];
 const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 
+// Q-821: hours of work are from the start to the report when both are known, not the whole window of the job.
+export const worked=(j:Row)=>{const a=Number(j.started_at),b=Number(j.submitted_at);return a>0&&b>a?b-a:Math.max(0,Number(j.end)-Number(j.start));};
+// Q-802: without Kaspi saved «Напомнить» opens «Реквизиты для оплаты» first: the reminder promises Kaspi in the job.
 // Q-783: «Напомнить» opens the chat with the owner and this text waiting in its field: the sum, the day, where Kaspi is.
 export function remindText(job:Row){const at=Number(job.end||job.start)||0,d=new Date((at+ZONE)*1000);
   return t('Напоминаю об оплате {sum} за уборку {date}. Мой Kaspi указан в задании.',{sum:tenge(Number(job.fee)||0),date:d.getUTCDate()+' '+t(MONTHS[d.getUTCMonth()])});}
@@ -30,7 +33,7 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  // The count goes with the amount beside it: this week's cleanings paid (Codex, PR #388).
  const paid=done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
  const tomorrow=mine.filter(j=>j.status==='assigned'&&dayOf(Number(j.start))===today+1).sort((a,b)=>a.start-b.start);
- const owed=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),hours=done.reduce((s,j)=>s+Math.max(0,Number(j.end)-Number(j.start)),0)/3600;
+ const owed=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),hours=done.reduce((s,j)=>s+worked(j),0)/3600;
  return {monday,owed,hours,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
 }
 
@@ -48,7 +51,7 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
   :Array.from({length:12},(_,i)=>{const a=startOf(y,i),b=startOf(y,i+1);return {label:t(MONTHS_SHORT[i]),value:done.filter(j=>doneDay(j)>=a&&doneDay(j)<b).reduce((s,j)=>s+(Number(j.fee)||0),0),now:i===m};});
  const rated=done.filter(j=>Number(j.rating)>0);
  return {caption:period==='month'?t(['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'][m])+' '+y:String(y),
-  sum:done.reduce((s,j)=>s+(Number(j.fee)||0),0),count:done.length,hours:done.reduce((s,j)=>s+Math.max(0,Number(j.end)-Number(j.start)),0)/3600,
+  sum:done.reduce((s,j)=>s+(Number(j.fee)||0),0),count:done.length,hours:done.reduce((s,j)=>s+worked(j),0)/3600,
   rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late:done.filter(j=>Number(j.submitted_at)>Number(j.end)).length,
   got:done.filter(j=>j.payment_received_at||j.guarantee==='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),paid:done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,bars};
 }
@@ -92,7 +95,7 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind}:
    {owed.map(j=><View key={j.id} style={e.row}>
     <View style={e.thumb}>{!!pic(j)&&<Photo id={pic(j)} alt={t('{title}, фото',{title:String(j.title||'')})} fill/>}</View>
     <View style={e.grow}><Text numberOfLines={1} style={e.rowTitle}>{j.title}</Text><Text numberOfLines={1} style={e.note}>{dayName(Number(j.completed_at||j.end))+' · '+t('принята владельцем')}</Text></View>
-    <View style={e.owedSide}><Text style={e.rowValue}>{tenge(Number(j.fee))}</Text>{!!onRemind&&<Pressable accessibilityRole="button" accessibilityLabel={t('Напомнить владельцу: {v}',{v:String(j.title||'')})} onPress={()=>onRemind(String(j.id))} hitSlop={6} style={({pressed})=>pressed&&{opacity:.6}}><Text style={e.remind}>{t('Напомнить')}</Text></Pressable>}</View>
+    <View style={e.owedSide}><Text style={e.rowValue}>{tenge(Number(j.fee))}</Text>{!!onRemind&&<Pressable accessibilityRole="button" accessibilityLabel={t('Напомнить владельцу: {v}',{v:String(j.title||'')})} onPress={()=>kaspi===false&&onKaspi?onKaspi():onRemind(String(j.id))} hitSlop={6} style={({pressed})=>pressed&&{opacity:.6}}><Text style={e.remind}>{kaspi===false&&onKaspi?t('Сначала Kaspi'):t('Напомнить')}</Text></Pressable>}</View>
    </View>)}
   </View>}
   <View>

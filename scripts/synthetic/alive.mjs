@@ -258,8 +258,17 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
  // Q-773: владелец выбирает исполнителя из ждущих откликов по очереди: первый отказ сервера (пересечение с другой его
  // уборкой, отклик отозван) не оставляет уборку без исполнителя до конца окна.
  async function assignAny(owner,j,s){
-  for(const app of (s.applications||[]).filter(a=>a.job_id===j.id&&a.status==='pending').slice(0,5))
-   if(await step(owner,'выбрать исполнителя','/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner'))return true;
+  // Q-823: отклики перечитываются из базы — назначения этого хода уже сняли отклики тех же исполнителей на
+  // пересекающиеся уборки; 409 «Отклик недоступен» — пропуск, не отклонение.
+  let live=null;
+  try{live=new Set((await db.query("SELECT id FROM applications WHERE job_id=? AND status='pending'",[j.id])).map(r=>r.id));}catch{live=null;}
+  if(!live?.size)live=null;
+  for(const app of (s.applications||[]).filter(a=>a.job_id===j.id&&a.status==='pending'&&(!live||live.has(a.id))).slice(0,5)){
+   const r=await call(owner,'/api/jobs/'+j.id,{action:'assign',applicationId:app.id},'owner').catch(e=>({status:0,data:{error:e.message}}));
+   if(r.status>=200&&r.status<300){note(owner.label,'выбрать исполнителя',true);return true;}
+   if(r.status===409&&/недоступен|рассмотрен/i.test(String(r.data?.error||''))){note(owner.label,'выбрать исполнителя',true,'пропущено: отклик уже снят');continue;}
+   note(owner.label,'выбрать исполнителя',false,r.status+' '+(r.data?.error||''));
+  }
   return false;
  }
  // Своя назначенная уборка в её окне (за 30 минут до начала и до конца): начать, фото «до» и «после», сдать.

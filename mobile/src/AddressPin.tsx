@@ -31,8 +31,8 @@ export function AddressPin({propertyId,city,district,address,place='',call,onCho
   const timer=setTimeout(async()=>{
    try{const next=await call('map/spot',{propertyId,city,district,address,...(place?{place}:{})}) as Spot;if(!live)return;
     setSpot(next);setFailed(false);setMoved(false);setRound(n=>n+1);
-    // Not found (Q-024): the pin in the middle of the map is the owner's choice when he saves without moving it.
-    report.current(next.found?{point:[next.longitude,next.latitude],moved:false,saved:!!next.saved}:{point:[next.longitude,next.latitude],moved:true,saved:false});}
+    // Not found (Q-814, instead of Q-024): the middle of the map is the city's centre, not the house; nothing is saved until the owner moves the map.
+    report.current(next.found?{point:[next.longitude,next.latitude],moved:false,saved:!!next.saved}:{point:null,moved:false,saved:false});}
    catch{if(live)setFailed(true);}
    finally{if(live)setAnswered(asked);}
   },round?1200:0);
@@ -44,17 +44,17 @@ export function AddressPin({propertyId,city,district,address,place='',call,onCho
   // The map of the old address can still report while the new one is looked up: that is not the owner's choice.
   if(!spot||looking)return;const away=geoDistance(c,[spot.longitude,spot.latitude])>4;
   if(away!==moved)setMoved(away);
-  report.current(away||!spot.found?{point:[Number(c[0].toFixed(6)),Number(c[1].toFixed(6))],moved:true,saved:false}:{point:[spot.longitude,spot.latitude],moved:false,saved:spot.saved});
+  report.current(away?{point:[Number(c[0].toFixed(6)),Number(c[1].toFixed(6))],moved:true,saved:false}:spot.found?{point:[spot.longitude,spot.latitude],moved:false,saved:spot.saved}:{point:null,moved:false,saved:false});
  };
  // One grey line: what the service is doing or what to do; a small dot when the house was not found or the map failed.
  const warn=failed||(!looking&&!moved&&!!spot&&!spot.found);
  const note=failed?t('Карта не ответила. Адрес сохранится, метку поставим по нему.')
   :looking?t('Ищем дом по адресу…')
-  :warn?t('Дом по адресу не найден. Поставьте метку на дом и сохраните.')
+  :warn?t('Дом по адресу не найден. Передвиньте карту к своему дому: без этого метка не сохранится.')
   :t('Двигайте карту, чтобы метка встала на дом');
  return <View style={a.box}>
   <View style={a.map}>
-   {spot?<LiveMap key={'pin:'+round} center={[spot.longitude,spot.latitude]} pins={[]} picking focusKey={'pin:'+round} restore={{view:{center:[spot.longitude,spot.latitude],zoom:spot.found?16:12},key:'pin:'+round}} onCenter={onCenter}/>
+   {spot?<LiveMap key={'pin:'+round} center={[spot.longitude,spot.latitude]} pins={[]} picking focusKey={'pin:'+round} restore={{view:{center:[spot.longitude,spot.latitude],zoom:spot.found?16:14},key:'pin:'+round}} onCenter={onCenter}/>
     :<View style={a.wait}>{!failed&&<Thinking color={C.muted}/>}</View>}
   </View>
   <Text accessibilityLiveRegion="polite" style={a.note}>{warn&&<Text style={{color:editDot.missing}}>● </Text>}{note}</Text>
