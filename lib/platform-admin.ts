@@ -139,10 +139,11 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='waiting')return {waiting:await adminWaiting(service.db,service.userId),ages:await adminWaitingAges(service.db,service.userId),signals:await adminSignals(service.db,service.userId),testSignals:await adminSignals(service.db,service.userId,undefined,true)};
  // D-060: «Деньги» by period (this month, the last one, the year so far): what was charged, what reached the bank, the costs.
  // Q-788: the numbers of the day on the admin home open their lists: the day's requests, the open cleanings with nobody.
+ // Q-806: each row carries its object, so a tap opens the object with its owner.
  if(route==='today/requests'||route==='today/jobs'){
   const at=Math.floor(Date.now()/1000),dayStart=Math.floor((at+5*3600)/86400)*86400-5*3600;
-  if(route==='today/requests')return {items:await service.all("SELECT b.id,b.status,b.start,b.end,b.amount,b.created_at,p.title,p.city,g.name guest_name FROM bookings b JOIN profiles g ON g.id=b.guest_id LEFT JOIN properties p ON p.id=b.property_id WHERE g.synthetic=0 AND b.created_at>=? ORDER BY b.created_at DESC LIMIT 100",dayStart)};
-  return {items:await service.all("SELECT j.id,j.start,j.end,j.fee,j.created_at,p.title,p.city,o.name owner_name,(SELECT COUNT(*) FROM applications a WHERE a.job_id=j.id AND a.status='pending') responses FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id LEFT JOIN properties p ON p.id=j.property_id WHERE o.synthetic=0 AND j.status='open' AND j.assigned_to IS NULL AND j.end>? ORDER BY j.start LIMIT 100",at)};
+  if(route==='today/requests')return {items:await service.all("SELECT b.id,b.status,b.start,b.end,b.amount,b.created_at,b.property_id,p.title,p.city,g.name guest_name FROM bookings b JOIN profiles g ON g.id=b.guest_id LEFT JOIN properties p ON p.id=b.property_id WHERE g.synthetic=0 AND b.created_at>=? ORDER BY b.created_at DESC LIMIT 100",dayStart)};
+  return {items:await service.all("SELECT j.id,j.start,j.end,j.fee,j.created_at,j.property_id,p.title,p.city,o.name owner_name,(SELECT COUNT(*) FROM applications a WHERE a.job_id=j.id AND a.status='pending') responses FROM cleaning_jobs j JOIN profiles o ON o.id=j.owner_id LEFT JOIN properties p ON p.id=j.property_id WHERE o.synthetic=0 AND j.status='open' AND j.assigned_to IS NULL AND j.end>? ORDER BY j.start LIMIT 100",at)};
  }
  if(route==='money')return {money:await moneySummary(service.db,String(params.period||''))};
  if(route==='overview'){

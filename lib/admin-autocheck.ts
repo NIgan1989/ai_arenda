@@ -9,6 +9,9 @@ import {ownerPrice} from './place-words';
 import {stayWords} from './stay-words';
 import {reviewPolicy,rightsForAi,settleRightsByAi,sweepIdentities,isSynthetic,type Looks} from './ai-decides';
 import type {AIConfig} from './ai';
+import {mapCities,geoDistance} from './map-location';
+// Q-814: a pin left in the very centre of the city is the map's default point, not the house: the owner saved it unmoved.
+export function atCityCentre(city:unknown,lon:unknown,lat:unknown){const c=mapCities[String(city||'').trim()],x=Number(lon),y=Number(lat);return !!c&&Number.isFinite(x)&&Number.isFinite(y)&&lon!==null&&geoDistance([x,y],c)<30;}
 export {hasContacts,MIN_PHOTOS};
 
 // The AI administrator's check of a participant review. Every rule is plain and visible to the platform
@@ -93,7 +96,7 @@ async function placePrices(db:D1Database,where:string,args:unknown[]):Promise<{k
  });
 }
 async function flatFacts(db:D1Database,review:Row):Promise<FlatFacts|null>{
- const p=await one(db,`SELECT p.*,COALESCE(json_array_length(d.photos),0) photos,EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id AND l.address_fingerprint=COALESCE(p.city,'')||'|'||COALESCE(p.district,'')||'|'||COALESCE(p.address,'')) mapped FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=?`,review.property_id);
+ const p=await one(db,`SELECT p.*,COALESCE(json_array_length(d.photos),0) photos,EXISTS(SELECT 1 FROM property_locations l WHERE l.property_id=p.id AND l.address_fingerprint=COALESCE(p.city,'')||'|'||COALESCE(p.district,'')||'|'||COALESCE(p.address,'')) mapped,(SELECT l.longitude FROM property_locations l WHERE l.property_id=p.id) pin_lon,(SELECT l.latitude FROM property_locations l WHERE l.property_id=p.id) pin_lat FROM properties p LEFT JOIN property_details d ON d.property_id=p.id WHERE p.id=?`,review.property_id);
  if(!p)return null;
  // The price of the kind, against places of the same kind: a car wash by its cheapest service among car washes, a
  // bath by its hour among baths, a hall per guest among halls, a home by its day among homes with as many rooms.
@@ -104,7 +107,7 @@ async function flatFacts(db:D1Database,review:Row):Promise<FlatFacts|null>{
  const mine=normalAddress(p.city,p.address),neighbours=await rows(db,'SELECT city,address FROM properties WHERE owner_id<>? AND demo_owner IS NULL AND archived_at IS NULL AND city=? LIMIT 2000',p.owner_id,p.city);
  const history=await one(db,"SELECT (SELECT COUNT(*) FROM participant_reviews WHERE user_id=? AND role='owner' AND status='rejected' AND reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues WHERE owner_id=? AND opened_role='guest' AND status<>'resolved') complaints",p.owner_id,epoch()-HISTORY,p.owner_id);
  const rights=await one(db,'SELECT kind,COUNT(*) n FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+' GROUP BY kind ORDER BY MAX(created_at) DESC LIMIT 1',p.id);
- return {kind,description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped,price:own[0]?.amount??p.price,comparable,duplicateAddress:neighbours.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0};
+ return {kind,description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped&&!atCityCentre(p.city,p.pin_lon,p.pin_lat),price:own[0]?.amount??p.price,comparable,duplicateAddress:neighbours.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0};
 }
 async function cleanerFacts(db:D1Database,review:Row):Promise<CleanerFacts|null>{
  const p=await one(db,"SELECT p.name,d.avatar_id,(SELECT COUNT(*) FROM participant_reviews r WHERE r.user_id=p.id AND r.role='cleaner' AND r.status='rejected' AND r.reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues i WHERE i.other_user=p.id AND i.other_role='cleaner' AND i.status<>'resolved') complaints FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?",epoch()-HISTORY,review.user_id);

@@ -42,7 +42,7 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'reports':return <Reports {...props} start={p.tab}/>;
   case 'report':return <Report report={p} {...props}/>;
   case 'users':return <Users {...props}/>;
-  case 'today':return <Today kind={p.kind==='jobs'?'jobs':'requests'}/>;
+  case 'today':return <Today kind={p.kind==='jobs'?'jobs':'requests'} {...props}/>;
   case 'user':return <User user={p} {...props}/>;
   case 'properties':return <Properties {...props}/>;
   case 'property':return <Property place={p} {...props}/>;
@@ -352,14 +352,16 @@ const h=StyleSheet.create({
 // Q-788: the lists behind the numbers of the day (real participants only, as the numbers): the day's requests and the
 // open cleanings nobody took, with the city and the start.
 const STATUS:Record<string,string>={requested:'ждёт владельца',confirmed:'подтверждена',completed:'завершена',cancelled:'отменена',expired:'истекла',rejected:'отклонена'};
-function Today({kind}:{kind:'requests'|'jobs'}){
+function Today({kind,go}:{kind:'requests'|'jobs';go:Go}){
  const d=useAdmin('today/'+kind);
+ // Q-806: a row opens its object (owner, cleanings, «Снять с показа»), not a dead end.
+ const open=(x:Row)=>x.property_id?()=>go({id:'property',title:'Объект',param:{id:x.property_id,title:x.title,city:x.city}}):undefined;
  if(!d.data)return <Loading error={d.error}/>;
  const items:Row[]=d.data.items||[];
  return <View>
   <Group>{items.length?items.map(x=>kind==='jobs'
-   ?<Line key={x.id} icon="brush" title={x.title||t('Объект')} note={[x.city,day(Number(x.start))+' '+when(Number(x.start)).split(', ').pop(),x.owner_name,Number(x.responses)?t('откликов: {n}',{n:x.responses}):t('откликов нет')].filter(Boolean).join(' · ')} value={money(Number(x.fee)||0)}/>
-   :<Line key={x.id} icon="clock" title={x.title||t('Объект')} note={[x.city,day(Number(x.start)),x.guest_name,t(STATUS[String(x.status)]||String(x.status))].filter(Boolean).join(' · ')} value={money(Number(x.amount)||0)}/>)
+   ?<Line key={x.id} icon="brush" title={x.title||t('Объект')} note={[x.city,day(Number(x.start))+' '+when(Number(x.start)).split(', ').pop(),x.owner_name,Number(x.responses)?t('откликов: {n}',{n:x.responses}):t('откликов нет')].filter(Boolean).join(' · ')} value={money(Number(x.fee)||0)} onPress={open(x)}/>
+   :<Line key={x.id} icon="clock" title={x.title||t('Объект')} note={[x.city,day(Number(x.start)),x.guest_name,t(STATUS[String(x.status)]||String(x.status))].filter(Boolean).join(' · ')} value={money(Number(x.amount)||0)} onPress={open(x)}/>)
    :<Line title={kind==='jobs'?t('Открытых уборок без исполнителя нет'):t('Заявок сегодня нет')}/>}</Group>
   <Said error={d.error}/>
  </View>;
