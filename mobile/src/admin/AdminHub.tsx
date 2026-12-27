@@ -1,7 +1,7 @@
 import {plural,t} from '../../../lib/i18n';
 import {issueTitle} from '../../../lib/issue-text';
 import React,{useEffect,useState} from 'react';
-import {View,Text,TextInput,Pressable,StyleSheet,Switch} from 'react-native';
+import {View,Text,TextInput,Pressable,StyleSheet,Switch,Linking} from 'react-native';
 import {request} from '../api';
 import {Group,Btn,a,RowIcon,type MenuIcon} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
@@ -52,6 +52,7 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'finance':return <Finance {...props}/>;
   case 'finance-settings':return <FinanceSettings {...props}/>;
   case 'costs':return <Costs {...props}/>;
+  case 'signal':return <SignalCase signal={p} {...props}/>;
   case 'policy':return <Policy/>;
   case 'health':return <Health/>;
   case 'admins':return <Admins/>;
@@ -81,15 +82,19 @@ function AdminCode({onVerified}:{onVerified:()=>void}){
 
 function Home({go}:{go:Go}){
  const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting'),idq=useAdmin('identity');
- const [all,setAll]=useState(false),[tests,setTests]=useState(false);
+ const [all,setAll]=useState(false),[tests,setTests]=useState(false),[showTwins,setShowTwins]=useState(false);
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
  const testSignals:Row[]=w.data?.testSignals||[];
  const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=(idq.data?.queue||[]).filter((x:Row)=>!x.synthetic);
+ const twins=signals.filter(x=>x.kind==='photo-twins'),calm=signals.filter(x=>!x.urgent);
  const now=Date.now()/1000;
  const items:{key:string;at:number;line:React.ReactNode}[]=[
-  ...signals.map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
+  // Q-825: the server sends the people waiting now first; the repeated photos are one folded line, not thirty.
+  ...signals.filter(x=>x.kind!=='photo-twins').map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
+  ...(twins.length?[{key:'twins',at:0,line:<Line key="twins" icon="camera" title={t('Фото повторяют другие объекты')} note={twins.length>1?t('{n} объектов · проверьте при случае',{n:twins.length}):twins[0].body} value={showTwins?t('Свернуть'):t('Список')} count={twins.length} onPress={()=>setShowTwins(v=>!v)}/>},
+   ...(showTwins?twins.map(x=>({key:'t'+x.id,at:0,line:<Signal key={'tw'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})):[])]:[]),
   ...(wc.charges?[{key:'charges',at:0,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
   ...(money_?.overdue?[{key:'taxes',at:0,line:<Line key="taxes" icon="file" dot="red" title={t('Просрочен налог')} note={t('Бухгалтерия · {v}',{v:money(money_.overdue)})} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>}]:[]),
   // D-047: each waiting line is a cover or an icon, «что · ждёт 12 мин · …» and a dark «Открыть» on the right.
@@ -108,10 +113,12 @@ function Home({go}:{go:Go}){
    {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
   </Group>
   {items.length>5&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:items.length})} onPress={()=>setAll(v=>!v)}/>}
-  {signals.length>1&&<Link title={t('Убрать все сигналы · {n}',{n:signals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
+  {/* Q-825: «Убрать все» never takes a person waiting right now: those close by their own «Понятно» or by the step done. */}
+  {showTwins&&twins.length>1&&<Link title={t('Понятно все повторы фото · {n}',{n:twins.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,kind:'photo-twins'})}/>}
+  {calm.length>1&&<Link title={calm.length<signals.length?t('Убрать несрочные сигналы · {n}',{n:calm.length}):t('Убрать все сигналы · {n}',{n:calm.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
   {/* Signals about the test world (0123_admin_test_signals.sql): folded, no push, not counted in «Ждут вас». */}
   {testSignals.length>0&&<Group space><Line icon="alert" title={t('Сигналы по тестовым · {n}',{n:testSignals.length})} note={t('Без пуша, в «Ждут вас» не входят')} value={tests?t('Свернуть'):t('Показать')} onPress={()=>setTests(v=>!v)}/>
-   {tests&&testSignals.map(x=><Signal key={'t'+x.id} signal={x} busy={w.busy} onDone={()=>void w.save('signals/done',{id:x.id})}/>)}</Group>}
+   {tests&&testSignals.map(x=><Signal key={'t'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>)}</Group>}
   {tests&&testSignals.length>1&&<Link title={t('Убрать все тестовые сигналы · {n}',{n:testSignals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,test:true})}/>}
   <Said error={w.error}/>
   <Group title={t('Разделы')}>
@@ -123,11 +130,47 @@ function Home({go}:{go:Go}){
  </View>;
 }
 // A signal of the autopilot (lib/owner-silence.ts, lib/overdue-cleaning.ts…): its own words, the time, «Понятно».
-const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Гостя не впускают','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий','charge-held':'Крупное списание ждёт участника','charge-limit':'Дневной предел списаний'};
-function Signal({signal,busy,onDone}:{signal:Row;busy:boolean;onDone:()=>void}){
- const title=t(signalKinds[signal.kind]||'Сигнал автопилота');
- return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}><RowIcon icon="alert"/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{when(signal.created_at)}</Text></View>
+// Q-827: «door-wait» is the cleaner at the door (the guest has not left), not a guest kept out.
+const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Исполнитель ждёт у двери','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий','charge-held':'Крупное списание ждёт участника','charge-limit':'Дневной предел списаний'};
+const signalTitle=(kind:string)=>signalKinds[kind]||'Сигнал автопилота';
+// Q-824: the row opens the booking or the cleaning with the people in it; «Понятно» stays on the right.
+function Signal({signal,busy,onDone,onOpen}:{signal:Row;busy:boolean;onDone:()=>void;onOpen?:()=>void}){
+ const title=t(signalTitle(signal.kind)),open=!!onOpen&&!!signal.entity;
+ return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}>
+  <Pressable accessibilityRole={open?'button':undefined} accessibilityLabel={title+'. '+signal.body} disabled={!open} onPress={onOpen} style={({pressed})=>[{flex:1,minWidth:0,flexDirection:'row',gap:12},pressed&&{opacity:.6}]}>
+   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{[when(signal.created_at),open?t('Открыть ›'):''].filter(Boolean).join(' · ')}</Text></View>
+  </Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.title,{fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
+}
+// Q-824: the signal opened: where, when, which step, then the owner, the guest and the cleaner, each with «Позвонить»
+// and «Написать» (SMS) — the guest was already told «С вами свяжутся».
+const caseRole:Row={owner:'Владелец',guest:'Гость',cleaner:'Исполнитель'};
+function SignalCase({signal,go,back}:{signal:Row;go:Go;back:()=>void}){
+ const c=useAdmin('signal?'+new URLSearchParams({id:String(signal.id||'')}).toString()),w=useAdmin('waiting');
+ if(!c.data)return <Loading error={c.error}/>;
+ const d=c.data,b:Row|null=d.booking,j:Row|null=d.job,place:Row|null=d.place;
+ const range=(x:Row)=>when(x.start)+' – '+when(x.end).split(', ').pop();
+ const step=b?(b.actual_checkout?t('гость выехал'):b.checkout_reported_at?t('гость сообщил о выезде'):b.actual_checkin?t('гость заселён'):b.checkin_reported_at?t('гость на месте, не заселён'):b.payment_status==='owner_verified'?t('оплата проверена'):t('ждёт заселения')):j?(j.submitted_at?t('отчёт сдан'):j.started_at?t('уборка идёт'):j.arrived_at?t('исполнитель у двери'):j.assigned_to?t('исполнитель назначен'):t('исполнителя нет')):'';
+ const digits=(v:string)=>String(v||'').replace(/[^+\d]/g,'');
+ const open=(url:string)=>void Linking.openURL(url).catch(()=>undefined);
+ return <View>
+  <Title title={place?.title||t(signalTitle(d.kind))} note={[place?.city,place?.address].filter(Boolean).join(', ')}/>
+  <Group>
+   <Line icon="alert" dot={d.urgent?'red':undefined} title={t(signalTitle(d.kind))} note={d.body} value={when(d.created_at).split(', ').pop()}/>
+   {!!b&&<Line icon="clock" title={t('Бронь')} note={range(b)} value={step}/>}
+   {!!j&&<Line icon="brush" title={t('Уборка')} note={range(j)} value={step}/>}
+  </Group>
+  <Group title={t('Свяжитесь')}>{(d.people as Row[]).length?(d.people as Row[]).map(p=>{const phone=digits(p.contact);return <View key={p.role}>
+   <Line icon="user" title={t(caseRole[p.role]||'Участник')+' · '+(p.name||t('без имени'))} note={[p.synthetic?t('Тестовый'):'',p.contact||t('номера нет')].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'user',title:'Участник',param:{id:p.id,name:p.name}})}/>
+   {phone.length>=6&&<View style={h.callRow}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Позвонить')+': '+(p.name||'')} onPress={()=>open('tel:'+phone)} style={({pressed})=>[h.callBtn,pressed&&{opacity:.6}]}><Text style={h.callText}>{t('Позвонить')}</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Написать')+': '+(p.name||'')} onPress={()=>open('sms:'+phone)} style={({pressed})=>[h.callBtn,h.callSoft,pressed&&{opacity:.6}]}><Text style={[h.callText,{color:C.ink}]}>{t('Написать')}</Text></Pressable>
+   </View>}
+  </View>;}):<Line title={t('Участники не найдены')} note={t('Бронь или уборка удалена')}/>}</Group>
+  <Note text={t('Просмотр контактов записывается в журнал.')}/>
+  <Link title={t('Понятно, убрать сигнал')} disabled={w.busy} onPress={async()=>{if(await w.save('signals/done',{id:d.id}))back();}}/>
+  <Said error={w.error||c.error}/>
+ </View>;
 }
 export const reviewSummary=(x:Row)=>{const checks:Row[]=x.ai_checks||[],bad=checks.filter(c=>c.state==='risk'),fix=checks.filter(c=>c.state==='fix');
  // «ФИО», «ИИН», «Kaspi» keep their letters: only a capital followed by a small letter is lowered.
@@ -244,34 +287,67 @@ function SwitchLine({title,note,on,disabled,onChange}:{title:string;note:string;
  return <View style={a.row}><View style={a.wide}><Text style={a.title}>{title}</Text><Text style={a.note}>{note}</Text></View><Switch accessibilityLabel={title} value={on} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/></View>;
 }
 
-// Состояние сервиса: one line on top, then each part with its state on the right; a dead background task is retried here.
-const jobKinds:Row={owner:'Контроль объектов','finance-history':'История расчётов',calendar:'Календари',discovery:'Поиск задач',delivery:'Доставка уведомлений',backup:'Резервная копия','local-backup':'Локальная резервная копия'};
+// Состояние сервиса (D-072, 2026-12-27): a frame on top only when something is really broken — what, what it threatens,
+// «Запустить проверку»; then the parts in groups «Работает» and «Не подключено до запуска», red only for a real problem.
+// Q-828: the background tasks by kind, one line each («Контроль объектов · 181 · последний запуск 09:34»), a failed task
+// on its own red line with «Повторить»; every kind has a name.
+const jobKinds:Row={owner:'Контроль объектов','finance-history':'История расчётов',calendar:'Календари',discovery:'Поиск задач',delivery:'Доставка уведомлений',backup:'Резервная копия','local-backup':'Локальная резервная копия','admin-autocheck':'Проверка заявок ИИ','admin-issues':'Обращения','autopilot-plans':'Списания с карт','matching-dispatch':'Подбор исполнителей','photo-prints':'Повторы фото','room-units':'Номера гостиниц'};
+export function jobGroups(jobs:Row[]){
+ const by=new Map<string,{kind:string;count:number;last:number;running:number;dead:Row[]}>();
+ for(const j of jobs){const k=String(j.kind||'');const g=by.get(k)||{kind:k,count:0,last:0,running:0,dead:[]};g.count++;g.last=Math.max(g.last,Number(j.last_completed)||0);if(j.status==='running')g.running++;if(j.status==='dead')g.dead.push(j);by.set(k,g);}
+ return [...by.values()].sort((x,y)=>y.dead.length-x.dead.length||y.count-x.count);
+}
 function Health(){
  const h=useAdmin('health');
  if(!h.data)return <Loading error={h.error}/>;
  const r=h.data.runtime||{},c=r.checks||{},i=h.data.integrations||{},jobs:Row[]=h.data.queue?.jobs||[];
  const backup=(h.data.queue?.backups||[]).reduce((m:number,b:Row)=>Math.max(m,b.last_completed||0),0);
- const dead=jobs.filter(j=>j.status==='dead');
- const yes=(v:boolean,on:string,off:string):[string,'ink'|'grey'|'red']=>v?[on,'ink']:[off,'grey'];
- const parts:[string,[string,'ink'|'grey'|'red']][]=[
-  [t('База данных'),c.database?.ready?[t('в порядке'),'ink']:[t('недоступна'),'red']],
-  [t('Фоновый контроль'),c.scheduler?.fresh?[t('работает'),'ink']:[t('нет свежей проверки'),'red']],
-  [t('Резервная копия'),backup?[when(backup),'ink']:[t('пока нет'),'grey']],
-  [t('ИИ (OpenAI)'),yes(!!c.configuration?.modelConfigured,t('настроен'),t('не настроен'))],
-  [t('Telegram'),yes(!!i.telegram,t('подключён'),t('не подключён'))],
-  [t('SMS'),yes(!!i.sms,t('подключено'),t('нет провайдера'))],
-  [t('Push-уведомления'),yes(!!i.push,t('подключены'),t('ждут ключей'))],
-  [t('Платёжный шлюз'),yes(!!i.payments,t('подключён'),t('не подключён'))],
+ const groups=jobGroups(jobs),dead=groups.flatMap(g=>g.dead);
+ const at=(v:number)=>when(v).split(', ').pop()||'';
+ // What is broken and what it threatens, in words.
+ const problems:[string,string][]=[];
+ if(c.database&&!c.database.ready)problems.push([t('База данных недоступна'),t('приложение не сохраняет и не показывает данные')]);
+ if(c.scheduler&&!c.scheduler.fresh)problems.push([t('Фоновый контроль не запускался'),t('брони и уборки не проверяются сами')]);
+ else if(c.scheduler?.hasError)problems.push([t('Фоновый контроль с ошибкой'),t('часть проверок броней и уборок не прошла')]);
+ if(dead.length||Number(c.queue?.dead))problems.push([t('Фоновые задачи с ошибкой · {n}',{n:dead.length||Number(c.queue?.dead)}),t('повторите их ниже')]);
+ if(Number(c.queue?.overdue)||Number(c.queue?.expiredLeases))problems.push([t('Фоновые задачи опаздывают'),t('напоминания и проверки приходят позже')]);
+ if(Number(c.delivery?.dead)||Number(c.delivery?.expiredLeases))problems.push([t('Уведомления не доставлены'),t('участники не узнают о новых делах')]);
+ if(Number(c.calendars?.stale)||Number(c.calendars?.failed))problems.push([t('Календари площадок не обновились'),t('возможны брони на занятые даты')]);
+ if(backup&&c.backup&&!c.backup.fresh)problems.push([t('Резервная копия устарела'),t('последняя {v}',{v:when(backup)})]);
+ const parts:{title:string;on:boolean;value:string}[]=[
+  {title:t('База данных'),on:!!c.database?.ready,value:c.database?.ready?t('в порядке'):t('недоступна')},
+  {title:t('Фоновый контроль'),on:!!c.scheduler?.fresh,value:c.scheduler?.fresh?t('работает'):t('нет свежей проверки')},
+  {title:t('Резервная копия'),on:!!backup,value:backup?when(backup):t('пока нет')},
+  {title:t('ИИ (OpenAI)'),on:!!c.configuration?.modelConfigured,value:c.configuration?.modelConfigured?t('настроен'):t('не настроен')},
+  {title:t('SMS'),on:!!i.sms,value:i.sms?t('подключено'):t('нет провайдера')},
  ];
+ const keys:[string,boolean][]=[[t('Push'),!!i.push],[t('Telegram'),!!i.telegram],[t('платёжный шлюз'),!!i.payments]];
+ const working=[...parts.filter(x=>x.on||x.title===t('База данных')||x.title===t('Фоновый контроль')),...keys.filter(([,on])=>on).map(([k])=>({title:k[0].toLocaleUpperCase('ru')+k.slice(1),on:true,value:t('подключено')}))];
+ const off=[...parts.filter(x=>!x.on&&x.title!==t('База данных')&&x.title!==t('Фоновый контроль')).map(x=>({title:x.title,value:x.value}))];
+ const waitingKeys=keys.filter(([,on])=>!on).map(([k])=>k);
+ if(waitingKeys.length)off.push({title:waitingKeys.join(', ').replace(/^./,v=>v.toLocaleUpperCase('ru')),value:t('ждут ключей')});
+ const broken=(title:string)=>problems.some(([p])=>p.startsWith(title));
  return <View>
-  <State ok={!!r.ok} title={r.ok?t('Всё работает'):t('Нужно проверить')} note={t('проверено в {v}',{v:when(r.serverTime||Date.now()/1000).split(', ').pop()||''})}/>
-  <Group>{parts.map(([title,[v,dot]])=><Line key={title} title={title} value={v} dot={dot}/>)}</Group>
-  <Group title={t('Фоновые задачи')}>{jobs.length?jobs.map(j=><Line key={j.id} dot={j.status==='dead'?'red':'ink'} title={t(jobKinds[j.kind]||'Фоновая задача')} note={t('Успешный запуск: {v}',{v:j.last_completed?when(j.last_completed):t('ещё не было')})} value={j.status==='dead'?t('ошибка'):j.status==='running'?t('идёт'):t('в порядке')}/>):<Line title={t('Задач пока нет')}/>}</Group>
-  {dead.map(j=><Link key={j.id} title={t('Повторить: {v}',{v:t(jobKinds[j.kind]||'Фоновая задача')})} disabled={h.busy} onPress={()=>void h.save('background/retry',{id:j.id})}/>)}
+  {problems.length?<View accessible style={hs.frame}><Text style={hs.head}>{plural(problems.length,['{n} проблема','{n} проблемы','{n} проблем'],['{n} problem','{n} problems'],'{n} мәселе').replace('{n}',String(problems.length))}</Text>
+   {problems.map(([what,why])=><Text key={what} style={a.note}>{what} — {why}</Text>)}
+   <View style={hs.actions}><Pressable accessibilityRole="button" disabled={h.busy} onPress={()=>void h.load()} style={({pressed})=>[hs.run,pressed&&{opacity:.6}]}><Text style={hs.runText}>{t('Запустить проверку')}</Text></Pressable></View>
+  </View>:<State ok title={t('Всё работает')}/>}
+  <Text style={[a.note,{marginBottom:8}]} onPress={()=>void h.load()}>{t('проверено в {v} · обновить',{v:at(r.serverTime||Date.now()/1000)})}</Text>
+  <Group title={t('Работает')}>{working.map(x=><Line key={x.title} title={x.title} note={x.value} dot={broken(x.title)||!x.on?'red':'ink'}/>)}</Group>
+  {!!off.length&&<Group title={t('Не подключено до запуска · {n}',{n:off.length})}>{off.map(x=><Line key={x.title} title={x.title} note={x.value} dot="grey"/>)}</Group>}
+  <Group title={t('Фоновые задачи')}>{groups.length?groups.map(g=><Line key={g.kind} dot={g.dead.length?'red':'ink'} title={t(jobKinds[g.kind]||'Фоновая задача')+(g.count>1?' · '+g.count:'')} note={[g.last?t('последний запуск {v}',{v:when(g.last)}):t('ещё не запускалась'),g.dead.length?t('ошибок {n}',{n:g.dead.length}):t('ошибок 0'),g.running?t('идёт {n}',{n:g.running}):''].filter(Boolean).join(' · ')}/>):<Line title={t('Задач нет')}/>}</Group>
+  {dead.slice(0,10).map(j=><Link key={j.id} danger title={t('Повторить: {v}',{v:t(jobKinds[j.kind]||'Фоновая задача')})} disabled={h.busy} onPress={()=>void h.save('background/retry',{id:j.id})}/>)}
   <Note text={t('Состояние этого сервера. Облачное размещение и восстановление из внешних копий проверяются отдельно.')}/>
   <Said error={h.error} note={h.note}/>
  </View>;
 }
+const hs=StyleSheet.create({
+ frame:{borderWidth:1,borderColor:C.ink,borderRadius:T.radius.lg,padding:16,gap:6,marginTop:8,marginBottom:8,backgroundColor:C.surface},
+ head:{...type.subtitle,color:C.ink,fontWeight:'700'},
+ actions:{flexDirection:'row',gap:8,marginTop:6},
+ run:{minHeight:40,paddingHorizontal:16,borderRadius:T.radius.xl,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},
+ runText:{...type.label,color:C.surface,fontWeight:'600'},
+});
 
 // Администраторы: the main administrator (the secret of the server) adds another account by its phone and removes it.
 // An added one manages everything with its own code from Telegram but does not see the buttons of this page.
@@ -338,6 +414,8 @@ function Promos({go}:{go:Go}){
 }
 
 const h=StyleSheet.create({
+ // Q-824: «Позвонить» and «Написать» under a person of a signal.
+ callRow:{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40},callBtn:{flex:1,minHeight:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},callSoft:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},callText:{...type.label,color:C.surface,fontWeight:'600'},
  // D-054: «Работа».
  workTop:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:16,marginBottom:8,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},workDot:{width:8,height:8,borderRadius:4,backgroundColor:C.warning},
  workRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.line},

@@ -920,7 +920,7 @@ const doorLeftOf=(door:Row,now:number)=>{const left=kindCategory(door.property_t
 
 // What the screen knows for the cleaner's top plate: whether the cleaner is on the line and the switch of it.
 type CleanerPlateData={on:boolean;busy:boolean;can:boolean;onSwitch:(on:boolean)=>void};
-function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:CleanerPlateData;setTop?:(bar:ReactNode|null)=>void}){
+function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,expand,onHead,onAsk,onChanged,onOpenProcess,onOpenPage,onChat,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:CleanerPlateData;setTop?:(bar:ReactNode|null)=>void}){
  const [asked,setAsked]=useState(''),clock=serverNow(data),[sheetTab,setSheetTab]=useState<'day'|'near'|'week'>('day');
  const [drop,setDrop]=useState<CleanerDrop>(''),inset=useContext(PlateInset),[pickDay,setPickDay]=useState(0),[pilotTab,setPilotTab]=useState<'pilot'|'near'>('pilot');
  // «Условия» (CleanerTerms.tsx, lib/cleaner-terms.ts): read once, each chip saves them; they dim what does not fit.
@@ -1045,7 +1045,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // As a taxi order in the concept: while there is a new job, the collapsed sheet is its card alone; the AI line and the
  // rest are one pull of the sheet away, with the card on top of them.
  // Codex PR #417: the notice of a lapsed offer comes before the next card, which would otherwise replace it silently.
- const offerCard=lapsed?<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={h.note}>{tr('Время ответа вышло · уборку предложили другому')}</Text>:offer?(proposal?<CleanerOffer job={offer} offer={proposal} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>{setPassed(v=>[...v,proposal.id]);setLapsed(true);}} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
+ const offerCard=lapsed?<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={h.note}>{tr('Время ответа вышло · уборку предложили другому')}</Text>:offer?(proposal?<CleanerOffer job={offer} offer={proposal} onFoot={snap>0?setFoot:undefined} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>{setPassed(v=>[...v,proposal.id]);setLapsed(true);}} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
   :<CleanerOffer job={offer} left={offers.length-1} busy={!!working} distance={kmOf(offer)} onApply={()=>apply(offer.id)} onSkip={()=>skip(offer.id)} onOpen={()=>openObject(offer)} onMore={()=>{setPilotTab('near');setSheetTab('near');expand(2);}}/>):null;
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
@@ -1075,6 +1075,8 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
   :answeredJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={tr('Вы откликнулись · {title}',{title:String(answeredJob.title||tr('уборка'))})} line={recordSpan(answeredJob.start,answeredJob.end)+' · '+money(answeredJob.fee)}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',answeredJob.id)}/></NowFrame>
   // Q-296: jobs that are on the map but outside the terms are not «no jobs»: say so and lead to the terms.
   :nearby.length&&!fitting.length?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('По вашим условиям заданий нет')} line={tr('На карте ещё {n} · измените условия, чтобы их видеть',{n:nearby.length})}><DarkButton title={tr('Изменить условия')} onPress={()=>setDrop('terms')}/></NowFrame>
+  // Q-829: jobs the cleaner skipped or turned down as an offer are still open on the map: «Сейчас» does not say there are none.
+  :free.length?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Задания рядом · {n}',{n:free.length})} line={tr('Вы их пропустили или отказались от предложения. Откликнуться можно в «Рядом».')}><DarkButton title={tr('Рядом')} onPress={()=>{setPilotTab('near');setSheetTab('near');expand(2);}}/></NowFrame>
   :<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Новых заданий рядом нет')} line={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/>;
  const week=cleanerWeek(jobs,userId||'',clock);
 
@@ -1138,7 +1140,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
  const tabs=<SheetTabs value={sheetTab} onChange={setSheetTab} tabs={[{id:'day',title:tr('Мой день'),count:mine.length||undefined},{id:'near',title:tr('Рядом'),count:free.length||undefined},{id:'week',title:tr('Неделя')}]}/>;
  const ask=<AskLine role="cleaner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
- const body=sheetTab==='near'?<View><JobList jobs={nearby} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
+ const body=sheetTab==='near'?<View><JobList jobs={nearby} now={clock} metres={metres} clashOf={clash} applied={applied} passed={id=>skipped.includes(id)} onOpen={openObject} empty={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
   :sheetTab==='week'?<View><WeekDays jobs={jobs} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
   :<>{nowCard}{lead!=='offer'&&offerCard}{mine.length>0&&<View><BlockHead title={route.length?tr('Мой день'):tr('Ваше задание')}/>{!!summary&&<Text style={[h.note,{marginBottom:8}]}>{summary}</Text>}{mine.map((j,i)=>{
     const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next;
@@ -1148,7 +1150,7 @@ function CleanerPanel({accountId,data,mapData,city,publish,snap,showNow,expand,o
  // With the top plate the day and the week live under its calendar, so the sheet keeps what is not there: what the
  // autopilot did by itself and the open jobs nearby. The deal of the folded sheet stays on top.
  if(plate){
-  const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
+  const nearList=<View><JobList jobs={fitting} now={clock} metres={metres} clashOf={clash} applied={applied} passed={id=>skipped.includes(id)} onOpen={openObject} empty={nearby.length?tr('По вашим условиям сейчас ничего нет. Остальные задания есть в списке ниже.'):tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>;
   return <View style={h.block}><HeadSlot onHeight={onHead}><SheetTabs value={pilotTab} onChange={setPilotTab} tabs={[{id:'pilot',title:tr('Сейчас')},{id:'near',title:tr('Рядом'),count:free.length||undefined}]}/></HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{pilotTab==='near'?nearList:<>{showOff?offCard:<>{nowCard}{offRow}{lead!=='offer'&&offerCard}</>}{/* Autopilot in one place (cleaner audit 2026-12-02): its switch is «Автопилот берёт сам» under «Условия»; what it did is said here only while it is on. */}{pilotLive&&<><PilotFeed role="cleaner" onOpenProcess={onOpenProcess} onOpenPage={onOpenPage}/><AutopilotHandoff role="cleaner" accountId={accountId} tick={Number(data.serverTime)||0} compact onExpand={()=>expand(2)} onChanged={onChanged} onSetup={()=>onOpenPage('account')}/></>}</>}{ask}{objectSheet}</View>;
  }
  return <View style={h.block}><HeadSlot onHeight={onHead}>{tabs}</HeadSlot>{navError}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{body}{ask}{objectSheet}</View>;

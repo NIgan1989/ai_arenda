@@ -43,9 +43,10 @@ test('Q-499: the object check shows only what is not passed, the passed checks f
  assert.match(s,/const sameOf=/);
 });
 
-test('Q-577: a place in «Проверки» has a dark «Открыть», empty counts do not push «Решено» off the strip',()=>{
+test('Q-577/Q-812: a place in «Проверки» opens by its whole row (D-066), empty counts do not push «Решено» off the strip',()=>{
  const s=src('mobile/src/admin/AdminWork.tsx');
- assert.match(s,/cta=\{r\.role==='owner'\?t\('Открыть'\):undefined\}/);
+ assert.doesNotMatch(s,/cta=\{r\.role==='owner'\?t\('Открыть'\):undefined\}/);
+ assert.match(s,/onPress=\{\(\)=>go\(\{id:'review',title:'Проверка',param:r\}\)\}/);
  assert.match(s,/\['done',t\('Решено'\),decided\.length\|\|undefined\]/);
 });
 

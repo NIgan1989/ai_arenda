@@ -1,5 +1,5 @@
 import {t} from '../../lib/i18n';
-import React,{useEffect} from 'react';
+import React,{useEffect,type ReactNode} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
@@ -8,6 +8,7 @@ import {cleanerKeys,clock,dayTitle,feeLabel} from './cleaner-map';
 import {useActivityClock} from './ActivityTimer';
 import {Photo} from './ListingMedia';
 import {jobPlace} from '../../lib/job-place';
+import {RowIcon,type MenuIcon} from './AccountRows';
 
 type Row=Record<string,any>;
 
@@ -18,7 +19,9 @@ type Row=Record<string,any>;
 // (lib/dispatch.ts, cleanerOffers). Then the time left goes round, the swipe takes it and «Отказаться» passes it on.
 // The place is one row with the owner's first photo (2026-12-02): a tap opens the object with all its photos; «ещё N»
 // opens the list of the rest. distance: how far from the cleaner, when the phone knows where they are.
-export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire,distance,onMore}:{job:Row;left:number;busy:boolean;onApply:()=>void;onSkip:()=>void;onOpen:()=>void;offer?:Row;onExpire?:()=>void;distance?:string;onMore?:()=>void}){
+// D-063 (Q-809, agreed 2026-12-27): `onFoot` pins the note and the swipe to the bottom of the sheet (Gojek, Walmart): the
+// timer runs while the cleaner reads, and the swipe was below the screen. The rows carry icons: when, where, the place.
+export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire,distance,onMore,onFoot}:{job:Row;left:number;busy:boolean;onApply:()=>void;onSkip:()=>void;onOpen:()=>void;offer?:Row;onExpire?:()=>void;distance?:string;onMore?:()=>void;onFoot?:(bar:ReactNode|null)=>void}){
  const place=jobPlace(job);
  let details:Row={};try{details=typeof job.property_details==='string'?JSON.parse(job.property_details||'{}'):job.property_details||{};}catch{details={};}
  const kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
@@ -37,8 +40,18 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  const tasks=place.tasks.slice(0,4).join(' · ');
  // Q-498 (D-008): the third fact of the line is how far: «1,0 км ≈ 4 мин».
  // Q-796: the hours are the work, not the window («≈ 1,5 ч работы»), and how far is said once, in the row of the place.
- const whenLine=[dayTitle(start,now),clock(start)+'–'+clock(end),hours?t('≈ {v} ч работы',{v:String(Math.round(hours*2)/2).replace('.',',')}):''].filter(Boolean).join(' · ');
- const line=(title:string,note:string,last=false)=><View style={[o.line,last&&o.lineLast]}><Text numberOfLines={1} style={o.value}>{title}</Text>{!!note&&<Text numberOfLines={2} style={o.key}>{note}</Text>}</View>;
+ const whenLine=[dayTitle(start,now),clock(start)+'–'+clock(end)].join(' · '),work=hours?t('≈ {v} ч работы',{v:String(Math.round(hours*2)/2).replace('.',',')}):'';
+ const line=(icon:MenuIcon,title:string,note:string)=><View style={[o.line,o.iconLine]}><View style={o.ring}><RowIcon icon={icon}/></View><View style={o.grow}><Text numberOfLines={1} style={o.value}>{title}</Text>{!!note&&<Text numberOfLines={2} style={o.key}>{note}</Text>}</View></View>;
+ const label=offer?(takes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')):t('Проведите, чтобы откликнуться');
+ // A «yes» assigns only the owner's pinned cleaner; otherwise the owner assigns (lib/dispatch.ts decideOffer), and the card says so
+ // (cleaner audit 2026-12-04: «Проведите, чтобы взять» left a grey «Отклик ✓» and nothing in the day). With the owner's autopilot
+ // (auto_assign, the fee within the budget) the autopilot chooses among those who agreed (lib/administrator-runtime.ts), not
+ // the owner; it may wait for the owner's own time, so nothing is promised (Q-630). Q-751: the regular cleaner is told so.
+ const who=!offer?'':takes?t('Ваш постоянный клиент · ваше «да» сразу назначает вас'):auto?t('Исполнителя выберет автопилот владельца, ответ придёт уведомлением'):t('Назначит владелец, ответ придёт уведомлением');
+ const swipe=<View style={o.footBox}>{!!who&&<Text style={[o.key,o.center]}>{who}</Text>}<SwipeConfirm label={label} disabled={busy} onConfirm={onApply}/></View>;
+ const pinned=!!onFoot&&!!offer;
+ useEffect(()=>{if(pinned)onFoot!(swipe);},[pinned,offer?.id,busy,takes,auto,label]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>()=>{if(pinned)onFoot!(null);},[pinned]); // eslint-disable-line react-hooks/exhaustive-deps
  return <View style={o.card}>
   {offer?<View>
    <View style={o.top}>
@@ -49,30 +62,23 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
   </View>:<View style={o.top}><Text style={o.caption}>{t('Новое задание')}</Text>{left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}</View>}
   <Pressable accessibilityRole="button" accessibilityLabel={(offer?t('Вам предлагают уборку: {title}, {fee}. Подробнее',{title:job.title,fee}):t('Новое задание: {title}, {fee}. Подробнее',{title:job.title,fee}))} onPress={onOpen} style={({pressed})=>[o.head,pressed&&o.dim]}>
    <View style={o.feeRow}><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind.toLocaleLowerCase('ru')}</Text></View>
-   <Text numberOfLines={1} style={o.when}>{whenLine}</Text>
   </Pressable>
   <View style={o.rows}>
-   {line(distance?t('{where} · {km} от вас',{where:job.district||job.city||where,km:distance+(drive?' '+t('≈ {n} мин',{n:drive}):'')}):where,place.exact?place.address:takes?t('Вы постоянный исполнитель здесь · адрес в задании после «да»'):t('Точный адрес после назначения'))}
-   <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.line,o.place,pressed&&o.dim]}>
+   {line('calendar',whenLine,work)}
+   {line('pin',distance?t('{where} · {km}',{where:job.district||job.city||where,km:distance+(drive?' '+t('≈ {n} мин',{n:drive}):'')}):where,place.exact?place.address:takes?t('Вы постоянный исполнитель здесь · адрес в задании после «да»'):t('Точный адрес после назначения'))}
+   <Pressable accessibilityRole="button" accessibilityLabel={t('Объект: {v}. Открыть фото и подробности',{v:place.summary||where})} onPress={onOpen} style={({pressed})=>[o.line,o.place,o.lineLast,pressed&&o.dim]}>
     <View style={o.thumb}><Photo id={place.photos[0]} fill alt={t('Фото жилья: {v}',{v:job.title||place.kind})}/></View>
-    <View style={o.grow}><Text numberOfLines={1} style={o.value}>{place.summary||kind}</Text>{place.photos.length>0&&<Text numberOfLines={1} style={o.key}>{t('Фото: {n}',{n:place.photos.length})}</Text>}</View>
+    <View style={o.grow}><Text numberOfLines={1} style={o.value}>{[place.summary||kind,keys].filter(Boolean).join(' · ')}</Text><Text numberOfLines={2} style={o.key}>{tasks||(place.photos.length?t('Фото: {n}',{n:place.photos.length}):'')}{!place.exact&&!!keys?(tasks?' · ':'')+t('код после назначения'):''}</Text></View>
     <Text style={o.chevron}>›</Text>
    </Pressable>
-   {!!tasks&&line(t('Что сделать'),tasks,!keys)}
-   {!!keys&&line(keys,place.exact?'':t('Код и подробности после назначения'),true)}
   </View>
-  {/* A «yes» assigns only the owner's pinned cleaner; otherwise the owner assigns (lib/dispatch.ts decideOffer), and the card says so
-    (cleaner audit 2026-12-04: «Проведите, чтобы взять» left a grey «Отклик ✓» and nothing in the day). With the owner's autopilot
-    (auto_assign, the fee within the budget) the autopilot chooses among those who agreed (lib/administrator-runtime.ts), not
-    the owner; it may wait for the owner's own time, so nothing is promised (Q-630). */}
-  {/* Q-751: the regular cleaner of the place is told so, and that the «да» assigns at once. */}{!!offer&&takes&&<Text style={o.key}>{t('Ваш постоянный клиент · ваше «да» сразу назначает вас')}</Text>}
-  {!!offer&&!takes&&<Text style={o.key}>{auto?t('Исполнителя выберет автопилот владельца, ответ придёт уведомлением'):t('Назначит владелец, ответ придёт уведомлением')}</Text>}
-  <SwipeConfirm label={offer?(takes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')):t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>
+  {!pinned&&swipe}
   {!offer&&<Pressable accessibilityRole="button" accessibilityLabel={t('Пропустить задание')} disabled={busy} onPress={onSkip} style={({pressed})=>[o.skip,(pressed||busy)&&o.dim]}><Text style={o.skipText}>{t('Пропустить')}</Text></Pressable>}
  </View>;
 }
 
 const o=StyleSheet.create({
+ footBox:{gap:8},center:{textAlign:'center'},iconLine:{flexDirection:'row',alignItems:'center',gap:12},
  card:{gap:12,padding:16,borderRadius:T.radius.xl,backgroundColor:C.surface,borderWidth:1,borderColor:C.line},
  timerRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12},timerTitle:{...type.label,color:C.ink,fontWeight:'600'},timerTime:{...type.body,color:C.ink,fontWeight:'700',fontVariant:['tabular-nums']},
  timerTrack:{height:4,borderRadius:2,backgroundColor:C.surfaceAlt,marginTop:8,overflow:'hidden'},timerFill:{height:4,borderRadius:2,backgroundColor:C.ink},
@@ -90,7 +96,7 @@ const o=StyleSheet.create({
  kind:{...type.label,color:C.muted},
  more:{minHeight:32,paddingHorizontal:12,borderRadius:T.radius.full,alignItems:'center',justifyContent:'center',backgroundColor:C.surfaceAlt},
  moreText:{...type.caption,color:C.ink,fontWeight:'600'},
- ring:{width:84,height:84,alignItems:'center',justifyContent:'center'},
+ ring:{width:40,height:40,borderRadius:T.radius.full,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  arc:{position:'absolute',top:0,left:0,width:84,height:84,borderRadius:T.radius.full,borderWidth:6,borderColor:'transparent',transform:[{rotate:'45deg'}]},
  track:{borderColor:C.surfaceAlt},
  ringTime:{...type.body,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
