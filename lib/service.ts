@@ -206,10 +206,11 @@ export class RentalService {
       this.query('UPDATE profiles SET name=?,contact=?,city=?,districts=?,experience=?,availability=? WHERE id=? AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)',name,contact,city,districts,experience,availability,this.userId,this.userId,revision),
       this.query('INSERT INTO profile_preferences SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?) ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio,languages=excluded.languages,avatar_visibility=excluded.avatar_visibility,show_presence=excluded.show_presence,show_receipts=excluded.show_receipts',this.userId,bio,languages,visibility,presence,receipts,this.userId,revision),
       // «Не на линии» answers the open personal offers with «нет», so they go to the next cleaner at once instead of
-      // waiting out their ten minutes with a swipe that can only fail (Q-322).
+      // waiting out their ten minutes with a swipe that can only fail (Q-322). Q-803: not as a «no» — that would start the
+      // ten-minute pause of Q-643, and the owner's regular cleaner back on the line would wait it out for nothing.
       ...(body.workStatus==='away'?[
         this.query("UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE worker_id=? AND status='offered') AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",this.userId,this.userId,this.userId,revision),
-        this.query("UPDATE cleaning_offers SET status='declined',decided_at=? WHERE worker_id=? AND status='offered' AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",now(),this.userId,this.userId,revision)]:[])
+        this.query("UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE worker_id=? AND status='offered' AND EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND revision=?)",now(),this.userId,this.userId,revision)]:[])
     ]);
     if(!r[0].meta.changes)throw new DomainError('Профиль уже изменился. Обновите форму.',409);
     await this.audit(this.userId,'profile.form_updated').run();return {message:'Профиль сохранён.'};
