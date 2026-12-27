@@ -43,6 +43,9 @@ test('Q-365: the unlisting notice ends the reason with a full stop and names «�
  const f=await fixture();try{
   await unlistPlace(f.owner,{propertyId:f.property,reason:'Жалобы гостей на чистоту, проверим заново'},true);
   const body=f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:unlisted:%'").get().body;
-  assert.match(body,/проверим заново\. Новые брони не принимаются\./);assert.match(body,/«Все объекты»/);assert.doesNotMatch(body,/Моё жильё/);
+  assert.match(body,/проверим заново\. Новые брони не принимаются; подтверждённые брони \(1\) остаются в силе\./);
+  // Q-361: the owner's card says «Снято с показа администратором», not «Проверка не пройдена».
+  const flat=(await f.owner.roleState('owner',{catalog:false})).ownProperties.find(p=>p.id===f.property);assert.equal(flat.review_unlisted,true);
+  assert.match(body,/«Все объекты»/);assert.doesNotMatch(body,/Моё жильё/);
  }finally{f.db.close();}
 });

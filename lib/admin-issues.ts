@@ -3,6 +3,8 @@ import {askModelJSON,modelReady} from './ai-json';
 import {redactAIText,type AIConfig} from './ai';
 import {kindLabel} from './listings';
 import {similarFree,similarText} from './stay-watch';
+import {worldOf} from './synthetic';
+import {latestIssue} from './issue-text';
 
 // «Есть проблема» without the administrator in the loop. The other side already hears about an issue
 // when it is opened; the AI administrator sorts it by what it is about, sets how fast it needs an answer,
@@ -83,15 +85,17 @@ export async function sweepIssues(db:D1Database,config:OperationConfig&{PLATFORM
  // 1. New issues: a ticket with the AI's priority and answer time, and a history line both sides can read.
  // An issue added to later (version above 1, «Есть проблема» pressed again) is triaged again: a new urgent detail
  // raises the priority and calls the admin, a calmer one never lowers what is already set.
- const fresh=await rows(db,"SELECT i.*,p.title FROM administrator_issues i JOIN properties p ON p.id=i.property_id WHERE i.status<>'resolved' AND NOT EXISTS(SELECT 1 FROM operator_history h WHERE h.id=CASE WHEN i.version>1 THEN 'ai-triage:'||i.id||':'||i.version ELSE 'ai-triage:'||i.id END) ORDER BY i.created_at LIMIT 30");
+ const fresh=await rows(db,`SELECT i.*,p.title,${worldOf('i.opened_by')} test FROM administrator_issues i JOIN properties p ON p.id=i.property_id WHERE i.status<>'resolved' AND NOT EXISTS(SELECT 1 FROM operator_history h WHERE h.id=CASE WHEN i.version>1 THEN 'ai-triage:'||i.id||':'||i.version ELSE 'ai-triage:'||i.id END) ORDER BY i.created_at LIMIT 30`);
  // The model gets a few issues and 20 seconds per sweep, within the job's lease; the rest go by the word rules now
  // (an issue is triaged once), so a slow model never holds the other sweeps or makes a tick repeat its calls.
  const modelUntil=Date.now()+MODEL_SWEEP_MS;let modelCalls=0;
  for(const issue of fresh){
   const ask=modelCalls<MODEL_SWEEP_CALLS&&Date.now()<modelUntil;if(ask&&modelReady(config as AIConfig))modelCalls++;
-  const added=issue.version>1,triage=mergeTriage(classifyIssue(issue.description),ask?await modelTriage(db,config as AIConfig,issue,Math.max(1000,Math.min(8000,modelUntil-Date.now()))).catch(()=>null):null),{kind,priority}=triage,deadline=(added?at:issue.created_at)+ANSWER_WITHIN[priority],rank=RANK[priority];
+  const added=issue.version>1,triage=mergeTriage(classifyIssue(added?latestIssue(String(issue.description)).text:issue.description),ask?await modelTriage(db,config as AIConfig,issue,Math.max(1000,Math.min(8000,modelUntil-Date.now()))).catch(()=>null):null),{kind,priority}=triage,deadline=(added?at:issue.created_at)+ANSWER_WITHIN[priority],rank=RANK[priority];
   const body='ИИ-администратор: '+(added?'обращение дополнено, ':'')+'тема «'+KIND_LABEL[kind]+'», срочность: '+PRIORITY_LABEL[priority]+'. Ответ нужен в течение '+minutes(ANSWER_WITHIN[priority])+'.'+(triage.advice?' Совет: '+triage.advice:'');
-  const callAdmin=priority==='urgent'||triage.action==='call_admin',stamp=issue.id+':'+issue.version;
+  // Q-433: a test participant's issue («Оживление») is triaged as any other, but never calls the administrator: Дулат
+  // would get false «Срочное обращение» notices. It waits in the tab «Тестовые».
+  const callAdmin=!issue.test&&(priority==='urgent'||triage.action==='call_admin'),stamp=issue.id+':'+issue.version;
   // Somewhere else to stay: only for a guest's booking, only free places on the same dates; nothing is cancelled.
   let similar='';
   if(triage.action==='offer_similar'&&issue.opened_role==='guest'&&issue.entity_kind==='booking'&&kind!=='money')similar=similarText(await similarFree(db,issue.entity_id).catch(()=>[]));
@@ -108,7 +112,7 @@ export async function sweepIssues(db:D1Database,config:OperationConfig&{PLATFORM
  const halfway=await rows(db,"SELECT i.id,i.other_user,i.other_role,p.title,t.deadline,t.created_at FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id JOIN properties p ON p.id=i.property_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.created_at+(t.deadline-t.created_at)/2<=? AND t.deadline>? LIMIT 50",at,at);
  for(const t of halfway){const r=await notice(db,t.other_user,'Напоминание: по «'+(t.title||'жильё')+'» ждут вашего ответа на обращение. Осталось '+minutes(t.deadline-at)+'.',t.other_role+':issue-remind:'+t.id,at).run();if(r.meta.changes)result.reminded++;}
  // 3. Nobody resolved it in time: now it is the platform administrator's.
- const late=await rows(db,"SELECT i.id,i.description,p.title FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id JOIN properties p ON p.id=i.property_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=? AND t.assigned_to IS NULL LIMIT 50",at);
+ const late=await rows(db,`SELECT i.id,i.description,p.title FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id JOIN properties p ON p.id=i.property_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=? AND t.assigned_to IS NULL AND ${worldOf('i.opened_by')}=0 LIMIT 50`,at);
  for(const t of late)for(const admin of list){const r=await notice(db,admin,'Обращение по «'+(t.title||'жильё')+'» не решено в срок ('+KIND_LABEL[classifyIssue(t.description).kind]+'). Админка → Обращения.','admin:issue-overdue:'+t.id+':'+admin,at).run();if(r.meta.changes)result.escalated++;}
  return result;
 }

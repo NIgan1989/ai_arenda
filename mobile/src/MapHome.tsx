@@ -1,4 +1,4 @@
-import {t as tr} from '../../lib/i18n';
+import {dateText,t as tr} from '../../lib/i18n';
 import {onCardChange} from './billing-events';
 import {background} from './loading';
 import {ReliabilityBadge} from './Reliability';
@@ -684,27 +684,37 @@ function PilotFeed({role='owner',onOpenProcess,onOpenPage}:{role?:'owner'|'clean
 // head: the row brings its own «Нужны вы» when nothing else is needed, so the title never stands empty (Q-510).
 // refused: a place the administrator did not approve (Q-590): the remark is on the place itself, so the row opens it.
 // only (D-057): 'money' — the Kaspi/card row alone, framed on top of the day; 'rest' — the pin and the refused check alone.
-function ReadyLine({payout,onOpenPage,unpinned,onPin,refused,onRefused,head=false,only,framed=false}:{payout:Row|null|undefined;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
- const [card,setCard]=useState<boolean|null>(null);
- usePoll(async()=>{try{const v:Row=await request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner');setCard(!!v?.card);}catch{/* Unknown: the row asks only for Kaspi. */}},120000,true);
- useEffect(()=>onCardChange(setCard),[]);
- const noKaspi=!payout?.phone,noCard=card===false;
+type ServiceBill={card:boolean;due:number;payBy:number|null;paused:boolean};
+// The service bill of the owner (Q-506): polled once by the panel and given to both rows of ReadyLine.
+function useServiceBill(on:boolean){
+ const [bill,setBill]=useState<ServiceBill|null>(null);
+ usePoll(async()=>{try{const v:Row=await request('/api/operations/service-billing/state',undefined,undefined,undefined,'owner');setBill({card:!!v?.card,due:Number(v?.due)||0,payBy:Number(v?.payBy)||null,paused:!!v?.paused});}catch{/* Unknown: the row asks only for Kaspi. */}},120000,on);
+ useEffect(()=>onCardChange(card=>setBill(b=>b?{...b,card}:b)),[]);
+ return bill;
+}
+// A debt with its deadline, or the pause itself, is what the owner must do now (Q-506): «К оплате 140 ₸ до 25 декабря»,
+// «Новые брони остановлены». Without it the folded feed said «Всё по плану» while new bookings were stopped.
+function billDebt(bill:ServiceBill|null){return !!bill&&(bill.paused||(!!bill.payBy&&bill.due>0));}
+function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,refused,onRefused,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
+ const noKaspi=!payout?.phone,noCard=bill?.card===false,debt=billDebt(bill);
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
  if(only==='rest')return pin||fix?<>{title}{fix}{pin}</>:null;
- if(!noKaspi&&!noCard)return only||!(pin||fix)?null:<>{title}{fix}{pin}</>;
+ const pay=debt&&bill?<IconRow stack plate={framed} icon="wallet" title={bill.paused?tr('Новые брони остановлены'):tr('К оплате {v}',{v:money(bill.due)})} value={bill.paused?tr('Оплатите {v}, чтобы снять паузу',{v:money(bill.due)}):tr('до {date}, иначе пауза',{date:dateText(bill.payBy!*1000,{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long'})})} label={bill.paused?tr('Новые брони остановлены до оплаты услуг сервиса'):tr('К оплате {v}',{v:money(bill.due)})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{bill.card?tr('Оплатить'):tr('Привязать карту')}</Text></View>} onPress={()=>onOpenPage('account:billing')}/>:null;
+ if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix)?null:<>{title}{fix}{pin}</>;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
  // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
- const row=<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>;
- if(only==='money')return row;
- return <>{title}{fix}{pin}{row}</>;
+ const row=noKaspi||(noCard&&!pay)?<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>:null;
+ if(only==='money')return <>{pay}{row}</>;
+ return <>{title}{fix}{pin}{pay}{row}</>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
 type OwnerPlateData={title:string;line:string;caret:boolean;places:PickPlace[];selected:string;onPick:(id:string)=>void;chats?:ReactNode};
 function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,expand,onHead,onAsk,onIntent,onChanged,onOpenProcess,onOpenPage,onEdit,onChat,onAct,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:OwnerPlateData;setTop?:(bar:ReactNode|null)=>void}){
  const [asked,setAsked]=useState(''),[tab,setTab]=useState<HubTab>('today'),[drop,setDrop]=useState<OwnerDrop>('');
+ const bill=useServiceBill(true);
  // «Лента дел» (2026-12-09): the row pulled aside, the request opened under its row, the part of the object's card that is open.
  const [fed,setFed]=useState(''),[shown,setShown]=useState(''),[hub,setHub]=useState<HubTab|''>(''),deferred=useDeferred();
  const [inbox,setInbox]=useState<Row|null>(null),[error,setError]=useState(''),[working,setWorking]=useState(false),[skew,setSkew]=useState(0);
@@ -867,16 +877,16 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
- const setup=renting.length>0?<ReadyLine only="rest" payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
+ const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} head={!live.length&&!unready}/>:null;
  // D-056/D-057: Kaspi (or the card) is its own row in full words: framed on top of the day, a row under «Нужны вы» folded.
- const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
+ const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" bill={bill} framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
  const placeStep=!live.length&&!unready?(refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
   :unpinned&&onEdit?<DayLine border={false} icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} onPress={()=>onEdit(String(unpinned.id),'place')}/>:null):null;
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');
  // Folded: the one most pressing thing as its row, and the line of the day that opens the feed.
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}{(live.length>0||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live[0]?feedRow(live[0]):calm||placeStep}{kaspiLine(false)}{!first&&<DayLine border={false} icon="calendar" title={live.length||unready||placeStep?tr('Сегодня'):tr('Всё по плану')} value={dayValue} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}{(live.length>0||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live[0]?feedRow(live[0]):calm||placeStep}{kaspiLine(false)}{!first&&<DayLine border={false} icon="calendar" title={live.length||unready||placeStep||billDebt(bill)?tr('Сегодня'):tr('Всё по плану')} value={dayValue} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
  const cleaning=ownerCleanings(data.jobs||[]);
  // Short, so the day fits next to its summary on 390 px (Q-407: «Среда, 16 де…»).
  // D-057: the day as a title with its summary under it, both whole («Пт, 25 декабря» / «1 заезд · 1 уборка»).

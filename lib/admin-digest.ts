@@ -32,15 +32,16 @@ export async function digestFacts(db:D1Database,at=epoch()){
   aiCleaners:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.reviewer_id='ai-administrator' AND r.role='cleaner' AND r.status='approved' AND r.reviewed_at>? AND ${realUser}`,since),
   waitingReviews:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='pending' AND (r.ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0) AND ${realUser}`),
   waitingParticipant:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='pending' AND r.ai_verdict='fix' AND ${realUser}`),
-  newIssues:await n('SELECT COUNT(*) n FROM administrator_issues WHERE created_at>?',since),
-  resolvedIssues:await n("SELECT COUNT(*) n FROM administrator_issues WHERE status='resolved' AND resolved_at>?",since),
-  lateIssues:await n("SELECT COUNT(*) n FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=?",at),
+  newIssues:await n(`SELECT COUNT(*) n FROM administrator_issues i WHERE i.created_at>? AND ${realSql('i.opened_by')}`,since),
+  resolvedIssues:await n(`SELECT COUNT(*) n FROM administrator_issues i WHERE i.status='resolved' AND i.resolved_at>? AND ${realSql('i.opened_by')}`,since),
+  lateIssues:await n(`SELECT COUNT(*) n FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=? AND ${realSql('i.opened_by')}`,at),
   hidden:await n("SELECT COUNT(*) n FROM moderation_access_events WHERE actor_id='ai-administrator' AND action='hide' AND created_at>?",since),
-  openReports:await n("SELECT COUNT(*) n FROM content_reports WHERE status<>'resolved'"),
+  openReports:await n(`SELECT COUNT(*) n FROM content_reports c WHERE c.status<>'resolved' AND ${realSql('c.user_id')}`),
   bookings:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND ${realGuest}`,since),
   confirmed:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND b.status IN ('confirmed','completed') AND ${realGuest}`,since),
   income:await n(`SELECT COALESCE(SUM(c.amount),0) n FROM platform_commissions c WHERE c.created_at>? AND ${realSql('c.owner_id')}`,since),
   testBookings:await n(`SELECT COUNT(*) n FROM bookings b WHERE b.created_at>? AND ${testGuest}`,since),
+  testIssues:await n(`SELECT COUNT(*) n FROM administrator_issues i WHERE i.created_at>? AND ${worldOf('i.opened_by')}=1`,since),
   testApproved:await n(`SELECT COUNT(*) n FROM participant_reviews r WHERE r.status='approved' AND r.reviewed_at>? AND ${worldOf('r.user_id')}=1`,since),
   failures:await n("SELECT COUNT(*) n FROM background_jobs WHERE status='dead'"),
   bypass:await bypassSuspects(db,at),
@@ -59,7 +60,7 @@ export function digestText(f:Awaited<ReturnType<typeof digestFacts>>){
  if(f.stayed.length)lines.push('Гости сказали, что жили по отменённой брони: '+f.stayed.map(o=>o.name+' ('+o.n+')').join(', ')+'. Это похоже на сделку в обход.');
  if(f.bypass.length)lines.push('Проверьте, нет ли сделок в обход: отмены после подтверждения за 30 дней у '+f.bypass.map(o=>o.name+' ('+o.n+')').join(', ')+'.');
  if(f.watch)lines.push('Похожи на обход сервиса: '+f.watch+'. Профиль → «Обход сервиса», там можно предупредить.');
- if(f.testBookings||f.testApproved)lines.push('Тестовые участники (в цифры выше не входят): броней '+f.testBookings+', одобрено проверок '+f.testApproved+'.');
+ if(f.testBookings||f.testApproved||f.testIssues)lines.push('Тестовые участники (в цифры выше не входят): броней '+f.testBookings+', одобрено проверок '+f.testApproved+(f.testIssues?', обращений '+f.testIssues:'')+'.');
  if(f.failures)lines.push('Сбои фоновых задач: '+f.failures+'. Админка → Состояние сервиса.');
  return lines.join('\n');
 }

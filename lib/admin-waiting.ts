@@ -25,9 +25,10 @@ export const STUCK_CHARGE=900;
 export async function adminWaiting(db:D1Database,userId:string,now=epoch()){
  const [reviews,issues,reports,charges,signals,ids]=await Promise.all([
   // Test participants (lib/synthetic.ts) are not counted: they have their own tab and one swipe for all of them.
+  // Their appeals and complaints neither (Q-433): «Ждут вас» is what real people wait for.
   one(db,"SELECT COUNT(*) count FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=participant_reviews.user_id AND u.synthetic=1)"),
-  one(db,"SELECT COUNT(*) count FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?)",now,userId),
-  one(db,"SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved')+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count"),
+  one(db,"SELECT COUNT(*) count FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=i.opened_by AND u.synthetic=1)",now,userId),
+  one(db,"SELECT (SELECT COUNT(*) FROM content_reports WHERE status<>'resolved' AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=content_reports.user_id AND u.synthetic=1))+(SELECT COUNT(*) FROM reliability_objections WHERE status='open') count"),
   one(db,"SELECT COUNT(*) count FROM card_charges WHERE status='unknown' OR (status='started' AND created_at<?)",now-STUCK_CHARGE),
   one(db,`SELECT COUNT(*) count FROM notifications n WHERE ${signalWhere}`,...signalArgs(userId,now)),
   // An ID waiting for a look (lib/identity-docs.ts): before 2026-12-01 nothing lit up when one came.
@@ -43,8 +44,8 @@ export async function adminWaitingAges(db:D1Database,userId:string,now=epoch()){
  const [reviews,ids,issues,reports]=await Promise.all([
   one(db,"SELECT MIN(created_at) since,SUM(CASE WHEN role='owner' THEN 1 ELSE 0 END) places FROM participant_reviews WHERE status='pending' AND (ai_verdict<>'fix' OR (SELECT ai_review FROM pilot_policy WHERE id='global')=0) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=participant_reviews.user_id AND u.synthetic=1)"),
   one(db,"SELECT MIN(d.created_at) since FROM identity_docs d WHERE d.checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=d.user_id AND c.checked_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=d.user_id AND u.synthetic=1)"),
-  one(db,"SELECT MIN(t.deadline) deadline,SUM(CASE WHEN t.priority='urgent' THEN 1 ELSE 0 END) urgent,MIN(t.created_at) since FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?)",now,userId),
-  one(db,"SELECT MIN(x) since FROM (SELECT MIN(created_at) x FROM content_reports WHERE status<>'resolved' UNION ALL SELECT MIN(created_at) x FROM reliability_objections WHERE status='open')"),
+  one(db,"SELECT MIN(t.deadline) deadline,SUM(CASE WHEN t.priority='urgent' THEN 1 ELSE 0 END) urgent,MIN(t.created_at) since FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND (t.priority='urgent' OR t.deadline<=? OR t.assigned_to=?) AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=i.opened_by AND u.synthetic=1)",now,userId),
+  one(db,"SELECT MIN(x) since FROM (SELECT MIN(created_at) x FROM content_reports WHERE status<>'resolved' AND NOT EXISTS(SELECT 1 FROM profiles u WHERE u.id=content_reports.user_id AND u.synthetic=1) UNION ALL SELECT MIN(created_at) x FROM reliability_objections WHERE status='open')"),
  ]);
  const n=(v:unknown)=>Number(v)||0;
  return {reviewsSince:n(reviews?.since),places:n(reviews?.places),idsSince:n(ids?.since),issuesDeadline:n(issues?.deadline),issuesSince:n(issues?.since),urgent:n(issues?.urgent),reportsSince:n(reports?.since)};

@@ -67,9 +67,10 @@ export async function assertPilotAllowed(service:RentalService,capability:'publi
 // Trusted SQL fragment for catalogue queries; caller supplies a static table alias.
 // With `viewer` (the user id, '' for a visitor) only the places of the viewer's world are listed: test participants see
 // only test places, real people only real ones (lib/synthetic.ts, 2026-12-10).
+// Owners paused for unpaid service fees are hidden too: the booking would be refused anyway (Q-505).
 export function pilotPropertyVisibleSql(alias='p',viewer?:string){
  if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(alias))throw new Error('Invalid table alias');
- return `(${viewer===undefined?'':sameWorldSql(alias+'.owner_id',viewer)+' AND '}NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=${alias}.owner_id) AND (${alias}.demo_owner IS NOT NULL OR ((COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_reviewed=1)) AND (COALESCE((SELECT require_phone FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_phone_verified=1)))))`;
+ return `(${viewer===undefined?'':sameWorldSql(alias+'.owner_id',viewer)+' AND '}NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.user_id=${alias}.owner_id) AND NOT EXISTS(SELECT 1 FROM service_billing sb WHERE sb.user_id=${alias}.owner_id AND sb.paused_at IS NOT NULL) AND (${alias}.demo_owner IS NOT NULL OR ((COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_reviewed=1)) AND (COALESCE((SELECT require_phone FROM pilot_policy WHERE id='global'),0)=0 OR EXISTS(SELECT 1 FROM pilot_property_admissions a WHERE a.id=${alias}.id AND a.owner_phone_verified=1)))))`;
 }
 export async function savePilotPolicy(service:RentalService,body:Row,platformAdmin:boolean,sms=true){
  if(!platformAdmin)throw new DomainError('Правила допуска меняет администратор платформы.',403);

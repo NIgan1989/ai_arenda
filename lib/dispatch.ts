@@ -136,7 +136,14 @@ export async function coordinateDispatch(service:RentalService){
   // One question at a time (cleaner audit 2026-12-02: seven offers came at once with one deadline and six burnt out
   // unseen): a cleaner who still has an offer to answer gets the next one after that answer or its time.
   const asked=async(id:string)=>!!await one(db,"SELECT id FROM cleaning_offers WHERE worker_id=? AND status='offered' AND expires_at>?",id,at);
-  if(regular&&await asked(job.regular_id))continue;
+  // Q-778: the cleaning of her own place comes before a general offer she has not answered yet: that offer is taken back
+  // (it goes to the next cleaner on the following round) instead of the owner waiting with «Откликов пока нет».
+  if(regular&&await asked(job.regular_id)){
+   const other=await one(db,"SELECT o.id FROM cleaning_offers o JOIN cleaning_jobs oj ON oj.id=o.job_id WHERE o.worker_id=? AND o.status='offered' AND o.expires_at>? AND NOT EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=oj.property_id AND rc.cleaner_id=o.worker_id) LIMIT 1",job.regular_id,at);
+   if(!other)continue;
+   await db.batch([q(db,"UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE id=? AND status='offered'",at,other.id),q(db,"UPDATE notifications SET read=2 WHERE read<2 AND dedupe=?",'cleaner:offer:'+other.id)]);
+   if(await asked(job.regular_id))continue;
+  }
   // Q-643 (Codex PR #415): the regular cleaner also gets a pause after her «no»: her next cleaning waits for it rather
   // than going to someone else. The 12-hour hold on a declined home is not for her: that home is the one she is pinned to.
   if(regular&&await one(db,"SELECT 1 x FROM cleaning_offers WHERE worker_id=? AND status='declined' AND decided_at>? LIMIT 1",job.regular_id,at-DECLINE_PAUSE))continue;

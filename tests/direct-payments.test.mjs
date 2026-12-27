@@ -92,3 +92,11 @@ test('a dearer stay agreed after «Я оплатил» is reported again: the ol
   assert.match((await f.guest.bookingAction(f.booking,{action:'report_paid'})).message,/Владелец получил сообщение/);assert.ok(terms().payment_reported_at);
  }finally{f.db.close();}
 });
+test('a cleaner who gives Kaspi after the owner accepted the work tells that owner where to pay (Q-511)',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE cleaning_jobs SET assigned_to='cleaner',status='completed',fee=3000,settled_at=NULL,payment_received_at=NULL WHERE id=?").run(f.job.id);
+  await savePayout(f.cleaner,{phone:'+7 701 555 44 33',recipient:'Айгерим К.',link:''},'cleaner');
+  const told=f.db.raw.prepare("SELECT body FROM notifications WHERE user_id='owner' AND dedupe=?").get('owner:job:'+f.job.id);
+  assert.ok(told);assert.match(told.body,/Исполнитель указал Kaspi .*Переведите 3 000 ₸/);
+ }finally{f.db.close();}
+});

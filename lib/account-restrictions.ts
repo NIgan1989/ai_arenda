@@ -66,19 +66,22 @@ export async function restrictAccount(s:RentalService,body:Row,platformAdmin:boo
  }
  throw new DomainError('Выберите: заблокировать или снять ограничение.');
 }
+export const UNLISTED_METHOD='Снято с показа администратором';
 // «Снять с показа»: the administrator takes one place off the map. Its approval is withdrawn (a rejected review that
 // is now the latest), so it comes back only after a person at the platform checks it again.
 export async function unlistPlace(s:RentalService,body:Row,platformAdmin:boolean){
  if(!platformAdmin)throw new DomainError('Снимать жильё с показа может администратор платформы.',403);
  const p=await one(s.db,'SELECT id,owner_id,title FROM properties WHERE id=? AND demo_owner IS NULL',required(body.propertyId,'Жильё',100)),reason=required(body.reason,'Основание',1000),t=epoch();
  if(!p)throw new DomainError('Жильё не найдено.',404);
+ // Q-361: the bookings already confirmed stay; both sides are told how many.
+ const live=Number((await one(s.db,"SELECT COUNT(*) n FROM bookings WHERE property_id=? AND status='confirmed' AND end>?",p.id,t))?.n)||0;
  await s.db.batch([
-  q(s.db,"INSERT INTO participant_reviews(id,user_id,role,property_id,status,method,reference,reviewer_id,notes,created_at,reviewed_at) VALUES (?,?,'owner',?,'rejected','Снято с показа администратором',?,?,?,?,?)",uuid(),p.owner_id,p.id,'Снято с показа: «'+p.title+'»',s.userId,reason,t,t),
+  q(s.db,"INSERT INTO participant_reviews(id,user_id,role,property_id,status,method,reference,reviewer_id,notes,created_at,reviewed_at) VALUES (?,?,'owner',?,'rejected',?,?,?,?,?,?)",uuid(),p.owner_id,p.id,UNLISTED_METHOD,'Снято с показа: «'+p.title+'»',s.userId,reason,t,t),
   q(s.db,'UPDATE properties SET published=0 WHERE id=?',p.id),
-  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),p.owner_id,'Администратор снял «'+p.title+'» с показа: '+reason.replace(/[\s.!?…]+$/,'')+'. Новые брони не принимаются. Чтобы вернуть жильё, откройте объект в «Все объекты» и пройдите проверку снова.','owner:unlisted:'+p.id+':'+t,t),
+  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),p.owner_id,'Администратор снял «'+p.title+'» с показа: '+reason.replace(/[\s.!?…]+$/,'')+'. Новые брони не принимаются'+(live?'; подтверждённые брони ('+live+') остаются в силе':'')+'. Чтобы вернуть жильё, откройте объект в «Все объекты» и пройдите проверку снова.','owner:unlisted:'+p.id+':'+t,t),
   q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,p.id,JSON.stringify({action:'property.unlisted',reason}),t),
  ]);
- return {message:'«'+p.title+'» снято с показа. Вернуть его можно только после новой проверки.'};
+ return {message:'«'+p.title+'» снято с показа. '+(live?'Подтверждённые брони ('+live+') остаются в силе. ':'')+'Вернуть его можно только после новой проверки.'};
 }
 // The administrator's list: everyone held or blocked now, newest first.
 export async function restrictionsList(s:RentalService,platformAdmin:boolean){

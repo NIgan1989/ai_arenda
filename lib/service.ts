@@ -68,7 +68,7 @@ import {ownerCleaningTips,decideCleaningTip} from './cleaning-price';
 import {releaseStatements,releaseWindow} from './overdue-cleaning';
 import {lateUntil,LATE_OPENS,noShowOpensAt,NO_SHOW_AFTER} from './late-arrival';
 import {closeNoShow} from './stay-watch';
-import {reportNotLetIn,BLOCKED_TEXT} from './account-restrictions';
+import {reportNotLetIn,BLOCKED_TEXT,UNLISTED_METHOD} from './account-restrictions';
 import {guaranteeReason,GUARANTEE_WAIT} from './guarantee-text';
 import {notLetInWaitedSql,guaranteeOptions} from './checkin-guarantee';
 import {verifiedPlaceSql} from './property-rights';
@@ -344,17 +344,19 @@ export class RentalService {
       owner?this.all('SELECT property_id,version FROM property_access WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       owner?this.all("SELECT a.id FROM pilot_property_admissions a WHERE a.owner_reviewed=0 AND COALESCE((SELECT require_owner_review FROM pilot_policy WHERE id='global'),0)=1 AND a.id IN (SELECT value FROM json_each(?))",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       owner?this.all('SELECT id FROM pilot_property_admissions WHERE owner_reviewed=1 AND id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
-      owner?this.all("SELECT r.property_id,r.notes FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND substr(COALESCE(r.reference,''),1,26)<>'Проверка документа о праве' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision AND substr(COALESCE(x.reference,''),1,26)<>'Проверка документа о праве')",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      owner?this.all("SELECT r.property_id,r.notes,r.method FROM participant_reviews r WHERE r.role='owner' AND r.status='rejected' AND substr(COALESCE(r.reference,''),1,26)<>'Проверка документа о праве' AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0) AND NOT EXISTS(SELECT 1 FROM participant_reviews x WHERE x.property_id=r.property_id AND x.role='owner' AND x.rowid>r.rowid AND x.property_revision=r.property_revision AND substr(COALESCE(x.reference,''),1,26)<>'Проверка документа о праве')",JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
       venuesFor(this.db),
       // Q-591: a place already sent for review shows «На проверке» at once, not only after the owner presses the switch.
       // Only the review of its current address by this owner (Codex, PR #408): a stale one cannot pass and must not lock the switch.
       owner?this.all("SELECT DISTINCT r.property_id FROM participant_reviews r WHERE r.role='owner' AND r.status='pending' AND r.user_id=? AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0)",this.userId,JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
     ]);
     const pendingIds=new Set(pendingRows.map(r=>r.property_id)),approvedIds=new Set(approvedRows.map(a=>a.id)),refused=new Map(refusedRows.map(r=>[r.property_id,r.notes||'']));
+    // Q-361: taken off the map by the administrator is not «Проверка не пройдена»: no check was made.
+    const unlistedIds=new Set(refusedRows.filter(r=>r.method===UNLISTED_METHOD).map(r=>r.property_id));
     // The load of a car place now (lib/bays.ts): what is free, the queue, the next booking.
     const [hosts,bays]=await Promise.all([reliabilityFor(this.db,'owner',owners.map(o=>o.owner_id)),baysFor(this.db,items.map(p=>{const d=details.find(d=>d.property_id===p.id);return {id:p.id,details:d?JSON.parse(d.details):{}};}))]);
     const hostOf=(id:string)=>hosts.get(owners.find(o=>o.id===id)?.owner_id);
-    return items.map(p=>{const d=details.find(d=>d.property_id===p.id),op=operations.find(o=>o.property_id===p.id);return {...p,...(bays.has(p.id)?{bays:bays.get(p.id)}:{}),...(venues.has(p.id)?{venue:venues.get(p.id)}:{}),...(owner?{address_check:Number(p.published)===1&&!p.demo_owner&&unchecked.some(u=>u.id===p.id),mapped:pins.some(l=>l.property_id===p.id&&l.address_fingerprint===[p.city,p.district,p.address].join('|')),access_version:access.find(a=>a.property_id===p.id)?.version||0,approved:approvedIds.has(p.id),review_refused:refused.get(p.id)??null,review_pending:pendingIds.has(p.id),...(refused.has(p.id)&&!Number(p.published)?{display_status:{code:'refused',label:'Не прошло проверку',tone:'danger'}}:{})}:{host:hostOf(p.id)||null}),details:d?JSON.parse(d.details):{},photos:d?JSON.parse(d.photos):[],listing_version:d?.version||0,rating:ratings.get(p.id)||null,verified:!!d?.verified,display_status:propertyStatus(p,op,busy.some(b=>b.property_id===p.id),d?String(JSON.parse(d.details).type||''):''),...(owner?{}:{published:undefined})};});
+    return items.map(p=>{const d=details.find(d=>d.property_id===p.id),op=operations.find(o=>o.property_id===p.id);return {...p,...(bays.has(p.id)?{bays:bays.get(p.id)}:{}),...(venues.has(p.id)?{venue:venues.get(p.id)}:{}),...(owner?{address_check:Number(p.published)===1&&!p.demo_owner&&unchecked.some(u=>u.id===p.id),mapped:pins.some(l=>l.property_id===p.id&&l.address_fingerprint===[p.city,p.district,p.address].join('|')),access_version:access.find(a=>a.property_id===p.id)?.version||0,approved:approvedIds.has(p.id),review_refused:refused.get(p.id)??null,review_unlisted:unlistedIds.has(p.id),review_pending:pendingIds.has(p.id),...(refused.has(p.id)&&!Number(p.published)?{display_status:{code:'refused',label:'Не прошло проверку',tone:'danger'}}:{})}:{host:hostOf(p.id)||null}),details:d?JSON.parse(d.details):{},photos:d?JSON.parse(d.photos):[],listing_version:d?.version||0,rating:ratings.get(p.id)||null,verified:!!d?.verified,display_status:propertyStatus(p,op,busy.some(b=>b.property_id===p.id),d?String(JSON.parse(d.details).type||''):''),...(owner?{}:{published:undefined})};});
   }
   async workerCard(userId:string){
     const p=await this.one('SELECT p.name,p.city,p.districts,p.experience,p.availability,d.avatar_id,d.work_status FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?',userId);
@@ -888,6 +890,25 @@ export class RentalService {
     // one not marked ready nothing in the next minute (as bookingQuote, Codex PR #292).
     return {service:service.name,minutes:service.minutes,day,starts:await bookingStarts(this.db,c,service.minutes,day,now())};
   }
+  // One guest does not hold the same time in two homes without paying (createBooking). The quote tells it before the
+  // swipe (Q-368): the request sheet shows «На эти даты у вас бронь …» instead of a 409 after the whole form.
+  async heldByGuest(propertyId:string,start:number,end:number,kind:string,replacing=''):Promise<Row|undefined>{
+    if(!this.userId)return undefined;
+    return (await this.all("SELECT b.id,p.title,json_extract(d.details,'$.type') kind FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN property_details d ON d.property_id=p.id WHERE b.guest_id=? AND b.property_id<>? AND b.id<>? AND b.start<? AND b.end>? AND ((b.status='requested' AND b.expires_at>?) OR (b.status='confirmed' AND b.payment_status<>'owner_verified')) LIMIT 20",this.userId,propertyId,replacing,end,start,now())).find(h=>kindCategory(String(h.kind||''))===kindCategory(kind));
+  }
+  private async regularTakes(j:Row){
+    try{await assertPilotAllowed(this,'assignment',j.property_id,this.userId);}catch{return false;}
+    const at=now(),auditId=id(),r=await this.db.batch([
+      this.query("UPDATE cleaning_jobs SET assigned_to=?,status='assigned' WHERE id=? AND status='open' AND end>? AND version=? AND EXISTS(SELECT 1 FROM regular_cleaners WHERE property_id=cleaning_jobs.property_id AND cleaner_id=?) AND EXISTS(SELECT 1 FROM applications WHERE job_id=cleaning_jobs.id AND user_id=? AND status='pending') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs o WHERE o.id<>cleaning_jobs.id AND o.assigned_to=? AND o.status IN ('assigned','in_progress','submitted') AND o.start<cleaning_jobs.end AND o.end>cleaning_jobs.start)",this.userId,j.id,at,j.version,this.userId,this.userId,this.userId),
+      this.query('INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0',auditId,this.userId,j.id,JSON.stringify({action:'job.assigned',regular:true}),at),
+      this.query("INSERT INTO audit_events SELECT lower(hex(randomblob(16))),?,job_id,'job.closed_by_assign:'||id,? FROM applications WHERE job_id=? AND status='pending' AND user_id<>? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",this.userId,at,j.id,this.userId,auditId),
+      this.query("UPDATE applications SET status=CASE WHEN user_id=? THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status NOT IN ('released','removed') AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",this.userId,j.id,auditId),
+      this.query("UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE job_id=? AND status='offered') AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",j.id,auditId),
+      this.query("UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE job_id=? AND status='offered' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",at,j.id,auditId),
+      this.query("INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),j.owner_id,'Постоянный исполнитель '+(String((await this.profile())?.name||'').trim()||'')+' снова взял уборку «'+(j.title||'жильё')+'» и назначен на неё. Ничего делать не нужно.','owner:regular-assigned:'+j.id+':'+j.version,at,auditId),
+    ]);
+    return !!r[0].meta.changes;
+  }
   async bookingQuote(body:Row,options:{ownerReady?:boolean}={}) {
     // «Номера одного типа» (lib/room-units.ts): a card of many rooms books its first free room.
     const asked=required(body.propertyId,'Жильё',100),card=await this.one('SELECT cleaning_minutes FROM properties WHERE id=?',asked);
@@ -936,7 +957,8 @@ export class RentalService {
     if(occupied||cleaning) throw new DomainError('Этот интервал уже занят, включая время уборки. Выберите другое время.',409);
     // How this guest pays the owner (lib/prepay.ts): the owner's share, or at the arrival while the place is new.
     const prepay=await placePrepay(this.db,p.id,policy.prepay_percent),payment={prepayPercent:prepay.percent,prepay:prepaySum(pricing.amount,prepay.percent),label:prepayLabel(prepay.percent,isVenue(kind)),newPlace:prepay.left>0};
-    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,...(beds>1?{beds,bedRooms}:{}),currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment,
+    const mine=await this.heldByGuest(p.id,start,end,String(kind||''));
+    return {propertyId:p.id,title:p.title,kind,start,end,guests,...pricing,held:mine?{id:String(mine.id),title:String(mine.title||'')}:null,...(service?{service:service.name,serviceLine:serviceLine(service,car,carClass),carClass,...(car?{car}:{})}:{}),cleaningMinutes:p.cleaning_minutes,occupiedUntil,...(beds>1?{beds,bedRooms}:{}),currency:'KZT',quotedAt:now(),policy:publicPolicy(policy),payment,
       // Q-627: the AI does not confirm a request for a place not marked ready close to the arrival, so the guest is not promised «сразу».
       unready:!!unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now())};
   }
@@ -988,7 +1010,7 @@ export class RentalService {
     // One guest does not hold the same time in two homes without paying: the first request is paid or cancelled first.
     // `replacing`: the booking the guest was not let in to (lib/checkin-guarantee.ts); it is cancelled right after this one.
     // Only a place of the same kind holds the time (Q-161): a car wash at 10:30 does not stop karaoke at 10:30.
-    const held=(await this.all("SELECT p.title,json_extract(d.details,'$.type') kind FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN property_details d ON d.property_id=p.id WHERE b.guest_id=? AND b.property_id<>? AND b.id<>? AND b.start<? AND b.end>? AND ((b.status='requested' AND b.expires_at>?) OR (b.status='confirmed' AND b.payment_status<>'owner_verified')) LIMIT 20",this.userId,p.id,options.replacing||'',end,start,now())).find(h=>kindCategory(String(h.kind||''))===kindCategory(String(checked.kind||'')));
+    const held=await this.heldByGuest(p.id,start,end,String(checked.kind||''),options.replacing||'');
     if(held)throw new DomainError('На это время у вас уже есть бронь «'+held.title+'». Чтобы взять '+(isVenue(checked.kind)?'другое место':'другое жильё')+', сначала отмените её в «Мои брони».',409);
     // Without the owner's Kaspi the guest would have nowhere to pay (Q-156, Q-468): neither the autopilot nor an instant
     // place confirms by itself, the request waits for the owner, who is told why.
@@ -1658,8 +1680,11 @@ export class RentalService {
       // through, and when the owner chose the first one the second went quietly to «Отменённые».
       const held=await this.one("SELECT oj.start FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>? ORDER BY oj.start LIMIT 1",this.userId,jobId,j.end,j.start);
       if(held)throw new DomainError('Это время пересекается с вашим откликом на '+clockLabel(held.start)+'. Сначала отзовите его.',409);
-      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn') OR applications.status='released' AND ?=1",id(),this.userId,now(),jobId,now(),this.userId,regular?1:0),this.notify(j.owner_id,'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
+      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn') OR applications.status='released' AND ?=1",id(),this.userId,now(),jobId,now(),this.userId,regular?1:0),this.notify(j.owner_id,regular?'Ваш постоянный исполнитель снова откликнулся на уборку «'+j.title+'».':'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
+      // Q-804: the regular cleaner who gave the cleaning up and came back is still the owner's choice made in advance:
+      // the response is the assignment, as their «да» to an offer (lib/dispatch.ts), and an offer to someone else goes.
+      if(regular&&results[0].meta.changes&&await this.regularTakes(j))return {message:'Уборка снова ваша. Адрес и контакт владельца в задании.',assigned:true};
       return {message:'Отклик отправлен. Назначение появится после подтверждения владельцем.'};
     }
     // Changed their mind before the owner answered: the application is taken back, nothing counts against the cleaner.

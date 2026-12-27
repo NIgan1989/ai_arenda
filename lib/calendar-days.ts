@@ -1,4 +1,6 @@
 import {t as tr} from './i18n';
+import {isHome,wordsOf} from './stay-words';
+// Q-404: a bath, a hall or a field speaks its own words («Гости ушли», «Гости на месте»), not those of a home.
 // The calendar of one account as days: what happens on each day, said the way a person reads a diary.
 // Kazakhstan keeps one time all year (UTC+5), so a day is cut by a fixed shift and no time zone table is needed.
 type Row=Record<string,any>;
@@ -18,7 +20,7 @@ function jobAnswers(j:Row,applications:Row[]|undefined,now:number):{status:strin
  return {status:j.status==='completed'?tr('Уборка принята'):j.status==='submitted'?tr('Ждёт приёмки'):j.status==='in_progress'?tr('Уборка идёт'):j.assigned_to?tr('Исполнитель назначен'):tr('Нужен исполнитель')};
 }
 export function calendarEntries(data:Row,role:string,property:string,now:number):CalendarEntry[]{
- const stays:CalendarEntry[]=(data.bookings||[]).filter((b:Row)=>['confirmed','requested','completed'].includes(b.status)&&(!property||b.property_id===property)).map((b:Row)=>{const late=b.status==='confirmed'&&!b.terms?.actual_checkout&&b.end<=now;return {key:'booking:'+b.id,kind:'booking' as const,id:b.id,title:b.title,start:b.start,planned:b.terms?.actual_checkout||b.end,end:b.terms?.actual_checkout||(b.status==='confirmed'?Math.max(b.end,now+1):b.end),tone:late?'late' as const:b.status==='requested'?'request' as const:b.status==='completed'?'done' as const:'stay' as const,status:late?tr('Выезд не подтверждён'):b.status==='requested'?tr('Заявка ждёт ответа'):b.status==='completed'?tr('Выезд подтверждён'):b.terms?.actual_checkin?tr('Гость заселён'):tr('Бронь подтверждена')};});
+ const stays:CalendarEntry[]=(data.bookings||[]).filter((b:Row)=>['confirmed','requested','completed'].includes(b.status)&&(!property||b.property_id===property)).map((b:Row)=>{const late=b.status==='confirmed'&&!b.terms?.actual_checkout&&b.end<=now;return {key:'booking:'+b.id,kind:'booking' as const,id:b.id,title:b.title,start:b.start,planned:b.terms?.actual_checkout||b.end,end:b.terms?.actual_checkout||(b.status==='confirmed'?Math.max(b.end,now+1):b.end),tone:late?'late' as const:b.status==='requested'?'request' as const:b.status==='completed'?'done' as const:'stay' as const,status:late?(isHome(b)?tr('Выезд не подтверждён'):wordsOf(b).leaveNotOk):b.status==='requested'?tr('Заявка ждёт ответа'):b.status==='completed'?(isHome(b)?tr('Выезд подтверждён'):wordsOf(b).leaveOk):b.terms?.actual_checkin?(isHome(b)?tr('Гость заселён'):wordsOf(b).guestIn):tr('Бронь подтверждена')};});
  const jobs:CalendarEntry[]=(role==='guest'?[]:data.jobs||[]).filter((j:Row)=>j.status!=='cancelled'&&(!property||j.property_id===property)&&(role!=='cleaner'||j.assigned_to===data.user?.id)).map((j:Row)=>({key:'job:'+j.id,kind:'job' as const,id:j.id,title:j.title,start:j.start,planned:j.end,end:j.status==='completed'?j.end:Math.max(j.end,now+1),...(({late,...answer})=>({tone:late?'late' as const:j.status==='completed'?'done' as const:'cleaning' as const,...answer}))(jobAnswers(j,data.applications,now))}));
  return [...stays,...jobs].sort((a,b)=>a.start-b.start||a.key.localeCompare(b.key));
 }
