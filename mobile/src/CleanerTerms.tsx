@@ -46,7 +46,8 @@ export function changedTerms(terms:Terms){
 // pinned at the bottom; at zero a hint on what to widen.
 export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry,onShow,onClose}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void;onClose?:()=>void}){
  const changed=terms?changedTerms(terms):0;
- const reset=()=>{if(!terms)return;if(terms.radiusKm)onRadius(0);const {radiusKm:_r,home:_h,...rest}=DEFAULT_TERMS;onChange(rest);};
+ // One save with every default, the radius too (Codex PR #421: two saves each kept the other's old terms).
+ const reset=()=>{if(terms)onChange({...DEFAULT_TERMS,radiusKm:0,home:null});};
  return <View style={c.whole}>
   <View style={c.head}>
    {!!onClose&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Закрыть условия')} hitSlop={8} onPress={onClose} style={({pressed})=>[c.close,pressed&&h.dim]}><Text style={c.closeText}>✕</Text></Pressable>}

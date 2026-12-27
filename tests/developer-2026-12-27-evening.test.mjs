@@ -16,6 +16,7 @@ test('D-070 (Q-833): «Условия» open over the whole screen with the coun
  assert.match(terms,/tr\('Условия · \{n\}',\{n:changed\}\)/);
  assert.match(terms,/<ScrollView style=\{\{flex:1\}\}[\s\S]*?<\/ScrollView>\s*\{!!terms&&<View style=\{c\.footBox\}>/);
  assert.match(terms,/fitting===0&&<Text style=\{c\.foot\}>/);
+ assert.match(terms,/const reset=\(\)=>\{if\(terms\)onChange\(\{\.\.\.DEFAULT_TERMS,radiusKm:0,home:null\}\);\};/,'one save resets everything');
 });
 test('D-067 (Q-830): the guest profile without frames, three numbers, «Заполните профиль · 1 из 3»',()=>{
  const acc=src('mobile/src/AccountControl.tsx');
