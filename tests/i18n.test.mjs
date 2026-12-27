@@ -137,7 +137,7 @@ test('a finished line of the server is shown in the chosen language',async()=>{
   assert.equal(tServer('Строка, которой нет в таблицах.'),'Строка, которой нет в таблицах.');
   setLang('en');
   assert.equal(tServer('Минимальная почасовая аренда — 3 ч.'),'The minimum hourly rental is 3 h.');
-  assert.equal(tServer('Ivan теперь ваш постоянный исполнитель. Уборки «Дом» будут приходить сначала к нему.'),'Ivan is now your regular cleaner. Cleanings of “Дом” will come to them first.');
+  assert.equal(tServer('Постоянный исполнитель «Дом»: Ivan. Уборки этого объекта сначала предлагаются этому исполнителю.'),'Regular cleaner of “Дом”: Ivan. Cleanings of this place are offered to this cleaner first.');
   setLang('ru');
 });
 

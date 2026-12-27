@@ -16,12 +16,21 @@ export function moveAt(minute,done){
  return minute>=FIRST&&minute<=LAST?{kind:'quick'}:{kind:'none'};
 }
 
+// Minutes from this Almaty minute to the next 08:40 (night after 23:40 counts to tomorrow's).
+export const untilFirst=(minute)=>((FIRST-minute)%1440+1440)%1440||1440;
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 async function shift({limitMs=330*60*1000,now=()=>Date.now(),run}={}){
  const started=now(),done=new Set(),log=[];
  while(now()-started<limitMs){
   const at=now(),minute=almatyMinute(at),move=moveAt(minute,done);
-  if(move.kind==='none'){log.push({at,kind:'none'});break;}
+  // Q-822: ночью смена не обрывает цепочку, а ждёт 08:40 (или свой предел, тогда следующую смену запустит workflow).
+  if(move.kind==='none'){
+   const wait=untilFirst(minute)*60*1000,left=limitMs-(at-started);
+   log.push({at,kind:'none'});
+   if(left<=60*1000)break;
+   await sleep(Math.min(wait,left));
+   continue;
+  }
   if(move.kind==='big')done.add(move.slot);
   const ok=run(move.kind,at);log.push({at,kind:move.kind,ok});
   // The next move 20 minutes after this one started (a long big move leaves less to wait).
@@ -45,11 +54,13 @@ function runMove(kind,at){
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  if(process.env.SYNTHETIC_PAUSE==='1'){console.log('Оживление на паузе (SYNTHETIC_PAUSE=1).');process.exit(0);}
  const log=await shift({run:runMove});
- const line=log.filter(l=>l.kind!=='none').map(l=>new Date(l.at+5*3600*1000).toISOString().slice(11,16)+' '+(l.kind==='big'?'большой':'короткий')+(l.ok?'':' ✗')).join(', ');
+ const moves=log.filter(l=>l.kind!=='none');
+ const line=moves.map(l=>new Date(l.at+5*3600*1000).toISOString().slice(11,16)+' '+(l.kind==='big'?'большой':'короткий')+(l.ok?'':' ✗')).join(', ');
  const md='## Смена Оживления\n\nХоды (время Алматы): '+(line||'нет — ночь')+'.\n';
  console.log(md);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,md);
  mkdirSync('outputs/synthetic',{recursive:true});writeFileSync('outputs/synthetic/shift.json',JSON.stringify(log,null,1));
- // The next shift is started only after a shift that really worked (a run that failed at once must not loop).
- if(log.some(l=>l.ok))writeFileSync('outputs/synthetic/shift-ok','1');
+ // The next shift is started after a shift that ended normally: it made a move that worked, or it only waited
+ // through the night (Q-822). A shift whose every move failed must not loop.
+ if(!moves.length||moves.some(l=>l.ok))writeFileSync('outputs/synthetic/shift-ok','1');
 }
 export {shift};
