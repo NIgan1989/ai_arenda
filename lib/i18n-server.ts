@@ -423,6 +423,8 @@ export const SERVER:Words={
  'ИИ-администратор проверил анкету: всё в порядке.':['ЖИ-әкімші сауалнаманы тексерді: бәрі дұрыс.','The AI administrator checked the profile: everything is in order.'],
  'Чтобы пройти проверку, осталось: {v}.':['Тексеруден өту үшін қалғаны: {v}.','To pass the check, what remains: {v}.'],
  'Заявка на проверку сохранена. Документы и персональные номера в это поле добавлять не нужно.':['Тексеру өтінімі сақталды. Бұл өріске құжаттар мен жеке нөмірлерді қосудың қажеті жоқ.','The check request is saved. Do not add documents or personal numbers to this field.'],
+ 'Отправлено на проверку, ответ обычно в течение часа.':['Тексеруге жіберілді, жауап әдетте бір сағат ішінде келеді.','Sent for the check, the answer usually comes within an hour.'],
+ 'Отправлено на проверку, ответ обычно в течение часа. Прошлое замечание: «{v}». Если оно не исправлено, проверка не пройдёт.':['Тексеруге жіберілді, жауап әдетте бір сағат ішінде келеді. Алдыңғы ескерту: «{v}». Ол түзетілмесе, тексеруден өтпейді.','Sent for the check, the answer usually comes within an hour. The last remark: «{v}». If it is not fixed, the check will not pass.'],
  'Проверку проводит администратор платформы.':['Тексеруді платформа әкімшісі жүргізеді.','The check is done by the platform administrator.'],
  'Выберите результат проверки.':['Тексеру нәтижесін таңдаңыз.','Choose the result of the check.'],
  'Укажите будущий срок действия проверки.':['Тексерудің болашақ жарамдылық мерзімін көрсетіңіз.','Set a future expiry date for the check.'],

@@ -3,7 +3,7 @@ import type {RentalService} from './service';
 import {jpegInput} from './listings';
 import {dropPrivatePhotos,sweepPrivatePhotos} from './private-photos';
 import {epoch,uuid,q,one,rows,type Row,type OperationConfig} from './operation-core';
-import {sourceOf,docFlags,aiLook,lookFlags,setLook,tellAdmins,participantRole,type DocFlag} from './doc-checks';
+import {sourceOf,docFlags,aiLook,lookFlags,setLook,tellAdmins,settleAdminNotices,participantRole,type DocFlag} from './doc-checks';
 import type {AIConfig} from './ai';
 
 // «Удостоверение личности»: every participant (guest, owner, performer) attaches a photo of the ID card once, in the
@@ -86,6 +86,7 @@ export async function settleIdentity(db:D1Database,userId:string,reviewerId:stri
   const r=await q(db,"UPDATE identity_docs SET data='',ai='',checked_at=?,checked_by=? WHERE user_id=? AND checked_at IS NULL AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM identity_docs o WHERE o.user_id=? AND o.checked_at IS NULL AND o.id NOT IN (SELECT value FROM json_each(?))) AND (SELECT COUNT(*) FROM identity_docs c WHERE c.user_id=? AND c.checked_at IS NULL)=?",epoch(),reviewerId,userId,list,userId,list,userId,only.length).run();
   if(!r.meta.changes)throw new DomainError('Фото удостоверения изменились, нужна новая проверка.',409);
  }else await q(db,"UPDATE identity_docs SET data='',ai='',checked_at=?,checked_by=? WHERE user_id=? AND checked_at IS NULL",epoch(),reviewerId,userId).run();
+ await settleAdminNotices(db,'identity:'+userId+':');
  return dropObjects(db,config.BUCKET,keys);
 }
 const dropObjects=(db:D1Database,bucket:R2Bucket|undefined,keys:string[])=>dropPrivatePhotos(db,bucket,'identity_docs',keys);
@@ -127,6 +128,7 @@ export async function decideIdentity(s:RentalService,body:Row,config:OperationCo
  if(body.action==='reject'){
   const reason=required(body.reason,'Причина',500),keys=(await rows(s.db,"SELECT object_key FROM identity_docs WHERE user_id=? AND checked_at IS NULL AND object_key<>''",userId)).map(r=>String(r.object_key));
   await s.db.batch([q(s.db,'DELETE FROM identity_docs WHERE user_id=? AND checked_at IS NULL',userId),note('Удостоверение не принято: '+reason+(/[.!?]$/.test(reason)?'':'.')+' Приложите удостоверение заново в профиле.','identity-rejected:'+userId+':'+t),q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,JSON.stringify({action:'identity.rejected',reason}),t)]);
+  await settleAdminNotices(s.db,'identity:'+userId+':');
   // The rows are gone; a photo the storage did not delete now is removed by the hourly sweep.
   await dropObjects(s.db,config.BUCKET,keys);
   return {message:'Удостоверение не принято, участник получил причину.'};

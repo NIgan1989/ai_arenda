@@ -449,7 +449,8 @@ const STATUS:Record<string,string>={requested:'ждёт владельца',conf
 function Today({kind,go}:{kind:'requests'|'jobs';go:Go}){
  const d=useAdmin('today/'+kind);
  // Q-806: a row opens its object (owner, cleanings, «Снять с показа»), not a dead end.
- const open=(x:Row)=>x.property_id?()=>go({id:'property',title:'Объект',param:{id:x.property_id,title:x.title,city:x.city}}):undefined;
+ // Q-880: from «Без исполнителя» the object card names the owner and starts with that cleaning (its time and responses).
+ const open=(x:Row)=>x.property_id?()=>go({id:'property',title:'Объект',param:{id:x.property_id,title:x.title,city:x.city,owner_id:x.owner_id,owner_name:x.owner_name,...(kind==='jobs'?{job:{start:Number(x.start),fee:Number(x.fee)||0,responses:Number(x.responses)||0}}:{})}}):undefined;
  if(!d.data)return <Loading error={d.error}/>;
  const items:Row[]=d.data.items||[];
  return <View>
