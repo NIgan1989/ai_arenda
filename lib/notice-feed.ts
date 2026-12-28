@@ -74,6 +74,12 @@ export function noticeOpen(dedupe:unknown,data:Held|null|undefined):{kind:'booki
  }
  return null;
 }
+/** Q-355: the object a notice of its check is about («owner:review…:<object id>»), when the owner still has it. */
+export function reviewFlat(dedupe:unknown,own:{id?:unknown}[]|null|undefined):string{
+ if(typeof dedupe!=='string'||!/^owner:review(?:-fix)?:/.test(dedupe))return '';
+ const last=dedupe.split(':').pop()||'';
+ return (own||[]).some(p=>p?.id===last)?last:'';
+}
 // The notices that came since the last look and are events of this role: what the app says aloud over the map.
 export function freshEvents<T extends {id?:unknown;dedupe?:unknown;body?:unknown;created_at?:unknown}>(list:T[]|null|undefined,seen:{has(id:string):boolean},role:string):T[]{
  return roleEvents((list||[]).filter(n=>typeof n?.id==='string'&&!seen.has(n.id)),role);

@@ -76,9 +76,9 @@ test('the line reads a bath: by the hour, the category kept, a flat never become
  const kinds=text=>guestSearchRequest(text,current,['Павлодар'],at).filters.kinds||[];
  assert.deepEqual(kinds('русская баня на дровах'),['banya']);assert.deepEqual(kinds('сауна на 6 человек'),['sauna']);
  assert.deepEqual(kinds('попариться вечером'),['banya','sauna']);assert.deepEqual(kinds('хаммам'),['banya','sauna']);
- // «Квартира с сауной» is a home that has one: the search stays in «Жильё» and says what it cannot check.
+ // «Квартира с сауной» is a home that has one: the search stays in «Жильё» and asks for the owner's mark «Баня или сауна» (Q-331).
  const home=guestSearchRequest('квартира с сауной',current,['Павлодар'],at);
- assert.deepEqual(home.filters.kinds||[],[]);assert.ok(home.remarks.some(text=>text.includes('баня')));
+ assert.deepEqual(home.filters.kinds||[],[]);assert.deepEqual(home.filters.features,['sauna']);assert.ok(!home.remarks.some(text=>/не умею искать: .*баня/.test(text)));
  assert.deepEqual(kinds('дом с баней'),['house']);
  // A day without an hour is an evening in a bath; an hour with a colon needs no «в»; «до 22:00» is not a start.
  const day=text=>guestSearchRequest(text,current,['Павлодар'],at).filters.start;
