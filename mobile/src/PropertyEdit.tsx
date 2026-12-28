@@ -305,11 +305,14 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   {/* D-068: under the photos how ready the listing is and what to add, not only the count of photos. */}
   {(()=>{const miss=EDIT_STEPS.filter(s=>stepNeeds(base,s.key)||(s.key==='place'&&unmapped)),few=base.photos.length<5?5-base.photos.length:0,
     ok=EDIT_STEPS.length-miss.length-(few&&!miss.some(s=>s.key==='photos')?1:0),pct=Math.round(ok/EDIT_STEPS.length*100);
-   const lack=[...(few?[t('{n} фото',{n:few})]:[]),...miss.filter(s=>s.key!=='photos').map(s=>stepTitle(base.details.type,s.key).toLowerCase())];
-   return <View style={x.readyMain} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(lack.length?'. '+t('Добавьте {list} — гости выбирают чаще',{list:lack.join(' и ')}):'')}>
+   // Q-852: an address written but not found on the map lacks only its pin, so the line asks for the pin, not the address.
+   const pinOnly=(k:string)=>k==='place'&&unmapped&&!stepNeeds(base,'place');
+   const lack=[...(few?[t('{n} фото',{n:few})]:[]),...miss.filter(s=>s.key!=='photos').map(s=>pinOnly(s.key)?t('метку на карте'):stepTitle(base.details.type,s.key).toLowerCase())];
+   const ask=lack.length===1&&miss.length===1&&pinOnly(miss[0].key)&&!few?t('Поставьте метку на карте — гости выбирают чаще'):lack.length?t('Добавьте {list} — гости выбирают чаще',{list:lack.join(' и ')}):'';
+   return <View style={x.readyMain} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(ask?'. '+ask:'')}>
     <Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text>
     <View style={x.bar}><View style={[x.barFill,{width:`${pct}%`}]}/></View>
-    <Text style={x.readyLine}>{lack.length?t('Добавьте {list} — гости выбирают чаще',{list:lack.join(' и ')}):t('{n} фото из 8',{n:base.photos.length})}</Text>
+    <Text style={x.readyLine}>{ask||t('{n} фото из 8',{n:base.photos.length})}</Text>
    </View>;})()}
   <View>
    {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}

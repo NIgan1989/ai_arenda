@@ -99,11 +99,14 @@ export function buildOwnerAnalytics(all:AnalyticsInput,period:AnalyticsPeriod){
 }
 export type OwnerAnalytics=ReturnType<typeof buildOwnerAnalytics>;
 
+const times=(n:number,one:string,few:string,many:string)=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 /** Up to three plain sentences from the numbers: what to do next. Rules, not the model: it costs nothing. */
 export function ownerAdvice(r:Omit<OwnerAnalytics,'advice'>&{advice?:string[]}):string[]{
  const out:string[]=[],m=r.money,s=r.stays;
  if(!r.objects)return ['Добавьте жильё: как только гости начнут бронировать, здесь появятся доход и загрузка.'];
- if(!s.sold&&!m.revenue)return [r.funnel.views>0?`Жильё видели ${count(r.funnel.views)} раз, но броней пока нет. Проверьте цену и первое фото.`:'За этот срок броней нет. Попросите ИИ-администратора проверить цену и описание.'];
+// Q-851: bookings ahead are bookings, so «броней пока нет» is said only with none ahead; «4 раза», not «4 раз».
+ if(!s.sold&&!m.revenue&&r.ahead.count>0)return [`Впереди ${r.ahead.count} ${times(r.ahead.count,'бронь','брони','броней')} на ${tenge(r.ahead.amount)}. Доход появится здесь после заселения гостей.`];
+ if(!s.sold&&!m.revenue)return [r.funnel.views>0?`Жильё видели ${count(r.funnel.views)} ${times(r.funnel.views,'раз','раза','раз')}, но броней пока нет. Проверьте цену и первое фото.`:'За этот срок броней нет. Попросите ИИ-администратора проверить цену и описание.'];
  const weak=r.places.find(p=>!p.archived&&p.occupancy<35&&r.days>=7);
  if(weak)out.push(`У «${weak.title}» загрузка ${weak.occupancy}%. Снизьте цену в будни на 10% или откройте почасовые окна.`);
  if(m.revenue>0&&m.cleaning/m.revenue>0.25)out.push(`Уборки забирают ${Math.round(m.cleaning/m.revenue*100)}% выручки. Постоянный исполнитель обходится дешевле: комиссия пары 5%.`);

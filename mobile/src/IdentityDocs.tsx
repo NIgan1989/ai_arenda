@@ -40,11 +40,12 @@ export function IdentityDocs({role}:{role:'guest'|'owner'|'cleaner'}){
  const placed:Partial<Record<Side,Doc>>={};
  for(const d of docs)if(d.side)placed[d.side]=d;
  for(const d of docs)if(!d.side){const free=STEPS.find(x=>x.side!=='selfie'&&!placed[x.side]);if(free)placed[free.side]=d;}
+ const all=STEPS.every(x=>!!placed[x.side]);
  const why=role==='guest'?t('По желанию. После проверки владельцы видят «Личность подтверждена» и охотнее принимают заявку.'):role==='owner'?t('По желанию. После проверки гости видят «Личность подтверждена» и больше доверяют жилью.'):t('По желанию. После проверки владельцы видят «Личность подтверждена» и охотнее выбирают исполнителя.');
  return <View style={u.card}>
   <Text accessibilityRole="header" style={u.title}>{t('Удостоверение личности')}</Text>
   {/* Whether the identity is confirmed is the line above this card in the profile (AccountControl.tsx). */}
-  <Text style={h.note}>{checked?t('Личность подтверждена администратором. Фото удалено после проверки.'):docs.length?(placed.selfie?t('Фото приложены. Администратор сверит их с профилем, затем фото удалятся.'):t('Осталось сфотографировать по шагам ниже. Администратор сверит фото с профилем, затем они удалятся.')):why}</Text>
+  <Text style={h.note}>{checked?t('Личность подтверждена администратором. Фото удалено после проверки.'):docs.length?(placed.selfie?t('Фото увидит только администратор, после проверки они удалятся.'):t('Осталось сфотографировать по шагам ниже. Администратор сверит фото с профилем, затем они удалятся.')):why}</Text>
   {/* One line per photo: taken (with «Убрать»), or the next one to take with the camera. Old photos without a side
       fill the front and the back. */}
   {!checked&&STEPS.map((step,i)=>{const d=placed[step.side],next=!d&&STEPS.find(x=>!placed[x.side])?.side===step.side;
@@ -56,8 +57,10 @@ export function IdentityDocs({role}:{role:'guest'|'owner'|'cleaner'}){
       :<><Text style={h.note}>{t(step.hint)}</Text>{next&&<Btn title={busy?t('Прикладываем…'):step.side==='selfie'?t('Сделать селфи'):t('Сфотографировать')} disabled={busy} onPress={()=>void add(step.side)}/>}</>}
     </View>
    </View>;})}
-  {!!said&&<Text accessibilityLiveRegion="polite" style={said.error?h.error:h.note}>{said.text}</Text>}
-  <Text style={u.privacy}>{t('Только камерой приложения. Фото видит только администратор сервиса')}</Text>
+  {/* Q-854: with every photo taken the line above says it once; the answer of the upload and «Только камерой» are for
+      while photos are still to take. */}
+  {!!said&&(said.error||!all)&&<Text accessibilityLiveRegion="polite" style={said.error?h.error:h.note}>{said.text}</Text>}
+  {!checked&&!all&&<Text style={u.privacy}>{t('Только камерой приложения. Фото видит только администратор сервиса')}</Text>}
  </View>;
 }
 

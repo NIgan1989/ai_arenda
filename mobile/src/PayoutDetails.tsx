@@ -67,8 +67,9 @@ export function Receipts({kind,id,role,count=0,canAdd=false,title,from,nudge=fal
   {!!list.length&&<View style={p.receipts}>{list.map(r=><Pressable key={r.id} accessibilityRole="imagebutton" accessibilityLabel={open===r.id?t('Свернуть чек'):t('Открыть чек')} onPress={()=>setOpen(open===r.id?'':r.id)}>{r.uri?<Image source={{uri:r.uri}} style={p.receipt} alt={t('Чек об оплате')}/>:<View style={[p.receipt,{backgroundColor:C.surfaceAlt}]}/>}</Pressable>)}</View>}
   {!!big?.uri&&<Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Свернуть чек')} onPress={()=>setOpen('')}><Image source={{uri:big.uri}} style={p.receiptBig} resizeMode="contain" alt={t('Чек об оплате')}/></Pressable>}
   {canAdd&&nudge&&!list.length&&<Text accessibilityRole="alert" style={p.warn}>{t('Приложите снимок чека из Kaspi. Без чека владелец может дольше искать ваш перевод.')}</Text>}
-  {canAdd&&list.length<RECEIPT_LIMIT&&<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void add()} style={({pressed})=>[p.link,nudge&&!list.length&&p.linkMain,(pressed||busy)&&{opacity:.7}]}><Text style={[p.linkText,nudge&&!list.length&&p.linkMainText]}>{busy?t('Прикладываем…'):list.length?t('Приложить ещё чек'):t('Приложить чек из Kaspi')}</Text></Pressable>}
-  {canAdd&&!nudge&&!list.length&&<Text style={p.meta}>{t('Снимок чека видит только получатель. С чеком он подтвердит оплату быстрее.')}</Text>}
+  {canAdd&&list.length<RECEIPT_LIMIT&&<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void add()} style={({pressed})=>[p.link,nudge&&!list.length&&p.linkMain,(pressed||busy)&&{opacity:.7}]}><Text style={[p.linkText,nudge&&!list.length&&p.linkMainText]}>{busy?t('Прикладываем…'):list.length?t('Приложить ещё чек'):from==='refund'?t('Приложить чек возврата'):t('Приложить чек из Kaspi')}</Text></Pressable>}
+  {/* Q-842: the owner's refund is confirmed by the guest's own swipe; the receipt only shows it to the guest. */}
+  {canAdd&&!nudge&&!list.length&&<Text style={p.meta}>{from==='refund'?t('Приложите чек возврата — гость увидит его в брони.'):t('Снимок чека видит только получатель. С чеком он подтвердит оплату быстрее.')}</Text>}
   {!!error&&<Text accessibilityRole="alert" style={p.warn}>{error}</Text>}
  </View>;
 }

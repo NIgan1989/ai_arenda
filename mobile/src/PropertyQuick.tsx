@@ -28,7 +28,7 @@ import {TypeForm} from './TypeForm';
 import {classLabel,hasClass,suggestClass,type ClassGuess} from '../../lib/stay-class';
 import {RightDocs} from './RightDocs';
 import {needsReview,reviewRequest} from '../../lib/listing-edit';
-import {DRAFT_EXAMPLE,DRAFT_EXAMPLE_BATH,draftDescription,draftRules,draftTitle,emptyDraft,mergeModelDraft,readListingText,type ListingDraft} from '../../lib/listing-draft';
+import {DRAFT_EXAMPLE,DRAFT_EXAMPLE_BATH,draftDescription,draftRules,draftTitle,emptyDraft,HALL_BREAK,mergeModelDraft,readListingText,type ListingDraft} from '../../lib/listing-draft';
 import {formKind,formPlan,missingFields,withCleaningGuess,publishedLine,startExtras,type FormExtras} from '../../lib/listing-forms';
 import {feeOf,useOwnerFee} from './RecordCard';
 type Row=Record<string,any>;
@@ -96,8 +96,12 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
  const homeAsk=useMemo(()=>onHome&&listing!==text?homeAskFromText(text):null,[text,onHome,listing]);
  // A hotel or a base meets its guests at the reception unless the story says otherwise.
  const withKind=(d:ListingDraft,kind:string,staffFound:boolean)=>{const next=kind&&kind!==d.type||kind&&!d.known.includes('type')?{...d,type:kind,ownStaff:staffFound?d.ownStaff:defaultOwnStaff(kind),known:[...new Set([...d.known,'type'])]}:d;
-  // A hall takes thirty guests at least unless the story says otherwise.
-  const hall=isBanquet(next.type)&&!(next.leastGuests||0)?{...next,leastGuests:Math.min(30,next.capacity)}:next;
+  // A hall takes fifty guests and twenty at least unless the story says otherwise (Q-839: the «2 гостя» of a flat
+  // made the owner tap «+» ten times); the break between events is half an hour (Q-837: the 90 minutes of a flat
+  // left one event a day in the hall's own times).
+  const big=isBanquet(next.type)&&!next.known.includes('capacity')&&next.capacity<20?{...next,capacity:50,beds:Math.max(next.beds,50)}:next;
+  const gap=isBanquet(big.type)&&!big.known.includes('cleaningMinutes')?{...big,cleaningMinutes:HALL_BREAK}:big;
+  const hall=isBanquet(gap.type)&&!(gap.leastGuests||0)?{...gap,leastGuests:Math.min(20,gap.capacity)}:gap;
   return roomKinds.includes(hall.type)&&!hall.known.includes('checkinMethod')?{...hall,checkinMethod:'reception'}:hall;};
  // «Далее» on step 1: the rules read at once; the model, when the server has one and the owner allowed it, fills what
  // they missed. A kind nobody could read opens the list: the form of step 2 depends on it.

@@ -79,6 +79,7 @@ import {languageOf} from './user-language';
 import {cleaningWindow,movedNote} from './night-hours';
 import {venueHours,venueHoursInput,sessionAt,fitsHours,hallTimesText,bathHoursText} from './venue-hours';
 import {changeAsk,changeAnswered} from './change-words';
+import {recordSpan} from './record-span';
 
 type Row = Record<string, any>;
 // The number is confirmed by SMS only once an SMS provider is connected (lib/sms.ts smsReady); until then nobody is asked to.
@@ -1039,7 +1040,7 @@ export class RentalService {
     // A home not ready with the arrival close: the owner is told in the request, the autopilot leaves the decision to them.
     const unready=accepted?'':unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now(),isVenue(checked.kind));
     // A banquet always has an occasion: it marks the booking as a banquet and tells the owner what to get ready for.
-    const occasion=isBanquet(checked.kind)?(Object.hasOwn(occasions,String(body.occasion))?String(body.occasion):'other'):'',served=String((checked as Row).serviceLine||''),event=occasion?' '+(occasion==='other'?'Банкет':occasionLabel(occasion))+', гостей: '+guests+'.':served?' Услуга: '+served+'.':'';
+    const occasion=isBanquet(checked.kind)?(Object.hasOwn(occasions,String(body.occasion))?String(body.occasion):'other'):'',served=String((checked as Row).serviceLine||''),event=occasion?' '+(occasion==='other'?'Банкет':occasionLabel(occasion))+', '+recordSpan(start,end)+', гостей: '+guests+'.':served?' Услуга: '+served+', '+recordSpan(start,end)+'.':'';
     // «Принял бронь» is said only once the confirmation is written: the autopilot may be switched off in between (audit 2026-11-22).
     const accepting=autoConfirm&&!risk.held&&!unready;
     await this.db.batch([
@@ -1351,7 +1352,7 @@ export class RentalService {
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:checkout-go:'||id,0,? FROM cleaning_jobs WHERE booking_id=? AND status='assigned' AND assigned_to IS NOT NULL AND start>=? AND ${checkedOut}`,id()+':','Можно начинать уборку «'+b.title+'»: '+(byGuest?'гость отметил выезд.':'выезд гостя подтвердил '+(this.execution?'автопилот владельца':'владелец')+'.'),t,bookingId,t-60,bookingId),
         // Own staff cleans here: nobody reports the cleaning in the service, so the flat is ready only when the owner says so
         // (one tap, «Жильё готово»), never by itself right after the guest leaves.
-        this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:own-staff-clean:'||?,0,? FROM properties WHERE id=? AND own_staff=1 AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'». Когда ваш персонал уберёт, нажмите «Жильё готово», и следующего гостя можно будет заселить.',quickTurn?wordsOf(b).guestOut+' из «'+b.title+'». Место снова открыто для броней: перерыв на уборку вашим персоналом уже заложен между бронями.':wordsOf(b).guestOut+' из «'+b.title+'». Когда ваш персонал уберёт, нажмите «'+wordsOf(b).ready+'», и можно будет принимать следующих гостей.'),bookingId,t,b.property_id,bookingId),
+        this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:own-staff-clean:'||?,0,? FROM properties WHERE id=? AND own_staff=1 AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'». Отметьте приёмку в карточке брони и, когда ваш персонал уберёт, нажмите «Жильё готово»: тогда следующего гостя можно будет заселить.',quickTurn?wordsOf(b).guestOut+' из «'+b.title+'». Место снова открыто для броней: перерыв на уборку вашим персоналом уже заложен между бронями. Отметьте приёмку в карточке брони.':wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони и, когда ваш персонал уберёт, нажмите «'+wordsOf(b).ready+'»: тогда можно принимать следующих гостей.'),bookingId,t,b.property_id,bookingId),
         // Nobody cleans after this guest (the owner cancelled the cleaning, or none was ordered) and no own staff: the
         // owner hears it at once, since the next guest is let in only when the home is marked ready (28.11, Торайгырова 64).
         this.query(`INSERT OR IGNORE INTO notifications SELECT ?,owner_id,?,'owner:no-cleaning-after:'||?,0,? FROM properties WHERE id=? AND own_staff=0 AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned','in_progress','submitted')) AND ${checkedOut}`,id(),venueOr(b,'Гость выехал из «'+b.title+'», уборки нет. Закажите уборку или отметьте готовность: до этого следующего гостя не заселить.',wordsOf(b).guestOut+' из «'+b.title+'», а уборки после этого нет. Уберите сами и нажмите «'+wordsOf(b).ready+'» или создайте уборку.'),bookingId,t,b.property_id,b.property_id,bookingId),
@@ -1376,7 +1377,8 @@ export class RentalService {
       // «Как гость оставил жильё?»: one tap for the owner, the executor's photos come in by themselves (lib/stay-handover.ts).
       // Q-089 (вернуть 09.12): one notice about the checkout, and the reminders written before it about this booking
       // (plan a cleaning, check the checkout) go to the archive.
-      const lone=await this.one('SELECT id FROM notifications WHERE user_id=? AND dedupe=? AND read=0',b.owner_id,'owner:no-cleaning-after:'+bookingId);
+      // Q-844: own staff got one notice that already asks for the handover, so no second one in the same second.
+      const lone=await this.one('SELECT id FROM notifications WHERE user_id=? AND dedupe IN (?,?) AND read=0',b.owner_id,'owner:no-cleaning-after:'+bookingId,'owner:own-staff-clean:'+bookingId);
       await this.query("UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe LIKE 'owner:administrator:%' AND instr(dedupe,?)>0 AND (instr(dedupe,'\"missing-cleaning\"')>0 OR instr(dedupe,'\"checkout\"')>0 OR instr(dedupe,'\"checkout-reported\"')>0)",b.owner_id,'"booking","'+bookingId+'"').run();
       // With «уборки нет» already said, the question «Как он оставил жильё?» stays in the booking card only.
       if(!lone)await this.notify(b.owner_id,venueOr(b,(byGuest?'Гость отметил выезд из «':'Гость выехал из «')+b.title+'». Как он оставил жильё? Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.',wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.'),'handover-ask:'+bookingId,'owner').run();return {message:venueOr(b,'Выезд подтверждён. Жильё ожидает уборки и проверки.',wordsOf(b).leaveOk+(quickTurn&&ownStaffHere?'. Место снова открыто для броней.':'. Объект ожидает уборки и проверки.'))};
