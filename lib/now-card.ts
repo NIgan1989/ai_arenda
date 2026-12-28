@@ -84,7 +84,9 @@ export function autopilotPick(data: Row | null | undefined, job: Row, applicatio
   const name = first.worker?.name || first.name || t('первый откликнувшийся');
   if (job.start <= now + 3600) return t('Если не выберете сами, автопилот в ближайшие минуты назначит: {name}',{name});
   const asked = (data?.notifications || []).find((n: Row) => n.dedupe === 'owner:administrator-propose:' + first.id);
-  const at = asked ? asked.created_at + 900 : 0;
+  // Q-719 (Codex): the owner's own «assign» delay, said in the proposal, not a fixed 15 minutes.
+  const m = /через (?:(\d+) ч)? ?(?:(\d+) мин)? ?ИИ назначит/.exec(String(asked?.body || '')), delay = m ? (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 : 0;
+  const at = asked ? asked.created_at + (delay > 0 ? delay : 900) : 0;
   return at > now ? t('Если не выберете сами, автопилот в {time} назначит: {name}',{time:timeFormat.format(new Date(at * 1000)),name}) : t('Если не выберете сами, автопилот через 15 минут назначит: {name}',{name});
 }
 

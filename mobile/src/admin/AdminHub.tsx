@@ -141,7 +141,7 @@ function Signal({signal,busy,onDone,onOpen}:{signal:Row;busy:boolean;onDone:()=>
  const title=t(signalTitle(signal.kind)),open=!!onOpen&&!!signal.entity;
  return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}>
   <Pressable accessibilityRole={open?'button':undefined} accessibilityLabel={title+'. '+signal.body} disabled={!open} onPress={onOpen} style={({pressed})=>[{flex:1,minWidth:0,flexDirection:'row',gap:12},pressed&&{opacity:.6}]}>
-   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={a.title}>{title}</Text>{/* D-065: two lines a row, the rest when it is opened. */}<Text numberOfLines={1} style={a.note}>{[when(signal.created_at).split(', ').pop(),signal.body].filter(Boolean).join(' · ')}</Text></View>
+   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={a.title}>{title}</Text>{/* D-065: two lines a row, the rest when it is opened. */}<Text numberOfLines={open?1:undefined} style={a.note}>{/* Codex: a signal without its own page keeps its whole text. */}{[when(signal.created_at).split(', ').pop(),signal.body].filter(Boolean).join(' · ')}</Text></View>
   </Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.title,{fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
 }

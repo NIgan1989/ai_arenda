@@ -44,6 +44,13 @@ test('Q-719: above the cleaning budget the autopilot does not promise to assign;
  const line=(budget)=>ownerThreads(data(budget),now).find(t=>t.id==='j1')?.line||'';
  assert.match(line(3000),/выберите исполнителя/);
  assert.match(line(9000),/ИИ назначит в \d\d:\d\d, если не выберете сами/);
+ // Codex: the owner's own delay (30 мин, 1 ч) from the proposal, not a fixed 15 minutes.
+ const at=(body)=>{const d=data(9000);d.notifications[0].body=body;return ownerThreads(d,now).find(t=>t.id==='j1')?.line||'';};
+ const clock=s=>{const x=new Date((s+5*3600)*1000);return String(x.getUTCHours()).padStart(2,'0')+':'+String(x.getUTCMinutes()).padStart(2,'0');};
+ assert.match(at('… или через 1 ч ИИ назначит сам.'),new RegExp('ИИ назначит в '+clock(now-300+3600)));
+ assert.match(at('… или через 30 мин ИИ назначит сам.'),new RegExp('ИИ назначит в '+clock(now-300+1800)));
+ const {autopilotPick}=await load('now-card');
+ assert.ok(autopilotPick({ownProperties:[{id:'p1',policy:{auto_assign:1,cleaning_budget:9000}}],notifications:[{dedupe:'owner:administrator-propose:a1',created_at:now-300,body:'… или через 1 ч ИИ назначит сам.'}]},job,[{id:'a1',created_at:now-300,name:'Аня'}],now).includes('Аня'));
 });
 
 test('Q-089: the checkout archives the reminders about the booking and says «уборки нет» once',()=>{

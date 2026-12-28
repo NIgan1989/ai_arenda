@@ -120,6 +120,8 @@ function payLine(b: Row, now: number) {
   return due.deposit && due.left ? tr('Ждём от гостя {sum} + депозит {deposit}',{sum:tenge(due.left),deposit:tenge(due.deposit)}) : due.deposit ? tr('Ждём от гостя депозит {deposit}',{deposit:tenge(due.deposit)}) : tr('Ждём перевод от гостя на ваши реквизиты');
 }
 
+// The proposal says the owner's own «assign» delay (lib/administrator-runtime.ts: «или через 30 мин ИИ назначит сам»).
+const assignDelay = (body: unknown) => { const m = /через (?:(\d+) ч)? ?(?:(\d+) мин)? ?ИИ назначит/.exec(String(body || '')); const s = m ? (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 : 0; return s > 0 ? s : 900; };
 // ---------- Бронь глазами владельца ----------
 export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const did = aiDid(data, 'owner', 'booking', b.id), terms: Row = b.terms || {}, w = wordsOf(b);
@@ -185,7 +187,7 @@ export function cleaningThread(j: Row, data: Row, now: number): ProcessThread {
   // owner's «Нужны вы» counts it (lib/now-card.ts autopilotPick): above the budget the line asks the owner to choose.
   const policy = data?.ownProperties?.find((p: Row) => p.id === j.property_id)?.policy || {}, auto = !!Number(policy.auto_assign) && Number(j.fee) <= Number(policy.cleaning_budget || 0);
   const firstReply = (data?.applications || []).filter((a: Row) => a.job_id === j.id && a.status === 'pending').sort((a: Row, b: Row) => a.created_at - b.created_at || String(a.id).localeCompare(String(b.id)))[0];
-  const askedAt = firstReply ? Number((data?.notifications || []).find((n: Row) => n.dedupe === 'owner:administrator-propose:' + firstReply.id)?.created_at) || 0 : 0, assignAt = askedAt ? askedAt + 900 : 0;
+  const asked = firstReply ? (data?.notifications || []).find((n: Row) => n.dedupe === 'owner:administrator-propose:' + firstReply.id) : null, assignAt = Number(asked?.created_at) ? Number(asked.created_at) + assignDelay(asked.body) : 0;
   const aiAccepts = did('ИИ принял уборку', 'ИИ проверил отчёт');
   // The guest's own time to leave, not the cleaning's start: «Выезд гостя завтра 09:00» was the cleaning (audit 16).
   const stay = (data?.bookings || []).find((b: Row) => b.id === j.booking_id), guestOut = Number(stay?.terms?.actual_checkout) || Number(stay?.end) || j.start;
