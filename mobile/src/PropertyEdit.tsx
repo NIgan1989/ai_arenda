@@ -229,7 +229,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <EditNumber title={t('Сутки')} unit="₸" value={draft.price} onChange={n=>set({price:n})}/>
     <EditNumber title={t('Час')} unit="₸" line={t('0 — без почасовой')} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
     {r.hourlyPrice>0&&<EditCount title={t('Минимум часов')} value={r.minHours} min={1} max={24} onChange={n=>setR({minHours:n})}/>}
-    <EditNumber title={t('Ночь')} unit="₸" line={t('Заезд с {from}, выезд до {to} утром · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={2} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
+    <EditNumber title={t('Ночь')} unit="₸" line={r.nightlyPrice>0&&draft.price>0&&r.nightlyPrice<draft.price?t('Ночь дешевле суток: гость возьмёт {from}–{to} за {night} вместо {day}. Поставьте цену ночи не ниже суток или 0.',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00',night:new Intl.NumberFormat('ru-RU').format(r.nightlyPrice)+' ₸',day:new Intl.NumberFormat('ru-RU').format(draft.price)+' ₸'}):t('Заезд с {from}, выезд до {to} утром · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={3} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
     <EditNumber title={t('Депозит')} unit="₸" value={r.deposit} onChange={n=>setR({deposit:n})} last/>
    </View>}
    {open==='prices'&&<>

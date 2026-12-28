@@ -14,6 +14,8 @@ import {launchFreeSql,realSql} from './synthetic';
 
 export type BillingSettings={enabled:number;starts_at:number;rate_bp:number;ai_rate_bp:number;cleaning_rate_bp:number;pair_rate_bp:number;pair_month_cap:number;min_fee:number;max_fee:number;free_bookings:number;free_days?:number;version:number;updated_at:number};
 const live="(SELECT status FROM bookings WHERE id=c.booking_id) IN ('confirmed','completed')";
+// Test participants of «Оживление» (profiles.synthetic=1) are counted apart, never in the service's money (Q-517).
+const realOwner="COALESCE((SELECT synthetic FROM profiles WHERE id=c.owner_id),0)=0",testOwner="COALESCE((SELECT synthetic FROM profiles WHERE id=c.owner_id),0)=1";
 
 export function commissionFor(amount:number,s:Pick<BillingSettings,'rate_bp'|'min_fee'|'max_fee'>){
  let fee=Math.floor((amount*s.rate_bp+5000)/10000);
@@ -127,7 +129,7 @@ export function billingPhase(s:BillingSettings|null,at=epoch()){return !s||!s.en
 const balanceSql=availableSql('o.id');
 
 // Everyone who can owe the service: an owner with a real listing, or a performer with a fee for a cleaning.
-const ownerFilter="(EXISTS(SELECT 1 FROM properties p WHERE p.owner_id=o.id AND p.demo_owner IS NULL) OR EXISTS(SELECT 1 FROM service_fees f WHERE f.user_id=o.id AND f.role='cleaner'))";
+const ownerFilter="COALESCE(o.synthetic,0)=0 AND (EXISTS(SELECT 1 FROM properties p WHERE p.owner_id=o.id AND p.demo_owner IS NULL) OR EXISTS(SELECT 1 FROM service_fees f WHERE f.user_id=o.id AND f.role='cleaner'))";
 // Paged and searchable on the server, so every owner stays reachable however many there are.
 export async function billingOwners(service:RentalService,params:Row){
  const search=String(params.search||'').trim();if(search.length>100)throw new DomainError('Сократите запрос.');
@@ -142,12 +144,12 @@ export async function billingOwners(service:RentalService,params:Row){
 export async function billingState(service:RentalService){
  const db=service.db,at=epoch(),month=at-30*86400;
  const settings=await billingSettings(db);
- const totals=(since:number)=>one(db,`SELECT COUNT(*) bookings,COALESCE(SUM(c.booking_amount),0) turnover,COALESCE(SUM(c.amount),0) projected,COALESCE(SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END),0) charged,COALESCE(SUM(CASE WHEN c.mode='free' THEN c.amount ELSE 0 END),0) waived FROM platform_commissions c WHERE c.created_at>=? AND ${live}`,since);
+ const totals=(since:number,real=true)=>one(db,`SELECT COUNT(*) bookings,COALESCE(SUM(c.booking_amount),0) turnover,COALESCE(SUM(c.amount),0) projected,COALESCE(SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END),0) charged,COALESCE(SUM(CASE WHEN c.mode='free' THEN c.amount ELSE 0 END),0) waived FROM platform_commissions c WHERE c.created_at>=? AND ${live} AND ${real?realOwner:testOwner}`,since);
  // The period switch of «Доход и балансы» (board D-020): 7 days, 30 days and the calendar month in Almaty (UTC+5).
  const local=new Date((at+18000)*1000),monthStart=Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),1)/1000-18000;
  const [last30,allTime,monthly,owners,topups,ai,history,debtors,cleaners,last7,thisMonth]=await Promise.all([
   totals(month),totals(0),
-  rows(db,`SELECT strftime('%Y-%m',c.created_at+18000,'unixepoch') month,COUNT(*) bookings,SUM(c.booking_amount) turnover,SUM(c.amount) projected,SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END) charged FROM platform_commissions c WHERE c.created_at>=? AND ${live} GROUP BY month ORDER BY month DESC`,at-183*86400),
+  rows(db,`SELECT strftime('%Y-%m',c.created_at+18000,'unixepoch') month,COUNT(*) bookings,SUM(c.booking_amount) turnover,SUM(c.amount) projected,SUM(CASE WHEN c.mode='charged' THEN c.amount ELSE 0 END) charged FROM platform_commissions c WHERE c.created_at>=? AND ${live} AND ${realOwner} GROUP BY month ORDER BY month DESC`,at-183*86400),
   billingOwners(service,{}),
   rows(db,'SELECT e.id,e.kind,e.amount,e.note,e.test,e.created_at,o.name owner_name FROM owner_balance_entries e LEFT JOIN profiles o ON o.id=e.owner_id ORDER BY e.created_at DESC,e.id LIMIT 20'),
   one(db,'SELECT COALESCE(SUM(charged_cost_micros),0) micros,COUNT(*) requests FROM ai_usage_reservations WHERE created_at>=?',month),
@@ -156,9 +158,11 @@ export async function billingState(service:RentalService){
   cleanerPayouts(db),
   totals(at-7*86400),totals(monthStart),
  ]);
+ const tests=await totals(month,false);
  return {
   settings,phase:billingPhase(settings,at),serverTime:at,
   last30,last7,thisMonth,allTime,monthly,
+  tests30:{bookings:tests?.bookings||0,projected:tests?.projected||0},
   owners:owners.owners,ownersTotal:owners.total,ownersLimit:owners.limit,
   debtors:debtors?.count||0,
   cleaners,

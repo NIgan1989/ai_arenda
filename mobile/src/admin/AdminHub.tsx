@@ -271,18 +271,23 @@ function Policy(){
  const p=g.data.policy||{},locked=!!g.data.testMode,mode=reviewMode(r.data?.policy??p);
  const current={requireOwnerReview:!!p.require_owner_review,requireCleanerReview:!!p.require_cleaner_review,requirePhone:!!p.require_phone};
  const toggle=(field:keyof typeof current)=>g.save('governance/policy',{...current,[field]:!current[field],expectedVersion:p.version,confirmed:true});
- const rules:[keyof typeof current,string,string][]=[['requireOwnerReview',t('Проверять жильё до показа'),t('Новое жильё на карте только после проверки')],['requireCleanerReview',t('Проверять исполнителя'),t('Назначить на уборку можно только проверенного')],['requirePhone',t('Подтверждённый номер'),t('Нужен работающий SMS-канал, иначе новые операции остановятся')]];
+ // D-071 (2026-12-27): the three modes as rows with a circle and one line on what each does, no repeat on the right;
+ // the switches with their consequence in one line; one line at the bottom on when a change works.
+ const rules:[keyof typeof current,string,string][]=[['requireOwnerReview',t('Жильё до показа'),t('Новое жильё на карте только после проверки.')],['requireCleanerReview',t('Исполнителя'),t('На уборку назначаем только проверенного.')],['requirePhone',t('Номер по SMS'),g.data.sms?t('Новые операции только с подтверждённым номером.'):t('Нужен SMS-провайдер — сейчас не подключён.')]];
  const modes:ReviewMode[]=['self','help','decide'];
+ const modeLine:Record<ReviewMode,string>={self:t('Все заявки ждут вашего решения.'),help:t('ИИ пишет участнику, чего не хватает; одобряете вы.'),decide:t('ИИ одобряет полные заявки сам, спорные оставляет вам.')};
  return <View>
-  <Group><Line title={t('Кто проверяет заявки')} value={t(modeName[mode])} note={t(modeNote[mode])}/>
-   <View style={[a.row,{paddingVertical:10}]}><View style={a.seg}>{modes.map(v=><Pressable key={v} accessibilityRole="radio" accessibilityState={{checked:mode===v}} disabled={r.busy||!r.data} onPress={()=>{if(mode!==v)void r.save('reviews/ai',{mode:v});}} style={[a.segItem,mode===v&&a.segOn]}><Text style={[a.segText,mode===v&&a.segTextOn]}>{t(modeName[v])}</Text></Pressable>)}</View></View></Group>
+  <Group title={t('Кто проверяет заявки')}>{modes.map(v=><Pressable key={v} accessibilityRole="radio" accessibilityLabel={t(modeName[v])+'. '+modeLine[v]} accessibilityState={{checked:mode===v,disabled:r.busy||!r.data}} disabled={r.busy||!r.data} onPress={()=>{if(mode!==v)void r.save('reviews/ai',{mode:v});}} style={({pressed})=>[a.row,pressed&&{opacity:0.6}]}>
+   <View style={a.wide}><Text style={a.title}>{t(modeName[v])}</Text><Text style={a.note}>{modeLine[v]}</Text></View>
+   <View style={[pol.radio,mode===v&&pol.radioOn]}>{mode===v&&<View style={pol.dot}/>}</View>
+  </Pressable>)}</Group>
   {mode==='decide'&&<Note text={t('ИИ подтверждает удостоверение и документ о праве, только если ФИО совпадает с профилем и признаков подделки нет. Фото уходят в ИИ с согласия участника. Остальное ждёт вас.')}/>}
-  <Group space>{rules.map(([f,title,note])=><SwitchLine key={f} title={title} note={note} on={current[f]} disabled={locked||g.busy||!p.version} onChange={()=>void toggle(f)}/>)}</Group>
-  {locked&&<Note text={t('Учебный стенд: правила включаются только на рабочем сервисе.')}/>}
-  <Note text={t('Изменение действует на новые публикации, брони и назначения.')}/>
+  <Group title={t('Что проверять')}>{rules.map(([f,title,note])=><SwitchLine key={f} title={title} note={note} on={current[f]} disabled={locked||g.busy||!p.version||f==='requirePhone'&&!current[f]&&g.data?.sms===false} onChange={()=>void toggle(f)}/>)}</Group>
+  <Note text={locked?t('Учебный стенд: правила включаются только на рабочем сервисе.'):t('Действует на новые объекты, брони и назначения.')}/>
   <Said error={g.error||r.error} note={g.note||r.note}/>
  </View>;
 }
+const pol=StyleSheet.create({radio:{width:22,height:22,borderRadius:11,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},dot:{width:10,height:10,borderRadius:5,backgroundColor:C.ink}});
 function SwitchLine({title,note,on,disabled,onChange}:{title:string;note:string;on:boolean;disabled:boolean;onChange:()=>void}){
  return <View style={a.row}><View style={a.wide}><Text style={a.title}>{title}</Text><Text style={a.note}>{note}</Text></View><Switch accessibilityLabel={title} value={on} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/></View>;
 }

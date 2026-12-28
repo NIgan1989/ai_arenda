@@ -94,7 +94,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='billing'){const state={...await billingState(service),plans:await plansAdminState(service.db),charges:await cardChargesAdmin(service.db),testPayments:(await one(service.db,"SELECT test_payments FROM platform_billing WHERE id='global'"))?.test_payments===1};await service.audit(service.userId,'admin.billing_viewed').run();return state;}
  if(route==='finance'){const state=await companyFinance(service.db,params);await service.audit(service.userId,'admin.finance_viewed').run();return state;}
  if(route==='accounting'){const state=await accountingState(service.db);await service.audit(service.userId,'admin.accounting_viewed').run();return state;}
- if(route==='governance')return {...await governanceState(service,'guest',true),admissions:[],testMode:config.TEST_DATA_ONLY==='1'};
+ if(route==='governance')return {...await governanceState(service,'guest',true),admissions:[],testMode:config.TEST_DATA_ONLY==='1',sms:smsReady(config as {SMS_GATEWAY_URL?:string;SMS_GATEWAY_TOKEN?:string})};
  if(route==='health')return {runtime:await buildRuntimeHealth(service.db,config),queue:await operationalHealth(service,'guest',true),integrations:integrationStatus(config),aiBudget:await aiBudgetState(service,config,true)};
  if(route==='properties'){
   const search=String(params.search||'').trim();if(search.length>100)throw new DomainError('Сократите запрос.');

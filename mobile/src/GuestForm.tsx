@@ -155,7 +155,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           max={hourly ? 23 : 30}
           onChange={value => onChange(withUnits(draft, value))}
           disabled={busy}
-        /></View>}</>,
+        /></View>}{hourly && category === 'stay' && units >= 7 && <Pressable accessibilityRole="button" onPress={() => onChange(withMode(draft, 'daily'))} disabled={busy}><Text style={f.hint}>{t('С 7 часов сутки обычно дешевле · Искать на сутки')}</Text></Pressable>}</>,
     guests: <><Stepper
           label={t('Гостей')}
           value={draft.guests}

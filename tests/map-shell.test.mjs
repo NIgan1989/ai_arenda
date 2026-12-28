@@ -50,7 +50,8 @@ test('the menu is short: a few rows open their own screens, the rest stays one t
     assert.match(pilot, /<AiJournal [^\n]*icons\/><\/Group>/);
     assert.match(pilot, /{rules&&<NativeDecisionRules /);
     // The profile opens with the reliability card: the score, its word and up to three facts.
-    assert.match(text, /view==='profile'&&<>\s*<View accessible accessibilityLabel=\{[^\n]*scoreText,trustLabel/);
+    // D-067 (Q-830): the guest's head is three numbers in a row (reliability, stays, identity), the others keep the card.
+    assert.match(text, /view==='profile'&&<>\s*\{active==='guest'\?<View>[\s\S]*?style=\{m\.trio\}[\s\S]*?<\/View>:<View accessible accessibilityLabel=\{[^\n]*scoreText,trustLabel/);
     assert.match(text, /view==='settings'&&[\s\S]*title=\{t\('Данные и безопасность'\)\} onPress=\{\(\)=>go\('safety'\)\}\/>\{join\.map/);
     assert.match(text, /'properties','bookings','cleaning','calendar'\]:\['jobs'\]/, "the owner's objects, bookings, cleanings and calendar and the cleaner's search for jobs live on the map");
     assert.equal(text.match(/title=\{t\('Уведомления'\)\}/g)?.length, 1, 'the only row for the notices is the owner\'s: the others have the bell on the map');

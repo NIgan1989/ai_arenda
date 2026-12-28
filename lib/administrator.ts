@@ -78,7 +78,10 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
    // Waiting for the guest to leave is not a task (cleaner audit 2026-12-02: «Дождаться освобождения жилья» came as a
    // notice): the cleaner hears «Можно начинать» when the owner confirms the checkout.
    if(due(j.start,j.assigned_to,'cleaner')&&!(j.booking_id&&!base?.terms?.actual_checkout))add(j,'job','start',j.assigned_to,'cleaner','Начать назначенную уборку',subject+' · проверьте время и адрес',j.start,j.start+900<=t?3:2);
-   if(j.start+900<=t)add(j,'job','no-start',owner,'owner','Исполнитель не отметил начало',subject+' · свяжитесь с исполнителем и проверьте необходимость замены',j.start+900,3);
+   // The cleaner honestly waiting for the guest to leave is not «не отметил начало» (Q-489): the 15 minutes run from
+   // the later of the start and the confirmed checkout, and not at all while the guest is still inside.
+   const ready=j.booking_id&&base?Number(base.terms?.actual_checkout||0):j.start,from=Math.max(j.start,ready);
+   if(ready&&from+900<=t)add(j,'job','no-start',owner,'owner','Исполнитель не отметил начало',subject+' · свяжитесь с исполнителем и проверьте необходимость замены',from+900,3);
   }
   if(['open','assigned','in_progress'].includes(j.status)&&j.end<=t){
    add(j,'job','overdue',owner,'owner','Уборка просрочена',subject+(j.status==='open'?' · срок истёк, исполнителя нет':' · срок истёк, результат ещё не передан'),j.end,3);

@@ -3,7 +3,7 @@ import {fixture,load,now,iso} from './helpers/platform.mjs';
 import {photo} from './fixtures/photo.mjs';
 const {saveRightDoc,removeRightDoc,listRightDocs,readRightDoc}=await load('property-rights');
 const {restrictAccount,restrictionsList,unlistPlace}=await load('account-restrictions');
-const {chatGuard}=await load('chat-guard'),{openDiscussion,sendDiscussionMessage}=await load('process-discussions');
+const {chatGuard,numberWordsToDigits}=await load('chat-guard'),{openDiscussion,sendDiscussionMessage}=await load('process-discussions');
 const {RentalService}=await load('service'),{LEGAL_DOCUMENTS,LEGAL_EDITION}=await load('legal-documents');
 
 // «Право сдавать жильё»: only the owner attaches it; only the owner and the platform administrator see it.
@@ -102,6 +102,13 @@ test('the chat guard: links and cards never, a phone a day before the check-in, 
  for(const text of ['Пишите в WhatsApp','Телеграм @owner_kz'])assert.equal(chatGuard(text,after).ok,true,text);
  for(const text of ['Заезд 22.11.2026 в 14:00','С 10 00 до 12 00 уберём'])assert.equal(chatGuard(text,before).ok,true,text);
  assert.equal(chatGuard('Переведите предоплату на 8 701 123 45 67',after).ok,false);
+ // A phone in words is the same phone (Q-502).
+ assert.equal(numberWordsToDigits('восемь семь ноль один 555 44 33').replace(/\D/g,''),'87015554433');
+ assert.equal(numberWordsToDigits('семьсот один пятьсот пятьдесят пять').replace(/\D/g,''),'701555');
+ assert.equal(chatGuard('Предоплату 1750 тг на каспи по номеру восемь семь ноль один 555 44 33',after).ok,false);
+ assert.equal(chatGuard('Звоните: восемь семьсот один пятьсот пятьдесят пять сорок четыре тридцать три',before).ok,false);
+ assert.equal(chatGuard('сегіз жеті нөл бір бес бес бес төрт төрт үш үш',before).ok,false);
+ for(const text of ['Будем вдвоём, приедем к семи','Два ключа, один на столе, пять минут от остановки'])assert.equal(chatGuard(text,before).ok,true,text);
  for(const text of ['Заезд после 14:00, код домофона 1234','Буду в 19:30, нас двое','Стоимость 15 000 ₸, депозит 5 000 ₸'])assert.equal(chatGuard(text,before).ok,true,text);
 });
 test('the chat refuses a link from the owner and a phone before the booking is confirmed',async()=>{

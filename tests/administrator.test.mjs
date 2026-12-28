@@ -203,3 +203,12 @@ test('a reminder does not repeat a notice the deal sent a moment ago; a finished
   assert.equal(left,0,'the request answered, its reminder is archived');
  }finally{f.db.close();}
 });
+
+test('cleaner waiting for the guest to leave is not reported as «не отметил начало» (Q-489)',()=>{
+ const t=now(),job={id:'j',property_id:'p',booking_id:'b',status:'assigned',assigned_to:'c',start:t-1800,end:t+3600};
+ const data=(checkout)=>({ownerId:'o',properties:[{id:'p',title:'№3',readiness:'occupied'}],bookings:[{id:'b',property_id:'p',guest_id:'g',status:checkout?'completed':'confirmed',start:t-7200,end:t-1800,terms:{actual_checkin:t-7200,...(checkout?{actual_checkout:checkout}:{})}}],jobs:[job],applications:[],settings:{}});
+ const noStart=d=>planAdministrator(d,t).filter(x=>x.stage==='no-start');
+ assert.equal(noStart(data(0)).length,0);
+ assert.equal(noStart(data(t-600)).length,0,'15 minutes run from the checkout, not from the planned start');
+ assert.equal(noStart(data(t-1000)).length,1);
+});
