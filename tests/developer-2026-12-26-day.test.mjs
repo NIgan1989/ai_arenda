@@ -8,8 +8,8 @@ test('Q-793: an own cleaning within the hour or at the door keeps the top over a
  const map=src('mobile/src/MapHome.tsx');
  assert.match(map,/const holdOwn=soonOwn\|\|!!coming\?\.arrived_at;/);
  assert.match(map,/const lead=proposal&&offer&&!doing&&!holdOwn\?'offer'/);
- // The offer then waits in its row with the time to answer.
- assert.match(map,/lead!=='offer'&&!!proposal&&!!offer&&<DayLine/);
+ // The offer then waits in its row with the time to answer (D-077: its own line with a ticking ring).
+ assert.match(map,/lead!=='offer'&&!!proposal&&!!offer&&<OfferLine/);
 });
 
 test('Q-813: an owner with a report older than an hour logs in right after the guests at the door',()=>{

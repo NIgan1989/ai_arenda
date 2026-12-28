@@ -62,7 +62,8 @@ test('Q-089: the checkout archives the reminders about the booking and says «у
 
 test('Q-127, Q-043, Q-523, Q-766: the cleaner and the owner see the day, the place and the waiting step',()=>{
  const map=src('mobile/src/MapHome.tsx');
- assert.match(map,/title=\{tr\('Предложение · \{when\}',\{when:recordSpan\(Number\(offer\.start\)\)\}\)\}/);
+ // D-077 (2026-12-28): the offer row says the fee, then «№X · when».
+ assert.match(map,/recordSpan\(Number\(offer\.start\)\)\]\.filter\(Boolean\)\.join\(' · '\)/);
  assert.match(map,/:handedJob\?<NowFrame dot="wait"/);
  assert.match(map,/const roomsLine = \(p: Row\)/);
  assert.match(map,/pay\?tr\('к оплате: \{n\}',\{n:pay\}\)/);

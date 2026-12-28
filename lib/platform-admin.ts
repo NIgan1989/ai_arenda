@@ -48,7 +48,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const matching=await service.one("SELECT COUNT(*) active,SUM(status='ready') ready FROM matching_requests WHERE status IN ('searching','ready','booking') AND expires_at>unixepoch()");
   return {properties:entries.map(({longitude,latitude,...p})=>({...p,mapKey:'property:'+p.id,location:longitude!==null&&latitude!==null?publicPoint({longitude,latitude,source:'owner'}):null})),matching:{active:matching?.active||0,ready:matching?.ready||0},center:mapCities[entries[0]?.city]||mapCities['Павлодар'],limit:60,...await adminLiveMap(service.db)};
  }
- if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0,id:params.id,waiting:params.waiting==='1'});
+ if(route==='users')return service.listUsers(true,{role:params.role,search:params.search,kind:params.kind,page:params.page||0,limit:params.limit,id:params.id,waiting:params.waiting==='1',noid:params.noid==='1'});
  if(route==='reviews'){
   const state=await securityState(service,'guest',true);
   // The AI administrator's checks travel with each request; requests it asks about come first, those waiting on the participant last.
@@ -98,7 +98,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='health')return {runtime:await buildRuntimeHealth(service.db,config),queue:await operationalHealth(service,'guest',true),integrations:integrationStatus(config),aiBudget:await aiBudgetState(service,config,true)};
  if(route==='properties'){
   const search=String(params.search||'').trim();if(search.length>100)throw new DomainError('Сократите запрос.');
-  const page=number(params.page||0,'Страница',0,100000),pattern=search,owner=String(params.ownerId||'').slice(0,100);
+  const page=number(params.page||0,'Страница',0,100000),size=number(params.limit||25,'Количество',1,200),pattern=search,owner=String(params.ownerId||'').slice(0,100);
   // The tabs of «Объекты» are counted by the server over the whole base (audit 2026-12-02: a tab used to filter only the
   // page of 25 that was open, so a place waiting for a check out of 900 was never found).
   const last="(SELECT r.status FROM participant_reviews r WHERE r.property_id=p.id AND r.role='owner' ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)";
@@ -115,9 +115,9 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const base="p.demo_owner IS NULL AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(COALESCE(p.city,'')),lower(?))>0 OR instr(lower(COALESCE(o.name,'')),lower(?))>0 OR instr(lower(COALESCE(p.district,'')),lower(?))>0 OR instr(lower(COALESCE(p.address,'')),lower(?))>0 OR instr(lower(COALESCE(o.contact,'')),lower(?))>0 OR (?<>'' AND instr("+digitsSql('o.contact')+",?)>0))"+(owner?' AND p.owner_id=?':'')+(kind==='real'?' AND COALESCE(o.synthetic,0)=0':kind==='test'?' AND o.synthetic=1':''),args=[pattern,pattern,pattern,pattern,pattern,pattern,pattern,phone,phone,...(owner?[owner]:[])];
   const counts=await service.one(`SELECT ${Object.entries(filters).map(([k,sql])=>`SUM(CASE WHEN ${sql} THEN 1 ELSE 0 END) c_${k}`).join(',')} FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id WHERE ${base}`,...args);
   const where=base+' AND '+filters[filter];
-  const items=(await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,p.archived_at,o.name owner_name,COALESCE(o.synthetic,0) synthetic,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,d.details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,${located} has_location,${last} review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY CASE WHEN ${last}='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 25 OFFSET ?`,...args,page*25)).map(priced);
+  const items=(await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,p.archived_at,o.name owner_name,COALESCE(o.synthetic,0) synthetic,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,json_extract(d.photos,'$[0]') cover,d.details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,${located} has_location,${last} review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY CASE WHEN ${last}='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT ? OFFSET ?`,...args,size,page*size)).map(priced);
   const c=counts||{},n=(k:string)=>Number(c['c_'+k])||0;
-  await service.audit(service.userId,'admin.properties_viewed').run();return {items,total:n(filter),counts:Object.fromEntries(Object.keys(filters).map(k=>[k,n(k)])),filter,page,limit:25};
+  await service.audit(service.userId,'admin.properties_viewed').run();return {items,total:n(filter),counts:Object.fromEntries(Object.keys(filters).map(k=>[k,n(k)])),filter,page,limit:size};
  }
  // One place for its own page: what the guest will see (photos, text, the price in the words of its kind) and, for a
  // hidden place, what still keeps it off the map, so the administrator decides with the place in front of them.

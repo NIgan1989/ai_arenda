@@ -11,5 +11,7 @@ export function userSearchInput(body:Record<string,any>){
  // D1 refuses a LIKE pattern over 50 bytes (about 24 Cyrillic letters), so the search is a plain instr() and needs no
  // escaping (queue Q-251).
  // kind: '' everyone, 'real' people only, 'test' the synthetic participants of lib/synthetic.ts (2026-12-14).
- return {role,search,kind:kind as ''|'real'|'test',page:number(body.page??0,'Страница',0,100000),limit:25};
+ return {role,search,kind:kind as ''|'real'|'test',page:number(body.page??0,'Страница',0,100000),
+  // D-078: «Показать ещё 25» asks for a longer first page instead of turning pages (25…200).
+  limit:number(body.limit??25,'Количество',1,200)};
 }
