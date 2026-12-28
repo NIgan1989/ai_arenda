@@ -711,11 +711,11 @@ function useServiceBill(on:boolean){
 // «Новые брони остановлены». Without it the folded feed said «Всё по плану» while new bookings were stopped.
 function billDebt(bill:ServiceBill|null){return !!bill&&(bill.paused||(!!bill.payBy&&bill.due>0));}
 // door (Q-815): a confirmed stay within a day at a place without «Как заселиться»: the row asks how the guest gets in.
-function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
+function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string;venue?:boolean};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
  const noKaspi=!payout?.phone,noCard=bill?.card===false,debt=billDebt(bill);
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
- const entry=door&&onDoor?<IconRow icon="key" title={tr('Как гостю войти')} value={String(door.flat.title||'')+' · '+tr('заезд {when}',{when:door.when})} label={tr('Нет инструкции заселения: напишите, как гостю войти')} onPress={()=>onDoor(String(door.flat.id))}/>:null;
+ const entry=door&&onDoor?<IconRow icon="key" title={door.venue?tr('Как гости попадут внутрь'):tr('Как гостю войти')} value={String(door.flat.title||'')+' · '+(door.venue?tr('начало {when}',{when:door.when}):tr('заезд {when}',{when:door.when}))} label={tr('Нет инструкции заселения: напишите, как гостю войти')} onPress={()=>onDoor(String(door.flat.id))}/>:null;
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
  if(only==='rest')return pin||fix||entry?<>{title}{entry}{fix}{pin}</>:null;
  const pay=debt&&bill?<IconRow stack plate={framed} icon="wallet" title={bill.paused?tr('Новые брони остановлены'):tr('К оплате {v}',{v:money(bill.due)})} value={bill.paused?tr('Оплатите {v}, чтобы снять паузу',{v:money(bill.due)}):tr('до {date}, иначе пауза',{date:dateText(bill.payBy!*1000,{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long'})})} label={bill.paused?tr('Новые брони остановлены до оплаты услуг сервиса'):tr('К оплате {v}',{v:money(bill.due)})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{bill.card?tr('Оплатить'):tr('Привязать карту')}</Text></View>} onPress={()=>onOpenPage('account:billing')}/>:null;
@@ -900,14 +900,16 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
  // Q-815: a confirmed stay in the next 24 h at a place with no «Как заселиться» (access_version 0), not «Мой дом».
- const doorStay=(data.bookings||[]).filter((b:Row)=>b.status==='confirmed'&&Number(b.start)>clock-3600&&Number(b.start)<clock+86400).sort((x:Row,y:Row)=>Number(x.start)-Number(y.start)).find((b:Row)=>{const f=renting.find(f=>f.id===b.property_id);return !!f&&!f.demo_owner&&!Number(f.access_version);});
- const entryDoor=doorStay?{flat:renting.find(f=>f.id===doorStay.property_id)!,when:arrivalClock(doorStay.start,clock)}:undefined;
+ // Q-840: guests who already said «я на месте» are inside, so «Как гостю войти» is no longer asked, like `door` above.
+ const doorStay=(data.bookings||[]).filter((b:Row)=>b.status==='confirmed'&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&Number(b.start)>clock-3600&&Number(b.start)<clock+86400).sort((x:Row,y:Row)=>Number(x.start)-Number(y.start)).find((b:Row)=>{const f=renting.find(f=>f.id===b.property_id);return !!f&&!f.demo_owner&&!Number(f.access_version);});
+ const entryFlat=doorStay?renting.find(f=>f.id===doorStay.property_id)!:undefined,entryVenue=!!entryFlat&&isVenue(entryFlat.details?.type);
+ const entryDoor=doorStay&&entryFlat?{flat:entryFlat,when:arrivalClock(doorStay.start,clock),venue:entryVenue}:undefined;
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
  const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
  // D-056/D-057: Kaspi (or the card) is its own row in full words: framed on top of the day, a row under «Нужны вы» folded.
  const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" bill={bill} framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
- const placeStep=!live.length&&!unready?(entryDoor&&onEdit?<DayLine border={false} icon="key" title={tr('Как гостю войти')} value={String(entryDoor.flat.title||'')+' · '+tr('заезд {when}',{when:entryDoor.when})} onPress={()=>onEdit(String(entryDoor.flat.id),'checkin')}/>:refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
+ const placeStep=!live.length&&!unready?(entryDoor&&onEdit?<DayLine border={false} icon="key" title={entryDoor.venue?tr('Как гости попадут внутрь'):tr('Как гостю войти')} value={String(entryDoor.flat.title||'')+' · '+(entryDoor.venue?tr('начало {when}',{when:entryDoor.when}):tr('заезд {when}',{when:entryDoor.when}))} onPress={()=>onEdit(String(entryDoor.flat.id),'checkin')}/>:refusedFlat&&!(unpinned&&onEdit&&unpinned.id===refusedFlat.id)?<DayLine border={false} icon="alert" title={tr('Проверка не пройдена')} value={String(refusedFlat.title||'')} onPress={()=>openFlat(String(refusedFlat.id))}/>
   :unpinned&&onEdit?<DayLine border={false} icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} onPress={()=>onEdit(String(unpinned.id),'place')}/>:null):null;
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');
@@ -922,7 +924,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
   {first?calm:<View>
    {kaspiLine(true)}
    {(live.length>0||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live.map(feedRow)}{unready&&calm}{setup}
-   <FeedHead title={tr('Сегодня')}/>{shownToday.length?shownToday.map(feedRow):<Text style={[h.note,{paddingVertical:8}]}>{live.length?tr('Остальное сегодня ведёт автопилот.'):tr('Сегодня заездов, выездов и уборок нет.')}</Text>}
+   <FeedHead title={tr('Сегодня')}/>{shownToday.length?shownToday.map(feedRow):<Text style={[h.note,{paddingVertical:8}]}>{live.length?(quickAuto>0?tr('Остальное сегодня ведёт автопилот.'):tr('Остального на сегодня нет.')):tr('Сегодня заездов, выездов и уборок нет.')}</Text>}
    <FeedHead title={tr('Дальше')}/>
    <IconRow icon="calendar" title={tr('Неделя и календарь')} value={ahead.length?[arrivals?plural(arrivals,'{n} заезд','{n} заезда','{n} заездов').replace('{n}',String(arrivals)):'',ahead.length-arrivals?plural(ahead.length-arrivals,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(ahead.length-arrivals)):''].filter(Boolean).join(' · '):shownToday.length?tr('после сегодня пусто'):tr('пока пусто')} onPress={()=>onOpenPage('calendar')}/>
    <IconRow icon="bookings" title={tr('Брони')} value={booked?tr('впереди: {n}',{n:booked}):tr('архив')} onPress={()=>onOpenPage('bookings')}/>
@@ -1062,7 +1064,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  // As a taxi order in the concept: while there is a new job, the collapsed sheet is its card alone; the AI line and the
  // rest are one pull of the sheet away, with the card on top of them.
  // Codex PR #417: the notice of a lapsed offer comes before the next card, which would otherwise replace it silently.
- const offerCard=lapsed?<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={h.note}>{tr('Время ответа вышло · уборку предложили другому')}</Text>:offer?(proposal?<CleanerOffer job={offer} offer={proposal} onFoot={snap>0?setFoot:undefined} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>{setPassed(v=>[...v,proposal.id]);setLapsed(true);}} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
+ const offerCard=lapsed?<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={h.note}>{tr('Время ответа вышло · уборку предложили другому')}</Text>:offer?(proposal?<CleanerOffer job={offer} offer={proposal} onFoot={setFoot} left={0} busy={!!working} distance={kmOf(offer)} onApply={()=>void answer(proposal,'accept')} onSkip={()=>void answer(proposal,'decline')} onExpire={()=>{setPassed(v=>[...v,proposal.id]);setLapsed(true);}} onOpen={()=>{setError('');setObjectId(offer.id);}}/>
   :<CleanerOffer job={offer} left={offers.length-1} busy={!!working} distance={kmOf(offer)} onApply={()=>apply(offer.id)} onSkip={()=>skip(offer.id)} onOpen={()=>openObject(offer)} onMore={()=>{setPilotTab('near');setSheetTab('near');expand(2);}}/>):null;
  const stopNow=(j:Row)=>{
   // One main button a stop: the step that is due (start, report); before it, the way there.
@@ -1401,6 +1403,15 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
   };
   // Someone on the way moves on the map: it refreshes every 10 seconds while they do, otherwise every 30.
   usePoll(loadMap, mapData?.journeys?.some((j: Row) => j.longitude != null) ? 10000 : 30000, true);
+  // Q-850: an accepted request, a cancelled booking or a taken cleaning changes the pins at once, not at the next
+  // 30-second poll: the map is asked again whenever a deal of the account changes its step.
+  const dealSteps = [...(data?.bookings || []).map((b: Row) => b.id + ':' + b.status), ...(data?.jobs || []).map((j: Row) => j.id + ':' + j.status)].join(',');
+  const seenSteps = useRef(dealSteps);
+  useEffect(() => {
+    if (seenSteps.current === dealSteps) return;
+    seenSteps.current = dealSteps;
+    loadMap().catch(() => {});
+  }, [dealSteps]);
   const firstCity = useRef(true);
   useEffect(() => {
     if (firstCity.current) {

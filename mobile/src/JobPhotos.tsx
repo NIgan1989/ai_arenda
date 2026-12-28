@@ -168,7 +168,7 @@ const words=/* i18n */['Выберите оценку','Плохо','Так се
 export function JobRating({busy,onSubmit}:{busy:boolean;onSubmit:(rating:number,note:string)=>void}){
  const [rating,setRating]=useState(0),[note,setNote]=useState('');
  return <SheetPane style={[s.card,p.block]} footer={<SwipeConfirm label={t('Проведите: отправить оценку')} disabled={busy||!rating} onConfirm={()=>onSubmit(rating,note.trim())}/>}>
-  <Text style={s.eventTitle}>{t('Как убрал исполнитель?')}</Text>
+  <Text style={s.eventTitle}>{t('Как прошла уборка?')}</Text>
   <View accessibilityRole="radiogroup" accessibilityLabel={t('Оценка исполнителя')} style={p.stars}>
    {[1,2,3,4,5].map(n=><Pressable key={n} accessibilityRole="radio" accessibilityLabel={t('{n} из 5',{n})} accessibilityState={{checked:rating===n,disabled:busy}} disabled={busy} onPress={()=>setRating(n)} hitSlop={4} style={p.star}><Text style={[p.starText,{color:n<=rating?C.accent:C.lineStrong}]}>★</Text></Pressable>)}
   </View>

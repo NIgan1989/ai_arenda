@@ -33,7 +33,8 @@ export function startExtras(d:ListingDraft,prev?:FormExtras|null,text=''):FormEx
  const h=venueHours(d.type,undefined);
  return {type:d.type,
   roomTypes:(d.type!=='hostel'&&roomTypesFromText(text,d.type,d))||[{name:d.type==='hostel'?tr('Место в общем номере'):tr('Стандарт'),count:Math.max(1,told),capacity:d.type==='hostel'?1:Math.max(1,d.capacity),price:d.price}],
-  halls:[{name:tr('Основной зал'),capacity:Math.max(1,d.capacity)}],
+  // A hall the story gave no size starts at fifty, like «+ Добавить зал» (Q-839), not at the two guests of a flat.
+  halls:[{name:tr('Основной зал'),capacity:!d.known.includes('capacity')&&d.capacity<20?50:Math.max(1,d.capacity)}],
   units:Math.max(1,told),services:SERVICE_STARTERS[d.type]||[],bookedBays:1,selfService:false,
   hours:h?{open:hhmm(h.open),close:hhmm(h.close),sessions:h.sessions.map(s=>({label:s.label,from:hhmm(s.from),to:hhmm(s.to)}))}:null,
   menu:''};
@@ -90,6 +91,7 @@ export function missingFields(d:ListingDraft,x:FormExtras):{step:1|2;label:strin
   if(x.roomTypes.some(r=>!(r.price>=100)))out.push({step:1,label:tr('Цена номера')});
  }else if(form==='hall'){
   if(x.halls.some(h=>!h.name.trim()))out.push({step:1,label:tr('Название зала')});
+  if(x.halls.some(h=>!(h.capacity>=1)))out.push({step:1,label:tr('Вмещает гостей')});
   if(!(d.price>=100))out.push({step:1,label:tr('Цена на гостя')});
  }else if(form==='auto'){
   if(!x.services.length||x.services.some(s=>!s.name.trim()||!(s.price>=100)))out.push({step:1,label:tr('Услуги и цены')});

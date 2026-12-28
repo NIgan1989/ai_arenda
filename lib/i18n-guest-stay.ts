@@ -248,4 +248,16 @@ export const GUEST_STAY:Words={
  'Без личности · {n}':['Жеке басы расталмаған · {n}','No ID · {n}'],
  'Личность подтверждена':['Жеке басы расталды','ID confirmed'],
  'Новых: сутки {d} · неделя {w}':['Жаңалар: тәулік {d} · апта {w}','New: day {d} · week {w}'],
+ // Queue 28.12 (developer, 13:13): halls, owner's request, guest refund, cleaner's ID.
+ '«{a}» и «{b}» не встанут в один день: между ними {m} мин, а перерыв {n} мин. Сократите «Перерыв между бронями» или сдвиньте время.':['«{a}» мен «{b}» бір күнге сыймайды: араларында {m} мин, ал үзіліс {n} мин. «Брондар арасындағы үзілісті» қысқартыңыз немесе уақытты жылжытыңыз.','«{a}» and «{b}» cannot both be booked on one day: {m} min between them, the break is {n} min. Shorten «Break between bookings» or move the time.'],
+ 'начало {when}':['басталуы {when}','starts {when}'],
+ 'Остального на сегодня нет.':['Бүгін басқа іс жоқ.','Nothing else today.'],
+ 'метку на карте':['картадағы белгіні','the pin on the map'],
+ 'Поставьте метку на карте — гости выбирают чаще':['Картаға белгі қойыңыз — қонақтар жиірек таңдайды','Put the pin on the map — guests choose such places more often'],
+ 'Фото увидит только администратор, после проверки они удалятся.':['Фотоны тек әкімші көреді, тексерістен кейін олар жойылады.','Only the administrator sees the photos; they are deleted after the check.'],
+ 'Приложить чек возврата':['Қайтару чегін тіркеу','Attach the refund receipt'],
+ 'Приложите чек возврата — гость увидит его в брони.':['Қайтару чегін тіркеңіз — қонақ оны броньда көреді.','Attach the refund receipt — the guest will see it in the booking.'],
+ 'Отменил владелец. Он должен вернуть вам {sum} в Kaspi. Когда отметит возврат, проверьте его здесь.':['Иесі бас тартты. Ол сізге Kaspi-ге {sum} қайтаруы тиіс. Қайтаруды белгілегенде, осында тексеріңіз.','Cancelled by the owner. The owner must return {sum} to your Kaspi. When they mark the refund, check it here.'],
+ 'Сначала сохраните Kaspi выше: без него гость не увидит, куда платить.':['Алдымен жоғарыдағы Kaspi-ді сақтаңыз: онсыз қонақ қайда төлейтінін көрмейді.','Save the Kaspi above first: without it the guest will not see where to pay.'],
+ 'занято':['бос емес','taken'],
 };

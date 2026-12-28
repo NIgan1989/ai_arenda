@@ -21,7 +21,9 @@ const FOLDED = 5;
 // Today's arrivals: «2 заезда» for homes, «3 брони» for a loft, a bath or a car bay (lib/stay-words.ts).
 function arrivalWords(data: Row, live: ProcessThread[], today: number) {
   const homes = new Map<string, boolean>((data?.bookings || []).map((b: Row) => [String(b.id), isHome(b)]));
-  const due = live.filter(t => t.kind === 'booking' && t.tag === 'Бронь' && dayOf(t.at) === today);
+  // Q-849: a request not yet accepted is not an arrival of the day.
+  const confirmed = new Set<string>((data?.bookings || []).filter((b: Row) => b.status !== 'requested').map((b: Row) => String(b.id)));
+  const due = live.filter(t => t.kind === 'booking' && t.tag === 'Бронь' && confirmed.has(t.id) && dayOf(t.at) === today);
   const stays = due.filter(t => homes.get(t.id) !== false).length, visits = due.length - stays;
   return [stays ? count(stays, 'заезд', 'заезда', 'заездов') : '', visits ? count(visits, 'бронь', 'брони', 'броней') : ''];
 }

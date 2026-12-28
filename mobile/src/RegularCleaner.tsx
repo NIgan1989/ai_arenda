@@ -39,7 +39,7 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
  return <EditSheet title={t('Постоянный исполнитель')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
   {!state&&!error&&<ThinkingLine style={e.note} text={t('Загружаем…')}/>}
   {r&&<View accessible accessibilityLabel={[r.name,regularSince(r)].filter(Boolean).join('. ')} style={f.card}>{avatar(r.name,true)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{r.name}</Text>{!!regularSince(r)&&<Text numberOfLines={1} style={e.rowLine}>{regularSince(r)}</Text>}</View></View>}
-  {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся за ним, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
+  {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся у исполнителя, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
   {state&&!r&&(candidates.length?<>
    {!!state.property?.title&&<Text numberOfLines={1} style={e.note}>{state.property.title}</Text>}
    {/* Q-779: a cleaner found by the number who never worked here is not «Работали с вами»: their own group and line. */}

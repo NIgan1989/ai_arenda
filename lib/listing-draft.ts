@@ -273,6 +273,9 @@ export function draftRules(d:ListingDraft){
 // The break between two bookings of a place taken by the hour, unless the owner named it (simulation of 2026-11-28):
 // the 90 minutes of a flat would hold a car bay for two hours after a half-hour wash. Own staff tidies a room in a
 // quarter of an hour and a bay is free for the next car at once; our executor needs half an hour.
+// A banquet hall gets ready for the next event in half an hour (Q-837): its own default times — sittings of a memorial
+// meal 12:00–13:30, 14:00–15:30 and «Днём» till 17:00 before «Вечер» at 18:00 — leave that much between them.
+export const HALL_BREAK=30;
 function venueCleaning(d:ListingDraft,type:string){
  if(d.known.includes('cleaningMinutes'))return d.cleaningMinutes;
  if(!d.ownStaff)return 30;
@@ -284,7 +287,7 @@ export function draftListingBody(d:ListingDraft,photos:string[],published:boolea
  const type=propertyTypes[d.type]?d.type:'apartment',method=checkinMethods[d.checkinMethod]?d.checkinMethod:'meet';
  // A banquet hall: the price of the slot is the least party at the price per guest (lib/listing-edit.ts banquetPrice).
  const hall=isBanquet(type),least=hall?Math.max(1,Math.min(d.capacity,d.leastGuests||Math.min(d.capacity,30))):0;
- if(hall)return {title:draftTitle(d),city:d.city.trim(),district:d.district.trim(),address:d.address.trim(),description:draftDescription(d),price:Math.max(100,d.price*least),rooms:d.rooms,capacity:d.capacity,cleaningMinutes:d.cleaningMinutes,ownStaff:!!d.ownStaff,
+ if(hall)return {title:draftTitle(d),city:d.city.trim(),district:d.district.trim(),address:d.address.trim(),description:draftDescription(d),price:Math.max(100,d.price*least),rooms:d.rooms,capacity:d.capacity,cleaningMinutes:d.known.includes('cleaningMinutes')?d.cleaningMinutes:Math.min(d.cleaningMinutes,HALL_BREAK),ownStaff:!!d.ownStaff,
   photos,published,expectedVersion:0,policyVersion:0,
   details:{type,area:d.known.includes('area')?d.area:0,beds:d.capacity,bathrooms:d.bathrooms,...floorOf(d),checkinMethod:method,amenities:d.amenities.filter(a=>amenities[a]),pets:false,smoking:d.smoking,parties:true},
   rental:{hourlyPrice:0,minHours:d.minHours,nightlyPrice:0,checkinTime:'12:00',checkoutTime:'00:00',deposit:d.deposit,houseRules:draftRules(d),includedGuests:least,extraGuestPrice:d.price}};
