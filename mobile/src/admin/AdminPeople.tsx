@@ -22,8 +22,9 @@ const placeState=(p:Row):{text:string;tone:'red'|'amber'|'green'|'grey'}=>p.arch
 // D-079 (2026-12-28): the cover photo in front, and the state only when something is wrong (a green «На карте» on every
 // row hid the few places without a point).
 export function PlaceLine({p,go}:{p:Row;go:Go}){
- const st=placeState(p),text=[st.text,!!Number(p.synthetic)&&t('Тест'),p.review_status==='rejected'&&!!p.published&&checkWord(p.review_status)].filter(Boolean).join(' · ');
- return <Line icon="building" thumb={p.id?{propertyId:String(p.id),photoId:p.cover?String(p.cover):undefined}:undefined} title={p.title} note={[p.city,p.owner_name].filter(Boolean).join(' · ')} status={st.tone==='green'&&!Number(p.synthetic)?undefined:{...st,text}} label={[p.title,p.city,p.owner_name,text].filter(Boolean).join('. ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
+ // The owner's name without «ТЕСТ · город ·» of the fixtures, so the city is said once.
+ const owner=p.owner_name?plainName({name:p.owner_name,city:p.city}):'',st=placeState(p),text=[st.text,!!Number(p.synthetic)&&t('Тест'),p.review_status==='rejected'&&!!p.published&&checkWord(p.review_status)].filter(Boolean).join(' · ');
+ return <Line icon="building" thumb={p.id?{propertyId:String(p.id),photoId:p.cover?String(p.cover):undefined}:undefined} title={p.title} note={[p.city,owner].filter(Boolean).join(' · ')} status={st.tone==='green'&&!Number(p.synthetic)?undefined:{...st,text}} label={[p.title,p.city,owner,text].filter(Boolean).join('. ')} value={placePrice(p)} onPress={()=>go({id:'property',title:'Объект',param:p})}/>;
 }
 // A person in a list (D-059, 2026-12-25): the letters of the name and the city in the circle, not of the roles («ГИ/ГВ»
 // did not read); the name without the «ТЕСТ · город» of the test participants in front, the role and the work under it.
