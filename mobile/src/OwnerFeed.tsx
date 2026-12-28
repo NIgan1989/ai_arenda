@@ -16,6 +16,8 @@ const TONE:Record<FeedTone,[string,string]>={wait:[C.ink,C.ink],alert:[C.danger,
 
 export type FeedItem={
  key:string;badge:string;tone:FeedTone;title:string;line?:string;meta?:string;
+ /** How many lines the line may take (D-076: the step and the object whole, the group of cleanings under each other). */
+ lines?:number;
  onPress?:()=>void;
  /** The main step, done by a pull to the right (after five seconds under «Отменить»). */
  main?:{label:string;said:string;run:()=>void|Promise<unknown>};
@@ -27,7 +29,7 @@ function Face({item,onPress,onMain}:{item:FeedItem;onPress?:()=>void;onMain?:(it
  const [ring,ink]=TONE[item.tone];
  return <Pressable accessibilityRole="button" accessibilityLabel={[item.title,item.line,item.meta].filter(Boolean).join('. ')} onPress={onPress} style={({pressed})=>[f.row,pressed&&f.dim]}>
   <View style={[f.badge,{borderColor:ring},(item.tone==='wait'||item.tone==='alert')&&f.badgeStrong]}>{badgeParts(item.badge)?<View style={f.badgeTwo}><Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{badgeParts(item.badge)![0]}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[f.badgeUnit,{color:ink}]}>{badgeParts(item.badge)![1]}</Text></View>:<Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[f.badgeText,{color:ink}]}>{item.badge}</Text>}</View>
-  <View style={f.words}><Text numberOfLines={1} style={f.title}>{item.title}</Text>{!!item.line&&<Text numberOfLines={1} style={f.line}>{item.line}</Text>}</View>
+  <View style={f.words}><Text numberOfLines={1} style={f.title}>{item.title}</Text>{!!item.line&&<Text numberOfLines={item.lines||1} style={f.line}>{item.line}</Text>}</View>
   {/* One thing, one row, one button (D-005): the main step is a button in the row; a pull to the right still does it. */}
   {item.main&&onMain?<Pressable accessibilityRole="button" accessibilityLabel={item.main.label+': '+item.title} hitSlop={6} onPress={()=>onMain(item)} style={({pressed})=>[f.act,(item.tone==='wait'||item.tone==='alert')&&f.actDark,pressed&&f.dim]}><Text numberOfLines={1} style={[f.actText,(item.tone==='wait'||item.tone==='alert')&&f.actTextDark]}>{item.main.label}</Text></Pressable>
   :!!item.meta&&<Text numberOfLines={1} style={[f.meta,item.tone==='alert'&&{color:C.danger}]}>{item.meta}</Text>}

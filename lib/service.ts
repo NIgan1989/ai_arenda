@@ -390,16 +390,18 @@ export class RentalService {
     // D-059: «Ждут проверки» is the people with an ID or a place the administrator has not decided yet.
     const waitingSql="((EXISTS(SELECT 1 FROM identity_docs i WHERE i.user_id=p.id AND i.checked_at IS NULL) AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=p.id AND c.checked_at IS NOT NULL)) OR EXISTS(SELECT 1 FROM participant_reviews r WHERE r.user_id=p.id AND r.status='pending'))";
     const kindSql=kind==='real'?' AND COALESCE(p.synthetic,0)=0':kind==='test'?' AND p.synthetic=1':'';
-    const where=base+(only?' AND p.id=?':kindSql+(body.waiting?' AND '+waitingSql:'')),now=Math.floor(Date.now()/1000),found=only?[...args,only]:args;
+    // D-078: «Без личности» is the people with no confirmed ID card.
+    const noIdSql="NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=p.id AND c.checked_at IS NOT NULL)";
+    const where=base+(only?' AND p.id=?':kindSql+(body.waiting?' AND '+waitingSql:'')+(body.noid?' AND '+noIdSql:'')),now=Math.floor(Date.now()/1000),found=only?[...args,only]:args;
     const [total,split]=await Promise.all([this.one(`SELECT COUNT(*) count FROM profiles p WHERE ${where}`,...found),
-      this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week,SUM(${waitingSql}${kindSql}) waiting FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
+      this.one(`SELECT SUM(COALESCE(p.synthetic,0)=0) real,SUM(p.synthetic=1) test,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_day,SUM(COALESCE(p.synthetic,0)=0 AND p.created_at>?) real_week,SUM(${waitingSql}${kindSql}) waiting,SUM(${noIdSql}${kindSql}) noid FROM profiles p WHERE ${base}`,now-86400,now-7*86400,...args)]);
     const users=await this.all(`SELECT p.id,p.name,p.contact,p.city,p.roles,p.created_at,p.synthetic,(SELECT COUNT(*) FROM properties WHERE owner_id=p.id AND demo_owner IS NULL) property_count,(SELECT COUNT(*) FROM bookings WHERE guest_id=p.id) booking_count,(SELECT COUNT(*) FROM cleaning_jobs WHERE assigned_to=p.id) assignment_count,
       (SELECT MAX(checked_at) FROM identity_docs WHERE user_id=p.id) identity_checked,(SELECT MIN(created_at) FROM identity_docs WHERE user_id=p.id AND checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM identity_docs c WHERE c.user_id=p.id AND c.checked_at IS NOT NULL)) identity_waiting,
       (SELECT MIN(created_at) FROM participant_reviews WHERE user_id=p.id AND status='pending') review_waiting,(SELECT pr.title FROM participant_reviews r JOIN properties pr ON pr.id=r.property_id WHERE r.user_id=p.id AND r.status='pending' ORDER BY r.created_at LIMIT 1) review_title,
       (SELECT MAX(expires_at) FROM auth_mobile_sessions WHERE user_id=p.id)-${30*86400} signed_in
       FROM profiles p WHERE ${where} ORDER BY p.created_at DESC,p.id LIMIT ? OFFSET ?`,...found,limit,page*limit);
     await this.audit(this.userId,JSON.stringify({action:'admin.users_viewed',role,kind,page})).run();
-    const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0,waiting:Number(split?.waiting)||0};
+    const counts={real:Number(split?.real)||0,test:Number(split?.test)||0,realDay:Number(split?.real_day)||0,realWeek:Number(split?.real_week)||0,waiting:Number(split?.waiting)||0,noId:Number(split?.noid)||0};
     return {users:users.map(p=>({...p,roles:JSON.parse(p.roles)})),total:total?.count||0,counts,page,limit};
   }
   async authorizeWorkspace(value:unknown,path:string,body:Row={}){

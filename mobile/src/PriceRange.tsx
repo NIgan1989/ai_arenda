@@ -48,10 +48,10 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
   });
   const lowPan = useRef(thumb('low')).current, highPan = useRef(thumb('high')).current;
   const tallest = Math.max(1, ...bars);
-  // D-055: the two ends are pills «от 11 750 ₸» and «до 17 750 ₸» at the ends of the scale (Airbnb), typed in place.
+  // D-055/D-074: «от» and «до» are two equal fields in one row (Turo), label above the amount; neither leaves the screen.
   const field = (label: string, value: string, set: (v: string) => void, hint: number) => <View style={p.field}>
     <Text style={p.fieldLabel}>{label}</Text>
-    <TextInput
+    <View style={p.fieldRow}><TextInput
       accessibilityLabel={t('Цена {label}, тенге', { label })}
       style={p.fieldInput}
       keyboardType="number-pad"
@@ -62,7 +62,7 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
       onChangeText={text => set(text.replace(/[^\d]/g, ''))}
       editable={!disabled}
     />
-    <Text style={p.fieldLabel}>₸</Text>
+    <Text style={p.fieldUnit}>₸</Text></View>
   </View>;
   return <View style={p.box}>
     <View style={p.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{bars.map((n, i) => {
@@ -99,7 +99,9 @@ const p = StyleSheet.create({
   railOn: { position: 'absolute', height: 3, backgroundColor: C.ink },
   thumb: { position: 'absolute', top: 4, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, shadowColor: C.ink, shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   fields: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 4 },
-  field: { minHeight: T.control.compact, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.full, paddingHorizontal: 14, backgroundColor: C.surface },
-  fieldLabel: { ...type.label, color: C.ink },
-  fieldInput: { ...type.label, color: C.ink, minWidth: 56, padding: 0, textAlign: 'right' }
+  field: { flex: 1, minWidth: 0, minHeight: T.control.compact, justifyContent: 'center', gap: 2, borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.md, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: C.surface },
+  fieldLabel: { ...type.caption, color: C.muted },
+  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  fieldUnit: { ...type.label, color: C.ink },
+  fieldInput: { ...type.label, color: C.ink, flex: 1, minWidth: 0, padding: 0, fontWeight: '600' }
 });

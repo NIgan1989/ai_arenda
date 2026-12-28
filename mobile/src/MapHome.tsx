@@ -19,7 +19,7 @@ import {isLiveApplication,leftForGood} from '../../lib/application-status';
 import {windowBadge} from '../../lib/window-badge';
 import {ownerRequestTab} from '../../lib/booking-filters';
 import {dealBadge} from '../../lib/price-deal';
-import {C} from './styles';
+import {C,type as fonts} from './styles';
 import {T} from './tokens';
 import {LiveMap,type HeatPoint,type MapLine,type MapPin} from './LiveMap';
 import {ownerPin,travellers,withAiResult} from './owner-map';
@@ -160,6 +160,16 @@ function usePoll(task:()=>Promise<unknown>,ms:number,enabled:boolean){
 function HeadSlot({onHeight,children}:{onHeight:(height:number)=>void;children:ReactNode}){
  useEffect(()=>()=>onHeight(0),[]);
  return <View style={h.head} onLayout={e=>onHeight(Math.round(e.nativeEvent.layout.height))}>{children}</View>;
+}
+// D-077 (Dott): an offer under the cleaner's next cleaning is one row with the time to answer in a ring («2:42»), the sum,
+// where and when, and «Открыть» — not a cut line «Предложение · 30 декабря, 14:13 2…».
+function OfferLine({fee,place,until,skew,onPress}:{fee:string;place:string;until:number;skew:number;onPress:()=>void}){
+ const now=useNow(true)+skew,rest=Math.max(0,Math.round(until-now)),left=Math.floor(rest/60)+':'+String(rest%60).padStart(2,'0');
+ return <Pressable accessibilityRole="button" accessibilityLabel={tr('Предложение · {fee}',{fee})+'. '+place+'. '+tr('На ответ осталось {v}',{v:left})} onPress={onPress} style={({pressed})=>[ol.row,pressed&&{opacity:.7}]}>
+  <View style={[ol.ring,rest<60&&ol.ringHot]}><Text style={ol.ringText}>{left}</Text></View>
+  <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={ol.title}>{tr('Предложение · {fee}',{fee})}</Text><Text numberOfLines={1} style={ol.line}>{place}</Text></View>
+  <View style={ol.open}><Text style={ol.openText}>{tr('Открыть')}</Text></View>
+ </Pressable>;
 }
 function useNow(active:boolean){const [now,setNow]=useState(Date.now()/1000);useEffect(()=>{if(!active)return;const timer=setInterval(()=>setNow(Date.now()/1000),1000);return()=>clearInterval(timer);},[active]);return now;}
 
@@ -816,7 +826,8 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  // steps too), «Дальше» (the week, the lists, the autopilot). Every thing has one row and is opened from it alone.
  const base=serverNow(data),ZONE=5*3600,dayOf=(t:number)=>Math.floor((t+ZONE)/86400),today=dayOf(base);
  const threads=ownerThreads(data,base,8*86400);
- const whenOf=(t:Row)=>Number(t.steps?.[t.current]?.at)||Number(t.at);
+ // D-076: a cleaning still looking for its cleaner is dated by its own start (12:30), not by when it was posted (12:07).
+ const whenOf=(t:Row)=>{const step=t.steps?.[t.current];if(t.kind==='job'&&!t.finished&&step?.key==='pick'){const start=Number((data.jobs||[]).find((j:Row)=>j.id===t.id)?.start);if(start)return start;}return Number(step?.at)||Number(t.at);};
  const gone=deferred.held?.key||'';
  const hold=(item:FeedItem)=>{if(item.main){setFed('');deferred.hold(item.key,item.main.said,item.main.run);}};
  // Q-636: a refusal waits five seconds under «Отменить» as the main step does; a slip of the finger costs the guest a stay.
@@ -862,11 +873,16 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
   needs.push({key:t.kind+':'+t.id,badge:t.kind==='job'?'✓':'!',tone:'wait',title:tr(t.tag)+' · '+t.title,line:paid||t.line,onPress:()=>onOpenProcess(t.kind,t.id),
    main:due>0&&onAct?{label:tr('Деньги получены'),said:tr('Получено от гостя: {sum}',{sum:money(due)}),run:async()=>{await onAct('bookings/'+t.id,{action:'received'});}}:undefined,rare:chat(t.kind,t.id)});}
  const tips=cards.filter((c:Row)=>isAdviceTip(c as any)).length;
- const todayRows:FeedItem[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
+ // D-076 (Linear): cleanings that all wait for their cleaner are one row «Ищем исполнителей · N» with «время · №» under it.
+ const picking=threads.filter(t=>!t.yours&&!t.finished&&t.kind==='job'&&t.steps?.[t.current]?.key==='pick'&&dayOf(whenOf(t))<=today).sort((a,b)=>whenOf(a)-whenOf(b));
+ const pickGroup=picking.length>1;
+ const pickRow:FeedItem|null=pickGroup?{key:'pick:today',badge:String(picking.length),tone:'calm',title:tr('Ищем исполнителей · {n}',{n:picking.length}),line:picking.slice(0,5).map(t=>timeLabel(whenOf(t),base)+' · '+(String(t.title).match(/№\s*\d+/)?.[0]||t.title)).join('\n'),lines:5,onPress:()=>onOpenPage('cleaning')}:null;
+ const todayRows:(FeedItem&{at?:number})[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today&&!(pickGroup&&picking.includes(t))).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
   // A closed booking is not «✓ Готово» (Q-393): the home still waits for its cleaning.
   const closed=t.finished&&t.kind==='booking';
   // D-057: the step first and whole, the object and the details under it («Выезд гостя» / «3-комн. №3 · затем уборка»).
-  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):step?.label||tr(t.tag),line:[t.title,t.line].filter(Boolean).join(' · '),meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
+  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):step?.label||tr(t.tag),at:whenOf(t),line:[t.title,t.line].filter(Boolean).join(' · '),lines:2,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
+ if(pickRow){const at=whenOf(picking[0]),later=todayRows.findIndex(r=>r.key!==pickRow.key&&(r.at||0)>at);todayRows.splice(later<0?todayRows.length:later,0,pickRow);}
  const ahead=threads.filter(t=>!t.finished&&dayOf(whenOf(t))>today&&dayOf(whenOf(t))<=today+7),arrivals=ahead.filter(t=>t.kind==='booking').length;
  const live=needs.filter(n=>n.key!==gone),shownToday=todayRows.filter(n=>n.key!==gone);
  const feedRow=(item:FeedItem)=><View key={item.key}><FeedRow item={item} open={fed} onOpen={setFed} onMain={hold}/>{shown===item.key&&item.key.startsWith('offer:')&&(()=>{const o=offers.find(x=>'offer:'+x.id===item.key);return o?<View style={{paddingVertical:8}}>{guestAsk(o)}<Text style={h.note}>{tr('Ответ не создаёт бронь и не меняет цену. Если гость выберет ваше жильё, придёт заявка.')}</Text></View>:null;})()}</View>;
@@ -1142,7 +1158,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
     <Pressable accessibilityRole="button" accessibilityLabel={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')} style={({pressed})=>[h.offStepButton,pressed&&{opacity:.6}]}><Text style={h.offStepButtonText}>{tr('Указать')}</Text></Pressable></View>}
   </View>;
  // The folded sheet: the one deal and the one line of the day (the AI line is at the bottom of the opened sheet).
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{showOff?offCard:<>{nowCard}{offRow}</>}{lead!=='offer'&&!!proposal&&!!offer&&<DayLine icon="calendar" title={tr('Предложение · {when}',{when:recordSpan(Number(offer.start))})} value={[String(offer.title||''),money(proposal.fee),tr('ответ до {t}',{t:jobClock(Number(proposal.expires_at))})].filter(Boolean).join(' · ')} onPress={()=>{setError('');expand(1);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{navError}{/* An answer or a step sent from the folded sheet that failed says so here too. */}{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{showOff?offCard:<>{nowCard}{offRow}</>}{lead!=='offer'&&!!proposal&&!!offer&&<OfferLine fee={money(proposal.fee)} place={[String(String(offer.title||'').match(/№\s*\d+/)?.[0]||offer.title||''),recordSpan(Number(offer.start))].filter(Boolean).join(' · ')} until={Number(proposal.expires_at)} skew={clock-Date.now()/1000} onPress={()=>{setError('');expand(1);}}/>}{!plate&&<DayLine icon="calendar" title={tr('Мой день')} value={summary||tr('Сегодня спокойно')} onPress={()=>expand(1)}/>}</View></HeadSlot>{objectSheet}</View>;
  // The opened sheet (concept «Главный экран исполнителя», 2026-11-27): one row of tabs instead of the chips; the deal of
  // the folded sheet stays on top of «Мой день», so opening the sheet never changes what is first. «Рядом»: the jobs as
  // rows, a tap opens the job with its swipe «беру». «Неделя»: the days with their cleanings and the money.
@@ -1699,4 +1715,14 @@ const w = StyleSheet.create({
   tipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tipButton: { minHeight: T.control.compact, paddingHorizontal: 12, borderRadius: T.radius.full, backgroundColor: C.accentSoft, borderWidth: 1, borderColor: C.accentLine, alignItems: 'center', justifyContent: 'center' },
   tipButtonText: { fontSize: T.font.label[0], lineHeight: T.font.label[1], color: C.accent, fontWeight: '600' }
+});
+const ol = StyleSheet.create({
+ row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+ ring: { width: 52, height: 52, borderRadius: 26, borderWidth: 3, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' },
+ ringHot: { borderColor: C.danger },
+ ringText: { ...fonts.label, color: C.ink, fontWeight: '700' },
+ title: { ...fonts.body, color: C.ink, fontWeight: '600' },
+ line: { ...fonts.caption, color: C.muted },
+ open: { minHeight: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' },
+ openText: { ...fonts.label, color: C.surface, fontWeight: '600' }
 });
