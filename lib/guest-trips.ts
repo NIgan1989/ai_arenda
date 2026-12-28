@@ -37,10 +37,17 @@ export function guestMoneyWaits(b: Row | null | undefined): number {
   if (!b || !['cancelled', 'expired'].includes(String(b.status))) return 0;
   const t = b.terms || {}, refund = (Number(t.refunded_amount) || 0) + (Number(t.deposit_returned_amount) || 0);
   if (refund > 0 && !t.refund_confirmed_at) return refund;
+  // Q-845: the owner cancelled a stay the guest had paid and has not marked the refund yet: the guest waits for that money.
+  const owed = guestRefundAwaited(b) ? Number(t.paid_amount) || 0 : 0;
   // What is still with the owner: the server's balance (partial returns counted), else the old way for an older server.
-  if (t.deposit_balance !== undefined && t.deposit_balance !== null) return t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, Number(t.deposit_balance) || 0) : 0;
+  if (t.deposit_balance !== undefined && t.deposit_balance !== null) return owed + (t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, Number(t.deposit_balance) || 0) : 0);
   const deposit = t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, (Number(t.deposit) || 0) - (Number(t.deposit_kept) || 0)) : 0;
-  return deposit;
+  return owed + deposit;
+}
+// Q-845: cancelled by the owner after the payment, no refund marked yet: «Ждём возврат», not «Проверьте возврат».
+export function guestRefundAwaited(b: Row | null | undefined): boolean {
+  const t = b?.terms || {};
+  return !!b && b.status === 'cancelled' && !!Number(b.owner_cancelled) && Number(t.paid_amount) > 0 && !t.refund_confirmed_at && !t.refund_recorded_at && !(Number(t.refunded_amount) > 0) && !(Number(t.deposit_returned_amount) > 0);
 }
 
 // What the booking waits for, in the guest's own words: the next thing the guest (or the owner) has to do.
@@ -50,7 +57,7 @@ function state(b: Row, now: number): Pick<GuestTrip, 'status' | 'tone'> {
     return b.expires_at && b.expires_at <= now ? { status: PAST.expired, tone: 'neutral' } : { status: tr('Ждём ответа владельца'), tone: 'warning' };
   }
   const back = guestMoneyWaits(b);
-  if (back) return { status: tr('Проверьте возврат {sum}', { sum: money(back) }), tone: 'warning' };
+  if (back) return { status: guestRefundAwaited(b) ? tr('Ждём возврат {sum}', { sum: money(back) }) : tr('Проверьте возврат {sum}', { sum: money(back) }), tone: 'warning' };
   if (b.status !== 'confirmed') {
     return canRate(b, now)
       ? { status: w.rate, tone: 'active' }

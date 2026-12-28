@@ -260,4 +260,10 @@ export const GUEST_STAY:Words={
  'Отменил владелец. Он должен вернуть вам {sum} в Kaspi. Когда отметит возврат, проверьте его здесь.':['Иесі бас тартты. Ол сізге Kaspi-ге {sum} қайтаруы тиіс. Қайтаруды белгілегенде, осында тексеріңіз.','Cancelled by the owner. The owner must return {sum} to your Kaspi. When they mark the refund, check it here.'],
  'Сначала сохраните Kaspi выше: без него гость не увидит, куда платить.':['Алдымен жоғарыдағы Kaspi-ді сақтаңыз: онсыз қонақ қайда төлейтінін көрмейді.','Save the Kaspi above first: without it the guest will not see where to pay.'],
  'занято':['бос емес','taken'],
+ 'Ждём оплату · {sum}':['Төлемді күтеміз · {sum}','Awaiting payment · {sum}'],
+ 'Ждём возврат {sum}':['Қайтарымды күтеміз {sum}','Awaiting a refund of {sum}'],
+ 'ждём возврат {sum}':['қайтарымды күтеміз {sum}','awaiting a refund of {sum}'],
+ 'Ждёте владельца':['Иесін күтесіз','Waiting for the owner'],
+ 'На приёмке: {n}':['Қабылдауда: {n}','Being checked: {n}'],
+ 'Время окончания {v} прошло. Проведите «{what}» или продлите':['Аяқталу уақыты {v} өтті. «{what}» тартыңыз немесе ұзартыңыз','The end time {v} has passed. Swipe «{what}» or extend'],
 };

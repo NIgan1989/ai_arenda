@@ -164,7 +164,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  const dayWord=(day:number)=>day===stayDay(now)?tr('сегодня'):day===stayDay(now)+86400?tr('завтра'):words(day,{day:'numeric',month:'long'});
  return <View style={p.card}>
   <View style={p.head}><Text accessibilityRole="header" style={p.title}>{property.title}</Text><Text style={p.note}>{[property.city,property.district].filter(Boolean).join(', ')}{property.capacity&&!isAuto(type)?' · '+tr('до {guests}',{guests:cap+' '+forms(cap,'гостя','гостей','гостей')}):''}</Text></View>
-  {risky&&<LineRow dot={C.warning} title={bath?tr('Место не проверено'):tr('Жильё не проверено')} onPress={()=>setSheet('risk')}/>}
+  {risky&&<LineRow dot={C.warning} title={bath||hall?tr('Место не проверено'):tr('Жильё не проверено')} onPress={()=>setSheet('risk')}/>}
   {hall?<>
    <LineRow title={tr('Когда')} value={dayWord(when.day)+(picked?', '+sessionLine(picked):'')} disabled={busy} onPress={()=>setSheet('when')}/>
    <LineRow title={tr('Повод')} value={occasion?occasionTitle(occasion):tr('Выбрать')} disabled={busy} onPress={()=>setSheet('occasion')}/>
@@ -222,7 +222,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   <PopSheet visible={sheet==='occasion'} title={tr('Повод')} onClose={()=>setSheet('')}>
    <View style={p.tasks}>{OCCASIONS.map(([id,title])=>{const on=id===occasion;return <Pressable key={id} accessibilityRole="radio" accessibilityState={{selected:on}} onPress={()=>{setOccasion(id);setSheet('');}} style={[p.task,on&&p.on]}><Text style={[p.taskText,on&&p.onText]}>{title}</Text></Pressable>;})}</View>
   </PopSheet>
-  <PopSheet visible={sheet==='risk'} title={bath?tr('Место не проверено'):tr('Жильё не проверено')} onClose={()=>setSheet('')}><Text style={p.fact}>{tr('Сервис не сверял документ о праве владельца сдавать это жильё. Бронируя, вы принимаете этот риск.')}</Text><Text style={p.fact}>{tr('Платите только по реквизитам в карточке брони.')}</Text></PopSheet>
+  <PopSheet visible={sheet==='risk'} title={bath||hall?tr('Место не проверено'):tr('Жильё не проверено')} onClose={()=>setSheet('')}><Text style={p.fact}>{tr('Сервис не сверял документ о праве владельца сдавать это жильё. Бронируя, вы принимаете этот риск.')}</Text><Text style={p.fact}>{tr('Платите только по реквизитам в карточке брони.')}</Text></PopSheet>
   <PopSheet visible={sheet==='how'} title={tr('Как проходит бронь')} onClose={()=>setSheet('')}>{stayQuestions(property).slice(0,4).map(item=><View key={item.q} style={p.how}><Text style={p.howQ}>{item.q}</Text><Text style={p.fact}>{item.a}</Text></View>)}</PopSheet>
   <PopSheet visible={sheet==='price'&&!!quote} title={tr('Цена')} onClose={()=>setSheet('')}>{!!quote&&<>
    <Text style={p.span}>{recordSpan(span.start,span.end)}</Text>

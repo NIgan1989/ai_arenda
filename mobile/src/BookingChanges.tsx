@@ -19,7 +19,7 @@ const minutesOf=(at:number)=>Math.round(((at+18000)%86400)/60);
 // «Изменить бронь» on its own sheet (board «Экраны старой версии», 2026-11-26, as the change of a trip in Airbnb): the same
 // choice of days and hours as in the request, the guests, the new price in one line, and «Проведите» at the bottom.
 // The tariff stays the booking's own; nothing is typed as a date. The reason the server keeps is written from the choice.
-export function BookingChanges({booking:b,capacity=0,role,busy,editing,onEditing,onQuote,onPropose,onDecide,onReview}:{booking:Row;capacity?:number;role:string;busy:boolean;editing:boolean;onEditing:(open:boolean)=>void;onQuote:(body:Row)=>Promise<Row>;onPropose:(body:Row)=>void;onDecide:(id:string,action:string)=>void;onReview?:(id:string)=>void}){
+export function BookingChanges({booking:b,capacity=0,role,busy,editing,extend=false,onEditing,onQuote,onPropose,onDecide,onReview}:{booking:Row;capacity?:number;role:string;extend?:boolean;busy:boolean;editing:boolean;onEditing:(open:boolean)=>void;onQuote:(body:Row)=>Promise<Row>;onPropose:(body:Row)=>void;onDecide:(id:string,action:string)=>void;onReview?:(id:string)=>void}){
  const bath=isHourlyVenue(b.property_type),hall=isBanquet(b.property_type),inside=!!b.terms?.actual_checkin;
  const mode:StayMode=bath?'hourly':hall?'daily':b.terms?.billing_mode==='legacy'?'daily':(b.terms?.billing_mode||'daily');
  // The booking's own hours stand for the owner's check-in and check-out: a night keeps them.
@@ -32,7 +32,9 @@ export function BookingChanges({booking:b,capacity=0,role,busy,editing,onEditing
   return list.some(x=>x.from===from&&x.to===to)?list:[{label:t('Как сейчас'),from,to},...list];},[hall,b.start,b.end,b.property_type]);
  const [slot,setSlot]=useState(()=>{const from=Math.floor(((b.start+18000)%86400)/60);return Math.max(0,sessions.findIndex(x=>x.from===from&&x.to-x.from===Math.round((b.end-b.start)/60)));});
  const [q,setQuote]=useState<Row|null>(null),[error,setError]=useState(''),[checking,setChecking]=useState(false),[key,setKey]=useState(uid),[touched,setTouched]=useState(false),[late,setLate]=useState(0),round=useRef(0);
- useEffect(()=>{if(editing){setChoice(first());setTouched(false);setLate(0);setGuests(Number(b.guests)||1);setQuote(null);setError('');setKey(uid());}},[editing]);
+ // Q-846: «Продлить» after the checkout time opens with one more hour (one more day) already chosen and priced, so the
+ // guest still inside only swipes it to the owner.
+ useEffect(()=>{if(editing){const f=first(),more=extend&&inside;setChoice(more?{...f,count:Math.min(stayLimits(mode,policy).max,f.count+1)}:f);setTouched(more);setLate(0);setGuests(Number(b.guests)||1);setQuote(null);setError('');setKey(uid());}},[editing]);
  const change=(next:Partial<StayChoice>)=>{
   setTouched(true);
   if(inside){const limits=stayLimits(mode,policy);setChoice({...choice,count:Math.min(limits.max,Math.max(limits.min,next.count??choice.count))});return;}

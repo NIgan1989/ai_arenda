@@ -40,7 +40,8 @@ export function guestLine(b: Row | null | undefined, now: number, paymentMode?: 
   }
   // Inside: the time of leaving is on the timer of the card, the line says how to leave (guest audit 2026-12-02).
   // Q-412: the time passed with the guest inside: say what to do, not only the red timer.
-  if (step.id === 'checkout' && b.terms?.actual_checkin && Number(b.end) <= now) return t('Время выезда {v} прошло. Уйдите и проведите «{what}» или продлите', {v: threadWhen(Number(b.end), now), what: w.swipeOut});
+  // Q-843: a hall or a bath has no «выезд»: its time of the end passed.
+  if (step.id === 'checkout' && b.terms?.actual_checkin && Number(b.end) <= now) return w.stay !== wordsOf({}).stay ? t('Время окончания {v} прошло. Проведите «{what}» или продлите', {v: threadWhen(Number(b.end), now), what: w.swipeOut}) : t('Время выезда {v} прошло. Уйдите и проведите «{what}» или продлите', {v: threadWhen(Number(b.end), now), what: w.swipeOut});
   if (step.id === 'checkout') return b.terms?.actual_checkin ? t('Когда уйдёте, проведите «{what}»', {what: w.swipeOut}) : w.youInside + ' · ' + w.leave + ' ' + threadWhen(b.end, now);
   return t('{done}. Оцените его, это помогает другим гостям.',{done:w.done});
 }

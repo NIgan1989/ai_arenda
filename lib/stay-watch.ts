@@ -2,6 +2,7 @@ import {wordsOf,venueOr,TYPE_SQL} from './stay-words';
 import {epoch,uuid,q,rows,one,type OperationConfig} from './operation-core';
 import {arrivalDue,lateUntil,NO_SHOW_MARK} from './late-arrival';
 import {assertCalendarAvailable} from './external-calendar';
+import {pilotPropertyVisibleSql} from './pilot-governance';
 import {ruleFor,minutesLabel,type RuleKey,type RuleValue} from './decision-rules';
 import {cancellationTerms} from './cancellation';
 type Row=Record<string,any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -221,11 +222,16 @@ export async function sweepStays(db:D1Database,config:OperationConfig&{PLATFORM_
 // A request the owner left without an answer: the guest gets up to three similar homes free on the same dates,
 // in the same city, at a price near the one asked for. Text only, so it fits the notice the guest already gets.
 export async function similarFree(db:D1Database,bookingId:string,limit=3){
- const b=await q(db,'SELECT b.property_id,b.start,b.end,b.guests,p.city,p.price FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=?',bookingId).first<Row>();
+ const b=await q(db,'SELECT b.property_id,b.guest_id,b.start,b.end,b.guests,p.city,p.price FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=?',bookingId).first<Row>();
  if(!b)return [];
- const list:Row[]=await rows(db,`SELECT p.id,p.title,p.price FROM properties p WHERE p.id<>?1 AND p.city=?2 AND p.published=1 AND p.archived_at IS NULL AND p.capacity>=?3
-  AND p.price BETWEEN ?4 AND ?5
-  AND NOT EXISTS(SELECT 1 FROM bookings o WHERE o.property_id=p.id AND (o.status='confirmed' OR (o.status='requested' AND o.expires_at>unixepoch())) AND o.start<?7 AND o.occupied_until>?6)
+ // Only what the guest's own search shows for these dates (lib/service.ts matching): the same world of participants,
+ // an owner not paused or blocked, not under repair, no cleaning in the window, and ready now for an arrival now.
+ const list:Row[]=await rows(db,`SELECT p.id,p.title,p.price FROM properties p WHERE p.id<>?1 AND p.city=?2 AND p.published=1 AND p.archived_at IS NULL AND p.demo_owner IS NULL AND p.capacity>=?3
+  AND p.price BETWEEN ?4 AND ?5 AND ${pilotPropertyVisibleSql('p',String(b.guest_id||''))}
+  AND NOT EXISTS(SELECT 1 FROM room_units u WHERE u.property_id=p.id)
+  AND NOT EXISTS(SELECT 1 FROM bookings o WHERE o.property_id=p.id AND (o.status='confirmed' OR (o.status='requested' AND o.expires_at>unixepoch())) AND o.start<?7+p.cleaning_minutes*60 AND o.occupied_until>?6)
+  AND NOT EXISTS(SELECT 1 FROM cleaning_jobs j WHERE j.property_id=p.id AND j.status IN ('open','assigned','in_progress','submitted') AND MIN(j.start,COALESCE((SELECT end FROM bookings WHERE id=j.booking_id),j.start))<?7+p.cleaning_minutes*60 AND j.end>?6)
+  AND NOT EXISTS(SELECT 1 FROM property_operations o WHERE o.property_id=p.id AND (o.readiness IN ('maintenance','blocked') OR (?6<=unixepoch()+60 AND o.readiness<>'ready')))
   ORDER BY ABS(p.price-?8),p.id LIMIT ?9`,b.property_id,b.city,Number(b.guests)||1,Math.floor(Number(b.price)*0.7),Math.ceil(Number(b.price)*1.3),Number(b.start),Number(b.end),Number(b.price),limit*4);
  // The same check a booking makes: a home busy in its external calendar, or whose calendar is not fresh, is not offered.
  const free:Row[]=[];
@@ -234,7 +240,7 @@ export async function similarFree(db:D1Database,bookingId:string,limit=3){
 }
 export function similarText(list:Row[]){
  if(!list.length)return '';
- return ' Похожие свободные варианты на эти даты: '+list.map(p=>'«'+p.title+'»').join(', ')+'. Найдите их на карте.';
+ return ' Похожие свободные варианты на эти даты: '+list.map(p=>'«'+p.title+'»').join(', ')+'. Они уже в поиске на эти даты.';
 }
 
 // «Не приехал» at a car place (lib/bays.ts), or the owner's «Гость не приехал» on a stay (lib/service.ts no_show): the

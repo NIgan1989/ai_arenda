@@ -146,7 +146,7 @@ const m = StyleSheet.create({
   lineValue: { flex: 1, minWidth: 0, textAlign: 'right', ...type.label, color: C.muted },
   lineStack: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 8 },
   lineUnder: { ...type.label, color: C.muted },
-  linePlate: { borderWidth: 1, borderColor: C.warningLine, borderRadius: T.radius.lg, paddingHorizontal: 12, marginVertical: 8, backgroundColor: C.goldSoft },
+  linePlate: { borderWidth: 1, borderColor: C.warningLine, borderRadius: T.radius.lg, paddingHorizontal: 12, marginVertical: 8, backgroundColor: C.surface },
   chev: { width: 16, height: 16, tintColor: C.lineStrong, marginLeft: 'auto' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   headTitle: { flex: 1, minWidth: 0, ...type.subtitle, color: C.ink, fontWeight: '600' },
