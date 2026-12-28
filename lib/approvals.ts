@@ -1,4 +1,5 @@
 import {unreadyNote} from './unready';
+import {isVenue} from './listings';
 import type {Role} from './domain';
 import {weekSummary,adviceSentence} from './forecast-text';
 import {tipText} from './listing-tip-text';
@@ -39,7 +40,7 @@ export function approvalCards(data:Row,role:Role,userId:string,t:number):Approva
   const owner=role==='owner',terms=b.terms||{};
   if(b.status==='requested'&&b.expires_at>t){
    const property=(data.ownProperties||[]).find((p:Row)=>p.id===b.property_id);
-   const unready=owner?unreadyNote(property?.operation?.readiness,b.start,t):'';
+   const unready=owner?unreadyNote(property?.operation?.readiness,b.start,t,isVenue(String(b.property_type||property?.details?.type||''))):'';
    cards.push({id:'booking:'+b.id,kind:'booking',entityId:b.id,revision:JSON.stringify([b.status,b.start,b.end,b.amount,b.guests,b.expires_at,terms.version]),title:'Запрос на бронирование',subject:b.title,from:owner?(b.guest_name||'Гость'):'Вы',to:owner?'Вам':'Владельцу',canDecide:owner,expiresAt:b.expires_at,facts:[['Заезд',date(b.start)],['Выезд',date(b.end)],['Гостей',String(b.guests)],['Проживание',money(b.amount)],['Депозит',money(terms.deposit||0)],...(unready?[['Готовность',unready] as [string,string]]:[])],detail:terms.house_rules,acceptLabel:'Подтвердить бронь',rejectLabel:'Отклонить',cleaningFee:property?.policy?.cleaning_fee||0,cleaningBudget:property?.policy?.cleaning_budget||0,
     ...(unready?{unready}:{}),
     ...(owner&&b.guest_reliability?{reliability:b.guest_reliability}:{}),...(owner&&b.risk?{risk:{...b.risk,label:riskLabel[b.risk.level as 'low'],advice:riskAdvice(b.risk,terms.deposit||0)},...(b.risk.deposit>0&&!terms.deposit?{depositLabel:'С депозитом '+money(b.risk.deposit)}:{})}:{})});

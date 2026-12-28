@@ -12,7 +12,7 @@ export type {BookingRisk,RiskLevel};
 // sms: a number can be confirmed at all. Until an SMS provider works nobody can confirm one, so «телефон не подтверждён»
 // was said of every guest and made a new guest at short notice «высокий»: the autopilot confirmed nobody (owner audit
 // 2026-12-04, 3). The first confirmed number in the service turns the signal on.
-export type RiskSignals={sms?:boolean;phone:boolean;completed:number;disputes:number;cancels:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number};
+export type RiskSignals={sms?:boolean;phone:boolean;completed:number;disputes:number;cancels:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number;venue?:boolean};
 const DAY=86400;
 const plural=(n:number,one:string,few:string,many:string)=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 const round1000=(n:number)=>Math.round(n/1000)*1000;
@@ -25,7 +25,7 @@ export function assessBookingRisk(s:RiskSignals):BookingRisk{
  else if(!s.disputes){const k=s.completed>=3?2:1;score-=k;reasons.push(s.completed+' '+plural(s.completed,'проживание','проживания','проживаний')+' без замечаний');}
  if(s.cancels>=2){score+=1;reasons.push(s.cancels+' '+plural(s.cancels,'отмена','отмены','отмен')+' после подтверждения');}
  if(s.accountAge<DAY){score+=1;reasons.push('аккаунт создан сегодня');}
- if(s.lead<3*3600){score+=1;reasons.push('заезд меньше чем через 3 часа');}
+ if(s.lead<3*3600){score+=1;reasons.push(s.venue?'приход меньше чем через 3 часа':'заезд меньше чем через 3 часа');}
  if(s.nightHourly){score+=1;reasons.push('почасовая бронь на ночь');}
  if(s.phone&&!reasons.includes('телефон не подтверждён'))reasons.push('телефон подтверждён');
  const level:RiskLevel=score>=5?'high':score>=2?'medium':'low';

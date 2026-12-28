@@ -82,7 +82,7 @@ function AdminCode({onVerified}:{onVerified:()=>void}){
 
 function Home({go}:{go:Go}){
  const o=useAdmin('overview'),r=useAdmin('reviews'),g=useAdmin('governance'),m=useAdmin('reports'),w=useAdmin('waiting'),idq=useAdmin('identity');
- const [all,setAll]=useState(false),[tests,setTests]=useState(false),[showTwins,setShowTwins]=useState(false);
+ const [all,setAll]=useState(false),[tests,setTests]=useState(false),[showTwins,setShowTwins]=useState(false),[pick,setPick]=useState<'all'|'checks'|'signals'>('all');
  if(!o.data)return <Loading error={o.error}/>;
  const c=o.data.counts||{},run=o.data.runtime||{},money_=o.data.money;
  const reviews:Row[]=r.data?waitingReviews(r.data):[],issues:Row[]=g.data?waitingIssues(g.data):[],reports:Row[]=m.data?.queue||[];
@@ -90,31 +90,34 @@ function Home({go}:{go:Go}){
  const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=(idq.data?.queue||[]).filter((x:Row)=>!x.synthetic);
  const twins=signals.filter(x=>x.kind==='photo-twins'),calm=signals.filter(x=>!x.urgent);
  const now=Date.now()/1000;
- const items:{key:string;at:number;line:React.ReactNode}[]=[
+ const items:{key:string;at:number;line:React.ReactNode;group?:'checks'|'signals'}[]=[
   // Q-825: the server sends the people waiting now first; the repeated photos are one folded line, not thirty.
-  ...signals.filter(x=>x.kind!=='photo-twins').map(x=>({key:'s'+x.id,at:0,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
-  ...(twins.length?[{key:'twins',at:0,line:<Line key="twins" icon="camera" title={t('Фото повторяют другие объекты')} note={twins.length>1?t('{n} объектов · проверьте при случае',{n:twins.length}):twins[0].body} value={showTwins?t('Свернуть'):t('Список')} count={twins.length} onPress={()=>setShowTwins(v=>!v)}/>},
-   ...(showTwins?twins.map(x=>({key:'t'+x.id,at:0,line:<Signal key={'tw'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})):[])]:[]),
-  ...(wc.charges?[{key:'charges',at:0,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
+  ...signals.filter(x=>x.kind!=='photo-twins').map(x=>({key:'s'+x.id,at:0,group:'signals' as const,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
+  // D-065: the repeated photos are one row «Фото повторяют другие · 30» with «Список» and, under it, «Понятно все».
+  ...(twins.length?[{key:'twins',at:0,group:'signals' as const,line:<View key="twins"><Line icon="camera" title={t('Фото повторяют другие · {n}',{n:twins.length})} note={twins.length>1?t('{n} объектов · проверьте при случае',{n:twins.length}):twins[0].body} cta={showTwins?t('Свернуть'):t('Список')} onPress={()=>setShowTwins(v=>!v)}/>{twins.length>1&&<Pressable accessibilityRole="button" accessibilityLabel={t('Понятно все повторы фото · {n}',{n:twins.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,kind:'photo-twins'})} hitSlop={8} style={({pressed})=>[h.allDone,pressed&&{opacity:.6}]}><Text style={h.allDoneText}>{t('Понятно все')}</Text></Pressable>}</View>},
+   ...(showTwins?twins.map(x=>({key:'t'+x.id,at:0,group:'signals' as const,line:<Signal key={'tw'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})):[])]:[]),
+  ...(wc.charges?[{key:'charges',at:0,group:'signals' as const,line:<Line key="charges" icon="alert" dot="red" title={t('Списание без ответа банка')} note={t('Проверьте в банке и отметьте, прошло ли')} value={String(wc.charges)} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>}]:[]),
   ...(money_?.overdue?[{key:'taxes',at:0,line:<Line key="taxes" icon="file" dot="red" title={t('Просрочен налог')} note={t('Бухгалтерия · {v}',{v:money(money_.overdue)})} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>}]:[]),
   // D-047: each waiting line is a cover or an icon, «что · ждёт 12 мин · …» and a dark «Открыть» on the right.
   ...issues.map(x=>({key:'i'+x.issue_id,at:0,line:<Line key={'i'+x.issue_id} icon="messages" dot={x.priority==='urgent'||x.deadline<=now?'red':undefined} title={x.description?issueTitle(String(x.description)).slice(0,60):x.property_title} note={[x.priority==='urgent'?t('срочно'):t('обращение'),waited(x.created_at,now),x.deadline<=now?t('срок прошёл'):t('ответить до {v}',{v:when(x.deadline)})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:g.data?.currentUserId}})}/>})),
   // An ID sent for a look (lib/identity-docs.ts): it opens on its own page with «Принять» and «Отклонить с замечанием».
-  ...ids.map(x=>({key:'d'+x.user_id,at:1,line:<Line key={'d'+x.user_id} icon="user" title={x.name||t('Участник')} note={[t('удостоверение'),waited(x.created_at||x.submitted_at,now),t('фото: {n}',{n:x.photos})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:x.user_id,name:x.name,roles:x.roles}})}/>})),
-  ...reviews.map(x=>({key:'r'+x.id,at:1,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} thumb={x.role==='owner'&&x.property_id?{propertyId:x.property_id,photoId:x.cover||undefined}:undefined} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={[x.role==='owner'?t('объект'):t('исполнитель'),waited(x.created_at,now),reviewSummary(x)].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
+  ...ids.map(x=>({key:'d'+x.user_id,at:1,group:'checks' as const,line:<Line key={'d'+x.user_id} icon="user" title={x.name||t('Участник')} note={[t('удостоверение'),waited(x.created_at||x.submitted_at,now),t('фото: {n}',{n:x.photos})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,user_id:x.user_id,name:x.name,roles:x.roles}})}/>})),
+  ...reviews.map(x=>({key:'r'+x.id,at:1,group:'checks' as const,line:<Line key={'r'+x.id} icon={x.role==='owner'?'building':'user'} thumb={x.role==='owner'&&x.property_id?{propertyId:x.property_id,photoId:x.cover||undefined}:undefined} title={x.role==='owner'?(x.title||t('Жильё')):x.name} note={[x.role==='owner'?t('объект'):t('исполнитель'),waited(x.created_at,now),reviewSummary(x)].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'review',title:'Проверка',param:x})}/>})),
   ...reports.map(x=>({key:'p'+x.id,at:2,line:<Line key={'p'+x.id} icon="flag" title={x.target_kind==='ai'?t('Ответ ИИ-администратора'):t('Сообщение в чате')} note={[t('жалоба'),waited(x.created_at,now),t('причина: {v}',{v:x.reason})].filter(Boolean).join(' · ')} cta={t('Открыть')} onPress={()=>go({id:'report',title:'Жалоба',param:x})}/>})),
  ];
- const shown=all?items:items.slice(0,5);
+ // D-065: chips «Ждут вас / Проверки / Сигналы» over the list; three rows at first, so the sections stay on the first screen.
+ const checks=items.filter(i=>i.group==='checks').length,signalCount=signals.length+(wc.charges?1:0);
+ const picked=pick==='all'?items:items.filter(i=>i.group===pick),shown=all?picked:picked.slice(0,3);
  return <View>
   {/* D-047: the day in one frame (real participants only), then the state as a line with its own «Проверить». */}
-  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня'),onPress:()=>go({id:'users',title:'Люди'})},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed}),onPress:()=>go({id:'today',title:'Заявки за сегодня',param:{kind:'requests'}})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true,onPress:()=>go({id:'today',title:'Уборки без исполнителя',param:{kind:'jobs'}})}]}/>}
+  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('сегодня'),onPress:()=>go({id:'users',title:'Люди'})},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтверждены',{n:o.data.today.confirmed}),onPress:()=>go({id:'today',title:'Заявки за сегодня',param:{kind:'requests'}})},{label:t('Без исполнителя'),value:o.data.today.unassigned,note:t('уборки'),warn:true,onPress:()=>go({id:'today',title:'Уборки без исполнителя',param:{kind:'jobs'}})}]}/>}
   <State ok={!!run.ok} title={run.ok?t('Сервис работает'):t('Нужна проверка')} note={t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Проверить'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
-  <Group title={items.length?t('Ждут вас · {n}',{n:items.length}):t('Ждут вас')}>
-   {items.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.')}/>}
+  {items.length>0&&<Tabs items={[['all',t('Ждут вас'),items.length],['checks',t('Проверки'),checks],['signals',t('Сигналы'),signalCount]]} value={pick} onChange={v=>{setPick(v);setAll(false);}}/>}
+  <Group>
+   {picked.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={pick==='all'?t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.'):t('Здесь пусто.')}/>}
   </Group>
-  {items.length>5&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:items.length})} onPress={()=>setAll(v=>!v)}/>}
+  {picked.length>3&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:picked.length})} onPress={()=>setAll(v=>!v)}/>}
   {/* Q-825: «Убрать все» never takes a person waiting right now: those close by their own «Понятно» or by the step done. */}
-  {showTwins&&twins.length>1&&<Link title={t('Понятно все повторы фото · {n}',{n:twins.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,kind:'photo-twins'})}/>}
   {calm.length>1&&<Link title={calm.length<signals.length?t('Убрать несрочные сигналы · {n}',{n:calm.length}):t('Убрать все сигналы · {n}',{n:calm.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true})}/>}
   {/* Signals about the test world (0123_admin_test_signals.sql): folded, no push, not counted in «Ждут вас». */}
   {testSignals.length>0&&<Group space><Line icon="alert" title={t('Сигналы по тестовым · {n}',{n:testSignals.length})} note={t('Без пуша, в «Ждут вас» не входят')} value={tests?t('Свернуть'):t('Показать')} onPress={()=>setTests(v=>!v)}/>
@@ -138,7 +141,7 @@ function Signal({signal,busy,onDone,onOpen}:{signal:Row;busy:boolean;onDone:()=>
  const title=t(signalTitle(signal.kind)),open=!!onOpen&&!!signal.entity;
  return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}>
   <Pressable accessibilityRole={open?'button':undefined} accessibilityLabel={title+'. '+signal.body} disabled={!open} onPress={onOpen} style={({pressed})=>[{flex:1,minWidth:0,flexDirection:'row',gap:12},pressed&&{opacity:.6}]}>
-   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text style={a.title}>{title}</Text><Text style={a.note}>{signal.body}</Text><Text style={a.note}>{[when(signal.created_at),open?t('Открыть ›'):''].filter(Boolean).join(' · ')}</Text></View>
+   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={a.title}>{title}</Text>{/* D-065: two lines a row, the rest when it is opened. */}<Text numberOfLines={open?1:undefined} style={a.note}>{/* Codex: a signal without its own page keeps its whole text. */}{[when(signal.created_at).split(', ').pop(),signal.body].filter(Boolean).join(' · ')}</Text></View>
   </Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.title,{fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
 }
@@ -425,6 +428,7 @@ function Promos({go}:{go:Go}){
 }
 
 const h=StyleSheet.create({
+ allDone:{alignSelf:'flex-end',paddingVertical:4,paddingHorizontal:16,marginTop:-8},allDoneText:{...type.caption,color:C.inkSoft,textDecorationLine:'underline'},
  // Q-824: «Позвонить» and «Написать» under a person of a signal.
  callRow:{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40},callBtn:{flex:1,minHeight:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},callSoft:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},callText:{...type.label,color:C.surface,fontWeight:'600'},
  // D-054: «Работа».
