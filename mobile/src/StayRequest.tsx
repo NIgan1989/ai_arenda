@@ -139,7 +139,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
  const [taken,setTaken]=useState<number[]>([]);
  useEffect(()=>{
   if(done||!hall||!sessions.length)return;let live=true;setTaken([]);
-  Promise.all(sessions.map((x,i)=>when.day+x.from*60<=now?Promise.resolve(-1):onQuote({propertyId:property.id,start:stayStamp(when.day+x.from*60),end:stayStamp(when.day+x.to*60),guests,billingMode:'daily',occasion:occasion||'other'}).then(()=>-1).catch(e=>/занят/i.test(String(e?.message||''))?i:-1)))
+  Promise.all(sessions.map((x,i)=>when.day+x.from*60<=now?Promise.resolve(-1):onQuote({propertyId:property.id,start:stayStamp(when.day+x.from*60),end:stayStamp(when.day+x.to*60),guests,billingMode:'daily',occasion:occasion||'other'}).then(()=>-1).catch(e=>/занят/i.test(String(e?.ru||e?.message||''))?i:-1)))
    .then(list=>{if(live)setTaken(list.filter(i=>i>=0));});
   return()=>{live=false;};
  },[hall,when.day,sessions,done]); // eslint-disable-line react-hooks/exhaustive-deps

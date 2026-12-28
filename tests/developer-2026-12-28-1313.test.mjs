@@ -13,6 +13,8 @@ test('Q-837/Q-839: a new hall starts with fifty guests, twenty at least and a ha
  assert.equal(HALL_BREAK,30);
  assert.equal(draftListingBody(hall,[],false).cleaningMinutes,30);
  assert.equal(draftListingBody({...hall,cleaningMinutes:60,known:['cleaningMinutes']},[],false).cleaningMinutes,60);
+ // Codex: a flat keeps its 90 minutes.
+ assert.equal(draftListingBody({...emptyDraft('Павлодар'),price:12000},[],false).cleaningMinutes,90);
  const quick=src('mobile/src/PropertyQuick.tsx');
  assert.match(quick,/leastGuests:Math\.min\(20,gap\.capacity\)/);
  assert.match(src('mobile/src/TypeForm.tsx'),/money\(t\('Вмещает гостей'\),h\.capacity/);
@@ -25,6 +27,8 @@ test('Q-837/Q-839: a new hall starts with fifty guests, twenty at least and a ha
 test('Q-838: the guest sees which times of the hall are taken before the swipe',()=>{
  const stay=src('mobile/src/StayRequest.tsx');
  assert.match(stay,/taken=\{taken\}/);
+ // Codex: the server's Russian words, not the translated message, say «занят».
+ assert.match(stay,/e\?\.ru\|\|e\?\.message/);
  assert.match(stay,/taken\.includes\(i\)\?tr\('занято'\)/);
 });
 
