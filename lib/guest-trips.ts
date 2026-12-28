@@ -36,9 +36,10 @@ export function missedStay(b: Row | null | undefined, now: number): boolean {
 export function guestMoneyWaits(b: Row | null | undefined): number {
   if (!b || !['cancelled', 'expired'].includes(String(b.status))) return 0;
   const t = b.terms || {}, refund = (Number(t.refunded_amount) || 0) + (Number(t.deposit_returned_amount) || 0);
-  if (refund > 0 && !t.refund_confirmed_at) return refund;
-  // Q-845: the owner cancelled a stay the guest had paid and has not marked the refund yet: the guest waits for that money.
+  // Q-845: the owner cancelled a stay the guest had paid and has not marked the refund of the rent yet: the guest waits
+  // for that money, whatever happened to the deposit (it is returned apart, lib/finance.ts).
   const owed = guestRefundAwaited(b) ? Number(t.paid_amount) || 0 : 0;
+  if (refund > 0 && !t.refund_confirmed_at) return refund + owed;
   // What is still with the owner: the server's balance (partial returns counted), else the old way for an older server.
   if (t.deposit_balance !== undefined && t.deposit_balance !== null) return owed + (t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, Number(t.deposit_balance) || 0) : 0);
   const deposit = t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, (Number(t.deposit) || 0) - (Number(t.deposit_kept) || 0)) : 0;
@@ -47,7 +48,7 @@ export function guestMoneyWaits(b: Row | null | undefined): number {
 // Q-845: cancelled by the owner after the payment, no refund marked yet: «Ждём возврат», not «Проверьте возврат».
 export function guestRefundAwaited(b: Row | null | undefined): boolean {
   const t = b?.terms || {};
-  return !!b && b.status === 'cancelled' && !!Number(b.owner_cancelled) && Number(t.paid_amount) > 0 && !t.refund_confirmed_at && !t.refund_recorded_at && !(Number(t.refunded_amount) > 0) && !(Number(t.deposit_returned_amount) > 0);
+  return !!b && b.status === 'cancelled' && !!Number(b.owner_cancelled) && Number(t.paid_amount) > 0 && !t.refund_recorded_at && !(Number(t.refunded_amount) > 0);
 }
 
 // What the booking waits for, in the guest's own words: the next thing the guest (or the owner) has to do.

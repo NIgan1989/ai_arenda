@@ -15,6 +15,9 @@ test('Q-845: a stay the owner cancelled after the payment waits for the refund o
  // Once the owner marks it, the guest checks it, as before (Q-775).
  const marked={...b,terms:{...b.terms,refunded_amount:12500,deposit_returned_amount:5000}};
  assert.equal(guestRefundAwaited(marked),false);assert.equal(guestMoneyWaits(marked),17500);
+ // Codex (PR #426): the deposit returned and confirmed first, the rent still owed keeps the booking on top.
+ const depositBack={...b,terms:{...b.terms,deposit_returned_amount:5000,deposit_returned_at:at,refund_confirmed_at:at}};
+ assert.equal(guestRefundAwaited(depositBack),true);assert.equal(guestMoneyWaits(depositBack),12500);
  // The guest's own cancellation or an unpaid one waits for nothing new.
  assert.equal(guestMoneyWaits({...b,owner_cancelled:0,terms:{paid_amount:12500}}),0);
  assert.equal(guestMoneyWaits({...b,terms:{}}),0);
@@ -43,7 +46,7 @@ test('Q-830/Q-859/Q-807/Q-866/Q-853/Q-846: profile steps, owner feed titles, edg
  assert.doesNotMatch(src('mobile/src/AccountControl.tsx'),/step\.key==='city'&&step\.done/);
  assert.doesNotMatch(src('mobile/src/MainParts.tsx'),/linePlate:[^\n]*goldSoft/);
  const map=src('mobile/src/MapHome.tsx');
- assert.match(map,/Ждём оплату · \{sum\}/);assert.match(map,/const waitRow=/);assert.match(map,/На приёмке: \{n\}/);
+ assert.match(map,/Ждём оплату · \{sum\}/);assert.match(map,/payDue\(b,base\)\.sum/);assert.match(map,/const waitRow=/);assert.match(map,/На приёмке: \{n\}/);
  assert.match(src('mobile/src/PropertyListing.tsx'),/photosPage:\{marginHorizontal:-16,borderRadius:0\}/);
  assert.match(src('mobile/src/SheetParts.tsx'),/capWords:\{minHeight:48,minWidth:0/);
  assert.match(src('mobile/src/BookingChanges.tsx'),/extend&&inside/);

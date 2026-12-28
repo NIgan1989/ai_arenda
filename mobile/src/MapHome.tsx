@@ -879,7 +879,8 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const pickRow:FeedItem|null=pickGroup?{key:'pick:today',badge:String(picking.length),tone:'calm',title:tr('Ищем исполнителей · {n}',{n:picking.length}),line:picking.slice(0,5).map(t=>timeLabel(whenOf(t),base)+' · '+(String(t.title).match(/№\s*\d+/)?.[0]||t.title)).join('\n'),lines:5,onPress:()=>onOpenPage('cleaning')}:null;
  // D-076 (Q-859): a booking's row says what is awaited and the sum, not the bare step («Ждём оплату · 8 500 ₸», «Гость до 12:00»).
  const waitTitle=(t:Row,key?:string)=>{const b=t.kind==='booking'?(data.bookings||[]).find((x:Row)=>x.id===t.id):null;if(!b)return '';
-  if(key==='pay'){const left=Math.max(0,Number(b.amount)-(Number(b.terms?.paid_amount)||0));return left>0?tr('Ждём оплату · {sum}',{sum:money(left)}):'';}
+  // Codex (PR #426): only what is due now (prepayment before the arrival), as the step's own note says.
+  if(key==='pay'){const due=b.status==='confirmed'?payDue(b,base).sum:0;return due>0?tr('Ждём оплату · {sum}',{sum:money(due)}):'';}
   return key==='stay'?tr('Гость до {when}',{when:timeLabel(Number(b.end),base)}):'';};
  const todayRows:(FeedItem&{at?:number})[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today&&!(pickGroup&&picking.includes(t))).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
   // A closed booking is not «✓ Готово» (Q-393): the home still waits for its cleaning.
