@@ -35,7 +35,8 @@ test('Q-828/835 (D-072): background tasks grouped by kind with names, a problem 
 test('Q-809 (D-063): the offer swipe is pinned to the sheet; Q-810 (D-064): the place grid takes the width and names the next place',()=>{
  const offer=src('mobile/src/CleanerOffer.tsx');
  assert.match(offer,/if\(pinned\)onFoot!\(swipe\)/);
- assert.match(src('mobile/src/MapHome.tsx'),/offer=\{proposal\} onFoot=\{snap>0\?setFoot:undefined\}/);
+ // Q-809 (вернуть 28.12): pinned in the folded sheet too, where the swipe was below the screen.
+ assert.match(src('mobile/src/MapHome.tsx'),/offer=\{proposal\} onFoot=\{setFoot\}/);
  const photos=src('mobile/src/JobPhotos.tsx');
  assert.match(photos,/whole:\{flex:1,minWidth:0,gap:8\}/);
  assert.match(photos,/t\('Снять: \{v\}',\{v:nextPlace\}\)/);

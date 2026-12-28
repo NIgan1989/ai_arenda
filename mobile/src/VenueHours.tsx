@@ -24,6 +24,15 @@ const tidy=(x:string)=>{const d=x.replace(/[^\d:]/g,'').slice(0,5);return /^\d{3
 function Clock({label,value,onChange,disabled}:{label:string;value:string;onChange:(v:string)=>void;disabled:boolean}){
  return <TextInput accessibilityLabel={label} editable={!disabled} style={c.clock} keyboardType="numbers-and-punctuation" value={value} placeholder="00:00" placeholderTextColor={C.muted} maxLength={5} onChangeText={x=>onChange(tidy(x))}/>;
 }
+// Two times that follow each other closer than the break never go one after the other (Q-837): «Днём» till 17:00 and
+// «Вечер» from 18:00 with a 90-minute break leave one event a day. The owner sees which pair and shortens the break.
+const mins=(v:string)=>{const m=/^(\d{1,2}):(\d{2})$/.exec(v.trim());return m?Number(m[1])*60+Number(m[2]):NaN;};
+export function tight(sessions:VenueForm['sessions'],gap:number):string[]{
+ const list=sessions.map(s=>({label:s.label.trim(),from:mins(s.from),to:mins(s.to)})).filter(s=>s.label&&s.from<s.to);
+ const out:string[]=[];
+ for(const a of list)for(const b of list){const pause=b.from-a.to;if(pause>=0&&pause<gap)out.push(tr('«{a}» и «{b}» не встанут в один день: между ними {m} мин, а перерыв {n} мин. Сократите «Перерыв между бронями» или сдвиньте время.',{a:a.label,b:b.label,m:pause,n:gap}));}
+ return out.slice(0,3);
+}
 export function VenueHoursRows({kind,value,busy,cleaningMinutes,onChange}:{kind:string;value:VenueForm;busy:boolean;cleaningMinutes:number;onChange:(v:VenueForm)=>void}){
  const hall=isBanquet(kind),round=allDay(value);
  const session=(i:number,x:Partial<VenueForm['sessions'][number]>)=>onChange({...value,sessions:value.sessions.map((s,k)=>k===i?{...s,...x}:s)});
@@ -36,6 +45,7 @@ export function VenueHoursRows({kind,value,busy,cleaningMinutes,onChange}:{kind:
   {hall&&<>
    <EditHeading title={tr('Время мероприятий')}/>
    <EditNote text={tr('Гость выбирает одно из этих времён. Между мероприятиями зал готовят {n} мин.',{n:cleaningMinutes})}/>
+   {tight(value.sessions,cleaningMinutes).map(w=><EditNote key={w} text={w}/>)}
    <View style={c.list}>{value.sessions.map((s,i)=><View key={i} style={c.session}>
     <TextInput accessibilityLabel={tr('Название времени')} editable={!busy} style={c.name} value={s.label} maxLength={40} placeholder={tr('Той, поминки…')} placeholderTextColor={C.muted} onChangeText={label=>session(i,{label})}/>
     <View style={c.pair}><Clock label={tr('Начало')} value={s.from} disabled={busy} onChange={from=>session(i,{from})}/><Text style={c.dash}>–</Text><Clock label={tr('Конец')} value={s.to} disabled={busy} onChange={to=>session(i,{to})}/>

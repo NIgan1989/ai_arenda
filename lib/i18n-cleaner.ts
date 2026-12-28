@@ -85,7 +85,7 @@ export const CLEANER:Words={
  'Можно начинать в назначенное время':['Белгіленген уақытта бастауға болады','You can start at the set time'],
  'Фото уборки':['Тазалау фотосы','Cleaning photo'],
  'Добавлено {length} из {limit}.':['{limit}-ден {length} қосылды.','{length} of {limit} added.'],
- 'Как убрал исполнитель?':['Орындаушы қалай тазалады?','How did the cleaner do?'],
+ 'Как прошла уборка?':['Тазалау қалай өтті?','How did the cleaning go?'],
  'Оценка исполнителя':['Орындаушыны бағалау','Rating of the cleaner'],
  '{word}. Оценку увидят другие владельцы.':['{word}. Бағаны келесі тапсырыс берушілер көреді.','{word}. The next customers will see the rating.'],
  'Отзыв для исполнителя':['Орындаушыға пікір','Review for the cleaner'],

@@ -70,7 +70,8 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
    {sec('halls',t('Залы'),<>
     {x.halls.map((h,i)=><View key={i} style={f.item}>
      <View style={f.itemHead}><View style={f.grow}>{text(t('Название зала'),h.name,v=>put(i,{name:v}),60,t('Большой зал'))}</View>{x.halls.length>1&&remove(t('Убрать зал «{v}»',{v:h.name}),()=>onExtras({halls:x.halls.filter((_,j)=>j!==i)}))}</View>
-     <Stepper label={t('Вмещает гостей')} value={h.capacity} text={String(h.capacity)} min={1} max={1000} step={10} onChange={v=>{put(i,{capacity:v});if(i===0)patch({capacity:v,beds:Math.max(d.beds,v)});}}/>
+     {/* Typed, not stepped by ten from 2 (Q-839): 100, 120 or 150 guests in one go. */}
+     <View style={f.grid}>{money(t('Вмещает гостей'),h.capacity,v=>{put(i,{capacity:v});if(i===0&&v>0)patch({capacity:v,beds:Math.max(d.beds,v)});},1000)}</View>
     </View>)}
     {x.halls.length<MAX_HALLS&&link(t('+ Добавить зал'),()=>onExtras({halls:[...x.halls,{name:'',capacity:50}]}))}
    </>,any('capacity'))}

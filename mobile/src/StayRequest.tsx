@@ -91,8 +91,9 @@ function settleSession(day:number,idx:number,now:number,sessions:Session[]):{day
  return {day:Math.max(day+86400,stayDay(now)+86400),idx:0};
 }
 // A list of the hall's times, one per row: there can be more of them than fit a segmented row.
-export function HallTimes({label,value,sessions,day,now,disabled,onChange}:{label:string;value:number;sessions:Session[];day:number;now:number;disabled:boolean;onChange:(i:number)=>void}){
- return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={p.hallTimes}>{sessions.map((s,i)=>{const on=i===value,gone=day+s.from*60<=now;return <Pressable key={i} accessibilityRole="radio" accessibilityLabel={sessionLine(s)} accessibilityState={{selected:on,disabled:disabled||gone}} disabled={disabled||gone} onPress={()=>onChange(i)} style={[p.hallTime,on&&p.hallTimeOn,gone&&p.hallTimeGone]}><Text style={[p.hallTimeTitle,on&&p.hallTimeTitleOn]}>{tr(s.label)}</Text><Text style={[p.hallTimeNote,on&&p.hallTimeTitleOn]}>{hhmm(s.from)+'–'+hhmm(s.to)}</Text></Pressable>;})}</View>;
+// Q-838: `taken` marks the times of the day already booked (with the break after them), grey with «занято».
+export function HallTimes({label,value,sessions,day,now,disabled,onChange,taken=[]}:{label:string;value:number;sessions:Session[];day:number;now:number;disabled:boolean;onChange:(i:number)=>void;taken?:number[]}){
+ return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={p.hallTimes}>{sessions.map((s,i)=>{const on=i===value,gone=day+s.from*60<=now||taken.includes(i);return <Pressable key={i} accessibilityRole="radio" accessibilityLabel={sessionLine(s)} accessibilityState={{selected:on,disabled:disabled||gone}} disabled={disabled||gone} onPress={()=>onChange(i)} style={[p.hallTime,on&&p.hallTimeOn,gone&&p.hallTimeGone]}><Text style={[p.hallTimeTitle,on&&p.hallTimeTitleOn]}>{tr(s.label)}</Text><Text style={[p.hallTimeNote,on&&p.hallTimeTitleOn]}>{taken.includes(i)?tr('занято'):hhmm(s.from)+'–'+hhmm(s.to)}</Text></Pressable>;})}</View>;
 }
 // A request without the chat (2026-11-27): a home by the tariff, days, times and guests; a bath by the hour; a hall or
 // a cafe by one of its own times of events, with what it is taken for and how many come (server lib/service.ts kindMode).
@@ -133,6 +134,15 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   const timer=setTimeout(()=>{onQuote(body()).then(value=>{if(id===round.current){setQuote(value);setError('');}}).catch(e=>{if(id===round.current){setQuote(null);setError(e?.message||tr('Не удалось проверить это время.'));}}).finally(()=>{if(id===round.current)setChecking(false);});},350);
   return()=>clearTimeout(timer);
  },[choice.mode,choice.day,choice.time,choice.count,when.day,when.idx,occasion,guests,done,kept,serviceIdx,carClass]);
+ // Q-838: which of the hall's times of the chosen day are already taken, asked once per day (a quote for each time):
+ // the guest sees «занято» before the swipe, not «Этот интервал уже занят» after it.
+ const [taken,setTaken]=useState<number[]>([]);
+ useEffect(()=>{
+  if(done||!hall||!sessions.length)return;let live=true;setTaken([]);
+  Promise.all(sessions.map((x,i)=>when.day+x.from*60<=now?Promise.resolve(-1):onQuote({propertyId:property.id,start:stayStamp(when.day+x.from*60),end:stayStamp(when.day+x.to*60),guests,billingMode:'daily',occasion:occasion||'other'}).then(()=>-1).catch(e=>/занят/i.test(String(e?.ru||e?.message||''))?i:-1)))
+   .then(list=>{if(live)setTaken(list.filter(i=>i>=0));});
+  return()=>{live=false;};
+ },[hall,when.day,sessions,done]); // eslint-disable-line react-hooks/exhaustive-deps
  // The free starts of the chosen day for the chosen service; a start that is taken moves to the first free one.
  const day=slotDay||stayDay(span.start);
  useEffect(()=>{
@@ -189,7 +199,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   <PopSheet visible={sheet==='rules'&&!!quote?.policy?.house_rules} title={tr('Правила дома')} onClose={()=>setSheet('')}><Text style={p.fact}>{String(quote?.policy?.house_rules||'')}</Text></PopSheet>
   <PopSheet visible={sheet==='when'} title={tr('Когда')} onClose={()=>setSheet('')} footer={<Send title={tr('Готово')} disabled={false} busy={false} onPress={()=>setSheet('')}/>}>
    <Days label={tr('Дата')} value={when.day} now={now} disabled={busy} onChange={day=>setWhen(settleSession(day,when.idx,now,sessions))}/>
-   <HallTimes label={tr("Время")} value={when.idx} sessions={sessions} day={when.day} now={now} disabled={busy} onChange={idx=>setWhen(settleSession(when.day,idx,now,sessions))}/>
+   <HallTimes label={tr("Время")} value={when.idx} sessions={sessions} day={when.day} now={now} disabled={busy} taken={taken} onChange={idx=>setWhen(settleSession(when.day,idx,now,sessions))}/>
    <Text style={p.note}>{tr('Время Казахстана.')}</Text>
   </PopSheet>
   <PopSheet visible={sheet==='service'} title={tr('Услуга')} onClose={()=>setSheet('')}>
