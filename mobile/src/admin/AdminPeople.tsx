@@ -48,7 +48,9 @@ const personSide=(u:Row)=>{
  return seen>0?{text:seenWords(seen),tone:'grey' as const}:undefined;
 };
 function Person({u,held,go}:{u:Row;held:boolean;go:Go}){
- return <Line badge={initials(u).toLocaleUpperCase('ru')} dot={held?'red':undefined} title={plainName(u)+(u.identity_checked?' ✓':'')} label={[plainName(u),u.identity_checked&&t('Личность подтверждена')].filter(Boolean).join(', ')} note={[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),String(u.city||'').trim(),shortCount(u)].filter(Boolean).join(' · ')} side={personSide(u)} onPress={()=>go({id:'user',title:'Участник',param:u})}/>;
+ // The spoken label keeps every part of the row (Codex PR #425): the name, the ID, the roles and the work, what waits.
+ const note=[!!Number(u.synthetic)&&t('Тестовый'),roles(u.roles),String(u.city||'').trim(),shortCount(u)].filter(Boolean).join(' · '),side=personSide(u);
+ return <Line badge={initials(u).toLocaleUpperCase('ru')} dot={held?'red':undefined} title={plainName(u)+(u.identity_checked?' ✓':'')} label={[plainName(u),u.identity_checked&&t('Личность подтверждена'),note,side?.text,side?.sub].filter(Boolean).join('. ')} note={note} side={side} onPress={()=>go({id:'user',title:'Участник',param:u})}/>;
 }
 const roles=(r:unknown)=>(Array.isArray(r)?r:[]).map(x=>t(roleName[x]||x)).join(', ');
 
