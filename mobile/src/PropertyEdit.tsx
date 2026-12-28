@@ -21,7 +21,7 @@ import {amenities,categoryAmenities,checkinMethods,isAuto,isBath,isBanquet,isHou
 import {KindPicker} from './KindPicker';
 import {StayClassPicker} from './StayClassPicker';
 import {classOfRow,hasClass} from '../../lib/stay-class';
-import {RightsRow,RightsSheet} from './RightDocs';
+import {RightsSheet} from './RightDocs';
 import {PREPAY_CHOICES,prepayNote,prepayState} from '../../lib/prepay';
 import {REPEAT_CHOICES} from '../../lib/rental-policy';
 import {AddressPin,type PinChoice} from './AddressPin';
@@ -274,10 +274,9 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   // «Посты» of a car place (lib/bays.ts): the boxes marked by the person on shift, here for the owner too.
   ...(p.id&&isAuto(base.details.type)?[{key:'posts' as Sub,icon:'calendar' as MenuIcon,title:t('Посты'),line:t('Боксы и очередь сейчас')}]:[]),
   ...(p.id?[{key:'staff' as Sub,icon:'user' as MenuIcon,title:t('Сотрудники'),line:p.staff_name||t('Не назначены')}]:[]),
-  ...(p.id&&!base.ownStaff?[{key:'cleaner' as Sub,icon:'users' as MenuIcon,title:t('Постоянный исполнитель'),line:p.regular_cleaner_name||t('Не закреплён')}]:[]),
+  // D-068: «Постоянный исполнитель» and the document are rows of the object's «Настройки»; here only what is not there.
   ...(p.id&&!isVenue(base.details.type)?[{key:'calendars' as Sub,icon:'calendar' as MenuIcon,title:t('Календари площадок'),line:t('Airbnb, Booking, Суточно')}]:[]),
  ];
- const rights=!!p.id&&!p.demo_owner;
  // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
  const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
  const aheadText=ahead?t('Есть бронь {when}. Сначала отмените её: «Открыть бронь» → «Ещё» → «Отменить бронь», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
@@ -303,7 +302,15 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <Text style={x.photoTileText}>{label}</Text>
    </Pressable>)}
   </View>
-  <Text style={[x.photoHint,base.photos.length<5&&{color:C.warning}]}>{base.photos.length<5?t('{n} фото из 8 · с 5 и больше фото гости выбирают чаще',{n:base.photos.length}):t('{n} фото из 8',{n:base.photos.length})}</Text>
+  {/* D-068: under the photos how ready the listing is and what to add, not only the count of photos. */}
+  {(()=>{const miss=EDIT_STEPS.filter(s=>stepNeeds(base,s.key)||(s.key==='place'&&unmapped)),few=base.photos.length<5?5-base.photos.length:0,
+    ok=EDIT_STEPS.length-miss.length-(few&&!miss.some(s=>s.key==='photos')?1:0),pct=Math.round(ok/EDIT_STEPS.length*100);
+   const lack=[...(few?[t('{n} фото',{n:few})]:[]),...miss.filter(s=>s.key!=='photos').map(s=>stepTitle(base.details.type,s.key).toLowerCase())];
+   return <View style={x.readyMain} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(lack.length?'. '+t('Добавьте {list} — гости выбирают чаще',{list:lack.join(' и ')}):'')}>
+    <Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text>
+    <View style={x.bar}><View style={[x.barFill,{width:`${pct}%`}]}/></View>
+    <Text style={x.readyLine}>{lack.length?t('Добавьте {list} — гости выбирают чаще',{list:lack.join(' и ')}):t('{n} фото из 8',{n:base.photos.length})}</Text>
+   </View>;})()}
   <View>
    {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}
    <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(waiting&&!base.published)} onChange={v=>{if(waiting&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
@@ -312,17 +319,19 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}
   <Text style={x.groupTitle}>{t('Для гостей')}</Text>
   <View>{EDIT_STEPS.filter(s=>s.key!=='photos').map((s,i,list)=>{const needs=stepNeeds(base,s.key)||(s.key==='place'&&unmapped)||fix===s.key,soon=next===s.key;
-   return <EditRow key={s.key} icon={ICONS[s.key]} title={stepTitle(base.details.type,s.key)} line={s.key==='place'&&unmapped?t('Нет метки на карте'):stepLine(base,s.key)} dot={needs?editDot.missing:soon?editDot.wait:false} label={[stepTitle(base.details.type,s.key)+': '+stepLine(base,s.key),s.key==='place'&&unmapped?t('нет метки на карте'):needs?t('нужно заполнить'):''].filter(Boolean).join(', ')} onPress={()=>go(s.key)} last={i===list.length-1} inline/>;})}</View>
-  {(extra.length>0||rights)&&<Text style={x.groupTitle}>{t('Работа')}</Text>}
-  {(extra.length>0||rights)&&<View style={x.group}>
-   {extra.map((row,i)=><EditRow key={row.key} icon={row.icon} title={row.title} line={row.line} onPress={()=>{setDone('');setSub(row.key);}} last={i===extra.length-1&&!rights} inline/>)}
-   {rights&&<RightsRow propertyId={p.id} approved={!!p.verified} onPress={()=>{setDone('');setSub('rights');}} last/>}
+   // D-068: the value whole under the name; the description is its own text, not «Есть».
+   const value=s.key==='place'&&unmapped?t('Нет метки на карте'):s.key==='text'&&base.description.trim().length>=80?base.description.trim():stepLine(base,s.key);
+   return <EditRow key={s.key} icon={ICONS[s.key]} title={stepTitle(base.details.type,s.key)} line={value} dot={needs?editDot.missing:soon?editDot.wait:false} label={[stepTitle(base.details.type,s.key)+': '+stepLine(base,s.key),s.key==='place'&&unmapped?t('нет метки на карте'):needs?t('нужно заполнить'):''].filter(Boolean).join(', ')} onPress={()=>go(s.key)} last={i===list.length-1} stacked/>;})}</View>
+  {extra.length>0&&<Text style={x.groupTitle}>{t('Работа')}</Text>}
+  {extra.length>0&&<View style={x.group}>
+   {extra.map((row,i)=><EditRow key={row.key} icon={row.icon} title={row.title} line={row.line} onPress={()=>{setDone('');setSub(row.key);}} last={i===extra.length-1} stacked/>)}
   </View>}
  </EditSheet>;
 }
 const x=StyleSheet.create({
  block:{gap:8,paddingVertical:8},
  ready:{borderWidth:1,borderColor:C.line,borderRadius:16,padding:12,gap:8,marginTop:12},
+ readyMain:{gap:8,paddingVertical:12},
  readyHead:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:8},
  readyTitle:{...type.body,color:C.ink,fontWeight:'700',flex:1},readyCount:{...type.label,color:C.muted},
  bar:{height:4,borderRadius:2,backgroundColor:C.line,overflow:'hidden'},barFill:{height:4,borderRadius:2,backgroundColor:C.ink},

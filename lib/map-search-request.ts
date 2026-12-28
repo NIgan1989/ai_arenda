@@ -300,6 +300,10 @@ const WISHES: [RegExp, string][] = [
   [/(?:постельн[а-я]*\s+)?бель[ея]|простын/, 'linen'],
   [/полотенц/, 'towels'],
   [/джакузи|гидромассаж/, 'jacuzzi'],
+  // «Дом с баней», «с мангалом», «свой двор» (Q-331): a home that has one, marked by its owner.
+  [/(?:^|[^а-я])бан(?:я|ей|ю|и|ька|ькой)(?=$|[^а-я])|саун/, 'sauna'],
+  [/мангал|барбекю|шашлы/, 'grill'],
+  [/(?:сво[йёи][а-я]*|отдельн[а-я]*|огорожен[а-я]*|частн[а-я]*)\s+двор|(?:^|[^а-я])двор(?:ом|ик[а-я]*)(?=$|[^а-я])/, 'yard'],
   [/собак|собач|(?:^|[^а-я])пс(?:ом|а)(?=$|[^а-я])|кошк|(?:^|[^а-я])кот(?:ом|а|иком)(?=$|[^а-я])|питом|животн/, 'pets'],
 ];
 // What a company asks of a bath (lib/listings.ts categoryAmenities.bath): read only in a bath request.
@@ -315,7 +319,7 @@ const BATH_WISHES: [RegExp, string][] = [
   [/джакузи|гидромассаж/, 'jacuzzi'],
 ];
 // A wish that was read is not named back as not searched.
-const READ_WORDS: Record<string, string[]> = { smoking: ['курение'], parties: ['праздник'], nodeposit: ['депозит'], jacuzzi: ['джакузи'], steam: ['баня'] };
+const READ_WORDS: Record<string, string[]> = { smoking: ['курение'], parties: ['праздник'], nodeposit: ['депозит'], jacuzzi: ['джакузи'], steam: ['баня'], sauna: ['баня'], grill: ['мангал'] };
 // The owner's rules and ways of check-in a guest of a home asks for (lib/smart-matching.ts ruleFits).
 // «Без депозита» is read apart from the other «без …»: it asks for something, it does not take a wish off.
 const RULES: [RegExp, string][] = [

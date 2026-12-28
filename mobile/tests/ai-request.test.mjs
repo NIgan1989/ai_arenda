@@ -381,7 +381,9 @@ test('pets and every amenity of a home are searched; what is not is named', () =
   const bath = parse('дом с баней на выходные');
   assert.equal(bath.understood, true);
   assert.deepEqual(bath.draft.kinds, ['house']);
-  assert.match(bath.note, /Пока не умею искать: баня\./);
+  // Q-331: a home's own bath is an amenity its owner marks, so it is searched, not named back.
+  assert.deepEqual(bath.draft.features, ['sauna']);
+  assert.doesNotMatch(bath.note, /не умею искать: баня/);
   assert.match(parse('завтра рядом с вокзалом, хорошие отзывы').note, /Пока не умею искать: отзывы\./);
   // Nothing but such words: not a request, and the note still names them.
   const only = parse('с бассейном');

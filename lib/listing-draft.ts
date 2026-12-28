@@ -52,6 +52,8 @@ const AMENITY_WORDS:[string,RegExp][]=[
  ['wifi',/wi-?fi|вай-?фай|интернет/],['kitchen',/кухн/],['washer',/стирал|стиралк/],['aircon',/кондиц/],['tv',/телевиз|smart ?tv|(?<![а-я])тв(?![а-я])/],
  ['workspace',/рабоч[а-я]* (?:мест|стол)/],['parking',/парков/],['balcony',/балкон|лоджи/],['elevator',/лифт/],['linen',/бель/],['towels',/полотенц/],
  ['hairdryer',/(?<![а-я])фен(?![а-я])/],['iron',/утюг/],['crib',/кроватк|детск[а-я]* кроват/],
+ // A home's own bath and yard (Q-331); a bath itself has no «sauna» in its list, so the word stays its type there.
+ ['sauna',/(?<![а-я])бан(?:я|ей|ю|и|ька|ькой)(?![а-я])|саун/],['yard',/(?:сво[йёи][а-я]*|отдельн[а-я]*|огорожен[а-я]*|больш[а-я]*|частн[а-я]*) двор|(?<![а-я])двор(?:ом|ик[а-я]*)(?![а-я])/],
  // A bath and a hall have their own lists (lib/listings.ts categoryAmenities).
  ['steam',/парилк|парн(?:ая|ую|ой)(?![а-я])/],['pool',/бассейн/],['plunge',/купел/],['jacuzzi',/джакузи|гидромассаж/],['brooms',/веник/],['karaoke',/караоке/],['billiards',/бильярд/],['grill',/мангал|барбекю/],
  ['stage',/(?<![а-я])сцен[аыу](?![а-я])/],['sound',/микрофон|аппаратур|звук/],['dancefloor',/танцпол/],['prayer',/намаз/],['halal',/халял/],['ownfood',/сво[ияю] (?:продукт|еду|еда)/],['kidsroom',/детск[а-я]* комнат/],

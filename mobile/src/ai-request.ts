@@ -162,6 +162,10 @@ export const WISHES: [string, string][] = L([
   ['linen', 'Постельное бельё'],
   ['towels', 'Полотенца'],
   ['jacuzzi', 'Джакузи'],
+  // A home's own bath, grill and yard (Q-331).
+  ['sauna', 'Баня или сауна'],
+  ['grill', 'Мангал'],
+  ['yard', 'Свой двор'],
   // The owner's rules and way of check-in (lib/smart-matching.ts RULE_FEATURES).
   ['selfcheckin', 'Самозаселение'],
   ['nodeposit', 'Без депозита'],

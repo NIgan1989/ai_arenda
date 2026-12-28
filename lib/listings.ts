@@ -74,11 +74,12 @@ export const unitWords=(type?:string):UnitWords=>UNIT_WORDS[type||'']||(kindCate
 export const defaultOwnStaff=(type:string)=>staffedTypes.includes(type);
 // «home» — частный адрес заказчика уборки на дом (lib/home-cleaning.ts): не сдаётся, в списках типов его нет.
 export const kindLabel=(type?:string)=>type==='home'?tr('Мой дом'):propertyTypes[type||'']||tr('Жильё');
-export const amenities:Record<string,string>=L({wifi:'Wi-Fi',kitchen:'Кухня',washer:'Стиральная машина',aircon:'Кондиционер',tv:'Телевизор',workspace:'Рабочее место',parking:'Парковка',balcony:'Балкон',elevator:'Лифт',linen:'Постельное бельё',towels:'Полотенца',hairdryer:'Фен',iron:'Утюг',crib:'Детская кроватка',steam:'Парилка',pool:'Бассейн',plunge:'Купель',brooms:'Веники',karaoke:'Караоке',billiards:'Бильярд',grill:'Мангал',stage:'Сцена',sound:'Звук и микрофон',dancefloor:'Танцпол',prayer:'Комната для намаза',halal:'Халяль',ownfood:'Можно свои продукты',kidsroom:'Детская комната',jacuzzi:'Джакузи',
+export const amenities:Record<string,string>=L({wifi:'Wi-Fi',kitchen:'Кухня',washer:'Стиральная машина',aircon:'Кондиционер',tv:'Телевизор',workspace:'Рабочее место',parking:'Парковка',balcony:'Балкон',elevator:'Лифт',linen:'Постельное бельё',towels:'Полотенца',hairdryer:'Фен',iron:'Утюг',crib:'Детская кроватка',steam:'Парилка',pool:'Бассейн',plunge:'Купель',brooms:'Веники',karaoke:'Караоке',billiards:'Бильярд',grill:'Мангал',stage:'Сцена',sound:'Звук и микрофон',dancefloor:'Танцпол',prayer:'Комната для намаза',halal:'Халяль',ownfood:'Можно свои продукты',kidsroom:'Детская комната',jacuzzi:'Джакузи',sauna:'Баня или сауна',yard:'Свой двор',
  projector:'Проектор',studiolight:'Студийный свет',lockers:'Раздевалка',shower:'Душ',indoor:'Крытое, тёплое',inventory:'Инвентарь',lighting:'Вечернее освещение',waitroom:'Зона ожидания',coffee:'Кофе',lift:'Подъёмник',warmbox:'Тёплый бокс',bigcars:'Большие машины'});
 // The amenities each category shows the owner and the guest; a stored id of the other category stays valid.
 export const categoryAmenities:Record<string,string[]>={
- stay:['wifi','kitchen','washer','aircon','tv','workspace','parking','balcony','elevator','linen','towels','hairdryer','iron','crib','jacuzzi'],
+ // A home with its own bath, grill and yard (Q-331): «Дом с баней» keeps the bath after «Другой тип → Дом».
+ stay:['wifi','kitchen','washer','aircon','tv','workspace','parking','balcony','elevator','linen','towels','hairdryer','iron','crib','jacuzzi','sauna','grill','yard'],
  bath:['steam','pool','plunge','jacuzzi','brooms','towels','karaoke','billiards','grill','tv','wifi','parking','kitchen'],
  banquet:['halal','prayer','stage','sound','dancefloor','karaoke','ownfood','kidsroom','aircon','parking','wifi'],
  leisure:['wifi','projector','studiolight','sound','karaoke','tv','aircon','kitchen','ownfood','grill','parking'],
