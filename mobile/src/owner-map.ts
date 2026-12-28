@@ -43,7 +43,7 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  // Assigned, the time has come a quarter of an hour ago, and nobody has started.
  if(of('job','assigned').some(j=>Number(j.start)+900<=now))return {label:t('Исполнитель не начал'),tone:'alert'};
  if(of('booking','requested')[0])return {label:t('Заявка'),tone:'pending'};
- const arrival=of('booking','confirmed').find(b=>Number(b.start)>now&&soon(Number(b.start),now));if(arrival)return {label:venue?t('Бронь {when}',{when:soon(Number(arrival.start),now)}):t('Заезд {when}',{when:soon(Number(arrival.start),now)}),tone:'booking'};
+ const arrival=of('booking','confirmed').find(b=>Number(b.start)>now&&soon(Number(b.start),now));if(arrival){const when=soon(Number(arrival.start),now);/* Q-868: «Заезд завтра 16:25» did not fit the pin; a day word goes first alone: «Завтра 16:25». */return {label:/\s/.test(when)?when.charAt(0).toLocaleUpperCase('ru')+when.slice(1):venue?t('Бронь {when}',{when}):t('Заезд {when}',{when}),tone:'booking'};}
  const cleaning=of('job','open','assigned').find(j=>soon(Number(j.start),now));if(cleaning)return {label:t('Уборка {when}',{when:soon(Number(cleaning.start),now)}),tone:'job'};
  // A place taken by the hour shows its hour or its cheapest service, never the technical day price (simulation of 2026-11-28).
  // What a guest pays (as lib/place-words.ts ownerPrice): the cheapest service of a car place, the hour of an hourly place,

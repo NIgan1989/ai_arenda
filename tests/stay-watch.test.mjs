@@ -165,6 +165,22 @@ test('a request left without an answer shows the guest similar homes free on the
  }finally{f.db.close();}
 });
 
+test('similar homes are only those the guest search shows: no repair, no cleaning in the window, same world (Q-867)',async()=>{
+ const f=await fixture();try{
+  const mk=title=>f.other.createProperty({title,city:'Павлодар',district:'Центр',address:'X',description:'Test',price:11000,rooms:1,capacity:2,cleaningMinutes:90}).then(p=>p.id);
+  const good=await mk('Good home'),repair=await mk('Repair home'),cleaning=await mk('Cleaning home');
+  const b=booking(f),R=f.db.raw;
+  R.prepare("INSERT INTO property_operations(property_id,readiness,version,updated_at) VALUES (?,'maintenance',1,?) ON CONFLICT(property_id) DO UPDATE SET readiness='maintenance'").run(repair,now());
+  R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,description,start,end,fee,status,created_at) SELECT 'cj-q867',id,owner_id,'Уборка',?,?,3000,'open',? FROM properties WHERE id=?").run(b.start+600,b.start+3600,now(),cleaning);
+  const ids=(await similarFree(f.db,f.booking,5)).map(p=>p.id);
+  assert.ok(ids.includes(good));assert.ok(!ids.includes(repair));assert.ok(!ids.includes(cleaning));
+  // A test owner's home is never named to a real guest.
+  R.prepare('UPDATE profiles SET synthetic=1 WHERE id=(SELECT owner_id FROM properties WHERE id=?)').run(good);
+  assert.ok(!(await similarFree(f.db,f.booking,5)).some(p=>p.id===good));
+  assert.doesNotMatch(similarText([{title:'A'}]),/на карте/);
+ }finally{f.db.close();}
+});
+
 test('the guest card offers «Задерживаюсь на час» and every step reaches the AI journal',()=>{
  const t=now(),b={status:'confirmed',start:t+1800,end:t+7200,amount:1,terms:{paid_amount:1}};
  assert.ok(guestSteps(b,t).some(s=>s.id==='late'));

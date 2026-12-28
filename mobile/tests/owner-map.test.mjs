@@ -40,6 +40,8 @@ test('the most urgent state of an object wins over its price', () => {
   assert.deepEqual(ownerPin(flat, [job('submitted')], now), {label: 'Уборка на приёмке', tone: 'job'});
   assert.deepEqual(ownerPin(flat, [booking('requested', at(20), at(12, 0, 1))], now), {label: 'Заявка', tone: 'pending'});
   assert.deepEqual(ownerPin(flat, [booking('confirmed', at(21), at(12, 0, 1))], now), {label: 'Заезд 21:00', tone: 'booking'});
+  // Q-868: tomorrow's arrival fits the pin: the day word leads alone.
+  assert.deepEqual(ownerPin(flat, [booking('confirmed', at(16, 25, 1), at(12, 0, 2))], now), {label: 'Завтра 16:25', tone: 'booking'});
   assert.deepEqual(ownerPin(flat, [job('assigned', at(15))], now), {label: 'Уборка 15:00', tone: 'job'});
   // Far in the future: not a status of now, the price stays.
   assert.deepEqual(ownerPin(flat, [booking('confirmed', at(21, 0, 5), at(12, 0, 6))], now), {label: '11 тыс.', tone: 'home'});

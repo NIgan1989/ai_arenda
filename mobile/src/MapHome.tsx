@@ -73,7 +73,7 @@ import {ArrivalStrip} from './ArrivalStrip';
 import {arrivalOf,cardWords,countsAt,homeAt,pinWords,shiftDraft,clock as arrivalClockOf} from './arrival';
 import {PriceTip,isAdviceTip,isRequestTip} from './PriceTip';
 import {isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel} from '../../lib/listings';
-import {guestPin,guestTrips,guestMoneyWaits} from '../../lib/guest-trips';
+import {guestPin,guestTrips,guestMoneyWaits,guestRefundAwaited} from '../../lib/guest-trips';
 import type {HubTab} from '../../lib/property-hub';
 import {cleanerLine,cleanerStep,tooEarly} from '../../lib/job-steps';
 import {autopilotPick,ownerResponses,ownerWaiting} from '../../lib/now-card';
@@ -424,7 +424,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const tripOne=hereNow&&(!waitingOne||tripThreads.find(t=>t.id===waitingOne)?.finished)?String(hereNow.id):waitingOne;
  const tripOneThread=tripOne?tripThreads.find(t=>t.id===tripOne):undefined;
  const tripRefund=tripOne&&!tripOneThread?refunds.find((b:Row)=>b.id===tripOne):undefined;
- const tripWhat=tripRefund?tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))}):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
+ const tripWhat=tripRefund?(guestRefundAwaited(tripRefund)?tr('ждём возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))}):tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))})):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
  const openTrips=()=>tripOne?onOpenProcess('booking',tripOne):onOpenPage('bookings');
  // The nearest booking says its time, not «ждёт вас: «2-комнатная · ТЕС…»» (guest audit 2026-12-02): the answer of the owner,
  // the arrival, the leaving. The title is in the card it opens.
@@ -877,11 +877,16 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const picking=threads.filter(t=>!t.yours&&!t.finished&&t.kind==='job'&&t.steps?.[t.current]?.key==='pick'&&dayOf(whenOf(t))<=today).sort((a,b)=>whenOf(a)-whenOf(b));
  const pickGroup=picking.length>1;
  const pickRow:FeedItem|null=pickGroup?{key:'pick:today',badge:String(picking.length),tone:'calm',title:tr('Ищем исполнителей · {n}',{n:picking.length}),line:picking.slice(0,5).map(t=>timeLabel(whenOf(t),base)+' · '+(String(t.title).match(/№\s*\d+/)?.[0]||t.title)).join('\n'),lines:5,onPress:()=>onOpenPage('cleaning')}:null;
+ // D-076 (Q-859): a booking's row says what is awaited and the sum, not the bare step («Ждём оплату · 8 500 ₸», «Гость до 12:00»).
+ const waitTitle=(t:Row,key?:string)=>{const b=t.kind==='booking'?(data.bookings||[]).find((x:Row)=>x.id===t.id):null;if(!b)return '';
+  // Codex (PR #426): only what is due now (prepayment before the arrival), as the step's own note says.
+  if(key==='pay'){const due=b.status==='confirmed'?payDue(b,base).sum:0;return due>0?tr('Ждём оплату · {sum}',{sum:money(due)}):'';}
+  return key==='stay'?tr('Гость до {when}',{when:timeLabel(Number(b.end),base)}):'';};
  const todayRows:(FeedItem&{at?:number})[]=threads.filter(t=>!t.yours&&dayOf(whenOf(t))<=today&&!(pickGroup&&picking.includes(t))).sort((a,b)=>whenOf(a)-whenOf(b)).slice(0,12).map(t=>{const step=t.steps[t.current],ai=step?.by==='ai';
   // A closed booking is not «✓ Готово» (Q-393): the home still waits for its cleaning.
   const closed=t.finished&&t.kind==='booking';
   // D-057: the step first and whole, the object and the details under it («Выезд гостя» / «3-комн. №3 · затем уборка»).
-  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):step?.label||tr(t.tag),at:whenOf(t),line:[t.title,t.line].filter(Boolean).join(' · '),lines:2,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
+  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):waitTitle(t,step?.key)||step?.label||tr(t.tag),at:whenOf(t),line:[t.title,t.line].filter(Boolean).join(' · '),lines:2,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
  if(pickRow){const at=whenOf(picking[0]),later=todayRows.findIndex(r=>r.key!==pickRow.key&&(r.at||0)>at);todayRows.splice(later<0?todayRows.length:later,0,pickRow);}
  const ahead=threads.filter(t=>!t.finished&&dayOf(whenOf(t))>today&&dayOf(whenOf(t))<=today+7),arrivals=ahead.filter(t=>t.kind==='booking').length;
  const live=needs.filter(n=>n.key!==gone),shownToday=todayRows.filter(n=>n.key!==gone);
@@ -1084,7 +1089,9 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  // D-058: the next cleaning under the offer is one row «12:21 · Следующая уборка · Поехали», Kaspi a row in full words.
  const nextRow=soonRow&&coming?<TimeRow now last time={timeLabel(coming.start,clock)} title={tr('Следующая уборка')+' · '+coming.title} line={[jobClock(coming.end)?tr('до {t}',{t:jobClock(coming.end)}):'',money(coming.fee)].filter(Boolean).join(' · ')} button={located.get(coming.id)?tr('Поехали'):tr('Открыть')} onButton={()=>located.get(coming.id)?go(coming):onOpenProcess('job',coming.id)} busy={!!working||!!nav.trip} onPress={()=>onOpenProcess('job',coming.id)}/>:null;
  const kaspiRow=lead==='offer'&&!data.payout?.phone?<IconRow stack icon="wallet" title={tr('Укажите Kaspi')} value={tr('Сюда придёт оплата')} onPress={()=>onOpenPage('account:payout')} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Указать')}</Text></View>}/>:null;
- const nowCard=lead==='offer'?<>{offerCard}{nextRow}{kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
+ // Q-853: the cleaner's own wait (a report on the check, an answer to the owner) stays one row over a new job.
+ const waitRow=lead==='offer'&&(handedJob||answeredJob)?(j=>j?<IconRow stack icon="check" title={handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(j.title||tr('уборка'))} onPress={()=>onOpenProcess('job',j.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Открыть')}</Text></View>}/>:null)(handedJob||answeredJob):null;
+ const nowCard=lead==='offer'?<>{waitRow}{offerCard}{nextRow}{kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?stopNow(coming)
   // Q-684: the owner's complaint about damage is the cleaner's step on the main screen, not only a notice.
   :claimed?<NowFrame dot="alert" kicker={tr('Сейчас · ваш шаг')} title={tr('Владелец сообщил об ущербе · {title}',{title:String(claimed.job.title||tr('уборка'))})} line={String(claimed.issue.description||'').split('\n')[0].slice(0,120)}><DarkButton title={tr('Ответить')} onPress={()=>onOpenProcess('job',claimed.job.id)}/></NowFrame>
@@ -1124,13 +1131,15 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const todayDone=weekDays[0]?.count?plural(weekDays[0].count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(weekDays[0].count))+' · '+money(weekDays[0].sum):'';
  // A cleaning sent for acceptance is behind the cleaner, never «ближайшая» (cleaner audit 2026-12-04); responses and «yes»
  // to offers that wait for their owner are said when nothing is assigned.
+ // Q-853: a report on the owner's check is not money of the day yet: the plate says «На приёмке: N» until it is accepted.
+ const onCheck=mine.filter(j=>j.status==='submitted').length;
  const ahead=mine.filter(j=>j.status!=='submitted'),waitingOwner=open.filter(j=>applied(j.id)).length;
  // «Не могу сегодня» (Q-597): the plate says the day is off until tomorrow; the switch brings the cleaner back on the line.
  const away=!!plate?.on&&pausedUntil>clock;
  async function comeBack(){if(backBusy)return;setBackBusy(true);setError('');try{const r=await request('/api/operations/autopilot/back',{},undefined,undefined,'cleaner');if(r?.state)readTerms(r.state);else setPausedUntil(0);}catch(e){setError(message(e));}finally{setBackBusy(false);}}
  // Q-385: a new cleaner waits for the platform's check: the plate says so, and what is missing, not «Ждут назначения» alone.
  const review=String(data.profile?.admission||''),reviewLine=review==='pending'?(data.profile?.avatar_id?tr('Анкета на проверке'):tr('Анкета на проверке: добавьте фото профиля')):review==='expired'?tr('Срок проверки анкеты истёк'):review==='rejected'?tr('Анкета не прошла проверку'):'';
- const plateLine=!plate?'':away?tr('До завтра предложения не придут. Включите, чтобы вернуться'):proposal?(free.length?plural(free.length,'Рядом {n} задание','Рядом {n} задания','Рядом {n} заданий').replace('{n}',String(free.length)):tr('Вам предлагают уборку')):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(ahead[0].start,clock)}):reviewLine||(waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет'))):tr('Задания не придут');
+ const plateLine=!plate?'':away?tr('До завтра предложения не придут. Включите, чтобы вернуться'):proposal?(free.length?plural(free.length,'Рядом {n} задание','Рядом {n} задания','Рядом {n} заданий').replace('{n}',String(free.length)):tr('Вам предлагают уборку')):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(ahead[0].start,clock)}):reviewLine||(waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):onCheck?tr('На приёмке: {n}',{n:onCheck}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет'))):tr('Задания не придут');
  useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} quiet={!plate.on&&!away} on={plate.on&&!away} busy={plate.busy||backBusy} can={plate.can} title={away?tr('Сегодня не работаю'):plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={v=>{if(away&&v)void comeBack();else plate.onSwitch(v);}}>{dropped}</CleanerPlate>);},
   [inset,plate?.on,plate?.busy,plate?.can,plateLine,away,backBusy,!!proposal,drop,pickDay,weekSum,termsKey,termsBusy,termsError,pilotLive,fittingIds,working,error,routeIds,own.map(j=>j.id+j.status).join(),mine.map(j=>j.id+j.status).join(),next,week.sum,nav.trip?.id,data.profile?.profile_version]);
  useEffect(()=>()=>setTop?.(null),[]);
