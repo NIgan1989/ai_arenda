@@ -40,6 +40,7 @@ test('Q-870: a withdrawn response is said once and taken back from the object ca
  assert.equal(processJourney('job',{status:'open'},false,{status:'released'}).hint,'Вы отказались от задания.');
  const o=src('mobile/src/JobObject.tsx');
  assert.match(o,/Проведите, чтобы отозвать отклик/);
+ assert.match(o,/\{!!error&&!clash&&<Text accessibilityRole="alert"/);
  assert.match(src('mobile/src/MapHome.tsx'),/onWithdraw=\{\(\)=>\{if\(objectJob\)void act\(objectJob\.id,'withdraw'\);\}\}/);
 });
 

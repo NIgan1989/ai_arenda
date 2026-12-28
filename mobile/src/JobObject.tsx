@@ -55,7 +55,7 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
    <View style={[o.bar,{paddingBottom:Math.max(16,insets.bottom+8)}]}>
     <View style={o.barTop}><Text style={o.fee}>{feeLabel(job.fee)}</Text><Text style={o.muted}>{[recordSpan(job.start,job.end),metres].filter(Boolean).join(' · ')}</Text></View>
     {!!offerUntil&&<Text style={o.offer}>{t('Вам предлагают · ответ до {time}',{time:clock(offerUntil)})}</Text>}
-    {!!error&&!applied&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
+    {/* Codex PR #427: a failed withdrawal says why too, so the error shows with one's own response as well. */}{!!error&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
     {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
      :offerUntil?<SwipeConfirm label={offerTakes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')} disabled={busy} onConfirm={onApply}/>
      // Q-870: one's own response is taken back here, with one swipe, not five steps through «Все подробности».
