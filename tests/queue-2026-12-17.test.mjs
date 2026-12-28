@@ -43,7 +43,7 @@ test('Q-455/456: an overdue cleaning says the next guest and offers only the tim
 
 test('Q-452/454: a cleaning moved to the morning says when, and a next step without time is not a dangling word',()=>{
  const now=1797480000,out=now+3600;
- const data={user:{id:'owner'},bookings:[{id:'b',end:out,terms:{}}],ownProperties:[{id:'p',policy:{auto_assign:1}}],applications:[],notifications:[]};
+ const data={user:{id:'owner'},bookings:[{id:'b',end:out,terms:{}}],ownProperties:[{id:'p',policy:{auto_assign:1,cleaning_budget:5000}}],applications:[],notifications:[]};
  const morning=cleaningThread({id:'j',property_id:'p',booking_id:'b',status:'open',start:out+8*3600,end:out+10*3600,created_at:now-60,fee:3000},data,now);
  assert.match(morning.line,/ИИ ищет исполнителя на /);
  const right=cleaningThread({id:'j',property_id:'p',booking_id:'b',status:'open',start:out,end:out+7200,created_at:now-60,fee:3000},data,now);
