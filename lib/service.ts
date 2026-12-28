@@ -1031,11 +1031,12 @@ export class RentalService {
     // A guest moved by «Гарантия заселения» books at the last minute because the first owner did not let them in,
     // not by their own choice: the short lead is not held against them.
     if(options.replacing)signals.lead=Math.max(signals.lead,86400);
+    signals.venue=isVenue(checked.kind);
     const risk=assessBookingRisk(signals);
     // Under autopilot a high risk is not confirmed automatically: the owner decides.
     risk.held=autoConfirm&&risk.level==='high';
     // A home not ready with the arrival close: the owner is told in the request, the autopilot leaves the decision to them.
-    const unready=accepted?'':unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now());
+    const unready=accepted?'':unreadyNote((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',p.id))?.readiness,start,now(),isVenue(checked.kind));
     // A banquet always has an occasion: it marks the booking as a banquet and tells the owner what to get ready for.
     const occasion=isBanquet(checked.kind)?(Object.hasOwn(occasions,String(body.occasion))?String(body.occasion):'other'):'',served=String((checked as Row).serviceLine||''),event=occasion?' '+(occasion==='other'?'Банкет':occasionLabel(occasion))+', гостей: '+guests+'.':served?' Услуга: '+served+'.':'';
     // «Принял бронь» is said only once the confirmation is written: the autopilot may be switched off in between (audit 2026-11-22).
@@ -1372,7 +1373,12 @@ export class RentalService {
         this.query('UPDATE booking_terms SET actual_checkout=? WHERE booking_id=? AND actual_checkout IS NULL AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status=\'completed\')',t,bookingId,bookingId),this.audit(bookingId,'booking.checkout_confirmed')]);
       if(!result[0].meta.changes)throw new DomainError('Выезд уже обрабатывается. Обновите данные.',409);if(!byGuest)await this.notify(b.guest_id,this.execution?venueOr(b,'Выезд подтверждён. Спасибо, что выбрали нас.',wordsOf(b).leaveOk+'. Спасибо, что выбрали нас.'):venueOr(b,'Владелец подтвердил освобождение жилья. Проживание завершено.','Владелец подтвердил '+wordsOf(b).leaveLow+'. '+wordsOf(b).done+'.'),'checkout-confirmed:'+bookingId,'guest').run();
       // «Как гость оставил жильё?»: one tap for the owner, the executor's photos come in by themselves (lib/stay-handover.ts).
-      await this.notify(b.owner_id,venueOr(b,(byGuest?'Гость отметил выезд из «':'Гость выехал из «')+b.title+'». Как он оставил жильё? Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.',wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.'),'handover-ask:'+bookingId,'owner').run();return {message:venueOr(b,'Выезд подтверждён. Жильё ожидает уборки и проверки.',wordsOf(b).leaveOk+(quickTurn&&ownStaffHere?'. Место снова открыто для броней.':'. Объект ожидает уборки и проверки.'))};
+      // Q-089 (вернуть 09.12): one notice about the checkout, and the reminders written before it about this booking
+      // (plan a cleaning, check the checkout) go to the archive.
+      const lone=await this.one('SELECT id FROM notifications WHERE user_id=? AND dedupe=? AND read=0',b.owner_id,'owner:no-cleaning-after:'+bookingId);
+      await this.query("UPDATE notifications SET read=2 WHERE user_id=? AND read<2 AND dedupe LIKE 'owner:administrator:%' AND instr(dedupe,?)>0 AND (instr(dedupe,'\"missing-cleaning\"')>0 OR instr(dedupe,'\"checkout\"')>0 OR instr(dedupe,'\"checkout-reported\"')>0)",b.owner_id,'"booking","'+bookingId+'"').run();
+      // With «уборки нет» already said, the question «Как он оставил жильё?» stays in the booking card only.
+      if(!lone)await this.notify(b.owner_id,venueOr(b,(byGuest?'Гость отметил выезд из «':'Гость выехал из «')+b.title+'». Как он оставил жильё? Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.',wordsOf(b).guestOut+' из «'+b.title+'». Отметьте приёмку в карточке брони: «Всё хорошо» или замечания с фото.'),'handover-ask:'+bookingId,'owner').run();return {message:venueOr(b,'Выезд подтверждён. Жильё ожидает уборки и проверки.',wordsOf(b).leaveOk+(quickTurn&&ownStaffHere?'. Место снова открыто для броней.':'. Объект ожидает уборки и проверки.'))};
     }
     if(body.action==='confirm') {
       await assertPilotAllowed(this,'booking',b.property_id,undefined,true);

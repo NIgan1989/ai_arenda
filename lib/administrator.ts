@@ -1,6 +1,6 @@
 import {unreadyNote} from './unready';
 import type {Role} from './domain';
-import {venueOr,wordsOf} from './stay-words';
+import {venueOr,wordsOf,isHome} from './stay-words';
 
 type Row=Record<string,any>;
 export type AdministratorTask={id:string;owner_id:string;user_id:string;role:Role;property_id:string;entity_kind:string;entity_id:string;stage:string;title:string;reason:string;section:string;deadline:number;priority:number};
@@ -32,7 +32,7 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
  for(const b of data.bookings||[]){
   const p=properties.get(b.property_id),terms=b.terms||{},subject=p?.title||b.title||'Жильё';
   if(b.status==='requested'&&b.expires_at>t){
-   add(b,'booking','request',owner,'owner','Рассмотреть заявку',subject+' · '+(unreadyNote(p?.readiness,b.start,t)||'ожидается решение владельца'),b.expires_at,b.expires_at-t<=600?3:2);
+   add(b,'booking','request',owner,'owner','Рассмотреть заявку',subject+' · '+(unreadyNote(p?.readiness,b.start,t,!isHome(b))||'ожидается решение владельца'),b.expires_at,b.expires_at-t<=600?3:2);
    add(b,'booking','request',b.guest_id,'guest','Ждём ответа владельца',subject+' · ответ придёт до срока в карточке брони',b.expires_at,1);
   }
   for(const c of b.changes||[])if(c.status==='pending'&&c.expires_at>t){
@@ -97,6 +97,8 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
  // Own staff cleans it (Q-402): the owner already got «Когда ваш персонал уберёт…», nobody orders a cleaning there.
  for(const p of data.properties||[]){
   if(p.readiness!=='awaiting_cleaning'||Number(p.own_staff)||(data.jobs||[]).some((j:Row)=>j.property_id===p.id&&['open','assigned','in_progress','submitted'].includes(j.status)))continue;
+  // Q-089: the checkout notice of the last hour already says «уборки нет» (lib/service.ts): no second notice at once.
+  if((data.bookings||[]).some((b:Row)=>b.property_id===p.id&&Number(b.terms?.actual_checkout)>t-3600))continue;
   add({id:p.id,property_id:p.id},'property','not-ready',owner,'owner','Жильё ждёт уборки',(p.title||'Жильё')+' · гость выехал, уборки нет. Закажите уборку или отметьте готовность в карточке брони',t,2);
  }
  for(const issue of data.issues||[]){
