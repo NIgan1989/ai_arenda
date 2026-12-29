@@ -74,6 +74,12 @@ export function noticeOpen(dedupe:unknown,data:Held|null|undefined):{kind:'booki
  }
  return null;
 }
+/** Q-881: a notice of a chat message («role:discussion:<room>:<seq>», drizzle/0047) opens that chat, not the list. */
+export function noticeRoom(dedupe:unknown):string{
+ if(typeof dedupe!=='string')return '';
+ const m=/^[a-z_]+:discussion:([^:]+):/.exec(dedupe);
+ return m?m[1]:'';
+}
 /** Q-355: the object a notice of its check is about («owner:review…:<object id>»), when the owner still has it. */
 export function reviewFlat(dedupe:unknown,own:{id?:unknown}[]|null|undefined):string{
  if(typeof dedupe!=='string'||!/^owner:review(?:-fix)?:/.test(dedupe))return '';

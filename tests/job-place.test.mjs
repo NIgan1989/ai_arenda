@@ -32,7 +32,7 @@ test('the cleaner sees the place: kind, area of the city, size and what to clean
   assert.equal(streetAddress('ул. Абая 12, кв. 45'), 'ул. Абая 12');
   assert.equal(streetAddress('Павлодар, ул. Ленина 5 кв 3'), 'Павлодар, ул. Ленина 5');
   assert.equal(streetAddress('пр. Назарбаева 101, подъезд 2, этаж 5'), 'пр. Назарбаева 101');
-  assert.equal(cleaningTime(90), '≈ 1 ч 30 мин');
+  assert.equal(cleaningTime(90), '≈ 1,5 ч');assert.equal(cleaningTime(40), '≈ 40 мин');assert.equal(cleaningTime(120), '≈ 2 ч');
 });
 
 test('a place with nothing filled in still reads as housing, and a free text stays whole', () => {

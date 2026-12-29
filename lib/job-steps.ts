@@ -22,6 +22,19 @@ export function tooEarly(job: Row, clock?: number): boolean {
   return clock !== undefined && Number(job.start) - 3600 > clock;
 }
 
+// Q-896: «Поехали» six hours early led to a route and a «я на месте» the server refuses (409, not earlier than an hour).
+// The way there is offered from an hour and a half before the start; before that the card says when to leave.
+export function goEarly(job: Row, clock?: number): boolean {
+  return clock !== undefined && Number(job.start) - 5400 > clock;
+}
+export function leaveBy(job: Row, clock: number): string {
+  return t('Выезд к {time}', { time: startFrom(Number(job.start) - 1800, clock) });
+}
+// The server takes «я на месте» from an hour before the start (lib/service.ts): until then the route says from when.
+export function arriveFrom(job: Row, clock?: number): string {
+  return tooEarly(job, clock) ? t('Отметить «я на месте» можно с {time}', { time: startFrom(Number(job.start) - 3600, clock!) }) : '';
+}
+
 // An open cleaning that overlaps one already assigned to this cleaner (Q-426): a response would only bring the owner a
 // 409 on «Выбрать», so the card offers no «Откликнуться» and a response taken back by the assignment says why.
 export function busyWith(job: Row | null | undefined, jobs: Row[] | undefined, userId: string): Row | undefined {
@@ -63,4 +76,15 @@ function startFrom(at: number, clock: number): string {
   const hm = String(a.getUTCHours()).padStart(2, '0') + ':' + String(a.getUTCMinutes()).padStart(2, '0');
   const day = (x: Date) => Math.floor(x.getTime() / 86400000), gap = day(a) - day(c);
   return gap <= 0 ? hm : gap === 1 ? t('завтра {time}', { time: hm }) : String(a.getUTCDate()).padStart(2, '0') + '.' + String(a.getUTCMonth() + 1).padStart(2, '0') + ' ' + hm;
+}
+
+// Q-897: in «Задания рядом» the jobs one cannot answer (they clash with one's own cleaning or response) go to the end of
+// their day, as in «Рядом» (JobList clashLast); the heading of the day stays on its first row.
+export function clashLastRows<R extends { id: string; title: string }>(rows: R[], clash: (id: string) => boolean): R[] {
+  const groups: R[][] = [];
+  rows.forEach((r, i) => { if (i === 0 || r.title) groups.push([]); groups[groups.length - 1].push(r); });
+  return groups.flatMap(g => {
+    const head = g[0].title, list = [...g.filter(r => !clash(r.id)), ...g.filter(r => clash(r.id))];
+    return list.map((r, i) => ({ ...r, title: i === 0 ? head : '' }));
+  });
 }

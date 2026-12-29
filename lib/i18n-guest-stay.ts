@@ -275,4 +275,13 @@ export const GUEST_STAY:Words={
  'Ждёте владельца':['Иесін күтесіз','Waiting for the owner'],
  'На приёмке: {n}':['Қабылдауда: {n}','Being checked: {n}'],
  'Время окончания {v} прошло. Проведите «{what}» или продлите':['Аяқталу уақыты {v} өтті. «{what}» тартыңыз немесе ұзартыңыз','The end time {v} has passed. Swipe «{what}» or extend'],
+ 'обычно {low}–{high} тыс. ₸':['әдетте {low}–{high} мың ₸','usually {low}–{high}k ₸'],
+ 'от':['бастап','from'],
+ 'до':['дейін','to'],
+ 'Об оплате и возвратах':['Төлем мен қайтарым туралы','About payments and refunds'],
+ 'Звонок только по подтверждённой брони.':['Қоңырау тек расталған бронь бойынша.','Calls only for a confirmed booking.'],
+ 'Депозит {v}, вернётся после выезда':['Депозит {v}, шыққаннан кейін қайтарылады','Deposit {v}, returned after check-out'],
+ 'Выезд к {time}':['{time} шығу','Leave by {time}'],
+ 'Отметить «я на месте» можно с {time}':['«Мен орнындамын» белгісін {time} бастап қоюға болады','You can mark «I am here» from {time}'],
+ 'удостоверение повторно':['куәлік қайта','ID sent again'],
 };

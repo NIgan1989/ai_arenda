@@ -46,7 +46,7 @@ test('Q-197, Q-713, Q-765, Q-487: short words of the owner and the guest',async(
  assert.match(src('mobile/src/PropertyEdit.tsx'),/r\.nightlyPrice<draft\.price\?t\('Ночь дешевле суток/);
  const {placeWords}=await load('place-words');
  assert.equal(placeWords({price:12500,details:{type:'apartment'},policy:{}}).priceNote,'За 1 сутки');
- assert.match(src('mobile/src/PropertyListing.tsx'),/!hall&&deposit\?t\('Депозит \{v\}, вернётся'/);
+ assert.match(src('mobile/src/PropertyListing.tsx'),/!hall&&deposit\?t\('Депозит \{v\}, вернётся( после выезда)?'/);
  assert.match(src('mobile/src/StayRequest.tsx'),/Сначала предложим постоянному: \{name\}/);
  const edit=src('mobile/src/PropertyEdit.tsx');
  assert.match(edit,/onOpenBooking\(String\(ahead\.id\)\)/);assert.doesNotMatch(edit,/Ленте дел» и выберите/);
