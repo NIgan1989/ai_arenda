@@ -39,6 +39,9 @@ test('Q-882: account questions get a rule answer and the screen',async()=>{
  assert.equal(accountHelp('как удалить аккаунт?','guest').screen,'safety');
  assert.match(accountHelp('Как удалить аккаунт?','guest').text,/Удалить аккаунт/);
  assert.equal(accountHelp('забыл пароль','owner').screen,'safety');
+ assert.equal(accountHelp('Какой пароль от Wi-Fi?','guest'),null);
+ assert.equal(accountHelp('пароль от сейфа с ключами','guest'),null);
+ assert.equal(accountHelp('как сменить пароль','guest').screen,'safety');
  assert.equal(accountHelp('как поменять язык на казахский','guest').screen,'profile');
  assert.equal(accountHelp('хочу сменить роль','guest').screen,'profile');
  assert.equal(accountHelp('не приходят уведомления','cleaner').screen,'settings');
@@ -55,7 +58,7 @@ test('Q-892: an earlier no-show is the first reason and raises the risk',async()
  assert.equal(missed.reasons[0],'1 неявка');
  assert.equal(missed.score,plain.score+2);
  assert.match(assessBookingRisk({...base,noShows:3}).reasons[0],/^3 неявки$/);
- assert.match(src('lib/booking-risk.ts'),/'booking\.no_show_marked','booking\.no_show_closed'/);
+ assert.match(src('lib/booking-risk.ts'),/'booking\.no_show_marked','booking\.no_show_closed','booking\.no_show_released'/);
 });
 
 test('Q-894: the folded row names the AI administrator, not the autopilot',()=>{
