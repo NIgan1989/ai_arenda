@@ -104,6 +104,12 @@ export async function tellAdmins(db:D1Database,config:{PLATFORM_ADMIN_IDS?:strin
  const at=epoch();
  await db.batch(list.map(admin=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),admin,body,'admin:'+key+':'+admin,at)));
 }
+// Q-879: once a review or an ID is decided, its «ждёт проверки» notices to every administrator are done: read, so they
+// do not hang in the list after the decision (substr: D1 limits LIKE). key is what tellAdmins got, or its start.
+export async function settleAdminNotices(db:D1Database,key:string){
+ const prefix='admin:'+key;
+ await q(db,'UPDATE notifications SET read=1 WHERE read=0 AND substr(dedupe,1,?)=?',prefix.length,prefix).run();
+}
 // A notice to a participant comes as a push of the role they use the app in (0101_native_push.sql takes only role:…).
 export async function participantRole(db:D1Database,userId:string,prefer?:string){
  if(prefer)return prefer;

@@ -22,6 +22,9 @@ import {PopRow,PopSheet} from './PopSheet';
 const tones:Record<string,[string,string]>={success:[C.successSoft,C.success],warning:[C.warningSoft,C.warning],active:[C.surfaceAlt,C.ink],neutral:[C.surfaceAlt,C.muted],danger:[C.dangerSoft,C.danger]};
 // «На карте»: a small pill next to the place of a booking, a cleaning or an object, in a chat's subject line too.
 // It opens the home map on that pin (MapHome, map-memory.ts targetPin).
+// Q-872: the folded row names the next step as a step («дальше: отметить приход»), not as the button's own words: «Вы
+// назначены · Я на месте» read as if the cleaner were already there.
+const rowNext=(next:string)=>t('дальше: {next}',{next:next===t('Я на месте')?t('отметить приход'):next.charAt(0).toLowerCase()+next.slice(1)});
 export function MapLink({onPress,label=t('Показать на карте'),bare=false}:{onPress:()=>void;label?:string;bare?:boolean}){
  // bare: the pin alone, where the words would take the room of the title (the chat's head, Q-674).
  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({pressed})=>[r.mapLink,pressed&&r.dim]}><View style={r.mapPin}><View style={r.mapPinDot}/></View>{!bare&&<Text style={r.mapLinkText}>{t('На карте')}</Text>}</Pressable>;
@@ -170,7 +173,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
    <View style={r.rowHead}><Text numberOfLines={2} style={[r.dealTitle,r.grow]}>{item.title}</Text><Text style={r.rowSum}>{sum}</Text></View>
    <Text numberOfLines={1} style={r.rowWhen}>{kind==='booking'?bookingWhen(item):recordSpan(item.start,item.end)}{!!item.demo_owner&&<Text style={r.rowDemo}>{' · '+(kind==='job'?t('Учебное'):t('Учебная'))}</Text>}</Text>
-   <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+next}</Text>}</Text>{!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={t('Маршрут')+': '+item.title} hitSlop={6} onPress={onRoute} style={({pressed})=>[r.rowRoute,pressed&&r.dim]}><Text style={r.rowRouteText}>{t('Маршрут')}</Text></Pressable>}<Text style={r.chevron}>⌄</Text></View>
+   <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+rowNext(next)}</Text>}</Text>{!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={t('Маршрут')+': '+item.title} hitSlop={6} onPress={onRoute} style={({pressed})=>[r.rowRoute,pressed&&r.dim]}><Text style={r.rowRouteText}>{t('Маршрут')}</Text></Pressable>}<Text style={r.chevron}>⌄</Text></View>
   </Pressable>;
  }
  // The owner answers a guest's request, as a driver takes an order (concept 2026-11-25): who asks, a round timer of the
@@ -254,7 +257,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   {/* The paid sum stays in sight once the cleaner confirmed it (Q-050); the owner reads «вы» (Q-122). */}
   {!!place&&(shown||!!item.payment_received_at)&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
   {!!place&&shown&&details}
-  {!(flow.stopped&&kind==='booking')&&!done&&<Text style={r.dealLine}>{line}</Text>}
+  {!(flow.stopped&&kind==='booking')&&!done&&!!line&&<Text style={r.dealLine}>{line}</Text>}
   {kind==='booking'&&item.status==='requested'&&item.guest_id===userId&&<AnswerWait item={item}/>}
   {rowed.length>0&&<View style={r.waitButtons}>{rowed.map(a=><Pressable key={a.title} accessibilityRole="button" accessibilityLabel={a.title} disabled={busy||!!a.disabled} onPress={()=>latest.current.all.find(v=>v.title===a.title)?.onPress()} style={({pressed})=>[r.waitButton,r.waitCancel,(pressed||busy)&&r.dim]}><Text style={[r.actionText,r.waitCancelText]}>{a.title}</Text></Pressable>)}</View>}
   {always}

@@ -21,7 +21,7 @@ import type {Row} from './model';
 // error: why the last answer failed (offline, the job is taken): said over the swipe, the panel behind is hidden.
 // offerUntil: a cleaning offered to this person with a time to answer: the swipe takes it at once (cleaner audit
 // 2026-12-02: it opened as an open job, «владелец выбирает из откликов»).
-export function JobObject({job,visible,busy,applied,clash,metres,error,offerUntil,offerTakes=false,onApply,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;offerUntil?:number;offerTakes?:boolean;onApply:()=>void;onClose:()=>void;onMore:()=>void}){
+export function JobObject({job,visible,busy,applied,clash,metres,error,offerUntil,offerTakes=false,onApply,onWithdraw,onClose,onMore}:{job:Row|null;visible:boolean;busy:boolean;applied:boolean;clash?:string;metres?:string;error?:string;offerUntil?:number;offerTakes?:boolean;onApply:()=>void;onWithdraw?:()=>void;onClose:()=>void;onMore:()=>void}){
  const insets=useSafeAreaInsets(),[width,setWidth]=useState(0),[page,setPage]=useState(0);
  if(!job)return null;
  const v=jobPlace(job),shown=v.photos.slice(0,12),title=job.title||v.kind;
@@ -55,10 +55,11 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
    <View style={[o.bar,{paddingBottom:Math.max(16,insets.bottom+8)}]}>
     <View style={o.barTop}><Text style={o.fee}>{feeLabel(job.fee)}</Text><Text style={o.muted}>{[recordSpan(job.start,job.end),metres].filter(Boolean).join(' · ')}</Text></View>
     {!!offerUntil&&<Text style={o.offer}>{t('Вам предлагают · ответ до {time}',{time:clock(offerUntil)})}</Text>}
-    {!!error&&!applied&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
+    {/* Codex PR #427: a failed withdrawal says why too, so the error shows with one's own response as well. */}{!!error&&!clash&&<Text accessibilityRole="alert" style={o.error}>{error}</Text>}
     {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
      :offerUntil?<SwipeConfirm label={offerTakes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')} disabled={busy} onConfirm={onApply}/>
-     :applied?<Text style={o.done}>{t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>
+     // Q-870: one's own response is taken back here, with one swipe, not five steps through «Все подробности».
+     :applied?<><Text style={o.done}>{t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>{!!onWithdraw&&<SwipeConfirm label={t('Проведите, чтобы отозвать отклик')} disabled={busy} onConfirm={onWithdraw}/>}</>
      :<SwipeConfirm label={t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>}
    </View>
   </View>

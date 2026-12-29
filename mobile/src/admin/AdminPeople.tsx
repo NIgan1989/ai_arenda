@@ -4,7 +4,7 @@ import {View,TextInput,Pressable,Text,Switch} from 'react-native';
 import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {s,C} from '../styles';
-import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,Toggle,money,day,roleName,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,Note,Title,Empty,Link,Bottom,TextSheet,Toggle,money,day,when,roleName,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {Docs,IdentityDecide,seenIds} from './AdminWork';
 import {usePlace,PlaceView,Blocking} from './Place';
@@ -156,9 +156,10 @@ export function Property({place:p,go,back}:{place:Row}&Nav){
  const approved=status==='approved'||docOnly;
  return <View>
   <Title title={p.title} note={[p.city,p.district].filter(Boolean).join(', ')}/>
+  {!!p.job&&<Group><Line icon="brush" title={t('Уборка {v}',{v:when(Number(p.job.start))})} note={[Number(p.job.responses)?t('откликов: {n}',{n:p.job.responses}):t('откликов нет'),t('исполнителя ещё нет')].join(' · ')} value={money(Number(p.job.fee)||0)}/></Group>}
   <PlaceView place={place} error={error}/>
   <Group>
-   <Line icon="user" title={p.owner_name||t('Владелец')} note={p.restriction?t('Аккаунт ограничен'):t('Владелец')} dot={p.restriction?'red':undefined} onPress={()=>go({id:'user',title:'Участник',param:{id:p.owner_id,name:p.owner_name,roles:['owner']}})}/>
+   <Line icon="user" title={p.owner_name||place?.owner_name||t('Владелец')} note={p.restriction?t('Аккаунт ограничен'):t('Владелец')} dot={p.restriction?'red':undefined} onPress={()=>go({id:'user',title:'Участник',param:{id:p.owner_id,name:p.owner_name,roles:['owner']}})}/>
    <Line icon="wallet" title={t('Цена')} value={placePrice(place||p)}/>
    <Line icon="eye" title={t('На карте')} value={removed?t('удалено владельцем'):published?(p.has_location?t('показано'):t('нет точки')):t('скрыто')} dot={published&&!p.has_location?'red':!published?'grey':undefined}/>
    <Line icon="check" title={t('Проверка')} note={status==='rejected'&&place?.review_notes?place.review_notes:undefined} value={approved?t('одобрено'):status==='rejected'?t('отклонено'):status==='pending'?t('ждёт решения'):t('не было')} dot={status==='pending'?'red':undefined}/>

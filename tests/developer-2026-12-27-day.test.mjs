@@ -45,6 +45,7 @@ test('Q-809 (D-063): the offer swipe is pinned to the sheet; Q-810 (D-064): the 
 test('Q-829: skipped or declined jobs nearby are not «открытых заданий нет»',()=>{
  const map=src('mobile/src/MapHome.tsx');
  assert.match(map,/:free\.length\?<NowFrame dot="calm" kicker=\{tr\('Сейчас'\)\} title=\{tr\('Задания рядом · \{n\}'/);
- assert.match(map,/passed=\{id=>skipped\.includes\(id\)\}/);
- assert.match(src('mobile/src/JobList.tsx'),/Вы пропустили · можно откликнуться/);
+ // Q-873: a declined offer is marked «x:» and says «Вы отказались».
+ assert.match(map,/passed=\{id=>skipped\.includes\('x:'\+id\)\?'declined':skipped\.includes\(id\)\}/);
+ assert.match(src('mobile/src/JobList.tsx'),/gone\?t\('Вы пропустили'\)/);
 });

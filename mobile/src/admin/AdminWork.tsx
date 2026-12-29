@@ -146,6 +146,8 @@ export function IdentityDecide({userId,onDone}:{userId:string;onDone:()=>void}){
 const SAME:Record<string,RegExp>={description:/описан|сипаттам|description/i,photos:/фото|photo/i,map:/карт|map/i};
 // Q-499: a check under another key that names the same thing before its colon («Фото: 1, нужно не меньше 3») is the same remark too.
 const sameOf=(c:Row)=>SAME[String(c.key)]||Object.values(SAME).find(re=>{const head=String(c.note||'').split(':');return head.length>1&&re.test(head[0]);});
+// Q-877: «Раньше проверка уже не проходила» is a note of the AI for the administrator, never a remark to the owner.
+const internal=(c:Row)=>c.key==='history';
 export const coveredBy=(c:Row,missing:string[])=>{const re=sameOf(c);return !!re&&missing.some(m=>re.test(m));};
 export function Review({review:r,back,go}:{review:Row}&Nav){
  const d=useAdmin(null),[rejecting,setRejecting]=useState(false),[done,setDone]=useState(false),[anyway,setAnyway]=useState(false),[showPassed,setShowPassed]=useState(false),[idSeen,setIdSeen]=useState<string[]>(),[recipient,setRecipient]=useState(false),{place,error}=usePlace(r.role==='owner'&&r.property_id?r.property_id:undefined);
@@ -156,7 +158,7 @@ export function Review({review:r,back,go}:{review:Row}&Nav){
   <Group><Docs open path={'identity/docs?userId='+encodeURIComponent(r.user_id)} photo="identity/photo?id=" title={t('Удостоверение')} ai={{route:'identity/ai',body:{userId:r.user_id}}}/></Group>
   <IdentityDecide userId={r.user_id} onDone={back}/></View>;
  const passed=checks.filter(c=>c.state!=='risk'&&c.state!=='fix');
- const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].filter(c=>!coveredBy(c,missing)).map(c=>String(c.note))];
+ const missing:string[]=owner&&place&&!place.published?(place.missing||[]):[],remarks=[...missing.map(m=>t('Владельцу: {v}',{v:m})),...[...risks,...fixes].filter(c=>!coveredBy(c,missing)&&!internal(c)).map(c=>String(c.note))];
  const decide=async(status:'approved'|'rejected',reason='')=>{
   const ok=await d.save('reviews/decide',{id:r.id,status,expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:status==='approved'?(risks.length?'Проверено вручную: '+risks.map(c=>c.note).join('; '):'Проверено администратором'):reason,namesMatch:status==='approved'?true:undefined,identityOnly:status==='approved'?idSeen:undefined,validUntil:!owner&&status==='approved'?new Date(Date.now()+180*86400000).toISOString():undefined},false);
   // The answer stays on the screen until the administrator goes back (Q-076, 2026-12-09): «одобрено, покажется после
@@ -167,6 +169,8 @@ export function Review({review:r,back,go}:{review:Row}&Nav){
   {/* D-009: what keeps the place off the map comes first with its count, the photos are a strip, the text and documents rows;
     while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
+  {/* Q-877: sent again after a refusal: what the administrator asked last time, and how many photos there are now. */}
+  {!!r.last_refused_at&&<Group><Line icon="alert" title={t('Отклонено {date}',{date:when(r.last_refused_at)})} note={[String(r.last_refusal||'').trim(),owner&&r.property_id?t('Сейчас фото: {n}',{n:Number(r.photos)||0}):''].filter(Boolean).join('\n')||undefined}/></Group>}
   {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
   {/* Q-499: only what is not passed is a row; the passed checks fold into one line «Пройдено: N». */}
   {checks.length?<>{checks.filter(c=>!coveredBy(c,missing)&&(c.state==='risk'||c.state==='fix')).map(c=><Check key={c.key} ok={false} text={c.note}/>)}
