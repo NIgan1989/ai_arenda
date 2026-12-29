@@ -3,6 +3,13 @@
 import type {Words} from './i18n-words';
 
 export const GUEST_STAY:Words={
+ 'Скрыть от гостей?':['Қонақтардан жасыру керек пе?','Hide from guests?'],
+ 'Бронь {when} остаётся, новых заявок не будет.':['{when} броні сақталады, жаңа өтінімдер болмайды.','The booking on {when} stays, no new requests will come.'],
+ 'Проведите, чтобы скрыть':['Жасыру үшін сырғытыңыз','Swipe to hide'],
+ 'Не скрывать':['Жасырмау','Keep showing'],
+ 'Скрыто от гостей · бронь {when} остаётся':['Қонақтардан жасырылған · {when} броні сақталады','Hidden from guests · the booking on {when} stays'],
+ 'Раньше срока на {n} сут.: деньги за остаток не возвращаются.':['Мерзімнен {n} тәулік бұрын: қалған уақыттың ақшасы қайтарылмайды.','{n} d before the end: the money for the rest is not returned.'],
+ 'Раньше срока на {n} ч: деньги за остаток не возвращаются.':['Мерзімнен {n} сағ бұрын: қалған уақыттың ақшасы қайтарылмайды.','{n} h before the end: the money for the rest is not returned.'],
  'Ключи в сейфе. Код — в «Как заселиться».':['Кілттер сейфте. Коды — «Қалай орналасуға болады» бөлімінде.','The keys are in a key safe. The code is in «How to check in».'],
  'На двери кодовый замок. Код — в «Как заселиться».':['Есікте кодты құлып бар. Коды — «Қалай орналасуға болады» бөлімінде.','The door has a code lock. The code is in «How to check in».'],
  'Она откроется в карточке брони после подтверждения оплаты.':['Ол төлем расталғаннан кейін бронь карточкасында ашылады.','It opens in the booking card once the payment is confirmed.'],

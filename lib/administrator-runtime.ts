@@ -45,6 +45,13 @@ async function ownerData(service:RentalService){
  return {ownerId:owner,properties,bookings:bookings.map(b=>({...b,terms:b,changes:changes.filter(c=>c.booking_id===b.id)})),jobs,applications,issues,settings:{} as Record<string,Row>};
 }
 
+// Q-200: which place and when, not only «по вашим правилам» (an owner with seven places did not know which one).
+export function confirmedText(b:Row){
+ const f=(t:number,o:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Almaty',...o}).format(new Date(t*1000));
+ const start=Number(b.start),end=Number(b.end),sameDay=f(start,{day:'numeric',month:'long'})===f(end,{day:'numeric',month:'long'});
+ const when=f(start,{day:'numeric',month:'long'})+', '+f(start,{hour:'2-digit',minute:'2-digit'})+'–'+(sameDay?'':f(end,{day:'numeric',month:'long'})+', ')+f(end,{hour:'2-digit',minute:'2-digit'});
+ return 'ИИ-администратор подтвердил заявку на «'+(b.title||'жильё')+'», '+when+'. Оплату проверьте при заселении.';
+}
 async function automaticActions(service:RentalService){
  const policies=await service.all('SELECT pp.* FROM property_policies pp JOIN properties p ON p.id=pp.property_id WHERE p.owner_id=?',service.userId);
  // The owner's own choices in «Автопилот: решения и сроки»: whether the AI decides and how long it waits.
@@ -62,8 +69,8 @@ async function automaticActions(service:RentalService){
    for(const b of waiting)await service.notify(service.userId,'ИИ-администратор не подтвердил заявку на «'+(b.title||'жильё')+'» сам: не указан ваш Kaspi, гостю некуда платить. Укажите номер в «Реквизиты для оплаты» и решите заявку сами.','administrator-no-kaspi:'+b.id,'owner').run();
   }
   if(policy.auto_confirm&&kaspi){
-   const requests=await service.all("SELECT b.id FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>? AND (t.policy_version=? OR (COALESCE(t.deposit,0)=COALESCE(?,0) AND COALESCE(t.house_rules,'')=COALESCE(?,''))) AND NOT EXISTS(SELECT 1 FROM booking_risks r WHERE r.booking_id=b.id AND r.level='high') AND NOT ("+UNREADY_SQL+")",policy.property_id,now(),policy.version,policy.deposit,policy.house_rules,now());
-   for(const b of requests){try{await delegated.bookingAction(b.id,{action:'confirm',cleaningFee:policy.cleaning_fee});await service.notify(service.userId,'ИИ-администратор подтвердил заявку по вашим правилам. Оплата и депозит проверяются отдельно.','administrator-confirmed:'+b.id,'owner').run();actions++;}catch(error){if(!expectedConflict(error))throw error;}}
+   const requests=await service.all("SELECT b.id,b.start,b.end,(SELECT title FROM properties WHERE id=b.property_id) title FROM bookings b JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='requested' AND b.expires_at>? AND (t.policy_version=? OR (COALESCE(t.deposit,0)=COALESCE(?,0) AND COALESCE(t.house_rules,'')=COALESCE(?,''))) AND NOT EXISTS(SELECT 1 FROM booking_risks r WHERE r.booking_id=b.id AND r.level='high') AND NOT ("+UNREADY_SQL+")",policy.property_id,now(),policy.version,policy.deposit,policy.house_rules,now());
+   for(const b of requests){try{await delegated.bookingAction(b.id,{action:'confirm',cleaningFee:policy.cleaning_fee});await service.notify(service.userId,confirmedText(b),'administrator-confirmed:'+b.id,'owner').run();actions++;}catch(error){if(!expectedConflict(error))throw error;}}
   }
   if(policy.auto_assign&&policy.auto_confirm){
    // The guest said they left: free the flat so the cleaner can start. The owner is told. With «Выезд гостя» off the owner

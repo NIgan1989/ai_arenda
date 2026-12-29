@@ -86,6 +86,8 @@ export async function declineAssignment(service:RentalService,body:Row,away?:{ow
  ]);if(!r[0].meta.changes)throw new DomainError('Работа уже началась или условия изменились.',409);return {message:'Отказ сохранён. Владелец уведомлён; начатая работа этим действием не закрывается.'};
 }
 
+// Q-231: the reason of the choice is its own sentence («…исполнителю Динара. Почему: новый исполнитель.»), not a tail after a colon.
+export const whyText=(reasons:string[])=>reasons.length?'Почему: '+reasons.join(', ')+'.':'';
 export async function coordinateDispatch(service:RentalService){
  const at=epoch(),db=service.db;
  await q(db,"UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||o.id FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE j.owner_id=? AND (o.status='offered' AND o.expires_at<=? OR o.status='offered' AND (j.status<>'open' OR j.version<>o.job_version)))",service.userId,at).run();
@@ -175,7 +177,7 @@ export async function coordinateDispatch(service:RentalService){
   // the notice says who did not answer (or said no) and whom it went to now.
   const before=regular?null:await one(db,"SELECT o.status,o.worker_id,COALESCE(pr.name,'') name FROM cleaning_offers o LEFT JOIN profiles pr ON pr.id=o.worker_id WHERE o.job_id=? AND o.status IN ('expired','declined') AND o.worker_id<>? ORDER BY o.decided_at DESC,o.created_at DESC LIMIT 1",job.id,String(job.regular_id||''));
   const lead=before?`${before.name||'Исполнитель'} ${before.status==='declined'?'отказался от уборки':'не ответил на предложение уборки'} «${job.title}». ИИ-администратор предложил её исполнителю `:job.regular_id?`Постоянный исполнитель не может взять уборку «${job.title}». ИИ-администратор предложил её исполнителю `:'ИИ-администратор предложил уборку «'+job.title+'» исполнителю ';
-  const ownerText=regular?`ИИ-администратор предложил уборку «${job.title}» вашему постоянному исполнителю ${worker.name||''}. Если он не сможет, найдёт замену.`:lead+(worker.name||'из вашего города')+': '+worker.reasons.join(', ')+'.';
+  const ownerText=regular?`ИИ-администратор предложил уборку «${job.title}» вашему постоянному исполнителю ${worker.name||''}. Если он не сможет, найдёт замену.`:lead+(worker.name||'из вашего города')+'. '+whyText(worker.reasons);
   const results=await db.batch([
    q(db,`INSERT OR IGNORE INTO cleaning_offers SELECT ?,id,?,version,start,end,fee,?,'offered',?,?,NULL FROM cleaning_jobs WHERE id=? AND status='open' AND version=? AND ${gate}`,id,worker.id,job.auto_replace,at,expires,job.id,job.version,...(regular?[worker.id]:[job.policy_version,at])),
    // A cleaner on autopilot does not get the question: the AI answers for her right after this.

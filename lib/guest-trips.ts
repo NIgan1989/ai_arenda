@@ -62,7 +62,7 @@ function state(b: Row, now: number): Pick<GuestTrip, 'status' | 'tone'> {
   if (b.status !== 'confirmed') {
     return canRate(b, now)
       ? { status: w.rate, tone: 'active' }
-      : { status: b.status === 'completed' ? w.done : PAST[b.status] || tr('Бронь закрыта'), tone: 'neutral' };
+      : { status: b.status === 'completed' ? w.done : b.status === 'cancelled' && Number(b.owner_rejected_at) > 0 ? PAST.rejected : PAST[b.status] || tr('Бронь закрыта'), tone: 'neutral' };
   }
   if (b.terms?.actual_checkout) return { status: w.done, tone: 'neutral' };
   if (missedStay(b, now)) return { status: tr('Время брони прошло'), tone: 'neutral' };

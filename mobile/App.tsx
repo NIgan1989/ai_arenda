@@ -237,7 +237,9 @@ const rv=StyleSheet.create({
 });
 // «+7 701 ••• 45 67»: the number the password goes with, as the concept shows where the code was sent.
 // Ten digits typed without the country code are a Kazakh number: «+7 701 ••• 12 08» (tester 2026-12-07, Q-038).
-function maskedPhone(d:string){return d.length<10?d:'+'+(d.length===10?'7':d.slice(0,d.length-10))+' '+d.slice(-10,-7)+' ••• '+d.slice(-4,-2)+' '+d.slice(-2);}
+// Q-111: «я выехал» more than 3 hours before the end closes the stay early; the guest hears that the rest is not returned.
+function earlyLeave(left:number){const h=Math.round(left/3600);return h>=24?tr('Раньше срока на {n} сут.: деньги за остаток не возвращаются.',{n:Math.round(h/24)}):tr('Раньше срока на {n} ч: деньги за остаток не возвращаются.',{n:h});}
+function maskedPhone(d:string){return d.length<10?d:'+'+(d.length===10||(d.length===11&&d[0]==='8')?'7':d.slice(0,d.length-10))+' '+d.slice(-10,-7)+' ••• '+d.slice(-4,-2)+' '+d.slice(-2);}
 const au=StyleSheet.create({
   box:{gap:12,marginTop:8},
   ask:{...type.subtitle,color:C.ink,fontWeight:'600'},
@@ -1041,7 +1043,7 @@ function Chat(){
           !owner&&confirmed&&!b.terms?.actual_checkin&&due>0&&owed.reported&&checkinOpen(b.start,data.serverTime,b.terms?.early_checkin_at)&&b.end>data.serverTime&&!doorWait&&{title:tr('Не получается заселиться'),kind:'main',onPress:()=>confirm('bookings/'+id,{action:'door_help'},tr('Вы у двери'),undefined,tr('Владелец и администратор сервиса узнают, что вы у двери, а перевод ещё на проверке.'),tr('сообщить, что я у двери'))},
           // «Меня не заселили» is now «Не получается заселиться» on the card itself (CheckinGuarantee: a reason, a swipe, a place nearby).
           !owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&lateOpen(lateStay(b),data.serverTime)&&{title:lateLabel(lateStay(b)),kind:'main',swipe:tr('Проведите: {what}',{what:lateLabel(lateStay(b)).toLowerCase()}),onSwipe:()=>swiped('bookings/'+id,{action:'report_late'}),onPress:()=>confirm('bookings/'+id,{action:'report_late'},tr('Предупредить владельца, что вы приедете на час позже; бронь сохранится')),...(lateNote(lateStay(b),data.serverTime)?{note:lateNote(lateStay(b),data.serverTime)}:{})},
-          !owner&&confirmed&&started&&!missed&&!b.terms?.checkout_reported_at&&{title:tr('Сообщить {ofLeave}',{ofLeave:wordsOf(b).ofLeave}),kind:'main',swipe:tr('Проведите: {what}',{what:wordsOf(b).swipeOut}),onSwipe:()=>swiped('bookings/'+id,{action:'report_checkout'}),onPress:()=>confirm('bookings/'+id,{action:'report_checkout'},tr('Сообщить {ofLeave}? Владелец или ИИ-администратор подтвердит.',{ofLeave:wordsOf(b).ofLeave}))},
+          !owner&&confirmed&&started&&!missed&&!b.terms?.checkout_reported_at&&{title:tr('Сообщить {ofLeave}',{ofLeave:wordsOf(b).ofLeave}),kind:'main',swipe:tr('Проведите: {what}',{what:wordsOf(b).swipeOut}),onSwipe:()=>b.end-clock>3*3600?confirm('bookings/'+id,{action:'report_checkout'},tr('Сообщить {ofLeave}? Владелец или ИИ-администратор подтвердит.',{ofLeave:wordsOf(b).ofLeave}),undefined,earlyLeave(b.end-clock)):swiped('bookings/'+id,{action:'report_checkout'}),onPress:()=>confirm('bookings/'+id,{action:'report_checkout'},tr('Сообщить {ofLeave}? Владелец или ИИ-администратор подтвердит.',{ofLeave:wordsOf(b).ofLeave}),undefined,b.end-clock>3*3600?earlyLeave(b.end-clock):undefined)},
           // Q-412: the time to leave passed with the guest inside: «Продлить» is a row of its own, not hidden among the rest.
           b.status==='confirmed'&&!b.terms?.checkout_reported_at&&!asked&&(!owner&&!!b.terms?.actual_checkin&&b.end<=data.serverTime?{title:tr('Продлить'),kind:'side',row:true,icon:'calendar',onPress:()=>setChanging(id)}:{title:tr('Изменить даты или продлить'),kind:'side',icon:'calendar',onPress:()=>setChanging(id)}),
           // The stay passed without a check-in: the one thing left is to talk to the owner (guest audit 2026-12-04, 2).
