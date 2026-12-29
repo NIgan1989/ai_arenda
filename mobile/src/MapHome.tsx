@@ -794,6 +794,8 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const ownRows=day.yours.filter((y:Row)=>!(y.kind==='booking'&&(asks.some(b=>b.id===y.id)||changed.has(String(y.id))))&&!(y.kind==='job'&&replies.some(r=>r.job.id===y.id))).length;
  // «Отметьте готовность» is a row of «Нужны вы» too (Q-414), and not while a cleaning of the place is under way (Q-413).
  const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock,6,(data.jobs||[]).filter((j:Row)=>j.owner_id===uid));
+ // Q-914: the cleaning before this arrival still has nobody: the row says so, not «отметьте готовность».
+ const unreadyNoCleaner=!!unready&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.start)<Number(unready.start));
  const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.filter(r=>!autopilotPick(data,r.job,r.applications,clock)).length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.
@@ -899,7 +901,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const first=Array.isArray(data.ownProperties)&&!flats.length;
  const calm=first?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Добавьте первое жильё')}><DarkButton title={tr('Добавить объект')} onPress={()=>onOpenPage('add-property')}/></NowFrame>
   // A home not marked ready with guests within 6 hours is not «Всё по плану» (owner audit 2026-12-07, Q-019).
-  :unready?<DayLine border={false} icon="calendar" title={tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
+  :unready?<DayLine border={false} icon="calendar" title={unreadyNoCleaner?tr('Нет исполнителя'):tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
   :null;
  // A place with no point is not shown to guests, published or still waiting for its check (Q-589): the check itself asks
  // for the point, so the row is there before the approval too. A refused check is a row of its own (Q-590).

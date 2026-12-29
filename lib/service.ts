@@ -1134,7 +1134,9 @@ export class RentalService {
       const r=await this.db.batch([
         this.query("UPDATE booking_terms SET deposit_kept=?,deposit_kept_note=?,deposit_returned_at=CASE WHEN ?>=? THEN ? ELSE deposit_returned_at END,version=version+1 WHERE booking_id=? AND deposit_kept=0 AND version=?",amount,reason,amount,left,t,bookingId,terms.version),
         this.notify(b.guest_id,'Владелец удержал из депозита за «'+b.title+'» '+money(amount)+'. Причина: '+reason+(/[.!?…]$/.test(reason.trim())?'':'.')+(left>amount?' Остальные '+money(left-amount)+' владелец вернёт.':'')+' Если не согласны, нажмите «Есть проблема» в брони.',`deposit-kept:${bookingId}`,'guest'),
-        this.audit(bookingId,'booking.deposit_kept:'+amount)]);
+        this.audit(bookingId,'booking.deposit_kept:'+amount),
+        // Q-911: «Всё хорошо» and a kept deposit never stand side by side: the handover turns into a remark with the same reason.
+        this.query("UPDATE stay_handovers SET verdict='issues',issues=?,note=? WHERE booking_id=? AND verdict='ok' AND EXISTS(SELECT 1 FROM booking_terms WHERE booking_id=? AND deposit_kept=?)",JSON.stringify(['damage']),reason.slice(0,500),bookingId,bookingId,amount)]);
       if(!r[0].meta.changes)throw new DomainError('Бронь изменилась. Обновите карточку.',409);
       return {message:'Удержание '+money(amount)+' отмечено, гость видит причину.'+(left>amount?' Верните гостю остаток: '+money(left-amount)+'.':'')};
     }

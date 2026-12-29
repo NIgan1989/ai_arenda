@@ -9,6 +9,8 @@ import { canRate } from './review-window';
 type Row = Record<string, any>;
 
 // One of the guest's bookings as a row in the sheet of the map: what it is, when, and what it waits for.
+// Q-913: after an early leave the row and the review show the real time out, not the planned end of the stay.
+export const stayEnd = (b: Row): number => { const out = Number(b.terms?.actual_checkout || b.terms?.checkout_reported_at || 0); return out > Number(b.start) && out < Number(b.end) ? out : Number(b.end); };
 export type GuestTrip = {
   id: string;
   title: string;
@@ -82,7 +84,7 @@ export function guestTrips(data: Row | null | undefined, now: number, past = 5):
   if (!userId) return [];
   const mine: Row[] = (data.bookings || []).filter((b: Row) => b.guest_id === userId);
   const open = (b: Row) => guestMoneyWaits(b) > 0 || (b.status === 'requested' ? b.expires_at === undefined || b.expires_at > now : b.status === 'confirmed' && !b.terms?.actual_checkout && !missedStay(b, now));
-  const row = (b: Row, isOpen: boolean): GuestTrip => ({ id: b.id, title: b.title, start: b.start, when: recordSpan(b.start, b.end), ...state(b, now), open: isOpen });
+  const row = (b: Row, isOpen: boolean): GuestTrip => ({ id: b.id, title: b.title, start: b.start, when: recordSpan(b.start, stayEnd(b)), ...state(b, now), open: isOpen });
   return [
     ...mine.filter(open).sort((a, b) => a.start - b.start).map(b => row(b, true)),
     ...mine.filter(b => !open(b)).sort((a, b) => b.start - a.start).slice(0, past).map(b => row(b, false)),
