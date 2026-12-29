@@ -7,6 +7,7 @@ export const GUEST_STAY:Words={
  'Бронь {when} остаётся, новых заявок не будет.':['{when} броні сақталады, жаңа өтінімдер болмайды.','The booking on {when} stays, no new requests will come.'],
  'Проведите, чтобы скрыть':['Жасыру үшін сырғытыңыз','Swipe to hide'],
  'Не скрывать':['Жасырмау','Keep showing'],
+ 'Скрыто от гостей · бронь остаётся':['Қонақтардан жасырылған · бронь сақталады','Hidden from guests · the booking stays'],
  'Скрыто от гостей · бронь {when} остаётся':['Қонақтардан жасырылған · {when} броні сақталады','Hidden from guests · the booking on {when} stays'],
  'Раньше срока на {n} сут.: деньги за остаток не возвращаются.':['Мерзімнен {n} тәулік бұрын: қалған уақыттың ақшасы қайтарылмайды.','{n} d before the end: the money for the rest is not returned.'],
  'Раньше срока на {n} ч: деньги за остаток не возвращаются.':['Мерзімнен {n} сағ бұрын: қалған уақыттың ақшасы қайтарылмайды.','{n} h before the end: the money for the rest is not returned.'],

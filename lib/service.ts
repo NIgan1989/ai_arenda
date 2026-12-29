@@ -9,6 +9,7 @@ import {arrivalSteps,arrivalCodes,busyAround} from './arrival-ready';
 import {afterReady,allowEarlyCheckin,extendCleaningBefore,shiftedStay,shiftReason,SHIFT_CHOICES,SHIFT_LIMIT} from './arrival-shift';
 import {assessBookingRisk,riskSignals,saveRiskSql,riskLabel,riskFromRow} from './booking-risk';
 import { DomainError, required, number, interval, quote, roles, assistantReply, type Role } from './domain';
+import {accountHelp} from './account-help';
 import { ratingsFor } from './stay-reviews';
 import { markDeals } from './price-deal';
 import { generateAnswer, assistantContext, type AIConfig,type AIToolExecutor } from './ai';
@@ -20,7 +21,7 @@ import {defaultAccountSettings,accountSettingsInput,userSearchInput} from './acc
 import {approvalCards} from './approvals';
 import {hasContacts,hasContactWays,MIN_PHOTOS} from './listing-rules';
 import {phoneOpens} from './chat-guard';
-import {listingInput,jpegInput,propertyStatus,cleanerStatus,categories,kindCategory,isAuto,isBanquet,isBath,isHourlyVenue,isVenue,occasions,occasionLabel,searchCategory} from './listings';
+import {listingInput,jpegInput,propertyStatus,ownerHiddenStatus,cleanerStatus,categories,kindCategory,isAuto,isBanquet,isBath,isHourlyVenue,isVenue,occasions,occasionLabel,searchCategory} from './listings';
 import {mediaKey,dataUrlBytes,mediaData} from './media-store';
 import {CANCELLED_AFTER_ARRIVAL,NOT_LET_IN} from './stay-result';
 import {readAdministratorState} from './administrator';
@@ -342,7 +343,7 @@ export class RentalService {
     // Approved by a person at the platform: the owner's proof of the right to let it is settled (lib/property-rights.ts).
     // A refused check of the current address and its reason stay on the owner's card with «Отправить на проверку снова».
     // «Заведение»: the halls of one place carry its name, for the guest and for the owner (lib/venue.ts).
-    const [owners,ratings,details,operations,busy,pins,access,unchecked,approvedRows,refusedRows,venues,pendingRows]=await Promise.all([
+    const [owners,ratings,details,operations,busy,pins,access,unchecked,approvedRows,refusedRows,venues,pendingRows,ahead]=await Promise.all([
       owner?Promise.resolve([] as Row[]):this.all('SELECT id,owner_id FROM properties WHERE id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))),
       ratingsFor(this.db,items.map(p=>p.id)),this.all(`SELECT d.*,${verifiedPlaceSql('d.property_id')} verified FROM property_details d WHERE d.property_id IN (SELECT value FROM json_each(?))`,JSON.stringify(items.map(p=>p.id))),this.all('SELECT * FROM property_operations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.map(p=>p.id))),this.all("SELECT DISTINCT property_id FROM bookings WHERE (status='confirmed' OR (status='requested' AND expires_at>?)) AND start<=? AND occupied_until>?",now(),now(),now()),
       owner?this.all('SELECT property_id,address_fingerprint FROM property_locations WHERE property_id IN (SELECT value FROM json_each(?))',JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
@@ -354,14 +355,17 @@ export class RentalService {
       // Q-591: a place already sent for review shows «На проверке» at once, not only after the owner presses the switch.
       // Only the review of its current address by this owner (Codex, PR #408): a stale one cannot pass and must not lock the switch.
       owner?this.all("SELECT DISTINCT r.property_id FROM participant_reviews r WHERE r.role='owner' AND r.status='pending' AND r.user_id=? AND r.property_id IN (SELECT value FROM json_each(?)) AND r.property_revision=COALESCE((SELECT revision FROM review_property_bindings b WHERE b.property_id=r.property_id),0)",this.userId,JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
+      // Q-196: a place hidden from guests while a confirmed booking is still ahead is not a «Черновик» in «Все объекты».
+      owner?this.all("SELECT property_id,MIN(start) start FROM bookings WHERE status='confirmed' AND occupied_until>? AND property_id IN (SELECT value FROM json_each(?)) GROUP BY property_id",now(),JSON.stringify(items.slice(0,500).map(p=>p.id))):Promise.resolve([] as Row[]),
     ]);
+    const aheadOf=new Map(ahead.map(r=>[r.property_id,Number(r.start)]));
     const pendingIds=new Set(pendingRows.map(r=>r.property_id)),approvedIds=new Set(approvedRows.map(a=>a.id)),refused=new Map(refusedRows.map(r=>[r.property_id,r.notes||'']));
     // Q-361: taken off the map by the administrator is not «Проверка не пройдена»: no check was made.
     const unlistedIds=new Set(refusedRows.filter(r=>r.method===UNLISTED_METHOD).map(r=>r.property_id));
     // The load of a car place now (lib/bays.ts): what is free, the queue, the next booking.
     const [hosts,bays]=await Promise.all([reliabilityFor(this.db,'owner',owners.map(o=>o.owner_id)),baysFor(this.db,items.map(p=>{const d=details.find(d=>d.property_id===p.id);return {id:p.id,details:d?JSON.parse(d.details):{}};}))]);
     const hostOf=(id:string)=>hosts.get(owners.find(o=>o.id===id)?.owner_id);
-    return items.map(p=>{const d=details.find(d=>d.property_id===p.id),op=operations.find(o=>o.property_id===p.id);return {...p,...(bays.has(p.id)?{bays:bays.get(p.id)}:{}),...(venues.has(p.id)?{venue:venues.get(p.id)}:{}),...(owner?{address_check:Number(p.published)===1&&!p.demo_owner&&unchecked.some(u=>u.id===p.id),mapped:pins.some(l=>l.property_id===p.id&&l.address_fingerprint===[p.city,p.district,p.address].join('|')),access_version:access.find(a=>a.property_id===p.id)?.version||0,approved:approvedIds.has(p.id),review_refused:refused.get(p.id)??null,review_unlisted:unlistedIds.has(p.id),review_pending:pendingIds.has(p.id),...(refused.has(p.id)&&!Number(p.published)?{display_status:{code:'refused',label:'Не прошло проверку',tone:'danger'}}:{})}:{host:hostOf(p.id)||null}),details:d?JSON.parse(d.details):{},photos:d?JSON.parse(d.photos):[],listing_version:d?.version||0,rating:ratings.get(p.id)||null,verified:!!d?.verified,display_status:propertyStatus(p,op,busy.some(b=>b.property_id===p.id),d?String(JSON.parse(d.details).type||''):''),...(owner?{}:{published:undefined})};});
+    return items.map(p=>{const d=details.find(d=>d.property_id===p.id),op=operations.find(o=>o.property_id===p.id);return {...p,...(bays.has(p.id)?{bays:bays.get(p.id)}:{}),...(venues.has(p.id)?{venue:venues.get(p.id)}:{}),...(owner?{address_check:Number(p.published)===1&&!p.demo_owner&&unchecked.some(u=>u.id===p.id),mapped:pins.some(l=>l.property_id===p.id&&l.address_fingerprint===[p.city,p.district,p.address].join('|')),access_version:access.find(a=>a.property_id===p.id)?.version||0,approved:approvedIds.has(p.id),review_refused:refused.get(p.id)??null,review_unlisted:unlistedIds.has(p.id),review_pending:pendingIds.has(p.id),}:{host:hostOf(p.id)||null}),details:d?JSON.parse(d.details):{},photos:d?JSON.parse(d.photos):[],listing_version:d?.version||0,rating:ratings.get(p.id)||null,verified:!!d?.verified,display_status:ownerHiddenStatus(p,owner,refused.has(p.id)&&!unlistedIds.has(p.id),aheadOf.get(p.id))||propertyStatus(p,op,busy.some(b=>b.property_id===p.id),d?String(JSON.parse(d.details).type||''):''),...(owner?{}:{published:undefined})};});
   }
   async workerCard(userId:string){
     const p=await this.one('SELECT p.name,p.city,p.districts,p.experience,p.availability,d.avatar_id,d.work_status FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?',userId);
@@ -1971,6 +1975,9 @@ export class RentalService {
       const at=now(),b=await this.one("SELECT p.title,b.start,b.status,(SELECT details FROM property_details WHERE property_id=b.property_id) details FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.guest_id=? AND b.status IN ('requested','confirmed') AND b.end>? AND NOT EXISTS(SELECT 1 FROM booking_terms bt WHERE bt.booking_id=b.id AND bt.actual_checkout IS NOT NULL) ORDER BY b.start LIMIT 1",this.userId,at);
       let method:unknown='';try{method=JSON.parse(String(b?.details||'{}')).checkinMethod;}catch{/* No details: the general words. */}
       reply.text=keysAnswer(b,method,start=>nowCardWhen(start,at));fromAccount=true;if(b)screen='bookings';
+    }else if(accountHelp(text,role)){
+      // Q-882: deletion, password, language, role, notices: a rule answers with the screen, the AI is not needed.
+      const help=accountHelp(text,role)!;reply.text=help.text;screen=help.screen;
     }else if(processReadIntent(text,role)){
       // Answered from the person's own bookings and cleaning jobs: no model is needed and none is asked.
       reply.text=(await readAdministratorProcesses(this,role,text)).text;reply.action=role==='cleaner'?'jobs':'bookings';fromAccount=true;

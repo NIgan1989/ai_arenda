@@ -111,6 +111,15 @@ export function listingInput(b:Row){
  if(b.published&&(!b.photos.length||p.description.length<80))throw new DomainError('Для публикации добавьте фото и описание от 80 символов. Черновик можно сохранить сейчас.');
  return {p,details:d,photos:b.photos as string[],published:b.published?1:0,expectedVersion:number(b.expectedVersion??0,'Версия объявления',0,10000000)};
 }
+// Q-196: what «Все объекты» says of the owner's own place that guests do not see. A confirmed booking still ahead
+// stays (the owner hid the place, the guest still comes), a refused check says so; «Черновик» is only the rest.
+// `ahead` is the start of the next confirmed booking in seconds. Guests never get this: their places are shown ones.
+export function ownerHiddenStatus(p:Row,owner:boolean,refused:boolean,ahead?:number){
+ if(!owner||Number(p.published)!==0)return null;
+ if(Number(ahead)>0)return {code:'hidden',label:tr('Скрыто от гостей · бронь остаётся'),tone:'warning',ahead:Number(ahead)};
+ if(refused)return {code:'refused',label:tr('Не прошло проверку'),tone:'danger'};
+ return null;
+}
 export function propertyStatus(p:Row,operation?:Row,busy=false,type=''){
  if(p.published===0)return {code:'draft',label:tr('Черновик'),tone:'muted'};
  // Places other than housing are not moved into: a car wash takes cars, a loft or a bath takes guests for hours.
