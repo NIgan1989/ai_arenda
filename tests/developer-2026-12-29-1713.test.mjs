@@ -28,6 +28,10 @@ test('Q-914: a confirmed stay with the cleaning not done says so in the check-in
  const data={ownProperties:[{id:'p1',operation:{readiness:'awaiting_cleaning'},policy:{}}]};
  const t=bookingThread(b,data,now);
  assert.ok(t.steps.some(s=>/Уборка не сделана · найдите исполнителя/.test(s.note||'')),JSON.stringify(t.steps.map(s=>s.note)));
+ // Codex PR #431: an assigned cleaning is waited for, not searched for.
+ const set=bookingThread(b,{...data,jobs:[{id:'j1',property_id:'p1',status:'assigned',assigned_to:'c1',start:now-3600}]},now);
+ assert.ok(set.steps.some(s=>/Уборка назначена · ждём исполнителя/.test(s.note||'')));
+ assert.ok(!set.steps.some(s=>/найдите исполнителя/.test(s.note||'')));
  const ready=bookingThread(b,{ownProperties:[{id:'p1',operation:{readiness:'ready'},policy:{}}]},now);
  assert.ok(!ready.steps.some(s=>/Уборка не сделана/.test(s.note||'')));
  assert.match(src('mobile/src/MapHome.tsx'),/unreadyNoCleaner\?tr\('Нет исполнителя'\)/);

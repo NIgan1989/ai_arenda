@@ -137,7 +137,9 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const told = !!terms.payment_reported_at || !!terms.deposit_reported_at;
   // Q-914: a place still waiting for its cleaning before this arrival says so in the check-in step, not «ждём гостя».
   const dirty = b.status === 'confirmed' && !inside && Number(b.start) <= now + 6 * 3600 ? String(own?.operation?.readiness || b.readiness || '') : '';
-  const dirtyNote = dirty === 'awaiting_cleaning' ? tr('Уборка не сделана · найдите исполнителя') : dirty === 'cleaning' ? tr('Идёт уборка') : dirty === 'inspection' ? tr('Уборка сдана · примите её') : '';
+  // Codex PR #431: an assigned cleaning leaves readiness awaiting_cleaning until it starts — then nobody has to be found.
+  const cleanerSet = (data?.jobs || []).some((j: Row) => j.property_id === b.property_id && ['assigned', 'in_progress', 'submitted'].includes(String(j.status)) && !!j.assigned_to && Number(j.start) < Number(b.start));
+  const dirtyNote = dirty === 'awaiting_cleaning' ? (cleanerSet ? tr('Уборка назначена · ждём исполнителя') : tr('Уборка не сделана · найдите исполнителя')) : dirty === 'cleaning' ? tr('Идёт уборка') : dirty === 'inspection' ? tr('Уборка сдана · примите её') : '';
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : unready && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердил: не отмечено готовым') : tr('Заявка ждёт вашего ответа') },

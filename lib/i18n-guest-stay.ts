@@ -338,4 +338,5 @@ export const GUEST_STAY:Words={
  'В':['И','O'],
  'личность подтверждена':['жеке басы расталған','identity verified'],
  '{km} км':['{km} км','{km} km'],
+ 'Уборка назначена · ждём исполнителя':['Тазалау тағайындалды · орындаушыны күтеміз','Cleaning assigned · waiting for the cleaner'],
 };
