@@ -21,7 +21,7 @@ test('Q-811 (D-065): the admin home has chips over the list and folds the repeat
  assert.match(hub,/Фото повторяют другие · \{n\}/);
  assert.match(hub,/t\('Понятно все'\)/);
  assert.match(hub,/picked\.slice\(0,3\)/);
- assert.match(hub,/label:t\('Без исполнителя'\)/);
+ // D-085: «Уборки» with «без исполнителя» under the number, so the label is not cut.\n assert.match(hub,/label:t\('Уборки'\),value:[^,]+,note:t\('без исполнителя'\)/);
 });
 
 test('Q-406: a bath is a place with a coming, not a home with an arrival',async()=>{

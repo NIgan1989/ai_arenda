@@ -2,7 +2,7 @@ import {cleaningGap} from '../lib/cleaning-gap';
 import {readTicks,saveTicks} from './src/report-ticks';
 import {tidyAddress} from '../lib/address-text';
 import {dateText,forms,lang,t,t as tr,tParts} from '../lib/i18n';
-import React,{Fragment,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import React,{Fragment,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Thinking} from './src/Thinking';
 import {cancelVoice} from './src/useVoice';
 import {SwipeConfirm} from './src/SwipeConfirm';
@@ -166,6 +166,17 @@ const keptFlow=(_flow:Flow|null|undefined):Flow|null=>null;
 function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow;photo?:string;busy:boolean;done?:boolean;result?:string;onConfirm:(quote:Row)=>void;onEdit:()=>void}){
   const [quote,setQuote]=useState<Row|null>(null),[error,setError]=useState(''),[checking,setChecking]=useState(false),[attempt,setAttempt]=useState(0);
   const [more,setMore]=useState(false),[how,setHow]=useState(false);
+  // D-081 (2026-12-29, agreed): the total and the swipe are pinned under the sheet (Turo), not below the fold.
+  const footing=useContext(DealFootContext),pinFoot=footing?.set,ready=!!quote&&!error&&!checking&&!done;
+  useEffect(()=>{
+    if(!pinFoot)return;
+    if(!ready){pinFoot('booking-review',null);return;}
+    const q=quote!,a=!!q.policy?.auto_confirm&&!q.unready,hallKind=['banquet','cafe'].includes(q.kind),bathKind=hallKind||isHourlyVenue(q.kind);
+    pinFoot('booking-review',<View style={rv.foot}><View style={rv.footTop}><Text style={rv.footSum}>{money(q.amount)}</Text><Text numberOfLines={1} style={rv.footNote}>{hallKind||bathKind?tr('Итого'):tr('итого за жильё')}{' · '}{a?tr('обычно подтверждается сразу'):tr('сейчас платить не нужно')}</Text></View>
+      <SwipeConfirm label={a?tr('Проведите: забронировать за {v}',{v:money(q.amount)}):tr('Проведите: отправить заявку')} disabled={busy} onConfirm={()=>onConfirm(q)}/>
+      <Text style={rv.agree}>{tr('Проводя, вы соглашаетесь с датами, ценой, депозитом и правилами.')}</Text></View>);
+  },[pinFoot,ready,quote,busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>()=>pinFoot?.('booking-review',null),[pinFoot]);
   useEffect(()=>{let active=true;if(done)return;setChecking(true);setError('');request('/api/quote',{...flow.answers,...flow.extra}).then(value=>{if(active)setQuote(value);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setChecking(false);});return()=>{active=false;};},[flow,attempt,done]);
   if(done)return result===tr('Изменено')||result==='Изменено'?null:<View style={s.card}><Text style={s.badge}>{result||tr('Сохранено')}</Text><Text style={s.meta}>{tr('Заявка и её статус доступны в «Мои брони».')}</Text></View>;
   // The final action confirms the dates, price, deposit and house rules shown in the review.
@@ -190,7 +201,7 @@ function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow
           «Изменить»), «Расчёт» (price × units, the total, the deposit apart) and «Оплата и ключи», «Правила дома» as rows. */}
       <View style={rv.cancel}><Text style={rv.cancelMark}>✓</Text><View style={rv.grow}><Text style={rv.cancelTitle}>{cancelParts[0]}</Text>{!!cancelParts[1]&&<Text style={rv.note}>{cancelParts[1]}</Text>}</View></View>
       <Text accessibilityRole="header" style={rv.section}>{tr('Ваша бронь')}</Text>
-      <View style={rv.row}><View style={rv.grow}><Text style={rv.key}>{hall?tr('Дата'):tr('Даты')}</Text><Text style={rv.value}>{hall?when:recordSpan(quote.start,quote.end)+(quote.unitLabel==='начатый час'?' · '+tr('{n} ч',{n:quote.periods}):'')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={tr('Изменить даты')+': '+when} disabled={busy} onPress={onEdit} style={({pressed})=>[rv.link,pressed&&rv.pressed]}><Text style={rv.linkText}>{tr('Изменить')}</Text></Pressable></View>
+      <View style={rv.row}>{!hall&&recordSpan(quote.start).split(', ')[0]!==recordSpan(quote.end).split(', ')[0]?<View style={rv.span}><View style={rv.dateCol}><Text style={rv.key}>{tr('Заезд')}</Text><Text style={rv.value}>{recordSpan(quote.start)}</Text></View><View style={[rv.dateCol,rv.dateRight]}><Text style={rv.key}>{tr('Выезд')}</Text><Text style={rv.value}>{recordSpan(quote.end)}</Text></View></View>:<View style={rv.grow}><Text style={rv.key}>{hall?tr('Дата'):tr('Даты')}</Text><Text style={rv.value}>{hall?when:recordSpan(quote.start,quote.end)+(quote.unitLabel==='начатый час'?' · '+tr('{n} ч',{n:quote.periods}):'')}</Text></View>}<Pressable accessibilityRole="button" accessibilityLabel={tr('Изменить даты')+': '+when} disabled={busy} onPress={onEdit} style={({pressed})=>[rv.link,pressed&&rv.pressed]}><Text style={rv.linkText}>{tr('Изменить')}</Text></Pressable></View>
       <View style={rv.row}><View style={rv.grow}><Text style={rv.key}>{tr('Гости')}</Text><Text style={rv.value}>{guestsText}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={tr('Изменить гостей')} disabled={busy} onPress={onEdit} style={({pressed})=>[rv.link,pressed&&rv.pressed]}><Text style={rv.linkText}>{tr('Изменить')}</Text></Pressable></View>
       <Text accessibilityRole="header" style={rv.section}>{tr('Расчёт')}</Text>
       {!hall&&<View style={rv.row}><Text style={[rv.line,rv.grow]}>{quote.unitLabel==='начатый час'?money(quote.price)+' × '+tr('{n} ч',{n:quote.periods}):money(quote.price)+' × '+quote.periods+' · '+tr(quote.unitLabel==='начатые сутки (24 часа)'?'сутки':quote.unitLabel)}</Text><Text style={rv.sum}>{money(Number(quote.price)*Number(quote.periods))}</Text></View>}
@@ -207,14 +218,16 @@ function BookingReview({flow,photo,busy,done,result,onConfirm,onEdit}:{flow:Flow
       <Pressable accessibilityRole="button" accessibilityLabel={tr('Правила дома')} accessibilityState={{expanded:more}} disabled={busy} onPress={()=>setMore(v=>!v)} style={({pressed})=>[rv.row,pressed&&rv.pressed]}><View style={rv.grow}><Text style={rv.value}>{tr('Правила дома')}</Text>{!!quote.policy?.house_rules&&<Text numberOfLines={1} style={rv.note}>{String(quote.policy.house_rules)}</Text>}</View><Text style={rv.chev}>{more?'⌃':'›'}</Text></Pressable>
       {more&&<View style={rv.more}>{!hall&&<Text style={s.meta}>{bath?tr('После вас {minutes} мин. на уборку.',{minutes}):tr('После выезда {minutes} мин. на подготовку жилья.',{minutes})}</Text>}{!!quote.policy.house_rules&&<Text style={s.meta}>{quote.policy.house_rules}</Text>}</View>}
       {/* One gesture sends the request, as every main confirmation of the app («Проведите»). */}
-      <SwipeConfirm label={auto?tr('Проведите: забронировать за {v}',{v:money(quote.amount)}):tr('Проведите: отправить заявку')} disabled={busy} onConfirm={()=>onConfirm(quote)}/>
-      <Text style={rv.agree}>{hall?tr('Проводя кнопку, вы соглашаетесь с датой, ценой на гостя, депозитом и правилами зала.'):bath?tr('Проводя кнопку, вы соглашаетесь с датами, тарифом, депозитом и правилами объекта.'):tr('Проводя кнопку, вы соглашаетесь с датами, тарифом, депозитом и правилами жилья.')}</Text>
+      {!pinFoot&&<><SwipeConfirm label={auto?tr('Проведите: забронировать за {v}',{v:money(quote.amount)}):tr('Проведите: отправить заявку')} disabled={busy} onConfirm={()=>onConfirm(quote)}/>
+      <Text style={rv.agree}>{hall?tr('Проводя кнопку, вы соглашаетесь с датой, ценой на гостя, депозитом и правилами зала.'):bath?tr('Проводя кнопку, вы соглашаетесь с датами, тарифом, депозитом и правилами объекта.'):tr('Проводя кнопку, вы соглашаетесь с датами, тарифом, депозитом и правилами жилья.')}</Text></>}
     </>}
     {(!quote||!!error)&&!checking&&<View style={s.buttonRow}><Button title={tr('Изменить')} secondary disabled={busy} onPress={onEdit}/></View>}
   </View>;
 }
 const rv=StyleSheet.create({
   card:{gap:0},
+  foot:{gap:8},footTop:{flexDirection:'row',alignItems:'baseline',gap:8},footSum:{...type.subtitle,color:C.ink,fontWeight:'700'},footNote:{flex:1,minWidth:0,...type.caption,color:C.muted},
+  span:{flex:1,minWidth:0,flexDirection:'row',borderWidth:1,borderColor:C.line,borderRadius:T.radius.md},dateCol:{flex:1,minWidth:0,paddingVertical:8,paddingHorizontal:8,gap:2},dateRight:{borderLeftWidth:1,borderLeftColor:C.line},
   head:{flexDirection:'row',alignItems:'center',gap:12,paddingBottom:12},title:{flex:1,minWidth:0,gap:2},
   name:{...type.subtitle,color:C.ink,fontWeight:'600'},sub:{...type.caption,color:C.muted},
   thumb:{width:64,height:64,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},

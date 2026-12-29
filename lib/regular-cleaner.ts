@@ -67,10 +67,12 @@ export async function regularState(service:RentalService,propertyId:string){
  const fee=Number(next?.fee||0);
  // D-032: the date of each candidate's last cleaning here, so the owner picks by more than a name.
  const shown=pinned?[]:ranked.slice(0,5),lastHere=shown.length?new Map((await rows(db,`SELECT assigned_to id,MAX(end) last FROM cleaning_jobs WHERE property_id=? AND status='completed' AND assigned_to IN (${shown.map(()=>'?').join(',')}) GROUP BY assigned_to`,p.id,...shown.map(c=>c.id))).map(r=>[r.id,Number(r.last)||0])):new Map<string,number>();
+ // D-083 (2026-12-29): each candidate's average rating over all their finished cleanings, as Thumbtack shows a pro's stars.
+ const rated=shown.length?new Map((await rows(db,`SELECT assigned_to id,ROUND(AVG(rating),1) r FROM cleaning_jobs WHERE status='completed' AND rating>0 AND assigned_to IN (${shown.map(()=>'?').join(',')}) GROUP BY assigned_to`,...shown.map(c=>c.id))).map(r=>[r.id,Number(r.r)||0])):new Map<string,number>();
  return {
   property:{id:p.id,title:p.title},
   regular:pinned?{...ranked[0],since:pinned.since}:null,
-  candidates:shown.map(c=>({...c,last:lastHere.get(c.id)||0})),
+  candidates:shown.map(c=>({...c,last:lastHere.get(c.id)||0,rating:rated.get(c.id)||0})),
   guarantee:{available,fee,covered:fee>0?Math.floor(Math.max(0,available)/fee):0},
   terms:{...terms,text:pairTermsText(terms),monthCommission:Number(month?.paid||0)},
  };

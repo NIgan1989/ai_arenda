@@ -61,7 +61,9 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
    <View style={o.timerTrack}><View style={[o.timerFill,{width:`${Math.round(share*100)}%`}]}/></View>
   </View>:<View style={o.top}><Text style={o.caption}>{t('Новое задание')}</Text>{left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}</View>}
   <Pressable accessibilityRole="button" accessibilityLabel={(offer?t('Вам предлагают уборку: {title}, {fee}. Подробнее',{title:job.title,fee}):t('Новое задание: {title}, {fee}. Подробнее',{title:job.title,fee}))} onPress={onOpen} style={({pressed})=>[o.head,pressed&&o.dim]}>
-   <View style={o.feeRow}><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind.toLocaleLowerCase('ru')}</Text></View>
+   {/* D-084 (2026-12-29, agreed; Dott, Citi Bike): an offer leads with three numbers in a row: the money, how far, the time to answer. */}
+   {offer?<View style={o.facts}><View style={o.fact}><Text numberOfLines={1} style={o.factValue}>{fee}</Text><Text numberOfLines={1} style={o.key}>{kind.toLocaleLowerCase('ru')}</Text></View>{!!distance&&<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={o.factValue}>{distance}</Text><Text numberOfLines={1} style={o.key}>{drive?t('≈ {n} мин',{n:drive}):t('до объекта')}</Text></View>}<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={[o.factValue,{color:C.warning}]}>{mm+':'+ss}</Text><Text numberOfLines={1} style={o.key}>{t('на ответ')}</Text></View></View>
+   :<View style={o.feeRow}><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind.toLocaleLowerCase('ru')}</Text></View>}
   </Pressable>
   <View style={o.rows}>
    {line('calendar',whenLine,work)}
