@@ -151,7 +151,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           label={hourly ? t('Часов') : draft.mode === 'night' ? t('Ночей') : t('Суток')}
           value={units}
           text={String(units)}
-          min={1}
+          min={hourly && category === 'stay' ? 2 : 1}
           max={hourly ? 23 : 30}
           onChange={value => onChange(withUnits(draft, value))}
           disabled={busy}

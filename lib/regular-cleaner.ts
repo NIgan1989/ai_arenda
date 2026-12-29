@@ -37,6 +37,11 @@ export function pairTermsText(t:PairTerms){
  return t.active?fee:'Сейчас сервис бесплатный. Когда включится плата: '+fee.charAt(0).toLowerCase()+fee.slice(1);
 }
 
+// Q-232: the cleaner hears only her own terms: free now, or the service's share of each cleaning; not the owner's tariff.
+export function cleanerTermsText(t:PairTerms){
+ return t.active?`Сервис берёт ${percent(t.cleanerRate??500)} с каждой принятой уборки.`:'Сейчас сервис бесплатный. О начале платы предупредим заранее.';
+}
+
 async function ownFlat(service:RentalService,propertyId:string){
  const p=await one(service.db,'SELECT id,title,city,own_staff FROM properties WHERE id=? AND owner_id=? AND archived_at IS NULL',propertyId,service.userId);
  if(!p)throw new DomainError('Жильё недоступно.',403);return p;
@@ -98,7 +103,7 @@ export async function pinRegular(service:RentalService,body:Row){
  const terms=await pairTerms(service.db),statements=[
   q(service.db,'INSERT INTO regular_cleaners(property_id,owner_id,cleaner_id,created_at) VALUES (?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET cleaner_id=excluded.cleaner_id,created_at=excluded.created_at',p.id,service.userId,c.id,at),
   service.audit(p.id,JSON.stringify({action:'regular_cleaner.pinned',cleanerId:c.id,previous:before?.cleaner_id||null})),
-  service.notify(c.id,`Вы постоянный исполнитель объекта «${p.title}». Все уборки этого жилья сначала приходят вам, ваше «да» сразу назначает вас. Владелец платит вам напрямую после приёмки и отмечает оплату. ${pairTermsText(terms)}`,'regular:'+p.id+':'+at,'cleaner'),
+  service.notify(c.id,`Вы постоянный исполнитель объекта «${p.title}». Все уборки этого жилья сначала приходят вам, ваше «да» сразу назначает вас. Владелец платит вам напрямую после приёмки и отмечает оплату. ${cleanerTermsText(terms)}`,'regular:'+p.id+':'+at,'cleaner'),
  ];
  if(before)statements.push(service.notify(before.cleaner_id,`Владелец закрепил за объектом «${p.title}» другого исполнителя. Уже назначенные вам уборки остаются за вами.`,'regular-ended:'+p.id+':'+at,'cleaner'));
  await service.db.batch(statements);
@@ -128,7 +133,7 @@ export async function cleanerRegulars(service:RentalService){
   one(db,"SELECT COALESCE(SUM(CASE WHEN status='held' THEN amount END),0) held,COALESCE(SUM(CASE WHEN status='due' THEN amount END),0) due,COALESCE(SUM(CASE WHEN status='paid' THEN amount END),0) paid FROM cleaning_holds WHERE cleaner_id=?",service.userId),
   pairTerms(db),
  ]);
- return {flats,money:{held:Number(money?.held||0),due:Number(money?.due||0),paid:Number(money?.paid||0)},terms:pairTermsText(terms)};
+ return {flats,money:{held:Number(money?.held||0),due:Number(money?.due||0),paid:Number(money?.paid||0)},terms:cleanerTermsText(terms)};
 }
 
 // Platform admin: reserves due to cleaners and the payout mark. Until bank payouts exist the service pays by hand

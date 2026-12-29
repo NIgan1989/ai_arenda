@@ -26,7 +26,7 @@ test('dispatch offers the cleaning to the best cleaner and tells the owner why',
   assert.equal((await coordinateDispatch(f.owner)).offered,1);
   const offer=f.db.raw.prepare('SELECT * FROM cleaning_offers').get();assert.equal(offer.worker_id,'cleaner2');
   const note=f.db.raw.prepare('SELECT body FROM notifications WHERE dedupe=?').get('owner:offer:'+offer.id).body;
-  assert.match(note,/исполнителю Second: знает это жильё: 2 уборки, 2 уборки без срывов\./);
+  assert.match(note,/исполнителю Second\. Почему: знает это жильё: 2 уборки, 2 уборки без срывов\./);
  }finally{f.db.close();}
 });
 
