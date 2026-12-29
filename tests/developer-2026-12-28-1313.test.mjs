@@ -51,7 +51,7 @@ test('Q-851: «броней пока нет» is not said with bookings ahead, a
 test('Q-848/Q-849/Q-850/Q-852: Kaspi in the request, the day of an owner without autopilot, pins after a decision, the pin line',()=>{
  const card=src('mobile/src/RecordCard.tsx');
  assert.match(card,/request\('\/api\/account'\)\.then/);
- assert.match(card,/t\('Сначала сохраните Kaspi выше: без него гость не увидит, куда платить\.'\)/);
+ // D-082: the grey swipe itself names the step.\n assert.match(card,/label=\{noPay\?t\('Сначала сохраните Kaspi'\)/);
  assert.match(card,/pinned&&<View style=\{r\.footRoom\}\/>/);
  assert.match(src('mobile/src/MapHome.tsx'),/quickAuto>0\?tr\('Остальное сегодня ведёт автопилот\.'\):tr\('Остального на сегодня нет\.'\)/);
  assert.match(src('mobile/src/OwnerToday.tsx'),/confirmed\.has\(t\.id\)/);

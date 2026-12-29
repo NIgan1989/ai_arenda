@@ -19,7 +19,7 @@ const SHORT=['first','backup','proof'];
 function candidateLine(c:Row,byPhone=false){
  if(byPhone&&!c.here)return t('Ещё не работал у вас');
  const last=Number(c.last)?dateText(Number(c.last)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short'}):'';
- return [c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
+ return [Number(c.rating)>0?'★ '+Number(c.rating).toFixed(1).replace('.',','):'',c.here?t(forms(c.here,'{n} уборка у вас','{n} уборки у вас','{n} уборок у вас'),{n:c.here}):t('Откликался на уборки'),last?t('последняя {date}',{date:last}):'',c.noShows?t(forms(c.noShows,'{n} срыв','{n} срыва','{n} срывов'),{n:c.noShows}):''].filter(Boolean).join(' · ');
 }
 // Q-819: onChanged tells the form who is pinned now, so «Постоянный исполнитель» under the sheet is not «Не закреплён».
 export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId:string;onBack:()=>void;onClose:()=>void;onChanged?:(name:string)=>void}){
@@ -35,8 +35,8 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
  const avatar=(name:string,big=false)=><View style={[f.avatar,big&&f.avatarBig]} accessibilityElementsHidden importantForAccessibility="no"><Text style={f.avatarText}>{(name||'?').slice(0,1).toUpperCase()}</Text></View>;
  const menu:EditMenuItem[]=r&&!confirm?[{title:t('Снять закрепление'),danger:true,onPress:()=>setConfirm(true)}]:[];
  const foot=r&&confirm?<><EditButton title={t('Снять')} busy={busy&&t('Снимаем…')} onPress={()=>run('/api/operations/regular/unpin',{})}/><EditButton line title={t('Отмена')} disabled={busy} onPress={()=>setConfirm(false)}/></>
-  :chosen?<EditButton dark title={t('Закрепить исполнителя')} busy={busy&&t('Закрепляем…')} onPress={()=>run('/api/operations/regular/pin',{cleanerId:chosen.id})}/>:undefined;
- return <EditSheet title={t('Постоянный исполнитель')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
+  :chosen?<EditButton dark title={t('Закрепить: {name}',{name:String(chosen.name||'').split(' · ').pop()})} busy={busy&&t('Закрепляем…')} onPress={()=>run('/api/operations/regular/pin',{cleanerId:chosen.id})}/>:undefined;
+ return <EditSheet title={t('Постоянный')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
   {!state&&!error&&<ThinkingLine style={e.note} text={t('Загружаем…')}/>}
   {r&&<View accessible accessibilityLabel={[r.name,regularSince(r)].filter(Boolean).join('. ')} style={f.card}>{avatar(r.name,true)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{r.name}</Text>{!!regularSince(r)&&<Text numberOfLines={1} style={e.rowLine}>{regularSince(r)}</Text>}</View></View>}
   {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся у исполнителя, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
@@ -58,7 +58,7 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
   {/* D-032: what pinning gives, open at once as three checked lines. */}
   {state&&!confirm&&<View>
    <Text style={f.group}>{t('ЧТО ДАЁТ')}</Text>
-   {benefits.map(b=><View key={b.key} style={f.check}><Text style={f.tick}>✓</Text><Text style={[e.note,{flex:1,color:C.ink}]}>{b.title}</Text></View>)}
+   {/* D-083: the three gains in one quiet line under the choice. */}<Text style={e.note}>{benefits.map(b=>b.title).join(' · ')}</Text>
   </View>}
   {!!note&&<EditNote tone="done" text={note}/>}
   {!!error&&<EditNote tone="error" text={error}/>}
