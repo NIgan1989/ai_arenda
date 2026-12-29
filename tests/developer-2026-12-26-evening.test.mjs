@@ -18,7 +18,7 @@ test('Q-814: a pin left in the city centre is not a house; a pin a street away i
 test('Q-794/795/796/797: the cleaner at the door, Kaspi in full, the hours of work, a lapsed offer',()=>{
  const map=src('mobile/src/MapHome.tsx'),offer=src('mobile/src/CleanerOffer.tsx');
  assert.match(map,/here\?tr\('Вы на месте · ждём выезда гостя'\)/);
- assert.match(map,/isNext&&!here\?<DarkButton title=\{tr\('Поехали'\)\}/);
+ assert.match(map,/isNext&&!here(&&!goEarly\(j,clock\))?\?<DarkButton title=\{tr\('Поехали'\)\}/);
  assert.match(map,/title=\{tr\('Укажите Kaspi'\)\} value=/);
  assert.match(map,/Время ответа вышло · уборку предложили другому/);
  assert.match(offer,/≈ \{v\} ч работы/);

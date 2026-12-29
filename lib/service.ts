@@ -67,7 +67,7 @@ import {ownerListingTips,decideListingTip} from './listing-quality';
 import {ownerCleaningTips,decideCleaningTip} from './cleaning-price';
 import {releaseStatements,releaseWindow} from './overdue-cleaning';
 import {lateUntil,LATE_OPENS,noShowOpensAt,NO_SHOW_AFTER} from './late-arrival';
-import {closeNoShow} from './stay-watch';
+import {closeNoShow,similarFree,similarText} from './stay-watch';
 import {reportNotLetIn,BLOCKED_TEXT,UNLISTED_METHOD} from './account-restrictions';
 import {guaranteeReason,GUARANTEE_WAIT} from './guarantee-text';
 import {notLetInWaitedSql,guaranteeOptions} from './checkin-guarantee';
@@ -1072,8 +1072,10 @@ export class RentalService {
     if(!b)return;
     const options=await guaranteeOptions(this,b,t);
     const list=options.map(o=>'«'+o.title+'»'+(o.district?' ('+o.district+')':'')+' — '+o.amount.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸').join('; ');
-    const text=list?'Взамен '+title+' свободно рядом и не дороже на те же даты: '+list+'. В брони: «Подобрать другое жильё».':'Взамен '+title+' подберите другое жильё: в брони «Подобрать другое жильё».';
-    await this.notify(b.guest_id,text,'cancelled-options:'+bookingId,'guest').run();
+    // Q-889: one notice, not two in the same second: the places go into the guest's notice of the cancellation.
+    const text=list?'Свободно рядом и не дороже на те же даты: '+list+'. В брони: «Подобрать другое жильё».':'Другое жильё на эти даты — в брони «Подобрать другое жильё».';
+    const added=await this.query("UPDATE notifications SET body=body||' '||? WHERE user_id=? AND dedupe=? AND instr(body,'Подобрать другое жильё')=0",text,b.guest_id,'guest:cancelled:'+bookingId).run();
+    if(!added.meta.changes)await this.notify(b.guest_id,'Взамен '+title+': '+text.charAt(0).toLowerCase()+text.slice(1),'cancelled-options:'+bookingId,'guest').run();
   }
   async depositIn(bookingId:string){return Number((await this.one("SELECT COALESCE(SUM(amount),0) n FROM finance_entries WHERE booking_id=? AND kind='deposit'",bookingId))?.n)||0;}
   /** «Деньги получены» on a cancelled booking: the transfer the guest reported before cancelling did arrive. It is
@@ -1419,7 +1421,9 @@ export class RentalService {
       if(!owner)throw new DomainError('Заявку рассматривает владелец.',403);
       const r=await this.query("UPDATE bookings SET status='cancelled' WHERE id=? AND status='requested' AND expires_at>? AND EXISTS(SELECT 1 FROM booking_terms WHERE booking_id=? AND version=?)",bookingId,now(),bookingId,terms?.version).run();
       if(!r.meta.changes)throw new DomainError('Заявка уже рассмотрена или срок истёк.',409);
-      await this.db.batch([this.notify(b.guest_id,'Владелец отклонил заявку на «'+b.title+'». Выберите другой вариант.','booking-rejected:'+bookingId,'guest'),this.audit(bookingId,'booking.rejected')]);
+      // Q-893: as when a request runs out, the guest hears of similar free places right away, not only «Выберите другой».
+      let similar='';try{similar=similarText(await similarFree(this.db,bookingId));}catch{/* the notice goes without them */}
+      await this.db.batch([this.notify(b.guest_id,'Владелец отклонил заявку на «'+b.title+'».'+(similar||' Выберите другой вариант.'),'booking-rejected:'+bookingId,'guest'),this.audit(bookingId,'booking.rejected')]);
       return {message:'Заявка отклонена. Гость уведомлён в приложении.'};
     }
     if(body.action==='cancel') {

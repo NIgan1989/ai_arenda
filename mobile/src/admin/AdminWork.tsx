@@ -8,7 +8,7 @@ import {Group,a} from '../AccountRows';
 import {SwipeConfirm} from '../SwipeConfirm';
 import {C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,Toggle,money,when,span,waited,roleName,upper,uid,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,Quote,Check,Note,Title,Link,Bottom,TextSheet,money,when,span,waited,roleName,upper,uid,type Row} from './kit';
 import type {Go} from './AdminHub';
 import {reviewSummary} from './AdminHub';
 import {usePlace,PlaceView,Blocking} from './Place';
@@ -33,15 +33,16 @@ const clean=(r:Row)=>r.ai_verdict==='approve'&&!Number(r.rights_waiting)&&!Strin
 export function Reviews({go,start}:Nav&{start?:string}){
  // Board D-030 (2026-12-21): one strip «Ждут вас / Ждут участника / Решено» and a «Показывать тестовые» switch instead of
  // five tabs over the edge; places and IDs in their own groups of «Ждут вас», an empty group says «Нет ожидающих».
- const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),[showTest,setShowTest]=useState(false),ids=useAdmin('identity'),[newest,setNewest]=useState(false),[picked,setPicked]=useState<string[]>([]),[rejectMany,setRejectMany]=useState(false),[batchError,setBatchError]=useState('');
+ const d=useAdmin('reviews'),[tab,setTab]=useState<'yours'|'waiting'|'done'>(start==='waiting'?'waiting':'yours'),ids=useAdmin('identity'),[newest,setNewest]=useState(false),[picked,setPicked]=useState<string[]>([]),[rejectMany,setRejectMany]=useState(false),[batchError,setBatchError]=useState('');
  if(!d.data)return <Loading error={d.error}/>;
- const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=(d.data.decided||d.data.aiDecided||[]).filter((r:Row)=>showTest||!Number(r.synthetic));
+ const mode=reviewMode(d.data.policy),auto=mode!=='self',pending:Row[]=d.data.pendingReviews||[],decided:Row[]=(d.data.decided||d.data.aiDecided||[]).filter((r:Row)=>!Number(r.synthetic));
  // Q-622: turned down with a remark and not sent again yet: the participant is fixing it, so it waits for them too.
  // Q-622: IDs decided this week (role 'identity') stand beside places and participants.
- const named=(r:Row)=>r.role==='owner'?(r.title||t('Без названия')):r.role==='identity'?t('{v} · удостоверение',{v:r.name||t('Участник')}):r.name,shown=(r:Row)=>r.role==='identity'?()=>go({id:'user',title:'Участник',param:{id:r.user_id,name:r.name}}):undefined;
+ const named=(r:Row)=>r.role==='owner'?(r.title||t('Без названия')):r.role==='identity'?t('{v} · удостоверение',{v:r.name||t('Участник')}):r.name,shown=(r:Row)=>r.role==='identity'?()=>go({id:'user',title:'Участник',param:{id:r.user_id,name:r.name}}):r.role==='owner'&&r.property_id?()=>go({id:'property',title:'Объект',param:{id:r.property_id,title:r.title,city:r.city}}):undefined;/* Q-902: a decided place opens its card too */
  const fixing=decided.filter(r=>r.status==='rejected'&&!Number(r.resubmitted)),who=(r:Row)=>r.by==='you'?t('вы'):r.by==='admin'?t('администратор'):t('ИИ');
  const yours=waitingReviews(d.data),fixWaiting=auto?pending.filter(r=>!r.synthetic&&r.ai_verdict==='fix'):[],waiting=[...fixWaiting,...fixing],ready=yours.filter(clean);
- const allIds:Row[]=ids.data?.queue||[],realIds=allIds.filter(q=>!q.synthetic),testIds=allIds.filter(q=>q.synthetic),test=pending.filter(r=>r.synthetic&&r.ai_verdict!=='fix');
+ // Q-901 (Дулат 28.12): no «Тестовые» switch in the admin lists; test ones are approved by the background (PR #374).
+ const realIds=(ids.data?.queue||[] as Row[]).filter((q:Row)=>!q.synthetic);
  // D-048: «сначала давние» by default — whoever waits longer goes first, so new places reach the map sooner.
  const order=(list:Row[])=>[...list].sort((x,y)=>((Number(x.created_at)||0)-(Number(y.created_at)||0))*(newest?-1:1));
  const places=order(yours.filter((r:Row)=>r.role==='owner')),people=order(yours.filter((r:Row)=>r.role!=='owner'));
@@ -61,14 +62,14 @@ export function Reviews({go,start}:Nav&{start?:string}){
   for(const r of chosen)if(!await d.save('reviews/decide',{id:r.id,status:'rejected',expectedVersion:r.version,confirmed:true,method:'Администратор по проверке ИИ',notes:text},false))failed.push(r.id);
   setRejectMany(false);setPicked(failed);await d.load();
   if(failed.length)setBatchError(t('Не отклонены: {n} из {all}. Они остались выбраны — откройте их по одной.',{n:failed.length,all:chosen.length}));};
- const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={q.refusal||q.refused_at?t('Удостоверение · повторно · фото: {n}',{n:q.photos}):t('Удостоверение · фото: {n}',{n:q.photos})} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,refusal:q.refusal,refused_at:q.refused_at,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
+ const idLine=(q:Row)=><Line key={q.user_id} icon="user" title={q.name||t('Участник')} note={[q.refusal||q.refused_at?t('Удостоверение · повторно · фото: {n}',{n:q.photos}):t('Удостоверение · фото: {n}',{n:q.photos}),waited(q.since)].filter(Boolean).join(' · ')} onPress={()=>go({id:'review',title:'Удостоверение',param:{identity:true,refusal:q.refusal,refused_at:q.refused_at,user_id:q.user_id,name:q.name,roles:q.roles}})}/>;
  const bulk=async(scope:'clean'|'test')=>{await d.save('reviews/approve-all',{scope,confirmed:true});void ids.load();};
  const none=<Line title={t('Нет ожидающих')}/>;
  // Q-577: an empty count is left out, so the third chip «Решено» fits the strip on a 390 pt phone.
  return <View>
   <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length+realIds.length],['waiting',t('Ждут участника'),waiting.length||undefined],['done',t('Решено'),decided.length||undefined]]}/>
-  <View style={w.sortRow}><Pressable accessibilityRole="button" accessibilityLabel={t('Порядок: {v}. Сменить',{v:newest?t('сначала новые'):t('сначала давние')})} onPress={()=>setNewest(v=>!v)} hitSlop={8} style={({pressed})=>[w.sort,pressed&&{opacity:.6}]}><Text style={a.note}>{newest?t('сначала новые'):t('сначала давние')} ▾</Text></Pressable>
-   <View style={{flex:1}}><Toggle title={t('Тестовые')+((test.length+testIds.length)?' · '+(test.length+testIds.length):'')} value={showTest} onChange={setShowTest}/></View></View>
+  {/* Q-901: the order is chosen only where it works, on «Ждут вас». */}{tab==='yours'&&<View style={w.sortRow}><Pressable accessibilityRole="button" accessibilityLabel={t('Порядок: {v}. Сменить',{v:newest?t('сначала новые'):t('сначала давние')})} onPress={()=>setNewest(v=>!v)} hitSlop={8} style={({pressed})=>[w.sort,pressed&&{opacity:.6}]}><Text style={a.note}>{newest?t('сначала новые'):t('сначала давние')} ▾</Text></Pressable>
+</View>}
   {tab==='yours'&&<>
    {ready.length>0&&<Group><Line icon="check" title={t('Без замечаний: {n}',{n:ready.length})} note={t('Правила пройдены, документов на сверку нет. Удостоверения подтверждаются отдельно.')}/>
     <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить {n}',{n:ready.length})} disabled={d.busy} onConfirm={()=>void bulk('clean')}/></View></Group>}
@@ -77,10 +78,6 @@ export function Reviews({go,start}:Nav&{start?:string}){
    {mode==='decide'&&realIds.length>0&&<Note text={t('ИИ смотрит удостоверения сам и подтверждает, если ФИО совпадает и сомнений нет. Здесь остаются те, в которых он сомневается.')}/>}</>}
   {tab==='waiting'&&<><Group>{waiting.length?<>{fixWaiting.map(line)}{fixing.map(r=><Line key={'fix:'+r.id} icon={r.role==='owner'?'building':'user'} title={named(r)} onPress={shown(r)} note={[t('Отклонено')+' · '+who(r)+' · '+when(r.reviewed_at),String(r.notes||'').trim()].filter(Boolean).join('\n')}/>)}</>:<Line title={t('Никто не дорабатывает заявку')}/>}</Group>{fixWaiting.length>0&&<Note text={t('ИИ уже написал, что добавить, и проверит снова сам, когда всё будет на месте.')}/>}</>}
   {tab==='done'&&<Group>{decided.length?decided.map(r=><Line key={r.id} icon={r.role==='owner'?'building':'user'} title={named(r)} onPress={shown(r)} note={[(r.status==='approved'?t('Одобрено'):t('Отклонено'))+' · '+who(r)+' · '+when(r.reviewed_at),r.status==='rejected'?String(r.notes||'').trim():''].filter(Boolean).join('\n')}/>):<Line title={t('За неделю решений нет')}/>}</Group>}
-  {showTest&&tab!=='done'&&<>
-   {(test.length+testIds.length)>0&&<Group title={t('Тестовые')}><Line icon="user" title={t('Тестовые участники')} note={t('Заявки: {a} · удостоверения: {b}. Видны только тестовым участникам.',{a:test.length,b:testIds.length})}/>
-    <View style={w.swipe}><SwipeConfirm label={t('Проведите: одобрить всех тестовых')} disabled={d.busy} onConfirm={()=>void bulk('test')}/></View></Group>}
-   <Group space>{test.length?test.map(line):<Line title={t('Тестовых заявок нет')}/>}{testIds.map(idLine)}</Group></>}
   {tab==='yours'&&chosen.length>0&&<View style={w.batch}><Pressable accessibilityRole="button" disabled={d.busy} onPress={()=>setRejectMany(true)} style={({pressed})=>[w.batchLight,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchLightText}>{t('Отклонить')}</Text></Pressable>
    <Pressable accessibilityRole="button" disabled={d.busy} onPress={openChosen} style={({pressed})=>[w.batchDark,(pressed||d.busy)&&{opacity:.6}]}><Text style={w.batchDarkText}>{t('Открыть выбранное ({n})',{n:chosen.length})}</Text></Pressable></View>}
   {!!batchError&&<Text accessibilityRole="alert" style={[a.note,{color:C.danger,marginTop:8}]}>{batchError}</Text>}

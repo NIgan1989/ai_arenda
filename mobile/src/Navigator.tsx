@@ -99,7 +99,7 @@ export type TripControl=ReturnType<typeof useTrip>;
 // left and the next turn, the address large, and one row of three buttons as in a courier app (talabat): the deal, the
 // chat with the owner and a call through the app (the number is not shown). For a cleaning the swipe «я на месте»,
 // which tells the owner. Ending the route is a quiet link under it.
-export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall,modes=false}:{nav:TripControl;onOpen:()=>void;address?:string;detail?:string;onArrived?:()=>Promise<unknown>|void;onChat?:()=>void;onCall?:()=>void;modes?:boolean}){
+export function TripHead({nav,onOpen,address,detail,onArrived,arriveNote,onChat,onCall,modes=false}:{nav:TripControl;onOpen:()=>void;address?:string;detail?:string;onArrived?:()=>Promise<unknown>|void;arriveNote?:string;onChat?:()=>void;onCall?:()=>void;modes?:boolean}){
  const {trip,status,state}=nav;if(!trip)return null;
  const waiting=status==='locating'||status==='routing'||!state,there=status==='arrived';
  const strip=there?tr('Вы на месте'):status==='locating'?tr('Ищем вас на карте…'):waiting?tr('Строим маршрут…'):tr('Через {time} на месте · {left}',{time:minutesText(state.secondsLeft),left:distanceText(state.left)});
@@ -113,7 +113,7 @@ export function TripHead({nav,onOpen,address,detail,onArrived,onChat,onCall,mode
    {modes&&!there&&<View accessibilityRole="radiogroup" style={n.modes}>{([['driving',tr('На машине')],['walking',tr('Пешком')]] as [TripMode,string][]).map(([m,title])=>{const on=nav.mode===m;return <Pressable key={m} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{selected:on,disabled:status==='routing'}} disabled={status==='routing'} onPress={()=>void nav.setMode(m)} style={({pressed})=>[n.mode,on&&n.modeOn,pressed&&n.pressed]}><Text numberOfLines={1} style={[n.modeText,on&&n.modeTextOn]}>{title}</Text></Pressable>;})}</View>}
    {!!nav.error&&<Text accessibilityRole="alert" style={n.error}>{nav.error}</Text>}
    <View style={n.buttons}>{[button(trip.kind==='booking'?tr('Бронь'):tr('Задание'),'file',onOpen),onChat&&button(tr('Владелец'),'messages',onChat),onCall&&button(tr('Звонок'),'phone',onCall)]}</View>
-   {!!onArrived&&<SwipeConfirm label={tr('Проведите: я на месте')} onConfirm={()=>void onArrived()}/>}
+   {!!onArrived&&<SwipeConfirm label={tr('Проведите: я на месте')} onConfirm={()=>void onArrived()}/>}{/* Q-896 */}{!onArrived&&!!arriveNote&&<Text style={h.note}>{arriveNote}</Text>}
    <Pressable accessibilityRole="button" accessibilityLabel={there?tr('Закрыть маршрут'):tr('Завершить маршрут')} onPress={there?nav.close:()=>void nav.stop()} style={({pressed})=>[n.quiet,pressed&&n.pressed]}><Text style={n.quietText}>{there?tr('Закрыть маршрут'):tr('Завершить маршрут')}</Text></Pressable>
   </View>
  </View>;

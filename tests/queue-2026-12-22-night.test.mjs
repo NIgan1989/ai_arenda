@@ -17,7 +17,8 @@ test('Q-168: the owner cancels a confirmed stay, the guest hears where to find a
  const f=await fixture();try{
   assert.equal(f.db.raw.prepare('SELECT status FROM bookings WHERE id=?').get(f.booking).status,'confirmed');
   await f.owner.bookingAction(f.booking,{action:'cancel',reason:'Ремонт'});
-  const notes=f.db.raw.prepare("SELECT body FROM notifications WHERE user_id=? AND dedupe LIKE 'guest:cancelled-options:%'").all('guest').map(n=>n.body);
+  // Q-889 (29.12): the places are said in the one notice of the cancellation, not in a second one.
+  const notes=f.db.raw.prepare("SELECT body FROM notifications WHERE user_id=? AND (dedupe LIKE 'guest:cancelled-options:%' OR dedupe LIKE 'guest:cancelled:%')").all('guest').map(n=>n.body);
   assert.equal(notes.length,1);assert.match(notes[0],/Подобрать другое жильё/);
  }finally{f.db.close();}
 });

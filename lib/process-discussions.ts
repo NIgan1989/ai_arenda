@@ -215,11 +215,13 @@ export async function discussionSubject(service:RentalService,context:Row){
 // a confirmed stay from a day before the check-in (phoneOpens) up to a day after check-out, or a cleaning with an
 // assigned performer, so a call does not replace the booking or the payment through the service.
 const CALL_JOB=['assigned','in_progress','submitted'];
+// Q-884: an expired or rejected request never was a booking, so its chat does not say «Бронь уже не действует».
+const NOT_BOOKED=['expired','rejected'];
 export function callAllowed(subject:Row|null,blocked:boolean,t=epoch()){
  if(blocked)return {ok:false,note:'Переписка заблокирована.'};
  if(!subject)return {ok:false,note:'Звонок недоступен.'};
  if(subject.kind==='booking'){
-  if(!['confirmed','completed'].includes(subject.status)||t>=subject.end+86400)return {ok:false,note:subject.status==='requested'?'Звонок откроется после подтверждения брони, за сутки до заезда.':'Бронь уже не действует.'};
+  if(!['confirmed','completed'].includes(subject.status)||t>=subject.end+86400)return {ok:false,note:subject.status==='requested'?'Звонок откроется после подтверждения брони, за сутки до заезда.':NOT_BOOKED.includes(subject.status)?'Звонок только по подтверждённой брони.':'Бронь уже не действует.'};
   return phoneOpens(subject,t)?{ok:true,note:''}:{ok:false,note:'Звонок откроется за сутки до заезда. До этого пишите в чате.'};
  }
  return CALL_JOB.includes(subject.status)?{ok:true,note:''}:{ok:false,note:subject.status==='completed'?'Уборка завершена.':'Звонок откроется, когда исполнитель будет назначен.'};
@@ -230,7 +232,7 @@ export function appCallAllowed(subject:Row|null,blocked:boolean,t=epoch()){
  if(!subject)return {ok:false,note:'Звонок недоступен.'};
  if(subject.kind==='booking'){
   if(['confirmed','completed'].includes(subject.status)&&t<subject.end+86400)return {ok:true,note:''};
-  return {ok:false,note:subject.status==='requested'?'Звонок откроется после подтверждения брони.':'Бронь уже не активна.'};
+  return {ok:false,note:subject.status==='requested'?'Звонок откроется после подтверждения брони.':NOT_BOOKED.includes(subject.status)?'Звонок только по подтверждённой брони.':'Бронь уже не активна.'};
  }
  return CALL_JOB.includes(subject.status)?{ok:true,note:''}:{ok:false,note:subject.status==='completed'?'Уборка завершена.':'Звонок откроется, когда исполнитель будет назначен.'};
 }

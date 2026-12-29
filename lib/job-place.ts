@@ -82,8 +82,9 @@ export function streetAddress(address: unknown): string {
 
 export function cleaningTime(minutes: number) {
   if (!minutes) return '';
-  const h = Math.floor(minutes / 60), m = minutes % 60;
-  return '≈ ' + [h ? t('{n} ч', { n: h }) : '', m ? t('{n} мин', { n: m }) : ''].filter(Boolean).join(' ');
+  // Q-899: one way of saying it everywhere, as «Рядом» and the offer do: «≈ 1,5 ч», under an hour «≈ 40 мин».
+  if (minutes < 60) return '≈ ' + t('{n} мин', { n: minutes });
+  return '≈ ' + t('{n} ч', { n: String(Math.round(minutes / 30) / 2).replace('.', ',') });
 }
 
 export function jobPlace(job: Row | null | undefined): JobPlaceView {
