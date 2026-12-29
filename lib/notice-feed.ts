@@ -81,9 +81,12 @@ export function noticeRoom(dedupe:unknown):string{
  return m?m[1]:'';
 }
 /** Q-355: the object a notice of its check is about («owner:review…:<object id>»), when the owner still has it. */
+// Q-256: «Администратор снял … с показа» («owner:unlisted:<object id>:<time>») opens that object too.
 export function reviewFlat(dedupe:unknown,own:{id?:unknown}[]|null|undefined):string{
- if(typeof dedupe!=='string'||!/^owner:review(?:-fix)?:/.test(dedupe))return '';
- const last=dedupe.split(':').pop()||'';
+ if(typeof dedupe!=='string')return '';
+ const off=/^owner:unlisted:([^:]+):/.exec(dedupe);
+ if(!off&&!/^owner:review(?:-fix)?:/.test(dedupe))return '';
+ const last=off?off[1]:dedupe.split(':').pop()||'';
  return (own||[]).some(p=>p?.id===last)?last:'';
 }
 // The notices that came since the last look and are events of this role: what the app says aloud over the map.

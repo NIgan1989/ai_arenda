@@ -19,6 +19,6 @@ export function activity(kind:'booking'|'job',item:Row,t:number){
  if(asking)return {kind,phase:'running' as const,started:started||null,stopped:null,deadline:Number(asking.expires_at),elapsed,seconds:Number(asking.expires_at)-t,label:tr('Ждём ответ о продлении'),progress:1};
  return {kind,phase,started:started||null,stopped:stopped||null,deadline,elapsed,
   seconds:phase==='stopped'?elapsed:Math.abs(deadline-t),
-  label:phase==='stopped'?(kind==='booking'?w.done:item.status==='submitted'?tr('Отчёт на проверке'):tr('Уборка принята')):phase==='waiting'?(kind==='booking'?w.waitArrive:item.status==='in_progress'?tr('Начало не зафиксировано'):tr('Ожидаем начала уборки')):phase==='overdue'?tr('Просрочено'):kind==='booking'?w.untilLeave:tr('До окончания уборки'),
+  label:phase==='stopped'?(kind==='booking'?w.done:item.status==='submitted'?tr('Отчёт на проверке'):/* Q-922: the money came, the deal is closed: the head says so. */item.payment_received_at?(Number(item.fee)>0?tr('Оплата получена · {v} ₸',{v:Number(item.fee).toLocaleString('ru-RU').replace(/\s/g,' ')}):tr('Оплата получена')):tr('Уборка принята')):phase==='waiting'?(kind==='booking'?w.waitArrive:item.status==='in_progress'?tr('Начало не зафиксировано'):tr('Ожидаем начала уборки')):phase==='overdue'?tr('Просрочено'):kind==='booking'?w.untilLeave:tr('До окончания уборки'),
   progress:started?Math.min(1,Math.max(0,((stopped||t)-started)/Math.max(1,deadline-started))):0};
 }

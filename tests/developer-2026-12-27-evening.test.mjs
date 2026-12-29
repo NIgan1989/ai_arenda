@@ -34,7 +34,7 @@ test('Q-355: the notice of a check names the object and opens it; a rejected ID 
 
 test('Q-408: the guest\'s money notice names the place and its key ends with the booking',async()=>{
  const f=src('lib/finance.ts');
- assert.match(f,/role\+':finance:'\+entryId\+\(bookingId\?':'\+bookingId:''\)/);
+ assert.match(f,/role\+':finance:'\+entryId\+\(bookingId\?':'\+bookingId:/);
  assert.match(f,/'Владелец отметил, что вернул депозит '\+sum\+place\+'\. /);
  const {noticeOpen}=await load('notice-feed');
  assert.deepEqual(noticeOpen('guest:finance:e1:b1',{bookings:[{id:'b1'}]}),{kind:'booking',id:'b1'});

@@ -250,7 +250,7 @@ export function jobThread(j: Row, data: Row, now: number): ProcessThread {
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'apply', label: tr('Отклик'), by: took ? 'ai' : 'you', at: application?.created_at, note: application || isMine ? (took ? tr('Автопилот откликнулся за вас') : tr('Отклик отправлен')) : tr('Можно откликнуться') },
     { key: 'assigned', label: tr('Назначено'), by: 'owner', note: isMine ? tr('Вас назначили') : tr('Ждём решения владельца') },
-    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: j.start, note: j.checkout_confirmed ? tr('Гость выехал, можно начинать') : j.guest_here_at ? tr('Гость ещё в жилье · решение владельца придёт сюда') : j.arrived_at ? tr('Вы на месте · ждём сигнала владельца') : tr('Ждём выезда гостя · начнёте после сигнала владельца') }
+    j.booking_id !== null ? { key: 'checkout', label: tr('Выезд гостя'), by: 'guest', at: j.start, note: j.checkout_confirmed ? tr('Гость выехал, можно начинать') : j.guest_here_at ? tr('Гость ещё в жилье · решение владельца придёт сюда') : j.arrived_at ? tr('Вы на месте · ждём выезда гостя') : tr('Ждём выезда гостя · начнёте после сигнала владельца') }
       : { key: 'checkout', label: tr('Приезд'), by: 'you', at: j.arrived_at || j.start, note: j.arrived_at ? tr('Вы на месте, можно начинать') : j.on_way_at ? tr('Вы в пути · на месте нажмите «Я на месте»') : tr('Приезжайте к назначенному времени') },
     { key: 'clean', label: tr('Уборка'), by: 'you', at: j.start, progress: working ? part(Number(j.started_at) || j.start, j.end, now) : undefined,
       // The time left is the card's own timer (cleaner audit 2026-12-04: the same time three times in the card).

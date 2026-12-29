@@ -27,7 +27,7 @@ export function noticeParts(text:string):[string,string]{const i=text.indexOf('.
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
 export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* The guest's events of one booking («подтверждена», «выезд подтверждён») fold into one row (guest audit 2026-12-02). */const stay=/^guest:(?!phone-ask:)[a-z-]+:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(key);if(stay)return 'booking:'+stay[1];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}
 // What the autopilot already did by itself (offered a cleaning, accepted a booking by the rules) asks nothing of the
-// owner: it folds into one row «Сделал автопилот», opened in place (2026-12-02).
+// owner: it folds into one row «Сделал ИИ-администратор» (Q-894), opened in place (2026-12-02).
 // Only the owner's: a cleaner's «offer» is a job to answer, not something done (lib/dispatch.ts).
 export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(v.body||'');return key.startsWith('owner:')&&(key.startsWith('owner:offer:')||/^ИИ-администратор (предложил|принял|назначил|закрепил)/.test(body));}
 // Q-708: the head of a folded deal is its main event (cancelled, declined, expired), not merely the newest line, so
@@ -68,9 +68,9 @@ export function NoticeList({list:raw,now,onOpen,waiting=[],fresh,role}:{role?:st
    const at=Number(v.created_at)||0,head=journalDay(at,now),first=head!==day;day=head;
    if(v.autopilot)return <View key={v.id}>
     {first&&<Text accessibilityRole="header" style={n.day}>{head}</Text>}
-    <Pressable accessibilityRole="button" accessibilityState={{expanded:autoOpen}} accessibilityLabel={t('Сделал автопилот: {n}',{n:folded.auto.length})} onPress={()=>setAutoOpen(o=>!o)} style={({pressed})=>[n.line,pressed&&n.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:autoOpen}} accessibilityLabel={t('Сделал ИИ-администратор: {n}',{n:folded.auto.length})} onPress={()=>setAutoOpen(o=>!o)} style={({pressed})=>[n.line,pressed&&n.pressed]}>
      <View style={n.dot}/>
-     <View style={n.text}><Text numberOfLines={1} style={[n.title,n.titleRead]}>{t('Сделал автопилот: {n}',{n:folded.auto.length})}</Text><Text numberOfLines={1} style={n.when}>{t('Без вашего участия')+' · '+journalClock(at)}</Text></View>
+     <View style={n.text}><Text numberOfLines={1} style={[n.title,n.titleRead]}>{t('Сделал ИИ-администратор: {n}',{n:folded.auto.length})}</Text><Text numberOfLines={1} style={n.when}>{t('Без вашего участия')+' · '+journalClock(at)}</Text></View>
      <Text style={n.go}>{autoOpen?'⌃':'⌄'}</Text>
     </Pressable>
     {autoOpen&&folded.auto.map(a=>row(a,true))}

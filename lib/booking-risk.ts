@@ -12,13 +12,16 @@ export type {BookingRisk,RiskLevel};
 // sms: a number can be confirmed at all. Until an SMS provider works nobody can confirm one, so «телефон не подтверждён»
 // was said of every guest and made a new guest at short notice «высокий»: the autopilot confirmed nobody (owner audit
 // 2026-12-04, 3). The first confirmed number in the service turns the signal on.
-export type RiskSignals={sms?:boolean;phone:boolean;completed:number;disputes:number;cancels:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number;venue?:boolean};
+export type RiskSignals={sms?:boolean;phone:boolean;completed:number;disputes:number;cancels:number;noShows?:number;accountAge:number;lead:number;nightHourly:boolean;price:number;deposit:number;venue?:boolean};
 const DAY=86400;
 const plural=(n:number,one:string,few:string,many:string)=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 const round1000=(n:number)=>Math.round(n/1000)*1000;
 
 export function assessBookingRisk(s:RiskSignals):BookingRisk{
  let score=0;const reasons:string[]=[];
+ // Q-892: a guest who did not come before is the first thing the owner reads, and weighs as much as a lost phone.
+ const missed=Number(s.noShows)||0;
+ if(missed>0){score+=2;reasons.push(missed===1?'1 неявка':missed+' '+plural(missed,'неявка','неявки','неявок'));}
  if(s.disputes>0){score+=3;reasons.push(s.disputes===1?'был спор при выезде':s.disputes+' '+plural(s.disputes,'спор','спора','споров')+' при выезде');}
  if(!s.phone&&s.sms!==false){score+=2;reasons.push('телефон не подтверждён');}
  if(s.completed===0){score+=1;reasons.push('первая бронь в сервисе');}
@@ -42,10 +45,11 @@ export async function riskSignals(db:D1Database,guestId:string,booking:{start:nu
   EXISTS(SELECT 1 FROM phone_verifications v WHERE v.verified_at IS NOT NULL) sms,
   (SELECT COUNT(*) FROM bookings b JOIN properties lp ON lp.id=b.property_id WHERE b.guest_id=p.id AND b.status='completed' AND lp.demo_owner IS NULL) completed,
   (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action LIKE '%booking.checkout_disputed%' AND ${notVoided('dispute','p.id','guest','b.id')}) disputes,
-  (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE a.actor_id=p.id AND b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action='booking.cancelled' AND ${notVoided('guest_cancel','p.id','guest','b.id')} AND EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at)) cancels
+  (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE a.actor_id=p.id AND b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action='booking.cancelled' AND ${notVoided('guest_cancel','p.id','guest','b.id')} AND EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at)) cancels,
+  (SELECT COUNT(DISTINCT a.entity_id) FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties lp ON lp.id=b.property_id WHERE b.guest_id=p.id AND lp.demo_owner IS NULL AND a.action IN ('booking.no_show_marked','booking.no_show_closed','booking.no_show_released') AND ${notVoided('guest_cancel','p.id','guest','b.id')}) no_shows
   FROM profiles p WHERE p.id=?`,guestId)||{} as Row;
  const h=localHour(booking.start);
- return {sms:!!g.sms,phone:!!g.phone,completed:Number(g.completed||0),disputes:Number(g.disputes||0),cancels:Number(g.cancels||0),accountAge:t-Number(g.created_at||t),lead:booking.start-t,
+ return {sms:!!g.sms,phone:!!g.phone,completed:Number(g.completed||0),disputes:Number(g.disputes||0),cancels:Number(g.cancels||0),noShows:Number(g.no_shows||0),accountAge:t-Number(g.created_at||t),lead:booking.start-t,
   nightHourly:booking.billingMode==='hourly'&&(h>=22||h<5),price:booking.price,deposit:booking.deposit};
 }
 
