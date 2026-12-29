@@ -11,3 +11,11 @@ export function phoneDigits(search:string):string{
 }
 /** SQL: the digits of a text column. */
 export const digitsSql=(col:string)=>['+',' ','-','(',')','.'].reduce((s,c)=>`replace(${s},'${c}','')`,`COALESCE(${col},'')`);
+/** Q-282: SQLite lower() knows only Latin, so «павлодар» missed «Павлодар». The query goes in four spellings (as typed,
+ *  lower case, first letter capital, upper case); lower() on both sides still covers Latin. */
+export function caseVariants(search:string):string[]{
+ const s=String(search||''),l=s.toLocaleLowerCase('ru-RU');
+ return [s,l,l.charAt(0).toLocaleUpperCase('ru-RU')+l.slice(1),s.toLocaleUpperCase('ru-RU')];
+}
+/** SQL: the column contains one of the four spellings; takes the four caseVariants() as arguments. */
+export const anyCaseSql=(col:string)=>'('+[0,1,2,3].map(()=>`instr(lower(${col}),lower(?))>0`).join(' OR ')+')';

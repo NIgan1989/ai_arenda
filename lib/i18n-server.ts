@@ -726,7 +726,7 @@ export const SERVER:Words={
  'Стоимость брони изменилась. Проверьте сумму заново.':['Бронь құны өзгерді. Соманы қайта тексеріңіз.','The booking price has changed. Check the amount again.'],
  'Полная оплата уже учтена.':['Толық төлем есепке алынып қойған.','The full payment is already recorded.'],
  'Дополнение записано в открытое обращение.':['Толықтыру ашық өтінішке жазылды.','The addition is recorded in the open request.'],
- 'Обращение сохранено в уведомлениях получателя. Для срочной связи используйте контакт в брони.':['Өтініш алушының хабарламаларында сақталды. Шұғыл байланыс үшін броньдағы байланысты қолданыңыз.','The request is saved in the recipient\'s notifications. For urgent contact, use the contact in the booking.'],
+ 'Сообщение отправлено второй стороне и администратору сервиса. Ответ придёт в уведомления. Срочно — «Позвонить» в брони.':['Хабарлама екінші тарапқа және сервис әкімшісіне жіберілді. Жауап хабарламаларға келеді. Шұғыл болса — броньдағы «Қоңырау шалу».','The message is sent to the other side and the service administrator. The answer comes to notifications. Urgent — «Call» in the booking.'],
  'Действие недоступно.':['Әрекет қолжетімсіз.','The action is not available.'],
  'Изменения проживания доступны гостю и владельцу.':['Тұруды өзгерту қонақ пен иесіне қолжетімді.','Stay changes are available to the guest and the owner.'],
  'Изменение доступно только для действующего проживания до сообщения о выезде.':['Өзгерту тек шығу туралы хабарға дейін қолданыстағы тұруға қолжетімді.','A change is available only for an active stay before check-out is reported.'],

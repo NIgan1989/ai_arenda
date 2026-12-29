@@ -32,7 +32,7 @@ import {plansAdminState,savePlanSettings} from './autopilot-plans';
 import {markCleanerPayout} from './regular-cleaner';
 import {accountingExport,reconcileStatement} from './accounting-export';
 import {companyFinance,shiftMonth,saveFinanceSettings,saveCost,toggleCost,deleteCost,addCashEntry,deleteCashEntry,addCostPayment,deleteCostPayment,accountingState,payTaxes,deleteTaxPayment} from './company-finance';
-import {digitsSql,phoneDigits} from './phone-search';
+import {anyCaseSql,caseVariants,digitsSql,phoneDigits} from './phone-search';
 type Config=OperationConfig&{PLATFORM_ADMIN_IDS?:string;PLATFORM_OWNER_IDS?:string;ADMINISTRATOR_RUNNER_SECRET?:string;OPENAI_API_KEY?:string;OPENAI_MODEL?:string};
 type Row=Record<string,any>;
 // A place with its price in the words of its kind (lib/place-words.ts ownerPrice): «от 3 000 ₸», «5 000 ₸ / час», never
@@ -112,7 +112,8 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
   const kind=['real','test'].includes(String(params.kind||''))?String(params.kind):'';
   // The address, the district and the owner's number find a place too (Q-516): a complaint names the street, not the title.
   const phone=phoneDigits(search);
-  const base="p.demo_owner IS NULL AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(COALESCE(p.city,'')),lower(?))>0 OR instr(lower(COALESCE(o.name,'')),lower(?))>0 OR instr(lower(COALESCE(p.district,'')),lower(?))>0 OR instr(lower(COALESCE(p.address,'')),lower(?))>0 OR instr(lower(COALESCE(o.contact,'')),lower(?))>0 OR (?<>'' AND instr("+digitsSql('o.contact')+",?)>0))"+(owner?' AND p.owner_id=?':'')+(kind==='real'?' AND COALESCE(o.synthetic,0)=0':kind==='test'?' AND o.synthetic=1':''),args=[pattern,pattern,pattern,pattern,pattern,pattern,pattern,phone,phone,...(owner?[owner]:[])];
+  const v=caseVariants(pattern);
+  const base="p.demo_owner IS NULL AND (?='' OR "+['p.title',"COALESCE(p.city,'')","COALESCE(o.name,'')","COALESCE(p.district,'')","COALESCE(p.address,'')","COALESCE(o.contact,'')"].map(anyCaseSql).join(' OR ')+" OR (?<>'' AND instr("+digitsSql('o.contact')+",?)>0))"+(owner?' AND p.owner_id=?':'')+(kind==='real'?' AND COALESCE(o.synthetic,0)=0':kind==='test'?' AND o.synthetic=1':''),args=[pattern,...v,...v,...v,...v,...v,...v,phone,phone,...(owner?[owner]:[])];
   const counts=await service.one(`SELECT ${Object.entries(filters).map(([k,sql])=>`SUM(CASE WHEN ${sql} THEN 1 ELSE 0 END) c_${k}`).join(',')} FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id WHERE ${base}`,...args);
   const where=base+' AND '+filters[filter];
   const items=(await service.all(`SELECT p.id,p.owner_id,p.title,p.city,p.district,p.price,p.published,p.archived_at,o.name owner_name,COALESCE(o.synthetic,0) synthetic,(SELECT kind FROM account_restrictions ar WHERE ar.user_id=p.owner_id) restriction,(SELECT COUNT(*) FROM property_right_docs rd WHERE rd.property_id=p.id) right_docs,COALESCE(json_array_length(d.photos),0) photos,json_extract(d.photos,'$[0]') cover,d.details,(SELECT pp.hourly_price FROM property_policies pp WHERE pp.property_id=p.id) hourly_price,(SELECT pp.extra_guest_price FROM property_policies pp WHERE pp.property_id=p.id) extra_guest_price,${located} has_location,${last} review_status FROM properties p LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN property_details d ON d.property_id=p.id WHERE ${where} ORDER BY CASE WHEN ${last}='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT ? OFFSET ?`,...args,size,page*size)).map(priced);

@@ -48,6 +48,8 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const entry=useRef<string|null>(step||null);
  if(!open&&!sub)entry.current=null;
  const [classNote,setClassNote]=useState('');
+ // Q-196: hiding a place with a booking ahead asks first and says that the booking stays.
+ const [hideAsk,setHideAsk]=useState(false);
  const [access,setAccess]=useState(''),[accessState,setAccessState]=useState(''),[place,setPlace]=useState('');
  async function saveAccess():Promise<boolean>{if(!call||!p.id||!access.trim())return true;setAccessState('…');try{await call('access/save',{propertyId:p.id,instructions:access.trim(),expectedVersion:p.access_version||0});setP((o:Row)=>({...o,access_version:(o.access_version||0)+1}));setAccess('');setAccessState('');return true;}catch(r:any){setAccessState(r?.message||t('Не удалось сохранить инструкцию.'));return false;}}
  const [confirm,setConfirm]=useState(false),[removeError,setRemoveError]=useState('');
@@ -264,8 +266,12 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
 
  // Q-591: «на проверке» comes from the server (review_pending) as soon as the screen opens, not only after a press.
  const waiting=sent||!!p.review_pending;
+ // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
+ const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
+ const aheadWhen=ahead?dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'long'}):'';
+ const hiddenAhead=!base.published?aheadWhen:'';
  const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:unmapped?{dot:editDot.missing,text:t('Не на карте: поставьте метку в «Адрес»')}:{dot:editDot.ok,text:t('Гости видят на карте')})
-  :waiting?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:t('Скрыто от гостей')};
+  :waiting?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:hiddenAhead?t('Скрыто от гостей · бронь {when} остаётся',{when:hiddenAhead}):t('Скрыто от гостей')};
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[
   ...(p.id&&call&&unitKinds.includes(base.details.type)?[{key:'rooms' as Sub,icon:'building' as MenuIcon,title:t(unitWords(base.details.type).title),line:roomsLine(p)}]:[]),
@@ -277,12 +283,14 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
   // D-068: «Постоянный исполнитель» and the document are rows of the object's «Настройки»; here only what is not there.
   ...(p.id&&!isVenue(base.details.type)?[{key:'calendars' as Sub,icon:'calendar' as MenuIcon,title:t('Календари площадок'),line:t('Airbnb, Booking, Суточно')}]:[]),
  ];
- // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
- const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
  const aheadText=ahead?t('Есть бронь {when}. Сначала отмените её: «Открыть бронь» → «Ещё» → «Отменить бронь», затем удалите.',{when:dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}):'';
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
   menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
-  foot={confirm?<View style={x.confirm}>
+  foot={hideAsk&&ahead&&!confirm?<View style={x.confirm}>
+   <Text style={x.confirmText}><Text style={x.strong}>{t('Скрыть от гостей?')} </Text>{t('Бронь {when} остаётся, новых заявок не будет.',{when:aheadWhen})}</Text>
+   <SwipeConfirm label={t('Проведите, чтобы скрыть')} disabled={busy} onConfirm={()=>{setHideAsk(false);void commit({...(held?draft:base),published:false},'publish');}}/>
+   <EditButton line title={t('Не скрывать')} disabled={busy} onPress={()=>setHideAsk(false)}/>
+  </View>:confirm?<View style={x.confirm}>
    <Text style={x.confirmText}><Text style={x.strong}>{t('Удалить «{title}»?',{title:base.title||t('без названия')})} </Text>{t('Гости больше его не увидят. Если по нему были брони, история броней и оплат сохранится.')}</Text>
    {!!aheadText&&<EditNote text={aheadText} tone="error"/>}
    {/* Q-487: the booking that holds the removal is one tap away, not to be looked for in «Лента дел». */}
@@ -316,7 +324,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    </View>;})()}
   <View>
    {/* Q-591: while the check is pending the switch does not send anything: the line says why, on two lines. */}
-   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(waiting&&!base.published)} onChange={v=>{if(waiting&&!base.published&&v)return;void commit({...(held?draft:base),published:v},'publish');}} last/>
+   <EditSwitch icon="eye" title={t('Показывать гостям')} line={status.text} lines={2} dot={status.dot} value={base.published} disabled={busy||(waiting&&!base.published)} onChange={v=>{if(waiting&&!base.published&&v)return;if(!v&&ahead){setHideAsk(true);return;}void commit({...(held?draft:base),published:v},'publish');}} last/>
   </View>
   {!!done&&!error&&<EditNote text={done} tone="done"/>}
   {!!error&&<View style={x.block}><EditNote text={fix?t('Не сохранилось: {error} Заполните это, и сохранится всё вместе.',{error}):t('Не сохранилось: {error}',{error})} tone="error"/>{!!fix&&<Pressable accessibilityRole="button" onPress={()=>go(fix)} hitSlop={8}><Text style={x.link}>{t('Заполнить')} ›</Text></Pressable>}</View>}
