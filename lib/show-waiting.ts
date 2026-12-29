@@ -13,7 +13,7 @@ export async function showMissing(db:D1Database,propertyId:string){
  const f=await one(db,`SELECT length(p.description) len,COALESCE((SELECT json_array_length(d.photos) FROM property_details d WHERE d.property_id=p.id),0) photos,${mappedSql('p')} mapped,
   EXISTS(SELECT 1 FROM pilot_policy WHERE id='global' AND require_phone=1) AND NOT EXISTS(SELECT 1 FROM phone_verifications v WHERE v.user_id=p.owner_id AND v.verified_at IS NOT NULL) phone FROM properties p WHERE p.id=?`,propertyId);
  if(!f)return [];
- return [f.len<80&&'дописать описание до 80 знаков',f.photos<MIN_PHOTOS&&'добавить фото: нужно не меньше '+MIN_PHOTOS+', сейчас '+f.photos,!f.mapped&&'поставить адрес на карту: «Моё жильё» → «Изменить» → «Адрес»',!!f.phone&&'подтвердить телефон в профиле'].filter(Boolean) as string[];
+ return [f.len<80&&'дописать описание до 80 знаков',f.photos<MIN_PHOTOS&&'добавить фото: нужно не меньше '+MIN_PHOTOS+', сейчас '+f.photos,!f.mapped&&'поставить адрес на карту: карточка объекта → «Настройки» → «Объявление» → «Адрес»',!!f.phone&&'подтвердить телефон в профиле'].filter(Boolean) as string[];
 }
 // Shows an approved flat that waited for its point or photos. A failed rule of the platform keeps it waiting.
 export async function showWaiting(db:D1Database,propertyId:string){
