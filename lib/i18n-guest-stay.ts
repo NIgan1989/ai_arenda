@@ -178,6 +178,8 @@ export const GUEST_STAY:Words={
  'Время выезда {v} прошло. Уйдите и проведите «{what}» или продлите':["Шығу уақыты {v} өтті. Шығып, «{what}» деп сырғытыңыз немесе ұзартыңыз","Check-out time {v} has passed. Leave and swipe «{what}», or extend"],
  // Очередь 26.12, запуск 17:13 (Q-794…817).
  'Вы на месте · ждём выезда гостя':['Сіз орындасыз · қонақтың шығуын күтеміз','You are there · waiting for the guest to leave'],
+ 'ждём выезда гостя':['қонақтың шығуын күтеміз','waiting for the guest to leave'],
+ 'Укажите Kaspi для оплаты':['Төлем үшін Kaspi көрсетіңіз','Add Kaspi for the payment'],
  'Перед работой · сюда владелец переведёт оплату':['Жұмыс алдында · иесі төлемді осында аударады','Before the work · the owner will send the payment here'],
  'Время ответа вышло · уборку предложили другому':['Жауап уақыты өтті · тазалау басқаға ұсынылды','The time to answer is over · the cleaning was offered to someone else'],
  '≈ {v} ч работы':['≈ {v} сағ жұмыс','≈ {v} h of work'],

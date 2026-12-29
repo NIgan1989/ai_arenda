@@ -7,6 +7,7 @@ import {epoch,uuid,q,one,rows,hash,httpsEndpoint,safeEqual,type Row,type Operati
 import {leadOf,roomsOf} from './room-units';
 import {showableSql,showMissing,showWaiting} from './show-waiting';
 import {smsReady,sendSms} from './sms';
+import {settleAdminNotices} from './doc-checks';
 
 export async function securityState(service:RentalService,role:Role,platformAdmin=false){
  const phone=await one(service.db,'SELECT phone,verified_at,sent_at,expires_at FROM phone_verifications WHERE user_id=?',service.userId);
@@ -60,7 +61,11 @@ export async function requestParticipantReview(service:RentalService,role:Role,b
  const verdict=await autoReview(service.db,reviewId,config);
  if(verdict==='approve')return handed(service.db,reviewId,role);
  if(verdict==='fix'){const checks=JSON.parse((await one(service.db,'SELECT ai_checks FROM participant_reviews WHERE id=?',reviewId))?.ai_checks||'[]') as Row[];return {message:'Чтобы пройти проверку, осталось: '+checks.filter(c=>c.state==='fix').map(c=>c.note.charAt(0).toLowerCase()+c.note.slice(1)).join('; ')+'.',verdict};}
- return {message:'Заявка на проверку сохранена. Документы и персональные номера в это поле добавлять не нужно.'};
+ // Q-878: the old line spoke of a field the app does not show. The owner hears that it went to the check and, after a
+ // refusal, what the administrator asked last time: sending the same thing again would only be refused again.
+ const before=await one(service.db,"SELECT notes FROM participant_reviews WHERE user_id=? AND role=? AND COALESCE(property_id,'')=COALESCE(?,'') AND status='rejected' AND id<>? ORDER BY reviewed_at DESC LIMIT 1",service.userId,role,propertyId,reviewId);
+ const note=String(before?.notes||'').trim();
+ return {message:'Отправлено на проверку, ответ обычно в течение часа.'+(note?' Прошлое замечание: «'+note.replace(/[.\s]+$/,'')+'». Если оно не исправлено, проверка не пройдёт.':'')};
 }
 export async function decideParticipantReview(service:RentalService,body:Row,platformAdmin:boolean){
  if(!platformAdmin)throw new DomainError('Проверку проводит администратор платформы.',403);
@@ -73,6 +78,7 @@ export async function decideParticipantReview(service:RentalService,body:Row,pla
   q(service.db,"UPDATE participant_reviews SET status=?,method=?,reviewer_id=?,notes=?,reviewed_at=?,valid_until=?,version=version+1 WHERE id=? AND status='pending' AND version=?",body.status,method,service.userId,notes,at,validUntil,id,number(body.expectedVersion,'Версия',1,10000000)),
   q(service.db,'INSERT INTO audit_events SELECT ?,?,?,?,? WHERE changes()>0',event,service.userId,id,'participant.review_'+body.status,at)
  ]);if(!result[0].meta.changes)throw new DomainError('Проверка уже рассмотрена.',409);
+ await settleAdminNotices(service.db,'review:'+id+':');
  // A flat sent for review from «Показать гостям» goes on the map as soon as it is approved, and the owner hears the result either way.
  if(review?.role==='owner'&&review.property_id){
   const title=(await one(service.db,'SELECT title FROM properties WHERE id=?',review.property_id))?.title||'жильё',wanted=body.show===true||String(review.reference||'').startsWith(PUBLISH_REVIEW);
