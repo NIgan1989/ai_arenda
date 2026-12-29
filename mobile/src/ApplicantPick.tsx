@@ -20,7 +20,8 @@ export function WorkerRow({worker:w,label}:{worker:Row;label?:string}){
  </View>;
 }
 // Q-654: the button names the person by the first word: «Назначить Арман», never a line cut at the city.
-export const firstName=(name:string)=>String(name||'').split(/[\s·,]+/).filter(Boolean)[0]||'';
+// Q-915: «ТЕСТ · Павлодар · Исполнитель 3» names the person by its last part, as «Закрепить: …» does; a plain name by its first word.
+export const firstName=(name:string)=>{const v=String(name||'').trim();return v.includes(' · ')?v.split(' · ').pop()!.trim():v.split(/[\s,]+/).filter(Boolean)[0]||'';};
 // bare: inside another card (the owner's «Заявки»), without its own frame and title.
 // waiting (Q-778): who was asked first while nobody responded, instead of «Откликов пока нет».
 export function ApplicantPick({applications,approvals,busy,onDecide,bare=false,waiting}:{applications:Row[];approvals:Row[];busy:boolean;onDecide:(body:Row)=>void;bare?:boolean;waiting?:string}){

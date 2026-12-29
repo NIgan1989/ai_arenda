@@ -1,3 +1,4 @@
+import {kmBetween} from './cleaner-terms';
 import {DomainError,required} from './domain';
 import type {RentalService} from './service';
 import {epoch,uuid,q,one,rows,type Row} from './operation-core';
@@ -69,10 +70,13 @@ export async function regularState(service:RentalService,propertyId:string){
  const shown=pinned?[]:ranked.slice(0,5),lastHere=shown.length?new Map((await rows(db,`SELECT assigned_to id,MAX(end) last FROM cleaning_jobs WHERE property_id=? AND status='completed' AND assigned_to IN (${shown.map(()=>'?').join(',')}) GROUP BY assigned_to`,p.id,...shown.map(c=>c.id))).map(r=>[r.id,Number(r.last)||0])):new Map<string,number>();
  // D-083 (2026-12-29): each candidate's average rating over all their finished cleanings, as Thumbtack shows a pro's stars.
  const rated=shown.length?new Map((await rows(db,`SELECT assigned_to id,ROUND(AVG(rating),1) r FROM cleaning_jobs WHERE status='completed' AND rating>0 AND assigned_to IN (${shown.map(()=>'?').join(',')}) GROUP BY assigned_to`,...shown.map(c=>c.id))).map(r=>[r.id,Number(r.r)||0])):new Map<string,number>();
+ // Q-907 (D-083): km from the cleaner's own point («Условия», rounded to 100 m) to the place, as on a response (Q-654).
+ const far=shown.length?new Map((await rows(db,`SELECT c.user_id id,c.home_longitude hx,c.home_latitude hy,l.longitude px,l.latitude py FROM cleaner_autopilot c JOIN property_locations l ON l.property_id=?
+  WHERE c.user_id IN (${shown.map(()=>'?').join(',')}) AND c.home_longitude IS NOT NULL AND c.home_latitude IS NOT NULL`,p.id,...shown.map(c=>c.id)).catch(()=>[] as Row[])).map(r=>[String(r.id),Math.round(kmBetween({longitude:Number(r.hx),latitude:Number(r.hy)},{longitude:Number(r.px),latitude:Number(r.py)})*10)/10])):new Map<string,number>();
  return {
   property:{id:p.id,title:p.title},
   regular:pinned?{...ranked[0],since:pinned.since}:null,
-  candidates:shown.map(c=>({...c,last:lastHere.get(c.id)||0,rating:rated.get(c.id)||0})),
+  candidates:shown.map(c=>({...c,last:lastHere.get(c.id)||0,rating:rated.get(c.id)||0,km:far.get(c.id)??null})),
   guarantee:{available,fee,covered:fee>0?Math.floor(Math.max(0,available)/fee):0},
   terms:{...terms,text:pairTermsText(terms),monthCommission:Number(month?.paid||0)},
  };

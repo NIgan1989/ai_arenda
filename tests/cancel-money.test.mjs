@@ -117,7 +117,12 @@ test('after the stay the owner keeps a part of the deposit once, with a reason, 
   await assert.rejects(f.guest.bookingAction(f.booking,{action:'keep_deposit',amount:3000,reason:'x'}),e=>e.status===403);
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'keep_deposit',amount:10001,reason:'Разбита лампа'}));
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'keep_deposit',amount:3000}));
+  // Q-911: an earlier «Всё хорошо» turns into a remark with the same reason, so the guest never reads both.
+  const own=f.db.raw.prepare('SELECT b.property_id,p.owner_id,b.guest_id FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=?').get(f.booking);
+  f.db.raw.prepare("INSERT INTO stay_handovers(booking_id,property_id,owner_id,guest_id,verdict,issues,note,cleaner_photos,created_at) VALUES(?,?,?,?,'ok','[]','',0,1)").run(f.booking,own.property_id,own.owner_id,own.guest_id);
   const r=await f.owner.bookingAction(f.booking,{action:'keep_deposit',amount:3000,reason:'Разбита лампа'});assert.match(r.message,/остаток: 7 000 ₸/);
+  const h=f.db.raw.prepare('SELECT verdict,issues,note FROM stay_handovers WHERE booking_id=?').get(f.booking);
+  assert.deepEqual([h.verdict,JSON.parse(h.issues),h.note],['issues',['damage'],'Разбита лампа']);
   assert.match(note(f,'guest','guest:deposit-kept:%').body,/удержал из депозита.*3 000 ₸.*Разбита лампа.*7 000 ₸/);
   await assert.rejects(f.owner.bookingAction(f.booking,{action:'keep_deposit',amount:1000,reason:'Ещё'}),e=>e.status===409);
   const state=await f.owner.state();assert.equal(state.bookings[0].terms.deposit_balance,7000);assert.ok(!terms(f).deposit_returned_at);

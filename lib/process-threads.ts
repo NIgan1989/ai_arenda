@@ -135,13 +135,16 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const auto = !!Number(own?.policy?.auto_confirm) && !unready;
   // The guest pays the owner directly and says «Я оплатил»; the step turns to the owner once there is something to check.
   const told = !!terms.payment_reported_at || !!terms.deposit_reported_at;
+  // Q-914: a place still waiting for its cleaning before this arrival says so in the check-in step, not «ждём гостя».
+  const dirty = b.status === 'confirmed' && !inside && Number(b.start) <= now + 6 * 3600 ? String(own?.operation?.readiness || b.readiness || '') : '';
+  const dirtyNote = dirty === 'awaiting_cleaning' ? tr('Уборка не сделана · найдите исполнителя') : dirty === 'cleaning' ? tr('Идёт уборка') : dirty === 'inspection' ? tr('Уборка сдана · примите её') : '';
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
       note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : unready && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердил: не отмечено готовым') : tr('Заявка ждёт вашего ответа') },
     // An extension agreed while the guest is inside adds money, but the stay does not go back to «Оплата» (Q-263).
     { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : inside && !told ? tr('Доплата {sum} · ждём от гостя',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))}) : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,
-      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : over ? labelAt(w.arrive, b.start, now) : labelAt(w.arrive, b.start, now) + ' · ' + tr('ждём гостя') },
+      note: inside ? (did('ИИ заселил гостя') ? w.aiIn : w.guestIn) : dirtyNote && now < b.end ? (terms.checkin_reported_at ? tr('Гость на месте') + ' · ' : labelAt(w.arrive, b.start, now) + ' · ') + dirtyNote : terms.checkin_reported_at && now < b.end ? (paid && terms.deposit_status !== 'pending' ? tr('Гость на месте · отметьте готовность') : tr('Гость на месте · подтвердите деньги, остальное отметится само')) : over ? labelAt(w.arrive, b.start, now) : labelAt(w.arrive, b.start, now) + ' · ' + tr('ждём гостя') },
     { key: 'stay', label: w.stay, by: 'guest', at: b.start, progress: inside && !out ? part(b.start, b.end, now) : undefined,
       note: inside && !paid ? w.guestInside + ' · ' + (told ? tr('гость сообщил о доплате · проверьте банк') : tr('доплата {sum}',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))})) : w.guestInside },
     { key: 'checkout', label: w.leave, by: did('ИИ подтвердил выезд') ? 'ai' : 'guest', at: b.end,
