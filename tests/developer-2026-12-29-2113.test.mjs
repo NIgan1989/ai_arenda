@@ -20,7 +20,7 @@ test('Q-256: the notice «снял с показа» opens the object',async()=>
  assert.equal(reviewFlat('owner:unlisted:p1:1700000000',[{id:'p1'}]),'p1');
  assert.equal(reviewFlat('owner:unlisted:p2:1700000000',[{id:'p1'}]),'');
  assert.equal(reviewFlat('owner:review:r1:approved:p1',[{id:'p1'}]),'p1');
- assert.match(src('mobile/App.tsx'),/owner:\(review:\[\^:\]\+:rejected\|unlisted\):/);
+ assert.match(src('mobile/App.tsx'),/\/\^owner:unlisted:\/\.test\(String\(n\.dedupe\)\)/);
 });
 
 test('Q-368: the booking sheet on the map reads quote.held and gives no swipe',()=>{
