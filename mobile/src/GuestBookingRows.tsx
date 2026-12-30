@@ -22,32 +22,33 @@ export function GuestRateRow({booking:b,day,stars,card,hint}:{booking:Row;day:st
    <View style={g.grow}>
     <Pressable accessibilityRole="button" accessibilityHint={t('Открыть подробности')} onPress={()=>setOpen(true)} style={({pressed})=>pressed&&g.dim}>
      <Text numberOfLines={1} style={g.title}>{b.title}</Text>
-     <Text numberOfLines={1} style={g.line}>{day+' · '+t('выезд {t}',{t:hm(Number(b.terms?.actual_checkout||b.terms?.checkout_reported_at||b.end))})}</Text>
+     <Text numberOfLines={1} style={g.line}>{day+' · '+t('выехали в {t}',{t:hm(Number(b.terms?.actual_checkout||b.terms?.checkout_reported_at||b.end))})}</Text>
     </Pressable>
-    {stars}
    </View>
   </View>
-  {hint&&<Text style={g.hint}>{t('Касание звезды открывает отзыв с этой оценкой')}</Text>}
+  {/* D-087 (2026-12-30, agreed): a frame with big stars across it and the line under them, hard to miss. */}
+  {stars}
+  {hint&&<Text style={[g.hint,g.center]}>{t('Коснитесь звезды · отзыв займёт минуту')}</Text>}
  </View>;
 }
 
 export function PastFold({count,open,onPress}:{count:number;open:boolean;onPress:()=>void}){
  return <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} accessibilityLabel={t('Прошлые')+'. '+t('Завершённые и отменённые')+': '+count} onPress={onPress} style={({pressed})=>[g.past,pressed&&g.dim]}>
-  <View style={g.grow}><Text style={g.pastTitle}>{t('Прошлые')}</Text><Text style={g.line}>{t('Завершённые и отменённые')}</Text></View>
-  <Text style={g.count}>{count}</Text><Text style={[g.chev,open&&g.chevOpen]}>›</Text>
+  <View style={g.grow}><Text style={g.pastTitle}>{t('Прошлые')+' · '+count}</Text><Text style={g.line}>{t('завершённые и отменённые')}</Text></View>
+  <Text style={[g.chev,open&&g.chevOpen]}>›</Text>
  </Pressable>;
 }
 
 const g=StyleSheet.create({
- rateBox:{gap:8,marginTop:8},
- rate:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:8},
+ rateBox:{gap:8,marginTop:8,padding:12,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line},
+ rate:{flexDirection:'row',alignItems:'center',gap:12},
  photo:{width:48,height:48,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},
  grow:{flex:1,minWidth:0},
  title:{...type.body,color:C.ink,fontWeight:'600'},line:{...type.label,color:C.muted},
- hint:{...type.caption,color:C.muted},
+ hint:{...type.caption,color:C.muted},center:{textAlign:'center'},
  fold:{alignSelf:'center',minHeight:T.control.compact,justifyContent:'center',paddingHorizontal:16},foldText:{...type.label,color:C.muted,fontWeight:'600'},
- past:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,marginTop:16,paddingVertical:12,borderTopWidth:8,borderTopColor:C.surfaceAlt,borderBottomWidth:1,borderBottomColor:C.line},
- pastTitle:{...type.body,color:C.ink,fontWeight:'500'},count:{...type.label,color:C.muted},
+ past:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,marginTop:16,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.lineStrong,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},
+ pastTitle:{...type.body,color:C.ink,fontWeight:'600'},
  chev:{fontSize:22,color:C.ink},chevOpen:{transform:[{rotate:'90deg'}]},
  dim:{opacity:.6},
 });

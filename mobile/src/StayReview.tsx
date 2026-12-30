@@ -34,7 +34,8 @@ export function StayReview({busy,type,subject,when,onSubmit,stars=false}:{busy:b
  </>;
 }
 const r=StyleSheet.create({
- stars:{flexDirection:'row',gap:8},rowStars:{flexDirection:'row',gap:4,marginTop:4},rowStar:{padding:2},rowStarText:{fontSize:22,lineHeight:28,color:C.ink},star:{padding:2},starText:{fontSize:40,lineHeight:44},
+ stars:{flexDirection:'row',gap:8},// D-087: big stars across the whole frame, easy to hit with a thumb.
+ rowStars:{flexDirection:'row',justifyContent:'space-between',paddingHorizontal:8,marginTop:4},rowStar:{padding:4},rowStarText:{fontSize:36,lineHeight:40,color:C.ink},star:{padding:2},starText:{fontSize:40,lineHeight:44},
  word:{...type.label,color:C.inkSoft},center:{textAlign:'center',marginBottom:8},
  place:{paddingBottom:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,gap:2},placeTitle:{...type.body,color:C.ink,fontWeight:'600'},
  ask:{...type.subtitle,color:C.ink,fontWeight:'700',marginTop:4},label:{...type.body,color:C.ink,fontWeight:'600',marginTop:8},

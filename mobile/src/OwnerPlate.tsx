@@ -1,6 +1,6 @@
 import {t as tr} from '../../lib/i18n';
 import React,{type ReactNode} from 'react';
-import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Image,Modal,Pressable,ScrollView,StyleSheet,Switch,Text,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {menuIcons,type MenuIcon} from './AccountRows';
 import {Photo} from './ListingMedia';
@@ -42,12 +42,13 @@ export function CleanerPlate({inset,on,busy=false,can=true,title,line,alert=fals
  const {height}=useWindowDimensions(),toggle=(d:CleanerDrop)=>onDrop(drop===d?'':d);
  return <>{!!drop&&<Pressable accessibilityLabel={tr('Закрыть')} onPress={()=>onDrop('')} style={StyleSheet.absoluteFill}/>}<View style={h.capRow}><View style={[h.capsule,h.capsuleRow,h.capJoin]}>
    <View style={{width:inset}}/>
-   {can&&!quiet&&<Round icon="zap" on={on} tone={C.success} switched={on} busy={busy} label={tr('Принимаю предложения')} onPress={()=>onSwitch(!on)}/>}
+   {/* D-089 (Q-940, agreed 2026-12-30): «На линии» is a plain switch next to the words (it was a green bolt whose meaning
+       was not clear); the words open «Мой день», so the calendar circle is gone and «Условия» stays. */}
    <Pressable accessibilityRole="button" accessibilityLabel={title+(quiet?'':'. '+line)} accessibilityState={{expanded:drop==='day'}} onPress={()=>toggle('day')} style={({pressed})=>[h.grow,h.capWords,o.mid,pressed&&h.dim]}>
     <View style={[h.capCity,o.fit]}>{quiet&&<View style={o.offDot}/>}<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capTitle,{flexShrink:1},!on&&!quiet&&{color:C.muted}]}>{title}</Text></View>
     {!!line&&!quiet&&<Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[h.capLine,alert&&o.alert]}>{line}</Text>}
    </Pressable>
-   <Round icon="calendar" on={drop==='day'} label={tr('Мой день')} onPress={()=>toggle('day')}/>
+   {can&&!quiet&&<Switch accessibilityLabel={tr('Принимаю предложения')} value={on} disabled={busy} onValueChange={v=>onSwitch(v)} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)} style={o.lineSwitch}/>}
    <Round icon="sliders" on={drop==='terms'} label={tr('Условия')} onPress={()=>toggle('terms')}/>
   </View></View>
   {/* D-070: «Условия» open as a sheet over the whole screen, not a list dropped over the job card (its «Поехали» hid the
@@ -63,8 +64,8 @@ function TermsScreen({children}:{children?:ReactNode}){
 
 /** The week as seven days to pick from: the day, its date and how many cleanings it holds; the picked one is dark. */
 export function WeekPick({days,value,onPick}:{days:{label:string;date:number;count:number}[];value:number;onPick:(index:number)=>void}){
- return <View accessibilityRole="tablist" style={o.week}>{days.map((d,i)=><Pressable key={i} accessibilityRole="tab" accessibilityLabel={d.label+' '+d.date+(d.count?', '+tr('уборок: {n}',{n:d.count}):'')} accessibilityState={{selected:i===value}} onPress={()=>onPick(i)} style={({pressed})=>[o.pick,i===value&&o.pickOn,pressed&&h.dim]}>
-   <Text style={[o.dayText,i===value&&o.pickText]}>{d.label}</Text><Text style={[o.pickDate,i===value&&o.pickText]}>{d.date}</Text><View style={[o.pickDot,d.count>0&&{backgroundColor:i===value?C.surface:C.accent}]}/>
+ return <View accessibilityRole="tablist" style={o.week}>{days.map((d,i)=><Pressable key={i} accessibilityRole="tab" accessibilityLabel={d.label+' '+d.date+(d.count?', '+tr('уборок: {n}',{n:d.count}):'')} accessibilityState={{selected:i===value}} onPress={()=>onPick(i)} style={({pressed})=>[o.pick,pressed&&h.dim]}>
+   <Text style={o.dayText}>{d.label}</Text><View style={[o.pickCircle,i===value&&o.pickOn]}><Text style={[o.pickDate,i===value&&o.pickText]}>{d.date}</Text></View><View style={[o.pickDot,d.count>0&&{backgroundColor:C.ink}]}/>
   </Pressable>)}</View>;
 }
 
@@ -105,6 +106,6 @@ const o=StyleSheet.create({
  week:{flexDirection:'row',gap:4,paddingVertical:8},day:{flex:1,alignItems:'center',gap:4},
  bar:{alignSelf:'stretch',height:32,borderRadius:R.sm,backgroundColor:C.surfaceAlt,justifyContent:'flex-end',overflow:'hidden'},fill:{backgroundColor:C.accent},
  dayText:{...type.caption,color:C.muted},busyText:{color:C.ink,fontWeight:'600'},dayDate:{...type.label,color:C.ink,fontWeight:'600'},
- pick:{flex:1,minHeight:64,alignItems:'center',justifyContent:'center',gap:2,borderRadius:R.md,backgroundColor:C.surfaceAlt},pickOn:{backgroundColor:C.ink},pickText:{color:C.surface},
- pickDate:{...type.body,color:C.ink,fontWeight:'600'},pickDot:{width:4,height:4,borderRadius:R.full},
+ pick:{flex:1,minHeight:64,alignItems:'center',justifyContent:'center',gap:4},pickCircle:{width:36,height:36,borderRadius:R.full,alignItems:'center',justifyContent:'center'},pickOn:{backgroundColor:C.ink},pickText:{color:C.surface},lineSwitch:{marginHorizontal:4},
+ pickDate:{...type.body,color:C.ink,fontWeight:'600'},pickDot:{width:5,height:5,borderRadius:R.full},
 });
