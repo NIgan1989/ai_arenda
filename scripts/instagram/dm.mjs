@@ -47,6 +47,7 @@ const job = JSON.parse(api(`actions/runs/${done.id}/jobs`)).jobs[0].id;
 const log = api(`actions/jobs/${job}/logs`).split('\n').map((l) => l.replace(/^\S+Z /, '').trim());
 const sealed = log.filter((l) => l.startsWith('DM:')).map((l) => l.slice(3)).join('');
 if (!sealed) { console.error(`Снимка нет: ${log.filter((l) => /❌|##\[error\]/.test(l)).join(' ') || done.conclusion}`); process.exit(1); }
+for (const l of log.filter((x) => /^подпис/.test(x))) console.log(l);
 const snap = openWith(sealed, readFileSync(KEY, 'utf8'));
 writeFileSync(out, JSON.stringify(snap, null, 1), { mode: 0o600 });
 
