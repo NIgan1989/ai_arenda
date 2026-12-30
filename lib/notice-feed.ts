@@ -102,3 +102,11 @@ export function eventsToday(list:{created_at?:unknown}[],now:number){
 // The archive of notices (2026-12-02): «read» 2 is put there by a swipe, 3 is taken back; a read notice older than a week
 // goes there by itself. Unread ones never do.
 export function noticeShelved(v:{read?:unknown;created_at?:unknown},now:number){const r=Number(v.read)||0;return r===2||r===1&&now-(Number(v.created_at)||0)>7*86400;}
+
+// Q-945: the owner refused the request or it expired while the guest's app was closed. On opening, the newest unread
+// such notice of the last day comes once as the toast over the map, not only as a number on the bell.
+const MISSED=/^guest:(booking-rejected|expired):/;
+export function missedOutcome<T extends {id?:unknown;dedupe?:unknown;read?:unknown;created_at?:unknown}>(list:T[]|null|undefined,now:number):T|null{
+ return (list||[]).filter(n=>typeof n?.id==='string'&&!Number(n.read)&&MISSED.test(String(n.dedupe||''))&&now-(Number(n.created_at)||0)<=86400)
+  .sort((a,b)=>(Number(b.created_at)||0)-(Number(a.created_at)||0))[0]||null;
+}

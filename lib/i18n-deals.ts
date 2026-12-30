@@ -420,6 +420,7 @@ export const DEALS:Words={
  'отчёт ждёт приёмки':['есеп қабылдауды күтуде','the report is waiting for acceptance'],
  'Найти исполнителя':['Орындаушы табу','Find a cleaner'],
  'исполнитель не назначен':['орындаушы тағайындалмаған','no cleaner assigned'],
+ 'исполнитель ещё не назначен':['орындаушы әлі тағайындалмаған','no cleaner assigned yet'],
  'Подтвердить выезд':['Шығуды растау','Confirm check-out'],
  'гость ещё не выехал':['қонақ әлі шыққан жоқ','the guest has not checked out yet'],
  'Уборка не успевает':['Тазалау үлгермейді','The cleaning will not make it'],

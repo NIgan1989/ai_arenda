@@ -14,10 +14,11 @@ const notice=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(
 
 export const SEARCH_MARGIN=1800;
 /** A cleaning that will make the home ready before `start`: someone took it, it ends in time and is not overdue. */
-// Q-933: a cleaning still looking for a cleaner is in time too while its start has not passed and the arrival is at least
-// its length plus half an hour away: right after a checkout the search takes a minute, not a reason to alarm the owner.
+// Q-933: a cleaning still looking for a cleaner is in time too while the arrival is at least its length plus half an hour
+// away, whether or not its hour has come: a cleaning after a checkout starts the minute the guest leaves, and the search
+// right after it takes a minute, not a reason to alarm the owner.
 export const CLEANING_IN_TIME=(property:string,start:string,at:string)=>`EXISTS(SELECT 1 FROM cleaning_jobs cj WHERE cj.property_id=${property} AND (cj.assigned_to IS NOT NULL AND (cj.status='submitted' OR cj.status IN ('assigned','in_progress') AND cj.end>${at} AND cj.end<=${start})
- OR cj.assigned_to IS NULL AND cj.status='open' AND cj.start>${at} AND cj.end<=${start} AND ${start}-${at}>=cj.end-cj.start+${SEARCH_MARGIN}))`;
+ OR cj.assigned_to IS NULL AND cj.status='open' AND cj.end<=${start} AND ${start}-${at}>=cj.end-cj.start+${SEARCH_MARGIN}))`;
 
 export async function sweepUnreadyArrivals(db:D1Database,at=epoch()){
  const due=await rows(db,`SELECT b.id,b.start,b.guest_id,p.owner_id,p.title,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) type
