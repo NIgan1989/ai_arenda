@@ -164,7 +164,7 @@ export function ownerMargin(data:Row|null|undefined,propertyId:unknown,now:numbe
    j.status==='submitted'?[tr('Проверить уборку'),tr('отчёт ждёт приёмки'),true]
    // Q-933: the search right after a checkout has time while the arrival is its length plus half an hour away: the pin
    // says the same word as the owner's day line, «Ищем исполнителя», and asks nothing yet.
-   :!taken&&j.status==='open'&&Number(j.end)<=arrival&&left>=window+1800?[tr('Ищем исполнителя'),tr('исполнитель ещё не назначен'),false]
+   :!taken&&j.status==='open'&&Number(j.end)>now&&Number(j.end)<=arrival&&left>=window+1800?[tr('Ищем исполнителя'),tr('исполнитель ещё не назначен'),false]
    :!taken?[tr('Найти исполнителя'),tr('исполнитель не назначен'),true]
    :!out?[tr('Подтвердить выезд'),tr('гость ещё не выехал'),tight||near]
    :j.status==='in_progress'?[tight?tr('Уборка не успевает'):tr('Следить за уборкой'),work>0?tr('уборке осталось {v}',{v:span(work)}):tr('срок уборки вышел'),tight||near]

@@ -13,6 +13,9 @@ test('Q-933: a cleaning that starts at the checkout and looks for a cleaner is i
   // The guest left 71 s ago, the cleaning 16:35–17:35 began at the checkout, the arrival is 1 h 50 min away.
   R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,start,end,fee,description,status,checklist,report,created_at) VALUES ('after',?,'owner',NULL,?,?,3000,'x','open','[]','',?)").run(f.property,out,out+3600,out);
   assert.equal((await sweepUnreadyArrivals(f.db,out+71)).asked,0);
+  // Codex PR #437: a window that ended with nobody is no search any more, the owner decides.
+  R.prepare("UPDATE cleaning_jobs SET start=?,end=? WHERE id='after'").run(out-3600,out-60);
+  assert.equal((await sweepUnreadyArrivals(f.db,out+71)).asked,1);
  }finally{f.db.close();}
  assert.doesNotMatch(src('lib/unready-arrival.ts'),/cj\.start>\$\{at\}/);
  assert.doesNotMatch(src('mobile/src/MapHome.tsx'),/Number\(j\.start\)>clock&&Number\(j\.end\)<=Number\(unready!\.start\)/);
@@ -89,5 +92,5 @@ test('Q-952: a response under the owner\'s autopilot does not ask to look at the
 
 test('Q-953: after a response under the owner\'s autopilot the job says the autopilot picks',()=>{
  assert.match(src('mobile/src/JobObject.tsx'),/Number\(job\?\.owner_auto\)\?t\('Отклик отправлен\. Исполнителя выберет автопилот владельца/);
- assert.match(src('lib/service.ts'),/pp\.auto_assign=1 AND j\.fee<=pp\.cleaning_budget\) owner_auto,/);
+ assert.match(src('lib/service.ts'),/pp\.auto_assign=1 AND j\.fee<=pp\.cleaning_budget AND \(pp\.mandate_until IS NULL OR pp\.mandate_until=0 OR pp\.mandate_until>/);
 });
