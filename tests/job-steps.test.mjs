@@ -50,7 +50,7 @@ test('Q-642: no «Начать уборку» earlier than an hour before the jo
   const clock = Date.UTC(2026, 11, 22, 5, 0) / 1000; // 10:00 Almaty
   const job = { status: 'assigned', assigned_to: me, checkout_confirmed: 1, booking_id: null, start: clock + 86400 + 5.5 * 3600 }; // завтра 15:30
   assert.equal(cleanerStep(job, undefined, me, clock), null);
-  assert.equal(cleanerLine(job, clock), 'Начать можно с завтра 14:30');
+  assert.equal(cleanerLine(job, clock), 'Начать можно завтра с 14:30');
   const soon = { ...job, start: clock + 1800 };
   assert.equal(cleanerStep(soon, undefined, me, clock)?.id, 'start');
   assert.equal(cleanerStep(job, undefined, me)?.id, 'start', 'without the clock the old answer stays');

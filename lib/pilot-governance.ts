@@ -122,6 +122,8 @@ export async function updateOperatorTicket(service:RentalService,role:Role,body:
  if(action==='reopen'&&issue.ticket_status!=='resolved')throw new DomainError('Обращение уже открыто.',409);
  if(action==='resolve'&&body.confirmed!==true)throw new DomainError('Подтвердите фактический разбор обращения.');
  if(action==='takeover'&&body.confirmed!==true)throw new DomainError('Подтвердите передачу ответственности на себя.');
+ // Q-962: the administrator sees who got the message, not «Комментарий сохранён.» next to «Заметка только для операторов».
+ const sentTo=(i:Row,me:string)=>{const to:Record<string,string>={guest:'гостю',owner:'владельцу',cleaner:'исполнителю'},who=[...new Set([[i.owner_id,'owner'],[i.opened_by,i.opened_role],[i.other_user,i.other_role]].filter(([id])=>id&&id!==me).map(([,r])=>to[r]).filter(Boolean))];return who.length?'Отправлено '+who.join(' и ')+'.':'Комментарий сохранён.';};
  const at=epoch(),eventId=uuid(),note=['note','resolve','reopen','triage','takeover'].includes(action)?required(body.note,'Комментарий или основание решения',1500):action==='claim'?'Оператор взял обращение в работу.':'Оператор освободил обращение для следующего ответственного.';
  const visibility=body.visibility==='operators'?'operators':'participants';if(visibility==='operators'&&!platformAdmin)throw new DomainError('Внутренние заметки доступны только оператору.',403);
  let status=issue.ticket_status,assignee=issue.assigned_to,priority=issue.priority,deadline=issue.deadline,resolved=issue.resolved_at;
@@ -135,7 +137,7 @@ export async function updateOperatorTicket(service:RentalService,role:Role,body:
   const parsed=typeof body.deadline==='number'?body.deadline:Math.floor(Date.parse(String(body.deadline))/1000);
   deadline=number(parsed,'Срок ответа',at+60,at+90*86400);
  }
- const result={message:action==='resolve'?'Разбор обращения закрыт. Фактические расчёты и готовность жилья отмечаются отдельно.':action==='note'?'Комментарий сохранён.':'Состояние обращения сохранено.',issueId,version:version+1};
+ const result={message:action==='resolve'?'Разбор обращения закрыт. Фактические расчёты и готовность жилья отмечаются отдельно.':action==='note'?(visibility==='operators'?'Заметка сохранена, стороны её не видят.':sentTo(issue,service.userId)):'Состояние обращения сохранено.',issueId,version:version+1};
  const statements=[
   q(service.db,'UPDATE operator_tickets SET status=?,assigned_to=?,priority=?,deadline=?,resolved_at=?,updated_at=?,version=version+1 WHERE issue_id=? AND version=? AND EXISTS(SELECT 1 FROM administrator_issues WHERE id=? AND version=?)',status,assignee,priority,deadline,resolved,at,issueId,version,issueId,issue.version),
   q(service.db,'INSERT INTO operator_history SELECT ?,?,?,?,?,?,?,? WHERE changes()>0',eventId,issueId,service.userId,platformAdmin?'platform_admin':role,action,note,action==='resolve'||action==='reopen'?'participants':visibility,at)

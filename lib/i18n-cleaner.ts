@@ -57,7 +57,10 @@ export const CLEANER:Words={
  'Проведите, чтобы отозвать отклик':['Өтінімді кері қайтару үшін сырғытыңыз','Swipe to withdraw the response'],
  'Снят с уборки':['Тазалаудан алынды','Taken off the job'],
  'ИИ снял вас с уборки':['ЖИ сізді тазалаудан алды','The AI took you off the job'],
- 'Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».':['Тазалау уақытында басталмады, жауап болмады. Ол қайта іздеуге оралды. «Тапсырма табу» бөлімінен басқа тазалауларды қараңыз.','The cleaning did not start on time and there was no answer. It is back in the search. See other cleanings in «Find jobs».'],
+ 'Уборка не началась к назначенному времени. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».':['Тазалау белгіленген уақытта басталмады. Ол қайта іздеуге оралды. «Тапсырма табу» бөлімінен басқа тазалауларды қараңыз.','The cleaning did not start at the agreed time. It is back in the search. See other cleanings in «Find jobs».'],
+ 'Начать можно завтра с {time}':['Ертең {time} бастап бастауға болады','You can start tomorrow from {time}'],
+ 'Начать можно {date} с {time}':['{date} {time} бастап бастауға болады','You can start on {date} from {time}'],
+ 'ИИ снял вас с уборки.':['ЖИ сізді тазалаудан алды.','The AI took you off the job.'],
  'Вы отказались от задания':['Сіз тапсырмадан бас тарттыңыз','You gave the job up'],
  'Уборка вернулась в поиск. Посмотрите другие уборки в «Найти задания».':['Тазалау қайта іздеуге оралды. «Тапсырма табу» бөлімінен басқа тазалауларды қараңыз.','The cleaning is back in search. See other cleanings in "Find jobs".'],
  'Отклик снят':['Өтінім алынды','Application removed'],
@@ -273,5 +276,6 @@ export const CLEANER:Words={
  'Дополнить ответ владельцу':['Иесіне жауапты толықтыру','Add to the answer to the owner'],
  'Дополнить ответ':['Жауапты толықтыру','Add to the answer'],
  'Укажите Kaspi · владелец ждёт, куда перевести {v}':['Kaspi көрсетіңіз · иесі {v} қайда аударуды күтіп отыр','Add your Kaspi · the owner waits to know where to send {v}'],
+ 'Владелец ждёт Kaspi · {v}':['Иесі Kaspi күтуде · {v}','The owner is waiting for your Kaspi · {v}'],
  'Уборка принята · владелец ждёт, куда перевести {v}':['Жинау қабылданды · иесі {v} қайда аударуды күтіп отыр','Cleaning accepted · the owner waits to know where to send {v}'],
 };
