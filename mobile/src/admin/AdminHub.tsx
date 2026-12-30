@@ -10,7 +10,7 @@ import {AdminClasses} from '../AdminClasses';
 import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
-import {useAdmin,Said,Loading,Tabs,Line,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,type Row} from './kit';
+import {useAdmin,Said,Loading,Tabs,Line,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,roleName,type Row} from './kit';
 import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
 import {Revenue,Accounting,Finance,FinanceSettings,Costs} from './AdminMoney';
@@ -190,32 +190,42 @@ export function waitingNote(c:Row){
  if(!reviews&&!ids)return t('Жильё, документы, удостоверения, исполнители');
  return t('Ждут: {v}',{v:[reviews?counted(reviews,['заявка','заявки','заявок'],['request','requests'],'өтінім'):'',ids?counted(ids,['удостоверение','удостоверения','удостоверений'],['ID card','ID cards'],'куәлік'):''].filter(Boolean).join(', ')});
 }
-// D-054: «Работа» says what is inside before it is opened (Avec's folders, Rover's «Unread 1»): on top «Ждут вас: N ·
-// давнее 25 мин» («Всё решено» at zero); each section with its count in a dark circle and, in amber, how long the oldest
-// waits or by when an appeal must be answered; a zero is grey, that section need not be opened.
+// D-054: «Работа» says what is inside before it is opened. D-091 (Q-942, agreed 2026-12-30): the things themselves are
+// on this page grouped by urgency (Peerspace «Priority»): «Срок прошёл», «Ждут вас», «Ведёт ИИ», a row says the whole
+// title, who, the place and the term; chips on top keep one kind (Rover). «Проверки» stays one row with its count, the
+// places open their own list with a circle for the batch.
+type WorkKind='all'|'issues'|'reports'|'reviews';
 function WorkGroup({go}:{go:Go}){
- const w=useAdmin('waiting');const c=w.data?.waiting||{},g=w.data?.ages||{},now=Date.now()/1000;
- const reviews=Number(c.reviews)||0,ids=Number(c.ids)||0,issues=Number(c.issues)||0,reports=Number(c.reports)||0,all=reviews+ids+issues+reports;
+ const w=useAdmin('waiting'),gov=useAdmin('governance'),rep=useAdmin('reports'),[only,setOnly]=useState<WorkKind>('all');
+ const c=w.data?.waiting||{},g=w.data?.ages||{},now=Date.now()/1000;
+ const reviews=Number(c.reviews)||0,ids=Number(c.ids)||0;
  const old=(at:number)=>at?t('давнее {v}',{v:span(Math.max(0,now-at))}):'';
- const hm=(at:number)=>{const d=new Date((at+5*3600)*1000);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');};
- // The earliest of the times given, 0 when nothing waits.
  const first=(...at:unknown[])=>{const v=at.map(Number).filter(x=>x>0);return v.length?Math.min(...v):0;};
- const oldest=first(reviews&&g.reviewsSince,ids&&g.idsSince,issues&&g.issuesSince,reports&&g.reportsSince);
  const places=Math.min(reviews,Number(g.places)||0),people=reviews-places;
  const inside=[places?t('Жильё {n}',{n:places}):'',people?t('исполнители {n}',{n:people}):'',ids?t('удостоверения {n}',{n:ids}):''].filter(Boolean).join(' · ');
- const row=(icon:MenuIcon,title:string,note:string,count:number,age:string,onPress:()=>void)=><Pressable accessibilityRole="button" accessibilityLabel={[title,note,count?t('ждут: {n}',{n:count}):t('ничего не ждёт'),age].filter(Boolean).join('. ')} onPress={onPress} style={({pressed})=>[h.workRow,pressed&&{opacity:.6}]}>
-  <View style={h.workRing}><RowIcon icon={icon}/></View>
-  <View style={{flex:1,minWidth:0,gap:2}}><Text style={a.title}>{title}</Text><Text numberOfLines={1} style={a.note}>{note}</Text></View>
-  <View style={h.workSide}>{count?<View style={h.workCount}><Text style={h.workCountText}>{count}</Text></View>:<Text style={h.workZero}>0</Text>}{!!count&&!!age&&<Text style={h.workAge}>{age}</Text>}</View>
-  <Text style={a.chevron}>›</Text>
- </Pressable>;
  if(!w.data)return <Loading error={w.error}/>;
+ const open:Row[]=(gov.data?.tickets||[]).filter((x:Row)=>x.status!=='resolved'),yours:Row[]=gov.data?waitingIssues(gov.data):[];
+ const late=open.filter(x=>x.deadline<=now),mine=yours.filter(x=>x.deadline>now),ai=open.filter(x=>!yours.includes(x));
+ const reports:Row[]=rep.data?.queue||[];
+ const issue=(x:Row)=>{const overdue=x.deadline<=now;return <Line key={'i:'+x.issue_id+':'+x.version} icon="messages" dot={x.priority==='urgent'||overdue?'red':undefined} title={x.description?issueTitle(String(x.description)):x.property_title} note={[t('Обращение')+' · '+t(roleName[x.opened_role]||'Участник').toLowerCase(),x.property_title,overdue?t('срок прошёл {v} назад',{v:span(now-x.deadline)}):t('осталось {v}',{v:span(x.deadline-now)})].filter(Boolean).join(' · ')} value={x.priority==='urgent'?t('Срочно'):undefined} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:gov.data?.currentUserId}})}/>;};
+ const report=(r:Row)=><Line key={'r:'+r.id+':'+(r.version||0)} icon="flag" dot="ink" title={String(r.reason||t('Жалоба'))} note={[r.target_kind==='ai'?t('Жалоба на ответ ИИ'):t('Жалоба на сообщение'),t(roleName[r.role]||'Участник').toLowerCase(),when(r.created_at)].join(' · ')} onPress={()=>go({id:'report',title:'Жалоба',param:r})}/>;
+ const checks=<Line key="checks" icon="shield" title={t('Проверки')} note={reviews+ids?[inside,old(first(reviews&&g.reviewsSince,ids&&g.idsSince))].filter(Boolean).join(' · '):t('Жильё, документы, удостоверения, исполнители')} value={reviews+ids||undefined} onPress={()=>go({id:'reviews',title:'Проверки',param:ids&&!reviews?{tab:'ids'}:undefined})}/>;
+ const show=(k:WorkKind)=>only==='all'||only===k;
+ const lateRows=show('issues')?late.map(issue):[],waitRows=[...(show('issues')?mine.map(issue):[]),...(show('reports')?reports.map(report):[])],aiRows=show('issues')?ai.map(issue):[];
+ const total=open.length+reports.length+reviews+ids;
  return <View>
-  <View accessible style={h.workTop}><View style={[h.workDot,!all&&{backgroundColor:C.lineStrong}]}/><Text style={[a.note,{color:all?C.ink:C.muted}]}>{all?<><Text style={{fontWeight:'700'}}>{t('Ждут вас: {n}',{n:all})}</Text>{oldest?' · '+old(oldest):''}</>:t('Всё решено')}</Text></View>
-  {row('shield',t('Проверки'),reviews+ids?inside:t('Жильё, документы, удостоверения, исполнители'),reviews+ids,old(first(reviews&&g.reviewsSince,ids&&g.idsSince)),()=>go({id:'reviews',title:'Проверки',param:ids&&!reviews?{tab:'ids'}:undefined}))}
-  {row('messages',t('Обращения'),issues?(Number(g.urgent)?t('Срочных {n}',{n:Number(g.urgent)}):t('Просрочены или ваши')):t('ИИ ведёт сам, вам срочное и просроченное'),issues,Number(g.issuesDeadline)>now?t('ответ до {t}',{t:hm(Number(g.issuesDeadline))}):old(Number(g.issuesSince)),()=>go({id:'issues',title:'Обращения'}))}
-  {row('flag',t('Жалобы'),t('Явное ИИ скрывает сам, остальное решаете вы'),reports,old(Number(g.reportsSince)),()=>go({id:'reports',title:'Жалобы'}))}
-  <Said error={w.error}/></View>;
+  <Tabs value={only} onChange={setOnly} items={[['all',t('Все'),late.length+yours.length+reports.length+reviews+ids],['issues',t('Обращения'),open.length],['reports',t('Жалобы'),reports.length],['reviews',t('Проверки'),reviews+ids]]}/>
+  {!total&&!gov.error&&!rep.error&&<Group><Line icon="check" title={t('Всё решено')} note={t('Срочное и просроченное появится здесь само.')}/></Group>}
+  {lateRows.length>0&&<Group title={t('Срок прошёл · {n}',{n:lateRows.length})}>{lateRows}</Group>}
+  {(waitRows.length>0||(show('reviews')&&reviews+ids>0))&&<Group title={t('Ждут вас · {n}',{n:waitRows.length+(show('reviews')&&reviews+ids?1:0)})}>{waitRows}{show('reviews')&&reviews+ids>0&&checks}</Group>}
+  {aiRows.length>0&&<Group title={t('Ведёт ИИ · {n}',{n:aiRows.length})}>{aiRows}</Group>}
+  <Group space>
+   {show('reviews')&&!(reviews+ids)&&checks}
+   {show('issues')&&<Line icon="messages" title={t('Все обращения')} note={t('ИИ ведёт сам, вам срочное и просроченное')} onPress={()=>go({id:'issues',title:'Обращения'})}/>}
+   {show('reports')&&<Line icon="flag" title={t('Все жалобы')} note={t('Возражения и скрытое ИИ')} onPress={()=>go({id:'reports',title:'Жалобы'})}/>}
+  </Group>
+  <Note text={t('Явные нарушения ИИ скрывает сам. Сюда попадает срочное, просроченное и то, что вы взяли себе.')}/>
+  <Said error={w.error||gov.error||rep.error}/></View>;
 }
 function PeopleGroup({go}:{go:Go}){
  const o=useAdmin('overview');const c=o.data?.counts||{};
@@ -256,7 +266,7 @@ const monthOf=(k:string)=>{const [y,mm]=String(k||'').split('-').map(Number);ret
 const shiftKey=(k:string,by:number)=>{const [y,mm]=k.split('-').map(Number);return new Date(Date.UTC(y,mm-1+by,1)).toISOString().slice(0,7);};
 const mg=StyleSheet.create({
  top:{gap:4,marginTop:8,marginBottom:12},
- total:{fontSize:34,lineHeight:40,fontWeight:'700',color:C.ink},
+ total:{fontSize:36,lineHeight:40,fontWeight:'700',color:C.ink},
  frame:{borderWidth:1,borderColor:C.line,borderRadius:T.radius.md,paddingHorizontal:16,backgroundColor:C.surface},
  cell:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},
  cellLine:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line}
@@ -293,7 +303,7 @@ function Policy(){
   <Said error={g.error||r.error} note={g.note||r.note}/>
  </View>;
 }
-const pol=StyleSheet.create({radio:{width:22,height:22,borderRadius:11,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},dot:{width:10,height:10,borderRadius:5,backgroundColor:C.ink}});
+const pol=StyleSheet.create({radio:{width:22,height:22,borderRadius:12,borderWidth:2,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},radioOn:{borderColor:C.ink},dot:{width:10,height:10,borderRadius:4,backgroundColor:C.ink}});
 function SwitchLine({title,note,on,disabled,onChange}:{title:string;note:string;on:boolean;disabled:boolean;onChange:()=>void}){
  return <View style={a.row}><View style={a.wide}><Text style={a.title}>{title}</Text><Text style={a.note}>{note}</Text></View><Switch accessibilityLabel={title} value={on} disabled={disabled} onValueChange={onChange} trackColor={{false:C.lineStrong,true:C.ink}} thumbColor={C.surface} {...({activeThumbColor:C.surface} as object)}/></View>;
 }
@@ -359,9 +369,9 @@ function Health(){
  </View>;
 }
 const hs=StyleSheet.create({
- frame:{borderWidth:1,borderColor:C.ink,borderRadius:T.radius.lg,padding:16,gap:6,marginTop:8,marginBottom:8,backgroundColor:C.surface},
+ frame:{borderWidth:1,borderColor:C.ink,borderRadius:T.radius.lg,padding:16,gap:8,marginTop:8,marginBottom:8,backgroundColor:C.surface},
  head:{...type.subtitle,color:C.ink,fontWeight:'700'},
- actions:{flexDirection:'row',gap:8,marginTop:6},
+ actions:{flexDirection:'row',gap:8,marginTop:8},
  run:{minHeight:40,paddingHorizontal:16,borderRadius:T.radius.xl,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},
  runText:{...type.label,color:C.surface,fontWeight:'600'},
 });
@@ -437,13 +447,13 @@ const h=StyleSheet.create({
  // D-054: «Работа».
  workTop:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:16,marginBottom:8,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},workDot:{width:8,height:8,borderRadius:4,backgroundColor:C.warning},
  workRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.line},
- workRing:{width:40,height:40,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
+ workRing:{width:40,height:40,borderRadius:24,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  workSide:{alignItems:'flex-end',gap:4},workCount:{minWidth:24,height:24,paddingHorizontal:8,borderRadius:12,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},workCountText:{...type.caption,color:C.surface,fontWeight:'700'},
  workZero:{...type.label,color:C.muted},workAge:{...type.caption,color:C.warning},
  cells:{flexDirection:'row',gap:8,marginTop:8,marginBottom:4,position:'relative'},
  cell:{flex:1,height:56,borderRadius:T.radius.md,borderWidth:1.5,borderColor:C.line,alignItems:'center',justifyContent:'center',backgroundColor:C.surface},cellOn:{borderColor:C.ink},
  cellText:{...type.title,color:C.ink,fontWeight:'600'},
- hidden:{position:'absolute',left:0,right:0,top:0,bottom:0,opacity:0.02,color:'transparent',fontSize:1},
+ hidden:{position:'absolute',left:0,right:0,top:0,bottom:0,opacity:0.02,color:'transparent',fontSize:12},
 });
 
 // Q-788: the lists behind the numbers of the day (real participants only, as the numbers): the day's requests and the

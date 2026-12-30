@@ -8,6 +8,7 @@ import {SheetPane} from './PopSheet';
 import {PhotoSource} from './PhotoSource';
 import {PhotoViewer} from './PhotoViewer';
 import {T} from './tokens';
+import {menuIcons} from './AccountRows';
 import {s,C,type} from './styles';
 import {DAMAGE_PHOTO_LIMIT} from '../../lib/home-cleaning';
 import {kindCategory,roomKinds} from '../../lib/listings';
@@ -21,7 +22,7 @@ const button=(title:string,onPress:()=>void,disabled:boolean,secondary=false)=><
 
 // mine: only the photos this person added (true) or only the other side's (false); undefined shows all of the phase.
 // readOnly: previews alone, nothing when there are none.
-export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onCount}:{jobId:string;phase:Phase;role:'owner'|'cleaner';title?:string;mine?:boolean;readOnly?:boolean;disabled?:boolean;limit?:number;onCount?:(n:number)=>void}){
+export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onCount,cells=false}:{jobId:string;phase:Phase;role:'owner'|'cleaner';title?:string;mine?:boolean;readOnly?:boolean;disabled?:boolean;limit?:number;onCount?:(n:number)=>void;cells?:boolean}){
  const [photos,setPhotos]=useState<Shot[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const fetchPhotos=useCallback(async()=>{
   const list=((await request('/api/operations/evidence/'+jobId,undefined,undefined,undefined,role))?.photos||[]).filter((x:{phase:string;mine:number;mime:string})=>x.phase===phase&&x.mime==='image/jpeg'&&(mine===undefined||!!x.mine===mine));
@@ -37,6 +38,15 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
  const grid=!!photos.length&&<View style={p.grid}>{photos.map(x=>x.uri?<Image key={x.id} source={{uri:x.uri}} style={readOnly?p.view:p.thumb} alt={title||t('Фото уборки')} accessibilityLabel={title||t('Фото уборки')}/>:<View key={x.id} style={[readOnly?p.view:p.thumb,{backgroundColor:C.surfaceAlt}]}/>)}</View>;
  if(readOnly)return photos.length?<View style={p.block}>{!!title&&<Text style={s.meta}>{title}</Text>}{grid}</View>:null;
  const full=photos.length>=limit,off=busy||disabled||full;
+ // D-090 (Q-941, agreed 2026-12-30): a few photos of a problem as cells in one row (Muse): the free ones shoot, the last
+ // one takes from the gallery; a filled cell is the photo itself.
+ if(cells){const free=Math.max(0,limit-photos.length);return <View style={p.block}>
+  {!!title&&<Text style={[s.text,{fontWeight:'600'}]}>{t('{title} · {n} из {limit}',{title,n:photos.length,limit})}</Text>}
+  <View style={p.cells}>{photos.map(x=>x.uri?<Image key={x.id} source={{uri:x.uri}} style={p.cell} alt={title||t('Фото уборки')} accessibilityLabel={title||t('Фото уборки')}/>:<View key={x.id} style={[p.cell,{backgroundColor:C.surfaceAlt}]}/>)}
+   {Array.from({length:free},(_,i)=>{const gallery=free>1&&i===free-1;const label=gallery?t('Галерея'):t('Снять');return <Pressable key={'free'+i} accessibilityRole="button" accessibilityLabel={gallery?t('Из галереи'):t('Снять фото')} disabled={off} onPress={()=>void add(!gallery)} style={({pressed})=>[p.cell,p.free,(pressed||off)&&{opacity:.6}]}>
+    <Image source={menuIcons[gallery?'plus':'camera']} style={p.cellIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={s.meta}>{busy?'…':label}</Text></Pressable>;})}</View>
+  {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
+ </View>;}
  return <View style={p.block}>
   {!!title&&<Text style={s.eventTitle}>{title}</Text>}
   {grid}
@@ -188,6 +198,7 @@ export function DamageClaim({jobId,busy,onSubmit}:{jobId:string;busy:boolean;onS
 }
 
 const p=StyleSheet.create({
+ cells:{flexDirection:'row',gap:8},cell:{flex:1,height:96,borderRadius:T.radius.md},free:{borderWidth:1,borderStyle:'dashed',borderColor:C.lineStrong,alignItems:'center',justifyContent:'center',gap:8},cellIcon:{width:22,height:22,tintColor:C.ink},
  block:{gap:8},row:{flexDirection:'row',gap:8},grow:{flex:1},pressed:{opacity:.85},
  grid:{flexDirection:'row',flexWrap:'wrap',gap:8},thumb:{width:72,height:72,borderRadius:12},view:{width:104,height:104,borderRadius:12},
  stars:{flexDirection:'row',gap:4},star:{padding:4},starText:{fontSize:36,lineHeight:40},
