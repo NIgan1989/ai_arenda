@@ -12,7 +12,7 @@ type Row=Record<string,any>; // eslint-disable-line @typescript-eslint/no-explic
 // the guest's deposit and the refund after a cancellation. Each has a
 // time after which the AI administrator acts by itself or calls the service administrator; each notice is said once.
 export const CHECKIN_WAIT=600,CHECKIN_HANDOVER=1800,ACCEPT_WAIT=24*3600,PAY_TELL=24*3600,PAY_HANDOVER=72*3600,
- CHECKOUT_WAIT=1800,CHECKOUT_HANDOVER=7200,GUEST_LEFT_MIN=900,DOOR_REMIND=900,DOOR_HANDOVER=1800,MONEY_TELL=24*3600,MONEY_HANDOVER=72*3600;
+ CHECKOUT_WAIT=1800,CHECKOUT_HANDOVER=7200,GUEST_LEFT_MIN=900,DOOR_REMIND=900,DOOR_HANDOVER=1800,MONEY_TELL=24*3600,MONEY_HANDOVER=5*86400;
 const admins=(config:{PLATFORM_ADMIN_IDS?:string})=>typeof config.PLATFORM_ADMIN_IDS==='string'?config.PLATFORM_ADMIN_IDS.split(',').map(v=>v.trim()).filter(Boolean):[];
 const notice=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),user,body,dedupe,at);
 const tenge=(n:number)=>Number(n).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
@@ -156,6 +156,10 @@ async function departures(db:D1Database,at:number,result:Row,admin:string[]){
 // Money the owner holds for the guest: the deposit after the stay and the refund after a cancellation. A day later
 // the guest hears that it is remembered and the owner is reminded; after three days the service administrator is called.
 // A stay counts from the checkout. A cancelled booking keeps no time of its own, so it counts from the first sweep that saw it.
+// Q-927: the card promises the deposit «в течение 3 рабочих дней», so the administrator is called after three working days
+// (Saturday and Sunday in Kazakhstan time skipped), and every notice names the same term. MONEY_HANDOVER, five days, is the
+// longest those three working days can take.
+export function moneyHandoverAt(since:number){let at=since,added=0;while(added<3){at+=86400;const day=new Date((at+18000)*1000).getUTCDay();if(day!==0&&day!==6)added++;}return at;}
 const SUM=(kind:string)=>`(SELECT SUM(f.amount) FROM finance_entries f WHERE f.booking_id=b.id AND f.kind='${kind}')`;
 const SEEN="(SELECT MIN(a.created_at) FROM audit_events a WHERE a.entity_id=b.id AND a.actor_id='ai-administrator' AND a.action='silence.money_seen')";
 async function money(db:D1Database,at:number,result:Row,admin:string[]){
@@ -171,17 +175,17 @@ async function money(db:D1Database,at:number,result:Row,admin:string[]){
  for(const b of list){
   if(b.since==null){await q(db,"INSERT INTO audit_events VALUES (?,'ai-administrator',?,'silence.money_seen',?)",uuid(),b.id,at).run();continue;}
   if(b.since>at-MONEY_TELL)continue;
-  const title=b.title||'жильё',late=b.since<=at-MONEY_HANDOVER&&admin.length>0;
+  const title=b.title||'жильё',late=moneyHandoverAt(Number(b.since))<=at&&admin.length>0;
   const deposit=b.deposit_status==='owner_verified'&&!b.deposit_returned_at?Math.max(0,Number(b.dep??b.deposit)-Number(b.depBack)-Number(b.deposit_kept||0)):0;
   const left=Number(b.paid??b.paid_amount)-Number(b.refunded);
   const refund=b.status!=='completed'&&b.paid_amount>0&&!b.refund_recorded_at?b.refund_due==null?Math.max(0,left):Math.min(left,Math.max(0,Number(b.refund_due)-Number(b.refunded))):0;
   for(const m of [{key:'deposit',sum:deposit,what:'возврат депозита',button:'«Вернул депозит»'+(b.status==='completed'?' в брони. Если есть повреждения, удержите часть и укажите причину':' в брони')},
    {key:'refund',sum:refund,what:'возврат оплаты по отменённой брони',button:'«Вернул гостю» в брони'}]){
    if(m.sum<=0)continue;
-   if(said(await db.batch([notice(db,b.guest_id,'ИИ-администратор: владелец ещё не отметил '+m.what+' '+tenge(m.sum)+' за «'+title+'». Я напомнил ему.'+(admin.length?' Если деньги не придут за трое суток, подключится администратор сервиса.':''),'guest:silence-'+m.key+':'+b.id,at),
+   if(said(await db.batch([notice(db,b.guest_id,'ИИ-администратор: владелец ещё не отметил '+m.what+' '+tenge(m.sum)+' за «'+title+'». Я напомнил ему.'+(admin.length?' Если деньги не придут за 3 рабочих дня, подключится администратор сервиса.':''),'guest:silence-'+m.key+':'+b.id,at),
     notice(db,b.owner_id,'ИИ-администратор: гость ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'». Переведите деньги и нажмите '+m.button+'.','owner:silence-'+m.key+':'+b.id,at)])))result.told++;
    if(!late)continue;
-   if(said(await db.batch(admin.map(a=>notice(db,a,'Гость больше трёх суток ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'»: владелец не отметил расчёт. Свяжитесь с владельцем.','admin:silence-'+m.key+':'+b.id+':'+a,at))))){
+   if(said(await db.batch(admin.map(a=>notice(db,a,'Гость больше 3 рабочих дней ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'»: владелец не отметил расчёт. Свяжитесь с владельцем.','admin:silence-'+m.key+':'+b.id+':'+a,at))))){
     await db.batch([notice(db,b.guest_id,'ИИ-администратор передал '+m.what+' '+tenge(m.sum)+' за «'+title+'» администратору сервиса. С вами свяжутся.','guest:silence-'+m.key+'-escalated:'+b.id,at),
      notice(db,b.owner_id,'ИИ-администратор передал '+m.what+' за «'+title+'» администратору сервиса. Переведите гостю '+tenge(m.sum)+' и нажмите '+m.button+'.','owner:silence-'+m.key+'-escalated:'+b.id,at)]);
     result.escalated++;

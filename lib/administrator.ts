@@ -51,7 +51,10 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   // guest got «платить заново не нужно» and «Оплатить проживание» in the same second).
   if(b.payment_status!=='owner_verified')bookingTask(b,'payment',home('Проверить оплату проживания','Проверить оплату брони'),subject+' · отметьте, когда деньги придут',b.start,terms.payment_reported_at?['owner']:undefined);
   if(terms.deposit_status==='pending')bookingTask(b,'deposit','Проверить депозит',subject+' · ждём депозит от гостя',b.start,terms.deposit_reported_at?['owner']:undefined);
-  if(!terms.actual_checkin&&!terms.actual_checkout){
+  // Q-934: the guest already said «я на месте»: the guest is not asked to mark the arrival again, and the owner gets one
+  // line about the guest at the door instead of «Подготовить жильё» and «Проверить заселение» on top of the silence notices.
+  if(!terms.actual_checkin&&!terms.actual_checkout&&terms.checkin_reported_at)bookingTask(b,'checkin',home('Гость у двери','Гость на месте'),subject+' · '+(p?.readiness!=='ready'?home('отметьте «Жильё готово»','отметьте готовность места'):'подтвердите деньги, остальное отметится само'),b.start,['owner']);
+  else if(!terms.actual_checkin&&!terms.actual_checkout){
    if(p?.readiness!=='ready')bookingTask(b,'readiness',home('Подготовить жильё к заезду','Подготовить место'),home(subject+' · готовность жилья не подтверждена',subject+' · готовность места не подтверждена'),b.start,['owner']);
    bookingTask(b,'checkin',home('Проверить заселение','Проверить '+w.arriveAcc),home(subject+' · отметьте заезд после оплаты',subject+' · отметки «'+w.iAmIn+'» ещё нет; сначала нужны готовность, оплата и депозит'),b.start);
   }

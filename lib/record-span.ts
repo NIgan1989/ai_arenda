@@ -15,7 +15,10 @@ export function recordSpan(start:number,end?:number){
 export function bookingWhen(item:Record<string,any>){
  const hall=hallLine(item);
  if(hall&&isBanquet(item.property_type)&&item.start)return part(Number(item.start),{day:'numeric',month:'long'})+' · '+hall;
- return recordSpan(Number(item.start),item.end?Number(item.end):undefined)+(hall?' · '+hall:'');
+ // Q-913: after an early leave the row says the real time out, as the card and the review do (stayEnd in lib/guest-trips.ts).
+ const start=Number(item.start),planned=item.end?Number(item.end):undefined,out=Number(item.terms?.actual_checkout||item.terms?.checkout_reported_at||0);
+ const end=planned&&out>start&&out<planned?out:planned;
+ return recordSpan(start,end)+(hall?' · '+hall:'');
 }
 
 // A hall's request said in one line beside its sum (audit of 2026-11-22): «15:00–24:00 · 80 гостей · Свадьба, той»;

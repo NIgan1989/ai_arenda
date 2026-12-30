@@ -27,8 +27,10 @@ export function tooEarly(job: Row, clock?: number): boolean {
 export function goEarly(job: Row, clock?: number): boolean {
   return clock !== undefined && Number(job.start) - 5400 > clock;
 }
+// Q-936: «Выезд к 11:55» today, «Выезд завтра к 11:55», «Выезд 02.01 к 11:55»; never «Выезд к завтра 11:55».
 export function leaveBy(job: Row, clock: number): string {
-  return t('Выезд к {time}', { time: startFrom(Number(job.start) - 1800, clock) });
+  const when = startFrom(Number(job.start) - 1800, clock), at = when.lastIndexOf(' ');
+  return at < 0 ? t('Выезд к {time}', { time: when }) : t('Выезд {day} к {time}', { day: when.slice(0, at), time: when.slice(at + 1) });
 }
 // The server takes «я на месте» from an hour before the start (lib/service.ts): until then the route says from when.
 export function arriveFrom(job: Row, clock?: number): string {
