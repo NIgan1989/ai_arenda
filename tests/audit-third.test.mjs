@@ -43,7 +43,8 @@ test('a proposal nobody answered expires with a word to both sides',async()=>{
   f.db.raw.prepare('UPDATE booking_changes SET expires_at=? WHERE id=?').run(now()-5,r.id);
   await checkAdministratorOwner(f.db,'owner');
   assert.equal(f.db.raw.prepare('SELECT status FROM booking_changes WHERE id=?').get(r.id).status,'expired');
-  assert.match(notes(f,'guest','%change-expired:%')[0],/не ответили вовремя.*прежние даты/);
+  // Q-926: the notice names who did not answer and what stands, and where to ask again.
+  assert.match(notes(f,'guest','%change-expired:%')[0],/Владелец не ответил на (продление|перенос) .*(Выезд в \d\d:\d\d, как было|прежние даты).*Изменить даты или продлить/);
   assert.match(notes(f,'owner','%change-expired:%')[0],/истекло без ответа/);
  }finally{f.db.close();}
 });

@@ -271,4 +271,6 @@ export const CLEANER:Words={
  'Ваш ответ: «{v}» · у администратора сервиса':['Сіздің жауабыңыз: «{v}» · сервис әкімшісінде','Your answer: “{v}” · with the service administrator'],
  'Дополнить ответ владельцу':['Иесіне жауапты толықтыру','Add to the answer to the owner'],
  'Дополнить ответ':['Жауапты толықтыру','Add to the answer'],
+ 'Укажите Kaspi · владелец ждёт, куда перевести {v}':['Kaspi көрсетіңіз · иесі {v} қайда аударуды күтіп отыр','Add your Kaspi · the owner waits to know where to send {v}'],
+ 'Уборка принята · владелец ждёт, куда перевести {v}':['Жинау қабылданды · иесі {v} қайда аударуды күтіп отыр','Cleaning accepted · the owner waits to know where to send {v}'],
 };

@@ -180,13 +180,16 @@ export async function checkAdministratorOwner(db:D1Database,ownerId:string,at=no
    ]);
   }
   // A proposal to change the stay that nobody answered: both sides hear that the old dates stand.
-  const stale=await service.all("SELECT c.id,c.proposed_by,c.proposer_role,b.guest_id,p.title FROM booking_changes c JOIN bookings b ON b.id=c.booking_id JOIN properties p ON p.id=b.property_id WHERE c.status='pending' AND c.expires_at<=? AND p.owner_id=?",t,ownerId);
+  // Q-926: the notice names who did not answer, what was asked (an extension or a move) and the time that stands.
+  const stale=await service.all("SELECT c.id,c.proposed_by,c.proposer_role,c.start c_start,c.end c_end,c.expires_at,b.guest_id,b.start,b.end,p.title FROM booking_changes c JOIN bookings b ON b.id=c.booking_id JOIN properties p ON p.id=b.property_id WHERE c.status='pending' AND c.expires_at<=? AND p.owner_id=?",t,ownerId);
   for(const c of stale){
-   const other=c.proposer_role==='owner'?c.guest_id:ownerId,title=c.title||'жильё';
+   const other=c.proposer_role==='owner'?c.guest_id:ownerId,title=c.title||'жильё',hhmm=(v:number)=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(v*1000));
+   const longer=Number(c.c_start)===Number(c.start)&&Number(c.c_end)>Number(c.end),what=longer?'продление':'перенос',who=c.proposer_role==='owner'?'Гость':'Владелец';
+   const stands=longer?'Выезд в '+hhmm(Number(c.end))+', как было.':'Действуют прежние даты.';
    await db.batch([
     service.query("UPDATE booking_changes SET status='expired',decided_at=? WHERE id=? AND status='pending' AND expires_at<=?",t,c.id,t),
-    service.notify(c.proposed_by,'ИИ-администратор: на предложение изменить даты в «'+title+'» не ответили вовремя. Действуют прежние даты. Если нужно, отправьте предложение заново.','change-expired:'+c.id,c.proposer_role),
-    service.notify(other,'ИИ-администратор: предложение изменить даты в «'+title+'» истекло без ответа. Действуют прежние даты.','change-expired:'+c.id,c.proposer_role==='owner'?'guest':'owner')
+    service.notify(c.proposed_by,'ИИ-администратор: '+who+' не ответил на '+what+' «'+title+'» до '+hhmm(Number(c.expires_at))+'. '+stands+' Предложить снова: «•••» → «Изменить даты или продлить».','change-expired:'+c.id,c.proposer_role),
+    service.notify(other,'ИИ-администратор: предложение ('+what+') «'+title+'» истекло без ответа. '+stands,'change-expired:'+c.id,c.proposer_role==='owner'?'guest':'owner')
    ]);
   }
   // A home cleaning on a schedule: the next order appears three days ahead, before the offers go out.

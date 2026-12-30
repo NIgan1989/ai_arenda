@@ -31,6 +31,7 @@ import {prepaySum,prepayLabel,prepayState,dueNow,payoutOpen,prepayOf} from './pr
 import {placePrepay} from './prepay-db';
 import {requireEvidence} from './evidence';
 import {hash as operationHash} from './operation-core';
+import {silenceSolved} from './silence-solved';
 import {assertCalendarAvailable} from './external-calendar';
 import {gapError} from './cleaning-gap';
 import {cancellationTerms} from './cancellation';
@@ -560,6 +561,8 @@ export class RentalService {
       this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",j.id,j.id),
       this.audit(j.id,'job.closed_without_cleaner')]);
     if(!r[0].meta.changes)throw new DomainError('Задание уже изменилось. Обновите карточку.',409);
+    // Q-932: the guest who already said «я на месте» and paid is checked in at once, not at the next background tick.
+    if(r[1].meta.changes){await afterReady(this.db,j.property_id);await this.arrivalsAfterReady(j.property_id);}
     return {message:'Уборка закрыта.'+(r[1].meta.changes?' Жильё отмечено готовым.':'')};
   }
   // An overdue cleaning (or one about to be): more time, a new cleaner, or the owner closes work that was done.
@@ -862,9 +865,16 @@ export class RentalService {
     const upcoming=closing?await this.all("SELECT b.id,b.start FROM bookings b LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND (b.status='confirmed' OR (b.status='requested' AND b.expires_at>?)) AND b.end>? AND t.actual_checkin IS NULL ORDER BY b.start",propertyId,now(),now()):[];
     const day=(v:number)=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(v*1000));
     if(upcoming.length&&body.bookings!=='keep'&&body.bookings!=='cancel')throw new DomainError('У жилья есть брони: '+upcoming.length+', ближайший заезд '+day(upcoming[0].start)+'. Решите, оставить их в силе или отменить с полным возвратом гостям.',409);
-    const pending=await this.one("SELECT id FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?))",propertyId,now());
-    if(readiness==='ready'&&pending)throw new DomainError('Сначала завершите и примите запланированную уборку.',409);
-    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000)),this.audit(propertyId,'property.readiness_requested')]);
+    const pending=await this.all("SELECT id,status,assigned_to FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?))",propertyId,now());
+    // Q-931: a cleaning nobody took is no reason to refuse: the owner who cleaned and says «Жильё готово» closes it as
+    // «Убрали сами» (the notices about the guest at the door ask exactly that). A cleaner at work or a report still blocks.
+    const unclaimed=pending.filter(j=>j.status==='open'&&!j.assigned_to);
+    if(readiness==='ready'&&pending.length>unclaimed.length)throw new DomainError('Сначала завершите и примите запланированную уборку.',409);
+    const closeUnclaimed=readiness==='ready'?unclaimed.flatMap(j=>[
+      this.query("UPDATE cleaning_jobs SET status='completed',completed_at=?,report=CASE WHEN report='' THEN ? ELSE report END WHERE id=? AND status='open' AND assigned_to IS NULL",now(),'Убрано без исполнителя, закрыто владельцем.',j.id),
+      this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending'",j.id),
+      this.audit(j.id,'job.closed_without_cleaner')]):[];
+    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000)),this.audit(propertyId,'property.readiness_requested'),...closeUnclaimed]);
     if(!result[0].meta.changes)throw new DomainError('Состояние уже изменилось. Обновите карточку.',409);
     if(upcoming.length){
       let cancelled=0;
@@ -876,7 +886,7 @@ export class RentalService {
     if(readiness==='ready'){await afterReady(this.db,propertyId);await this.arrivalsAfterReady(propertyId);}
     const advice=readiness==='ready'?await this.priceAdviceAfterReady(propertyId):null;
     const place=isVenue((await this.one("SELECT json_extract(details,'$.type') type FROM property_details WHERE property_id=?",propertyId))?.type);
-    return {message:readiness==='ready'?(place?'Место готово к следующей брони.':'Готовность жилья подтверждена.')+(advice?' ИИ-администратор предлагает новую цену, решение за вами.':''):(place?'Состояние места сохранено.':'Состояние жилья сохранено.'),priceSuggestion:advice};
+    return {message:readiness==='ready'?(place?'Место готово к следующей брони.':'Готовность жилья подтверждена.')+(unclaimed.length?' Уборка без исполнителя закрыта: убрали сами.':'')+(advice?' ИИ-администратор предлагает новую цену, решение за вами.':''):(place?'Состояние места сохранено.':'Состояние жилья сохранено.'),priceSuggestion:advice};
   }
   // The flat is ready for the next guest: the moment for the AI administrator's price advice.
   // The advice is optional, so a failure here never undoes the owner's action.
@@ -884,7 +894,10 @@ export class RentalService {
   // confirm (the money in the bank, the home ready). The moment the last of them comes, the stay starts by itself,
   // and nobody swipes «Подтвердить заселение» after the guest already said it.
   async arrivalByGuestWord(bookingId:string,ownerId:string):Promise<boolean>{
-    try{await new RentalService(this.db,ownerId).bookingAction(bookingId,{action:'checkin'});return true;}
+    try{await new RentalService(this.db,ownerId).bookingAction(bookingId,{action:'checkin'});
+      // Q-928: a signal of the guest at the door, handed to the service administrator, closes with «Решено».
+      try{await silenceSolved(this.db,bookingId);}catch(error){console.error('Silence close failed',error instanceof Error?error.message:'');}
+      return true;}
     catch(error){if(!(error instanceof DomainError))throw error;return false;}
   }
   async arrivalsAfterReady(propertyId:string):Promise<void>{

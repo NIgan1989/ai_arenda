@@ -73,7 +73,7 @@ import {ArrivalStrip} from './ArrivalStrip';
 import {arrivalOf,cardWords,countsAt,homeAt,pinWords,shiftDraft,clock as arrivalClockOf} from './arrival';
 import {PriceTip,isAdviceTip,isRequestTip} from './PriceTip';
 import {isBanquet,isHourlyVenue,isVenue,kindCategory,kindLabel} from '../../lib/listings';
-import {guestPin,guestTrips,guestMoneyWaits,guestRefundAwaited} from '../../lib/guest-trips';
+import {guestPin,guestTrips,guestMoneyWaits,guestRefundAwaited,guestDepositAwaited} from '../../lib/guest-trips';
 import type {HubTab} from '../../lib/property-hub';
 import {arriveFrom,cleanerLine,cleanerStep,goEarly,leaveBy,tooEarly} from '../../lib/job-steps';
 import {autopilotPick,ownerResponses,ownerWaiting} from '../../lib/now-card';
@@ -418,7 +418,7 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  // Q-775: a cancelled booking whose refund or deposit the guest has not confirmed waits for the guest too: the line is
  // shown for it, counts it and opens it, saying «проверьте возврат 3 500 ₸».
  const refunds=(data.bookings||[]).filter((b:Row)=>b.guest_id===data.user?.id&&guestMoneyWaits(b)>0);
- const tripThreads=guestThreads(data,stayNow,data.paymentMode),tripWaiting=tripThreads.filter(t=>t.yours).length+stayChecks+refunds.length;
+ const tripThreads=guestThreads(data,stayNow,data.paymentMode),tripWaiting=tripThreads.filter(t=>t.yours).length+stayChecks+refunds.filter((b:Row)=>!tripThreads.some(t=>t.yours&&t.id===b.id)).length;
  // One booking waits for the guest: the line names what it waits for and opens that booking at once, not the list
  // where it hid among the finished ones (2026-11-29: «1 ждёт вас» led to «Завершённые» with nothing to do in sight).
  const waitingOne=tripWaiting===1?(tripThreads.find(t=>t.yours)?.id||refunds[0]?.id||String((data.approvals||[]).find((c:Row)=>c.kind==='stay-check'&&c.canDecide)?.id||'').replace(/^stay-check:/,'')):'';
@@ -427,8 +427,9 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const hereNow=tripThreads.filter(t=>!t.finished).map(t=>(data.bookings||[]).find((b:Row)=>b.id===t.id)).find((b:Row|undefined)=>!!b&&Number(b.start)<=stayNow+900&&!b.terms?.actual_checkout&&!b.terms?.checkout_reported_at&&!['cancelled','completed','expired','rejected','requested'].includes(String(b.status)));
  const tripOne=hereNow&&(!waitingOne||tripThreads.find(t=>t.id===waitingOne)?.finished)?String(hereNow.id):waitingOne;
  const tripOneThread=tripOne?tripThreads.find(t=>t.id===tripOne):undefined;
- const tripRefund=tripOne&&!tripOneThread?refunds.find((b:Row)=>b.id===tripOne):undefined;
- const tripWhat=tripRefund?(guestRefundAwaited(tripRefund)?tr('ждём возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))}):tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))})):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
+ // Q-924: money still with the owner is said before «оцените»: a finished stay with its deposit held says «ждём депозит 5 000 ₸».
+ const tripRefund=tripOne&&(!tripOneThread||tripOneThread.finished)?refunds.find((b:Row)=>b.id===tripOne):undefined;
+ const tripWhat=tripRefund?(guestDepositAwaited(tripRefund)?tr('ждём депозит {sum}',{sum:money(guestMoneyWaits(tripRefund))}):guestRefundAwaited(tripRefund)?tr('ждём возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))}):tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))})):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
  const openTrips=()=>tripOne?onOpenProcess('booking',tripOne):onOpenPage('bookings');
  // The nearest booking says its time, not «ждёт вас: «2-комнатная · ТЕС…»» (guest audit 2026-12-02): the answer of the owner,
  // the arrival, the leaving. The title is in the card it opens.
@@ -796,6 +797,8 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock,6,(data.jobs||[]).filter((j:Row)=>j.owner_id===uid));
  // Q-914: the cleaning before this arrival still has nobody: the row says so, not «отметьте готовность».
  const unreadyNoCleaner=!!unready&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.start)<Number(unready.start));
+ // Q-933: the search has time (its start ahead, the arrival at least its length plus half an hour away): «Ищем исполнителя», no alarm.
+ const unreadySearching=unreadyNoCleaner&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready!.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.start)>clock&&Number(j.end)<=Number(unready!.start)&&Number(unready!.start)-clock>=Number(j.end)-Number(j.start)+1800);
  const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.filter(r=>!autopilotPick(data,r.job,r.applications,clock)).length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.
@@ -902,7 +905,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const staleCal=flats.find(f=>Number(f.calendar_stale)>0);
  const calm=first?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Добавьте первое жильё')}><DarkButton title={tr('Добавить объект')} onPress={()=>onOpenPage('add-property')}/></NowFrame>
   // A home not marked ready with guests within 6 hours is not «Всё по плану» (owner audit 2026-12-07, Q-019).
-  :unready?<DayLine border={false} icon="calendar" title={unreadyNoCleaner?tr('Нет исполнителя'):tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
+  :unready?<DayLine border={false} icon="calendar" title={unreadyNoCleaner?(unreadySearching?tr('Ищем исполнителя'):tr('Нет исполнителя')):tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
   // Q-301: a platform calendar that did not refresh stops every request to the place; the owner sees it here, not only in a push.
   :staleCal&&onEdit?<DayLine border={false} icon="calendar" title={tr('Календарь площадки не обновился')} value={String(staleCal.title||'')+' · '+tr('заявки стоят')} onPress={()=>onEdit(String(staleCal.id),'calendars')}/>
   :null;
@@ -1050,7 +1053,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
   // Each job says what to do now; the day's stops carry their number and are joined by the route line in order.
   const shown=(mapData?.processes||[]).filter((p:Row)=>p.kind==='job'&&(p.status!=='open'||nearby.some(j=>j.id===p.id)&&!gaveUp(String(p.id))));
   const at=serverNow(mapData||data),byId=new Map(jobs.map(j=>[j.id,j])),threads=cleanerThreads(data,at);
-  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...p,...byId.get(p.id)},route.find(r=>r.id===p.id),at,applied(p.id));const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&(!fitting.some(j=>j.id===p.id)||!!byId.get(p.id)&&!!clashOf(byId.get(p.id)!,jobs,userId||'',applied)),when:p.status==='open'&&byId.get(p.id)?dayTitle(byId.get(p.id)!.start,at).toLocaleLowerCase('ru')+' '+jobClock(byId.get(p.id)!.start):undefined,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
+  const pins=shown.flatMap((p:Row):MapPin[]=>{const point=pointOf(p);if(!point)return [];const state=cleanerPin({...p,...byId.get(p.id)},route.find(r=>r.id===p.id),at,applied(p.id),!data.payout?.phone);const thread=threads.find(t=>t.id===p.id);return [{key:'job:'+p.id,point,title:p.title,...state,best:p.id===offerId,dim:p.status==='open'&&(!fitting.some(j=>j.id===p.id)||!!byId.get(p.id)&&!!clashOf(byId.get(p.id)!,jobs,userId||'',applied)),when:p.status==='open'&&byId.get(p.id)?dayTitle(byId.get(p.id)!.start,at).toLocaleLowerCase('ru')+' '+jobClock(byId.get(p.id)!.start):undefined,chain:thread&&p.status!=='open'?threadChain(thread):undefined,ai:latestMove(mapData?.aiMarks,[{kind:'job',id:String(p.id)}],at)}];});
   const placed=new Map<string,MapPoint|null>(shown.map((p:Row)=>[p.id,pointOf(p)]));
   // On a trip the map shows only the way: the object, the cleaner's point and the road between them; it frames them at the start and after a new route.
   if(nav.trip){
@@ -1103,8 +1106,12 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const paidJob=jobs.filter(j=>j.assigned_to===userId&&j.owner_id!==userId&&j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&!j.guarantee&&(!!j.settled_at||Number(j.settlement_paid)>=Number(j.fee))).sort((a,b)=>Number(b.end)-Number(a.end))[0];
  // Q-895: the wait shows under the next own cleaning too, while that one is more than an hour away.
  const waitJob=paidJob||handedJob||answeredJob;
- const waitRow=(lead==='offer'||lead==='next'&&!holdOwn)&&waitJob?<IconRow stack icon="check" title={paidJob?tr('Деньги пришли? {v}',{v:money(paidJob.fee)}):handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(waitJob.title||tr('уборка'))} onPress={()=>onOpenProcess('job',waitJob.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{paidJob?tr('Подтвердить'):tr('Открыть')}</Text></View>}/>:null;
- const nowCard=lead==='offer'?<>{waitRow}{offerCard}{nextRow}{kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
+ // Q-935: the owner accepted the cleaning and the cleaner has no Kaspi: the row asks for it, the owner waits for it.
+ const kaspiOwed=!paidJob&&!!handedJob&&handedJob.status==='completed'&&!data.payout?.phone;
+ // Q-937: «Ждёте владельца» names the day and the time of the cleaning answered, so two jobs of one place are not mixed up.
+ const answeredWhen=!paidJob&&!handedJob&&answeredJob?(sameDay(answeredJob.start,clock)?tr('сегодня {time}',{time:jobClock(answeredJob.start)}):threadWhen(Number(answeredJob.start),clock)):'';
+ const waitRow=(lead==='offer'||lead==='next'&&!holdOwn)&&waitJob?<IconRow stack icon={kaspiOwed?'wallet':'check'} title={paidJob?tr('Деньги пришли? {v}',{v:money(paidJob.fee)}):kaspiOwed?tr('Укажите Kaspi · владелец ждёт, куда перевести {v}',{v:money(handedJob.fee)}):handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(waitJob.title||tr('уборка'))+(answeredWhen?' · '+answeredWhen:'')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',waitJob.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{paidJob?tr('Подтвердить'):kaspiOwed?tr('Указать'):tr('Открыть')}</Text></View>}/>:null;
+ const nowCard=lead==='offer'?<>{waitRow}{offerCard}{nextRow}{!kaspiOwed&&kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?<>{stopNow(coming)}{waitRow}</>
   // Q-684: the owner's complaint about damage is the cleaner's step on the main screen, not only a notice.
   :claimed?<NowFrame dot="alert" kicker={tr('Сейчас · ваш шаг')} title={tr('Владелец сообщил об ущербе · {title}',{title:String(claimed.job.title||tr('уборка'))})} line={String(claimed.issue.description||'').split('\n')[0].slice(0,120)}><DarkButton title={tr('Ответить')} onPress={()=>onOpenProcess('job',claimed.job.id)}/></NowFrame>
@@ -1114,7 +1121,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
   // Q-127: an answered job or an accepted offer waits for the owner: «Сейчас» says so, not «Новых заданий нет».
   :answeredJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={tr('Вы откликнулись · {title}',{title:String(answeredJob.title||tr('уборка'))})} line={recordSpan(answeredJob.start,answeredJob.end)+' · '+money(answeredJob.fee)}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',answeredJob.id)}/></NowFrame>
   // Q-043: a report on the owner's check, or an accepted cleaning not paid yet, waits for the owner: «Сейчас» says so.
-  :handedJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)}))+' · '+String(handedJob.title||tr('уборка'))} line={handedJob.status==='submitted'?tr('Владелец проверяет фото и принимает уборку'):tr('Уборка принята · владелец переведёт на ваш Kaspi')}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',handedJob.id)}/></NowFrame>
+  :handedJob?<NowFrame dot="wait" kicker={kaspiOwed?tr('Сейчас · ваш шаг'):tr('Сейчас · ждём владельца')} title={(handedJob.status==='submitted'?tr('Отчёт на приёмке'):kaspiOwed?tr('Укажите Kaspi'):tr('Ждём перевод {v}',{v:money(handedJob.fee)}))+' · '+String(handedJob.title||tr('уборка'))} line={handedJob.status==='submitted'?tr('Владелец проверяет фото и принимает уборку'):kaspiOwed?tr('Уборка принята · владелец ждёт, куда перевести {v}',{v:money(handedJob.fee)}):tr('Уборка принята · владелец переведёт на ваш Kaspi')}><DarkButton title={kaspiOwed?tr('Указать'):tr('Открыть')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',handedJob.id)}/></NowFrame>
   // Q-296: jobs that are on the map but outside the terms are not «no jobs»: say so and lead to the terms.
   :nearby.length&&!fitting.length?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('По вашим условиям заданий нет')} line={tr('На карте ещё {n} · измените условия, чтобы их видеть',{n:nearby.length})}><DarkButton title={tr('Изменить условия')} onPress={()=>setDrop('terms')}/></NowFrame>
   // Q-829: jobs the cleaner skipped or turned down as an offer are still open on the map: «Сейчас» does not say there are none.
