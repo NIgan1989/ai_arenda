@@ -101,6 +101,19 @@ test('a report the owner answered with a complaint: the cleaner hears it is with
  }finally{f.db.close();}
 });
 
+test('Q-957: the cleaner\'s own issue on a silent report is marked as with the administrator',async()=>{
+ const f=await fixture();try{
+  await submitted(f,ACCEPT_WAIT+5,false);
+  const cleaner=f.db.raw.prepare('SELECT assigned_to FROM cleaning_jobs WHERE id=?').get(f.job.id).assigned_to;
+  f.db.raw.prepare("INSERT INTO administrator_issues(id,owner_id,property_id,entity_kind,entity_id,opened_by,opened_role,other_user,other_role,description,created_at) VALUES ('i2','owner',?,'job',?,?,'cleaner','owner','owner','Поломка или ущерб: сломан кран',?)").run(f.property,f.job.id,cleaner,now()-60);
+  f.db.raw.prepare("INSERT INTO operator_tickets(issue_id,status,priority,deadline,created_at,updated_at) VALUES ('i2','open','high',?,?,?)").run(now()+3600,now()-60,now()-60);
+  assert.equal((await sweepSilence(f.db,config)).escalated,1);
+  assert.equal(f.db.raw.prepare("SELECT action FROM operator_history WHERE id='silence-admin:i2'").get().action,'escalated');
+  const {readAdministratorState}=await load('administrator');
+  const issue=(await readAdministratorState(f.db,cleaner,'cleaner')).issues.find(i=>i.id==='i2');assert.equal(Number(issue.with_admin),1);
+ }finally{f.db.close();}
+});
+
 test('unpaid accepted cleaning: the cleaner hears after a day, the service administrator after three',async()=>{
  const f=await fixture();try{
   await submitted(f,3600);await f.owner.jobAction(f.job.id,{action:'approve'});

@@ -15,7 +15,7 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  // Overlaps the cleaner's own waiting response elsewhere (Q-614, lib/job-steps.ts heldBy).
  if(application.status==='held'&&application.held)return {title:t('Время занято вашим откликом'),text:t('В это время вы откликнулись на уборку «{title}» {from}–{to}. Отзовите тот отклик, чтобы откликнуться сюда.',{title:String(application.held.title||t('жильё')),from:clock(Number(application.held.start)),to:clock(Number(application.held.end))}),tone:'info'};
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
- if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась вовремя, ответа не было. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
+ if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась к назначенному времени. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  // Q-753: the line of the card above already says «Вы отказались от задания.»: the plate says what happens next.
  if(application.status==='released')return {title:t('Уборка вернулась в поиск'),text:t('Посмотрите другие уборки в «Найти задания».'),tone:'info'};
  // Taken back by the assignment to another cleaning at the same time (Q-426): the cleaner did not withdraw anything and cannot

@@ -32,6 +32,13 @@ export const KIND_LABEL:Record<IssueKind,string>={access:'доступ в жил
 // Q-704: a deal out of the service (prepayment to someone's Kaspi) goes to a person at once: only the administrator
 // warns or blocks, and the AI does neither, so it waits in «Ждут вас», not in «Ведёт ИИ» until the deadline.
 const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',bypass:'urgent',condition:'high',money:'high',other:'normal'};
+// Q-961: a guest already inside (or at the door: check-in opens 15 minutes before the start) who cannot stay as it is (dirty, no water, heat, linen)
+// waits minutes, not hours: «состояние жилья» during the stay is urgent and goes straight to «Ждут вас».
+export const STAY_BLOCKING=/грязн|не убран|не сменил|клоп|таракан|нет (?:воды|света|горяч|отоплен)|холодно|бель[её]|полотенц|не отвеча/i;
+export const STAY_SOON=15*60;
+export function stayUrgent(kind:IssueKind,text:string,b:{start?:number;end?:number;status?:string}|null,at:number):boolean{
+ return kind==='condition'&&!!b&&b.status==='confirmed'&&typeof b.start==='number'&&typeof b.end==='number'&&b.start<=at+STAY_SOON&&b.end>at&&STAY_BLOCKING.test(text);
+}
 export const ANSWER_WITHIN:Record<Priority,number>={urgent:30*60,high:3*3600,normal:24*3600};
 export function classifyIssue(text:string):{kind:IssueKind;priority:Priority}{
  const kind=RULES.find(([,re])=>re.test(text))?.[0]||'other';
@@ -91,7 +98,9 @@ export async function sweepIssues(db:D1Database,config:OperationConfig&{PLATFORM
  const modelUntil=Date.now()+MODEL_SWEEP_MS;let modelCalls=0;
  for(const issue of fresh){
   const ask=modelCalls<MODEL_SWEEP_CALLS&&Date.now()<modelUntil;if(ask&&modelReady(config as AIConfig))modelCalls++;
-  const added=issue.version>1,triage=mergeTriage(classifyIssue(added?latestIssue(String(issue.description)).text:issue.description),ask?await modelTriage(db,config as AIConfig,issue,Math.max(1000,Math.min(8000,modelUntil-Date.now()))).catch(()=>null):null),{kind,priority}=triage,deadline=(added?at:issue.created_at)+ANSWER_WITHIN[priority],rank=RANK[priority];
+  const added=issue.version>1,said=added?latestIssue(String(issue.description)).text:String(issue.description||''),rules=classifyIssue(said);
+  if(issue.opened_role==='guest'&&issue.entity_kind==='booking'&&rules.kind==='condition'&&stayUrgent(rules.kind,said,await one(db,'SELECT start,end,status FROM bookings WHERE id=?',issue.entity_id),at))rules.priority='urgent';
+  const triage=mergeTriage(rules,ask?await modelTriage(db,config as AIConfig,issue,Math.max(1000,Math.min(8000,modelUntil-Date.now()))).catch(()=>null):null),{kind,priority}=triage,deadline=(added?at:issue.created_at)+ANSWER_WITHIN[priority],rank=RANK[priority];
   const body='ИИ-администратор: '+(added?'обращение дополнено, ':'')+'тема «'+KIND_LABEL[kind]+'», срочность: '+PRIORITY_LABEL[priority]+'. Ответ нужен в течение '+minutes(ANSWER_WITHIN[priority])+'.'+(triage.advice?' Совет: '+triage.advice:'');
   // Q-433: a test participant's issue («Оживление») is triaged as any other, but never calls the administrator: Дулат
   // would get false «Срочное обращение» notices. It waits in the tab «Тестовые».
@@ -113,6 +122,6 @@ export async function sweepIssues(db:D1Database,config:OperationConfig&{PLATFORM
  for(const t of halfway){const r=await notice(db,t.other_user,'Напоминание: по «'+(t.title||'жильё')+'» ждут вашего ответа на обращение. Осталось '+minutes(t.deadline-at)+'.',t.other_role+':issue-remind:'+t.id,at).run();if(r.meta.changes)result.reminded++;}
  // 3. Nobody resolved it in time: now it is the platform administrator's.
  const late=await rows(db,`SELECT i.id,i.description,p.title FROM operator_tickets t JOIN administrator_issues i ON i.id=t.issue_id JOIN properties p ON p.id=i.property_id WHERE t.status<>'resolved' AND i.status<>'resolved' AND t.deadline<=? AND t.assigned_to IS NULL AND ${worldOf('i.opened_by')}=0 LIMIT 50`,at);
- for(const t of late)for(const admin of list){const r=await notice(db,admin,'Обращение по «'+(t.title||'жильё')+'» не решено в срок ('+KIND_LABEL[classifyIssue(t.description).kind]+'). Админка → Обращения.','admin:issue-overdue:'+t.id+':'+admin,at).run();if(r.meta.changes)result.escalated++;}
+ for(const t of late){if(list.length)await q(db,"INSERT OR IGNORE INTO operator_history(id,issue_id,actor_id,actor_role,action,body,visibility,created_at) VALUES (?,?,'ai-administrator','system','escalated',?,'participants',?)",'late-admin:'+t.id,t.id,'Обращение не решено в срок: вопрос передан администратору сервиса.',at).run();for(const admin of list){const r=await notice(db,admin,'Обращение по «'+(t.title||'жильё')+'» не решено в срок ('+KIND_LABEL[classifyIssue(t.description).kind]+'). Админка → Обращения.','admin:issue-overdue:'+t.id+':'+admin,at).run();if(r.meta.changes)result.escalated++;}}
  return result;
 }

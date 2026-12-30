@@ -67,9 +67,17 @@ export function cleanerLine(job: Row, clock?: number): string {
   if (job.status === 'cancelled') return t('Отменена');
   if (job.status === 'submitted') return t('На приёмке у владельца');
   if (job.status === 'in_progress') return t('Уборка идёт, подготовьте отчёт');
-  if (job.status === 'assigned' && job.checkout_confirmed && tooEarly(job, clock)) return t('Начать можно с {time}', { time: startFrom(Number(job.start) - 3600, clock!) });
+  if (job.status === 'assigned' && job.checkout_confirmed && tooEarly(job, clock)) return startLine(Number(job.start) - 3600, clock!);
   if (job.booking_id === null && job.checkout_confirmed) return t('Можно начинать в назначенное время');
   return job.checkout_confirmed ? t('Гость выехал, можно начинать') : t('Ждём выезда гостя');
+}
+
+// Q-956: «Начать можно с 14:02» today, «Начать можно завтра с 14:02», «Начать можно 31.12 с 14:02» further on.
+function startLine(at: number, clock: number): string {
+  const when = startFrom(at, clock), cut = when.lastIndexOf(' ');
+  if (cut < 0) return t('Начать можно с {time}', { time: when });
+  const hm = when.slice(cut + 1), day = when.slice(0, cut);
+  return day === t('завтра {time}', { time: '' }).trim() ? t('Начать можно завтра с {time}', { time: hm }) : t('Начать можно {date} с {time}', { date: day, time: hm });
 }
 
 // «14:30» today, «завтра 14:30», «24.12 14:30» further on; Almaty time as everywhere in the app.

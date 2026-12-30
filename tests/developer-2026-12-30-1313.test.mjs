@@ -95,7 +95,7 @@ test('Q-929, Q-930: a booking\'s appeal does not reprint «Мои брони»; 
 
 test('Q-935, Q-937: no Kaspi after an accepted cleaning is the cleaner\'s step; «Ждёте владельца» says when',()=>{
  const m=src('mobile/src/MapHome.tsx');
- assert.match(m,/Укажите Kaspi · владелец ждёт, куда перевести \{v\}/);
+ assert.match(m,/Владелец ждёт Kaspi · \{v\}/);
  assert.match(m,/answeredWhen\?' · '\+answeredWhen/);
  assert.match(src('mobile/src/cleaner-map.ts'),/noKaspi&&Number\(job\.fee\)>0\?t\('Укажите Kaspi'\)/);
 });
