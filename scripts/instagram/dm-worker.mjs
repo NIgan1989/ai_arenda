@@ -55,9 +55,11 @@ async function main() {
   const acc = accounts[0];
   if (!acc?.id) throw new Error('маркеру не выдан аккаунт Instagram');
   // Без подписки приложения на сообщения Instagram не открывает ему 24-часовое окно ответа.
-  const subs = await ig(`/${acc.id}/subscribed_apps`).then((r) => JSON.stringify((r.data || []).map((x) => x.subscribed_fields)), (e) => e.message);
-  console.log(`подписка до: ${subs}`);
-  console.log(`подписать: ${await ig(`/${acc.id}/subscribed_apps`, { subscribed_fields: 'messages' }, 'POST').then((r) => JSON.stringify(r.success), (e) => e.message)}`);
+  const subs = await ig(`/${acc.id}/subscribed_apps`).catch(() => ({}));
+  if (!subs.data?.some((x) => x.subscribed_fields?.includes('messages'))) {
+    await ig(`/${acc.id}/subscribed_apps`, { subscribed_fields: 'messages' }, 'POST')
+      .then(() => console.log('подписка на сообщения включена'), (e) => console.log(`подписка на сообщения не включилась: ${e.message}`));
+  }
   // В участниках беседы наш аккаунт может иметь другой id, поэтому узнаём его по имени.
   const own = (chats) => chats.flatMap((c) => c.participants?.data || []).find((p) => p.username === acc.username)?.id || acc.id;
   let chats = await snapshot(acc.id);
