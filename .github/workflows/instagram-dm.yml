@@ -1,0 +1,32 @@
+name: Instagram (директ)
+# Чтение директа @aiqonaq и ответы на входящие (Дулат, 2026-12-30). Запускает scripts/instagram/dm.mjs коммитом в marketing/instagram/inbox/.
+# Журнал открытого репозитория виден всем, поэтому тексты печатаются только зашифрованными. Пауза: переменная репозитория IG_PAUSE=1.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['marketing/instagram/inbox/**']
+permissions:
+  contents: read
+concurrency:
+  group: instagram-dm
+  cancel-in-progress: false
+jobs:
+  dm:
+    if: vars.IG_PAUSE != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Ответы и снимок
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        # Только файлы последнего коммита: старые ответы повторно не разбираются
+        run: |
+          git diff -z --no-renames --diff-filter=A --name-only HEAD^ HEAD -- 'marketing/instagram/inbox/*.enc' \
+            | xargs -0 node scripts/instagram/dm-worker.mjs

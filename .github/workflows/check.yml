@@ -1,6 +1,7 @@
 name: Check local application
 on:
   push:
+    paths-ignore: ['marketing/instagram/inbox/**']
   pull_request:
 permissions:
   contents: read
