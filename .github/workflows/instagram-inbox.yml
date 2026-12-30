@@ -1,0 +1,45 @@
+name: Instagram (директ)
+# Чтение личных сообщений @aiqonaq (Дулат, 2026-12-30). Только чтение: ничего не отправляет.
+# Репозиторий открытый: снимок директа шифруется ключом scripts/instagram/inbox-public.pem и кладётся
+# в артефакт на 3 дня. Расшифровать может только тот, у кого закрытый ключ (файлы проекта).
+# Прочитать: bash scripts/instagram/inbox-read.sh. Пауза: переменная репозитория IG_PAUSE=1.
+on:
+  schedule:
+    - cron: '7 */2 * * *'   # каждые 2 часа
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/instagram/inbox.mjs', '.github/workflows/instagram-inbox.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: instagram-inbox
+  cancel-in-progress: true
+jobs:
+  read:
+    if: vars.IG_PAUSE != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Прочитать директ
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: node scripts/instagram/inbox.mjs "$RUNNER_TEMP/inbox.json"
+      - name: Зашифровать
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          openssl rand -hex 32 > "$RUNNER_TEMP/k"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:"$RUNNER_TEMP/k" -in "$RUNNER_TEMP/inbox.json" -out "$RUNNER_TEMP/out/inbox.json.enc"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/instagram/inbox-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/out/inbox.key.enc"
+          shred -u "$RUNNER_TEMP/k" "$RUNNER_TEMP/inbox.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instagram-inbox
+          path: ${{ runner.temp }}/out/
+          retention-days: 3
