@@ -11,7 +11,7 @@ test('Q-954: a cleaner removed by the AI is not told the owner chose someone els
 });
 test('Q-955: a cleaner who warned about being late is not told «не ответили»',()=>{
  const s=src('lib/overdue-cleaning.ts');
- assert.match(s,/job\.cleaner_late'\) warned/);assert.match(s,/вы предупредили об опоздании, но не начали её к/);assert.match(s,/исполнитель предупредил об опоздании, но не начал уборку/);
+ assert.match(s,/a\.actor_id=j\.assigned_to AND a\.action='job\.cleaner_late'\) warned/);assert.match(s,/вы предупредили об опоздании, но не начали её к/);assert.match(s,/исполнитель предупредил об опоздании, но не начал уборку/);
  assert.doesNotMatch(src('lib/cleaner-next.ts'),/ответа не было/);
 });
 test('Q-956: the day of «Мой день» shows only the clock, «Начать можно завтра с …»',()=>{
