@@ -340,4 +340,14 @@ export const GUEST_STAY:Words={
  'личность подтверждена':['жеке басы расталған','identity verified'],
  '{km} км':['{km} км','{km} km'],
  'Уборка назначена · ждём исполнителя':['Тазалау тағайындалды · орындаушыны күтеміз','Cleaning assigned · waiting for the cleaner'],
+ // Developer run 2026-12-30 (Q-019, Q-120, Q-139, Q-888, Q-301).
+ 'Не готово · заезд {time}':['Дайын емес · кіру {time}','Not ready · arrival {time}'],
+ 'Доработка · до {time}':['Пысықтау · {time} дейін','Rework · until {time}'],
+ 'Снял ИИ: оплата не пришла':['ЖИ алып тастады: төлем түспеді','Released by AI: the payment did not come'],
+ 'Неявка отмечена ИИ':['Келмеуді ЖИ белгіледі','No-show marked by AI'],
+ 'Отмена подтверждённой брони снизит вашу надёжность, её видят гости':['Расталған броньды болдырмау сенімділігіңізді төмендетеді, оны қонақтар көреді','Cancelling a confirmed booking lowers your reliability, guests see it'],
+ 'Календарь площадки не обновился':['Алаң күнтізбесі жаңартылмады','The platform calendar did not refresh'],
+ 'заявки стоят':['өтінімдер тоқтатылған','requests are stopped'],
+ 'Календарь не обновился · заявки стоят':['Күнтізбе жаңартылмады · өтінімдер тоқтатылған','Calendar did not refresh · requests are stopped'],
+ 'Тихие часы 23:00–08:00: ночью исполнителей не ищем, уборка после ночного выезда — с 09:00. Брони и ответы гостям — круглые сутки.':['Тыныш сағаттар 23:00–08:00: түнде орындаушы іздемейміз, түнгі шығудан кейінгі тазалау — 09:00-ден. Броньдар мен қонақтарға жауап — тәулік бойы.','Quiet hours 23:00–08:00: no cleaners are looked for at night, a cleaning after a night check-out starts at 09:00. Bookings and answers to guests go round the clock.'],
 };

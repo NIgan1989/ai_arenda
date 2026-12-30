@@ -761,7 +761,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
   // Each object says its most urgent state; the AI's price advice puts the AI ring on it.
   const advice=new Map<string,{from:number;to:number}>((data.approvals||[]).filter((c:Row)=>c.kind==='price'&&c.price?.propertyId&&c.canDecide).map((c:Row)=>[c.price.propertyId,{from:Number(c.price.from),to:Number(c.price.to)}]));
   const clock=serverNow(mapData||data),threads=ownerThreads(data,clock),cleanups=new Set(staffCleanups(data.ownProperties||[],data.bookings||[],data.jobs||[],clock).map(p=>p.id));
-  const own=(mapData?.properties||[]).flatMap((p:Row):MapPin[]=>{const point=pointOf(p),sent=!!answered[p.id]&&!asked.has(p.id),aiMove=latestMove(mapData?.aiMarks,[{kind:'property',id:String(p.id)}],clock),deal=ownerDeal(data,p.id,clock),calm=withAiResult(ownerPin(p,processes,clock,advice.get(p.id)),aiMove?.move);
+  const own=(mapData?.properties||[]).flatMap((p:Row):MapPin[]=>{const point=pointOf(p),sent=!!answered[p.id]&&!asked.has(p.id),aiMove=latestMove(mapData?.aiMarks,[{kind:'property',id:String(p.id)}],clock),deal=ownerDeal(data,p.id,clock),calm=withAiResult(ownerPin({...p,display_status:p.display_status||(data.properties||[]).find((x:Row)=>x.id===p.id)?.display_status},processes,clock,advice.get(p.id)),aiMove?.move);
    // The deal of the place has come to its end: the calm pin says «Готово ✓» for a while instead of the price.
    const spare=calm.tone==='alert'||calm.tone==='active'||calm.tone==='pending'?'':marginLabel(ownerMargin(data,p.id,clock));
    // Its own staff has not marked it ready after the guests (Q-401): not «Готово ✓», the owner still has to clean it.
@@ -899,9 +899,12 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const feedRow=(item:FeedItem)=><View key={item.key}><FeedRow item={item} open={fed} onOpen={setFed} onMain={hold}/>{shown===item.key&&item.key.startsWith('offer:')&&(()=>{const o=offers.find(x=>'offer:'+x.id===item.key);return o?<View style={{paddingVertical:8}}>{guestAsk(o)}<Text style={h.note}>{tr('Ответ не создаёт бронь и не меняет цену. Если гость выберет ваше жильё, придёт заявка.')}</Text></View>:null;})()}</View>;
  const undo=deferred.held?<UndoBar said={deferred.held.said} onUndo={deferred.undo}/>:null;
  const first=Array.isArray(data.ownProperties)&&!flats.length;
+ const staleCal=flats.find(f=>Number(f.calendar_stale)>0);
  const calm=first?<NowFrame dot="calm" kicker={tr('Сейчас')} title={tr('Добавьте первое жильё')}><DarkButton title={tr('Добавить объект')} onPress={()=>onOpenPage('add-property')}/></NowFrame>
   // A home not marked ready with guests within 6 hours is not «Всё по плану» (owner audit 2026-12-07, Q-019).
   :unready?<DayLine border={false} icon="calendar" title={unreadyNoCleaner?tr('Нет исполнителя'):tr('Отметьте готовность')} value={tr('заезд {when}',{when:arrivalClock(unready.start,clock)})+' · '+String(unready.property.title||'')} onPress={()=>{setSelected('property:'+unready.property.id);expand(1);}}/>
+  // Q-301: a platform calendar that did not refresh stops every request to the place; the owner sees it here, not only in a push.
+  :staleCal&&onEdit?<DayLine border={false} icon="calendar" title={tr('Календарь площадки не обновился')} value={String(staleCal.title||'')+' · '+tr('заявки стоят')} onPress={()=>onEdit(String(staleCal.id),'calendars')}/>
   :null;
  // A place with no point is not shown to guests, published or still waiting for its check (Q-589): the check itself asks
  // for the point, so the row is there before the approval too. A refused check is a row of its own (Q-590).
@@ -925,7 +928,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const ask=<AskLine role="owner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const dayValue=[day.line,live.length>1?tr('ждут вас: {n}',{n:live.length}):''].filter(Boolean).join(' · ');
  // Folded: the one most pressing thing as its row, and the line of the day that opens the feed.
- if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}{(live.length>0||!!unready)&&<FeedHead title={tr('Нужны вы')}/>}{live[0]?feedRow(live[0]):calm||placeStep}{kaspiLine(false)}{!first&&<DayLine border={false} icon="calendar" title={live.length||unready||placeStep||billDebt(bill)?tr('Сегодня'):tr('Всё по плану')} value={dayValue} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
+ if(snap===0)return <View style={h.block}><HeadSlot onHeight={onHead}><View style={{gap:4}}>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}{undo}{(live.length>0||!!unready||!!staleCal)&&<FeedHead title={tr('Нужны вы')}/>}{live[0]?feedRow(live[0]):calm||placeStep}{kaspiLine(false)}{!first&&<DayLine border={false} icon="calendar" title={live.length||unready||staleCal||placeStep||billDebt(bill)?tr('Сегодня'):tr('Всё по плану')} value={dayValue} onPress={()=>expand(1)}/>}</View></HeadSlot></View>;
  const cleaning=ownerCleanings(data.jobs||[]);
  // Short, so the day fits next to its summary on 390 px (Q-407: «Среда, 16 де…»).
  // D-057: the day as a title with its summary under it, both whole («Пт, 25 декабря» / «1 заезд · 1 уборка»).
@@ -1244,7 +1247,9 @@ type Props = {
 // The owner's line of an object: the state of the home from the server with its bookings (own-place.ts).
 function ownerFlatLine(p: Row, m: Row, bookings: Row[], now: number, jobs: Row[] = []) {
   const status = m.display_status || p.display_status, code = String(status?.code || '');
-  return ownerPlaceLine(homeState(String(p.id), code, tr(status?.label || 'Статус уточняется'), jobs, now), code, placeMark(String(p.id), bookings, now, isVenue((m.details || p.details)?.type)));
+  const line = ownerPlaceLine(homeState(String(p.id), code, tr(status?.label || 'Статус уточняется'), jobs, now), code, placeMark(String(p.id), bookings, now, isVenue((m.details || p.details)?.type)));
+  // Q-301: requests to a place whose platform calendar did not refresh are stopped; its line says so first.
+  return Number(p.calendar_stale) > 0 ? tr('Календарь не обновился · заявки стоят') + ' · ' + line : line;
 }
 
 // The screen itself: the map, the avatar button over it, and the sheet with its three positions
