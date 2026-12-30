@@ -797,8 +797,8 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const unready=unreadyArrival(flats.map(p=>({...p,...placeOf(p),display_status:placeOf(p).display_status||p.display_status})),data.bookings||[],clock,6,(data.jobs||[]).filter((j:Row)=>j.owner_id===uid));
  // Q-914: the cleaning before this arrival still has nobody: the row says so, not «отметьте готовность».
  const unreadyNoCleaner=!!unready&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.start)<Number(unready.start));
- // Q-933: the search has time (its start ahead, the arrival at least its length plus half an hour away): «Ищем исполнителя», no alarm.
- const unreadySearching=unreadyNoCleaner&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready!.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.start)>clock&&Number(j.end)<=Number(unready!.start)&&Number(unready!.start)-clock>=Number(j.end)-Number(j.start)+1800);
+ // Q-933: the search has time (the arrival at least its length plus half an hour away, its hour come or not): «Ищем исполнителя», no alarm.
+ const unreadySearching=unreadyNoCleaner&&(data.jobs||[]).some((j:Row)=>j.owner_id===uid&&j.property_id===unready!.property.id&&j.status==='open'&&!j.assigned_to&&Number(j.end)>clock&&Number(j.end)<=Number(unready!.start)&&Number(unready!.start)-clock>=Number(j.end)-Number(j.start)+1800);
  const waiting=offers.length+waits-replies.reduce((n,r)=>n+r.count,0)+replies.filter(r=>!autopilotPick(data,r.job,r.applications,clock)).length+(unready?1:0),target=flat||(flats.length===1?flats[0]:undefined);
  const go=(run:()=>void)=>()=>{setDrop('');run();};
  // «Уборки» under the plate: the cleanings that are not over yet, the nearest first; ordering one and the page of them all.

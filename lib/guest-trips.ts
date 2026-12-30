@@ -159,6 +159,9 @@ export function guestPin(b: Row, now: number, paymentMode?: string): { label: st
   // «Я оплатил» sent, the owner has not confirmed the transfer: the card has no «я заселился» yet, so the pin is not
   // the green «Можно заселяться» either (Q-679).
   if (step?.id === 'checkin' && b.terms?.payment_reported_at && b.payment_status !== 'owner_verified') return { label: tr('Перевод на проверке'), tone: 'pending' };
+  // Q-950: a home still awaiting its cleaning is not «Можно заселяться», neither before «я на месте» nor after it.
+  const preparing = !b.terms?.actual_checkin && ['awaiting_cleaning', 'cleaning', 'inspection'].includes(String(b.readiness || ''));
+  if (step?.id === 'checkin' && preparing) return { label: tr('Готовят к заезду'), tone: 'pending' };
   if (step?.id === 'checkin') return { label: wordsOf(b).canIn, tone: 'booked' };
   // Not today: the day too («Заезд 6 дек. 19:17», «Вы здесь до 10 дек. 12:00»), a pin must not read as tonight's (Q-112).
   const day = (at: number) => dateText(at * 1000, { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' });
@@ -166,6 +169,7 @@ export function guestPin(b: Row, now: number, paymentMode?: string): { label: st
   if ((b.terms?.actual_checkin || b.terms?.checkin_reported_at) && !b.terms?.actual_checkout && now >= Number(b.end)) return { label: tr('Время выезда прошло'), tone: 'pending' };
   // Q-680: «я у двери» with the transfer on the owner's check is not «Вы здесь до …»: the guest is still outside.
   if (!b.terms?.actual_checkin && b.terms?.checkin_reported_at && b.terms?.payment_reported_at && b.payment_status !== 'owner_verified') return { label: tr('Ждём владельца у двери'), tone: 'pending' };
+  if (preparing && b.terms?.checkin_reported_at && now < Number(b.end)) return { label: tr('Готовят к заезду'), tone: 'pending' };
   if (b.terms?.actual_checkin || b.terms?.checkin_reported_at) return { label: tr('Вы здесь до {v}',{v:(day(b.end) === day(now) ? '' : day(b.end) + ' ') + clock(b.end)}), tone: 'booking' };
   return { label: wordsOf(b).arrive + ' ' + (day(b.start) === day(now) ? '' : day(b.start) + ' ') + clock(b.start), tone: 'booking' };
 }

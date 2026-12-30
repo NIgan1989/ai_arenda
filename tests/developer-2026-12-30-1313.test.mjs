@@ -67,8 +67,10 @@ test('Q-933: a cleaning still looking for a cleaner with time to spare raises no
   R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,start,end,fee,description,status,checklist,report,created_at) VALUES ('search',?,'owner',NULL,?,?,3000,'x','open','[]','',?)").run(f.property,start-5400,start-3600,now());
   // 1,5 h ahead, a cleaning of 30 min starting in 30 min: in time.
   assert.equal((await sweepUnreadyArrivals(f.db,start-5400-60)).asked,0);
-  // Its start passed with nobody: the owner decides.
-  assert.equal((await sweepUnreadyArrivals(f.db,start-5400+60)).asked,1);
+  // Its start passed with nobody, the arrival still an hour and a half away: still searching (Q-933 returned 30.12).
+  assert.equal((await sweepUnreadyArrivals(f.db,start-5400+60)).asked,0);
+  // Less than its length plus half an hour to the arrival: the owner decides.
+  assert.equal((await sweepUnreadyArrivals(f.db,start-3500)).asked,1);
  }finally{f.db.close();}
 });
 

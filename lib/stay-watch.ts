@@ -245,7 +245,8 @@ export function similarText(list:Row[]){
 
 // «Не приехал» at a car place (lib/bays.ts), or the owner's «Гость не приехал» on a stay (lib/service.ts no_show): the
 // booked guest did not come. It is closed as the AI closes a no-show, by the cancellation rules; nobody is charged for
-// the tap itself. False: arrived, or not open.
+// the tap itself. False: arrived, or not open. Q-951: its notices are «…:no-show-marked:», not the AI's «stay-no-show»,
+// so the owner's own mark never reads as «ИИ отметил неявку» in the journal of the autopilot.
 export async function closeNoShow(db:D1Database,bookingId:string,at:number,actor:string,car=true){
  const b=await one(db,STAY_SQL+" WHERE b.id=?2 AND b.status='confirmed' AND t.actual_checkin IS NULL AND t.checkin_reported_at IS NULL AND t.actual_checkout IS NULL AND b.start<=?1 AND "+NOT_DISPUTED,at,bookingId);
  if(!b)return false;
@@ -256,8 +257,10 @@ export async function closeNoShow(db:D1Database,bookingId:string,at:number,actor
   q(db,`INSERT OR IGNORE INTO notifications SELECT ?||j.id,j.assigned_to,?,'cleaner:booking-cancelled:'||j.id,0,? FROM cleaning_jobs j WHERE j.booking_id=? AND j.status='assigned' AND j.assigned_to IS NOT NULL AND ${done}`,uuid()+':',car?'Машина по записи в «'+title+'» не приехала, уборка после этой записи не нужна. Задание снято.':venueOr(b,'Гость не приехал в «'+title+'», уборка после этой брони не нужна. Задание снято.','Гость не пришёл в «'+title+'», уборка после этой брони не нужна. Задание снято.'),at,b.id,b.id),
   q(db,`UPDATE cleaning_jobs SET status='cancelled' WHERE booking_id=? AND status IN ('open','assigned') AND ${done}`,b.id,b.id),
   settle(db,b.id,c.refund,at),
-  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.guest_id,((car?'Вы не приехали в «'+title+'» к записи, запись снята. ':venueOr(b,'Владелец отметил, что вы не приехали в «'+title+'». Бронь закрыта. ','Владелец отметил, что вы не пришли в «'+title+'». Бронь закрыта. '))+forGuest).trim(),'guest:stay-no-show:'+b.id,at,b.id),
-  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.owner_id,((car?'Машина по записи в «'+title+'» не приехала, запись снята. ':'Неявка отмечена, бронь «'+title+'» закрыта. ')+forOwner).trim(),'owner:stay-no-show:'+b.id,at,b.id),
-  q(db,`INSERT INTO audit_events SELECT ?,?,?,'booking.no_show_marked',? WHERE ${done}`,uuid(),actor,b.id,at,b.id)]);
+  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.guest_id,((car?'Вы не приехали в «'+title+'» к записи, запись снята. ':venueOr(b,'Владелец отметил, что вы не приехали в «'+title+'». Бронь закрыта. ','Владелец отметил, что вы не пришли в «'+title+'». Бронь закрыта. '))+forGuest).trim(),'guest:no-show-marked:'+b.id,at,b.id),
+  q(db,`INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE ${done}`,uuid(),b.owner_id,((car?'Машина по записи в «'+title+'» не приехала, запись снята. ':'Неявка отмечена, бронь «'+title+'» закрыта. ')+forOwner).trim(),'owner:no-show-marked:'+b.id,at,b.id),
+  q(db,`INSERT INTO audit_events SELECT ?,?,?,'booking.no_show_marked',? WHERE ${done}`,uuid(),actor,b.id,at,b.id),
+  // Q-952: the AI's «нажмите «Гость не приехал»» is done once the owner marked it (substr: D1 limits LIKE).
+  q(db,`UPDATE notifications SET read=1 WHERE read=0 AND user_id=? AND substr(dedupe,1,?)=? AND ${done}`,b.owner_id,('owner:stay-no-show-ask:'+b.id+':').length,'owner:stay-no-show-ask:'+b.id+':',b.id)]);
  return !!r[0].meta.changes;
 }

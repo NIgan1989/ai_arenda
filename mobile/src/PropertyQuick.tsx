@@ -9,7 +9,7 @@ import {forms,t} from '../../lib/i18n';
 // Same reading as on the site: lib/listing-draft.ts; what the kinds add: lib/listing-forms.ts.
 import {homeAskFromText,type HomeAsk} from '../../lib/home-ask';
 import React,{useEffect,useMemo,useState} from 'react';
-import {Platform,View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
+import {Platform,ScrollView,View,Text,TextInput,Pressable,StyleSheet,useWindowDimensions} from 'react-native';
 import {Thinking} from './Thinking';
 import {AddressField} from './AddressSuggest';
 import {request} from './api';
@@ -44,6 +44,8 @@ const percent=(bp:number)=>String(bp/100).replace('.',',')+'%';
 const FAMILIES:[string,string,string,string][]=[['stay',/* i18n */'Жильё','на часы и сутки','apartment'],['bath','Баня или сауна','по часам','banya'],['hall','Зал или площадка','банкеты, мероприятия','banquet'],['rooms','Гостиница или база','номера по типам и количеству','hotel'],['other','Другое','спорт, отдых, авто','other']];
 const familyOf=(id:string):((kind:string)=>boolean)|undefined=>!id?undefined:id==='stay'?k=>kindCategory(k)==='stay'&&!roomKinds.includes(k):id==='rooms'?k=>roomKinds.includes(k):id==='bath'?k=>kindCategory(k)==='bath':id==='hall'?k=>kindCategory(k)==='banquet':k=>['leisure','sport','auto'].includes(kindCategory(k));
 export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onPlace,onReview,onClose,onMap,onPin,onDone,onHome,onUnderstand,onTop,onClassGuess,onClass}:{onReady?:(id:string)=>Promise<unknown>;onClassGuess?:(body:Row)=>Promise<Row>;onClass?:(body:Row)=>Promise<unknown>;city:string;onHome?:(ask?:HomeAsk)=>void;onSave:(body:Row)=>Promise<Row>;onUpdate?:(id:string,body:Row)=>Promise<unknown>;call?:(path:string,body:Row)=>Promise<any>;onGuestMode:(body:Row)=>Promise<unknown>;onPlace?:(body:Row)=>Promise<unknown>;onReview?:(body:Row)=>Promise<unknown>;onClose:()=>void;onMap?:(id:string)=>void;onPin?:(id:string)=>void;onDone:(saved:Saved)=>void;onUnderstand?:(text:string)=>Promise<Row|null>;onTop?:()=>void;onPriceHint?:(body:Row)=>Promise<Row>}){
+ // Q-939: the height of step 2's own scroll, leaving room for the sheet's head and the pinned «Назад / Далее».
+ const {height:screenHeight}=useWindowDimensions(),formHeight=Math.max(320,screenHeight-340);
  const [step,setStep]=useState(0),[text,setText]=useState(''),[draft,setDraft]=useState<ListingDraft>(()=>emptyDraft(city)),[found,setFound]=useState<string[]>([]);
  const [extras,setExtras]=useState<FormExtras|null>(null);
  const [photos,setPhotos]=useState<string[]>([]),[uploading,setUploading]=useState(false),[mode,setMode]=useState<'auto'|'manual'>('auto'),[open,setOpen]=useState('');
@@ -224,13 +226,19 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   </View>}
 
   {step===1&&<View style={q.body}>
-   {stepHead(form==='stay'?t('Размер и цены'):t('Условия'),true)}
-   {found.length>0&&<Text style={q.sub}>{t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')})}</Text>}
-   <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
-   {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
-   {/* D-088: what is still missing stands over «Далее», not only after a tap. */}
-   {!error&&missing.some(m=>m.step===1)&&<Text style={[q.hint,q.center]}>{t('Укажите: {v}',{v:missing.filter(m=>m.step===1).map(m=>m.label.charAt(0).toLowerCase()+m.label.slice(1)).join(', ')})}</Text>}
-   {foot(go(0),t('Далее'),toPlace,missing.some(m=>m.step===1))}
+   {/* Q-939 (D-088): the form scrolls on its own and «Назад / Далее» with what is missing stay pinned under it, so
+       on a 390×844 phone the owner sees both without scrolling to the end. */}
+   <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:formHeight}} contentContainerStyle={q.body}>
+    {stepHead(form==='stay'?t('Размер и цены'):t('Условия'),true)}
+    {found.length>0&&<Text style={q.sub}>{t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')})}</Text>}
+    <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
+   </ScrollView>
+   <View style={q.pinned}>
+    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
+    {/* D-088: what is still missing stands over «Далее», not only after a tap. */}
+    {!error&&missing.some(m=>m.step===1)&&<Text style={[q.hint,q.center]}>{t('Укажите: {v}',{v:missing.filter(m=>m.step===1).map(m=>m.label.charAt(0).toLowerCase()+m.label.slice(1)).join(', ')})}</Text>}
+    {foot(go(0),t('Далее'),toPlace,missing.some(m=>m.step===1))}
+   </View>
   </View>}
 
   {step===2&&<View style={q.body}>
@@ -301,6 +309,7 @@ const q=StyleSheet.create({
  heading:{gap:4},title:{color:C.ink,...type.title,fontWeight:'600',letterSpacing:-.3},sub:{color:C.muted,...type.label},
  error:{color:C.danger,backgroundColor:C.dangerSoft,borderRadius:R.md,padding:12,...type.label},
  body:{gap:12},
+ pinned:{gap:8,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  line:{borderWidth:1,borderColor:C.lineStrong,borderRadius:R.lg,backgroundColor:C.surface,overflow:'hidden'},
  lineInput:{minHeight:136,padding:16,color:C.ink,...type.body},
  lineBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:12,paddingBottom:12},
