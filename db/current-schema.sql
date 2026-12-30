@@ -127,6 +127,7 @@
 -- migration 0123_admin_test_signals.sql sha256:08741a3ab5e09a704715a1c930e5fde6459e4de8aaed852cb7313d0712aaae8a
 -- migration 0124_review_property_index.sql sha256:adac44a6c6273186e74cd03d9dc1641c5ef3c3bf432d0b8b2ee7899ed50ceeec
 -- migration 0125_rights_review_apart.sql sha256:59d90a1cd997fc49a4ffb8d91a6ad1b51da540e422b95d0d2f27905c68e8df64
+-- migration 0126_cleaning_before_late_guest.sql sha256:eb62925ef9f3e2dd941e79a713ecf0f49aa4008040e5c2990d3fea4eae05ca2a
 
 -- table access_receipts
 CREATE TABLE access_receipts (id TEXT PRIMARY KEY,property_id TEXT NOT NULL,entity_kind TEXT NOT NULL,entity_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
@@ -2598,7 +2599,8 @@ END;
 -- trigger booking_update_cleaning_guard
 CREATE TRIGGER booking_update_cleaning_guard BEFORE UPDATE OF start,end,occupied_until,status ON bookings
 WHEN NEW.status='confirmed' OR (NEW.status='requested' AND NEW.expires_at>unixepoch()) BEGIN
- SELECT CASE WHEN EXISTS(SELECT 1 FROM cleaning_jobs j WHERE j.property_id=NEW.property_id AND j.status IN ('open','assigned','in_progress','submitted') AND (j.booking_id IS NULL OR j.booking_id<>NEW.id) AND j.start<NEW.occupied_until AND j.end>NEW.start) THEN RAISE(ABORT,'booking_overlap') END;
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM cleaning_jobs j WHERE j.property_id=NEW.property_id AND j.status IN ('open','assigned','in_progress','submitted') AND (j.booking_id IS NULL OR j.booking_id<>NEW.id) AND j.start<NEW.occupied_until AND j.end>NEW.start)
+  AND NOT (NEW.status='confirmed' AND NEW.start<=unixepoch() AND NOT EXISTS(SELECT 1 FROM booking_terms t WHERE t.booking_id=NEW.id AND t.actual_checkin IS NOT NULL)) THEN RAISE(ABORT,'booking_overlap') END;
 END;
 
 -- trigger booking_update_guard
@@ -2677,7 +2679,8 @@ BEGIN UPDATE cleaning_jobs SET submitted_at=unixepoch() WHERE id=NEW.id; END;
 
 -- trigger cleaning_property_interval_insert
 CREATE TRIGGER cleaning_property_interval_insert BEFORE INSERT ON cleaning_jobs WHEN NEW.status IN ('open','assigned','in_progress','submitted') BEGIN
- SELECT CASE WHEN EXISTS(SELECT 1 FROM bookings b WHERE b.property_id=NEW.property_id AND (NEW.booking_id IS NULL OR b.id<>NEW.booking_id) AND (b.status='confirmed' OR (b.status='requested' AND b.expires_at>unixepoch())) AND b.start<NEW.end AND b.occupied_until>NEW.start) THEN RAISE(ABORT,'booking_overlap') END;
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM bookings b WHERE b.property_id=NEW.property_id AND (NEW.booking_id IS NULL OR b.id<>NEW.booking_id) AND (b.status='confirmed' OR (b.status='requested' AND b.expires_at>unixepoch())) AND b.start<NEW.end AND b.occupied_until>NEW.start
+  AND NOT (b.status='confirmed' AND b.start<=unixepoch() AND NOT EXISTS(SELECT 1 FROM booking_terms t WHERE t.booking_id=b.id AND t.actual_checkin IS NOT NULL))) THEN RAISE(ABORT,'booking_overlap') END;
 END;
 
 -- trigger cleaning_requires_vacancy

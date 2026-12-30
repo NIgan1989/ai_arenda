@@ -29,12 +29,20 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  const unfinished=of('job','open','assigned','in_progress','submitted'),risky=unfinished.length?of('booking','confirmed').find(b=>Number(b.end)>now&&Number(b.start)<=now+3600&&unfinished.some(j=>Number(j.start)<Number(b.start))):undefined;
  if(risky)return {label:venue?t('Бронь под угрозой'):t('Заезд под угрозой'),tone:'alert'};
  // Cleaning under way fills a strip on the pin, from its start to the end of its window (see cleaner-map.ts).
- const working=of('job','in_progress')[0];if(working){const a=Number(working.startedAt),b=Number(working.end);return {label:t('Уборка идёт'),tone:'active',...(a>0&&b>a?{progress:Math.max(0,Math.min(1,(now-a)/(b-a)))}:{})};}
+ // A report returned for rework is in progress again (Q-120): «Доработка · до 11:59», not «Уборка на приёмке».
+ const working=of('job','in_progress')[0];if(working){const a=Number(working.startedAt),b=Number(working.end);if(working.rework)return {label:t('Доработка · до {time}',{time:clock(b)}),tone:'active'};return {label:t('Уборка идёт'),tone:'active',...(a>0&&b>a?{progress:Math.max(0,Math.min(1,(now-a)/(b-a)))}:{})};}
  // A stay past its end without a confirmed departure still needs the owner: the map keeps it until the checkout is confirmed.
  // A guest who never checked in is not «Выезд не подтверждён» (Q-062): the owner marks «Гость не приехал».
  const over=of('booking','confirmed').filter(b=>Number(b.start)<=now&&now>=Number(b.end));
  if(over.some(b=>b.checkedIn!==false))return {label:venue?t('Уход не подтверждён'):t('Выезд не подтверждён'),tone:'pending'};
  if(over.length)return {label:t('Гость не заселился'),tone:'pending'};
+ // A home not marked ready with guests arriving within 6 hours is not a calm «Заезд 14:00» (Q-019): the pin is yellow
+ // until a cleaner is on a cleaning before the arrival (the report then makes it ready) or the owner marks it ready.
+ const code=String((property.display_status||{}).code||'');
+ if(!venue&&(code==='inspection'||code==='awaiting_cleaning')){
+  const near=of('booking','confirmed').find(b=>b.checkedIn!==true&&Number(b.start)+3600>now&&Number(b.start)-now<=6*3600&&now<Number(b.end));
+  if(near&&!of('job','assigned','in_progress','submitted').some(j=>Number(j.start)<Number(near.start)))return {label:t('Не готово · заезд {time}',{time:clock(Number(near.start))}),tone:'pending'};
+ }
  // A guest who checked in early (the arrival is allowed 15 minutes before) is inside before the start (Q-309).
  const inside=of('booking','confirmed').find(b=>(Number(b.start)<=now||b.checkedIn===true)&&now<Number(b.end));// Its time has come but nobody marked the arrival (no payment yet, the guest is late): not «Гость до» (audit 2026-12-02).
  if(inside&&inside.checkedIn===false)return {label:venue?t('Ждём гостя'):t('Ждём заезд'),tone:'pending'};

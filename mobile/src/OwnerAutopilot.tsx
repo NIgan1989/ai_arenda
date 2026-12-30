@@ -55,6 +55,8 @@ export function OwnerAutopilot({journal,now,tint,onOpen}:{journal:JournalEntry[]
    <View style={o.ring}><Image source={menuIcons.shield} style={o.icon} accessibilityIgnoresInvertColors/></View><View style={o.copy}><Text style={o.rulesTitle}>{tr('Правила')}</Text><Text style={h.note}>{tr('Заявки, депозит, неявка, уборка')}</Text></View><Text style={o.chev}>{rules?'⌃':'›'}</Text>
   </Pressable>
   {rules&&<NativeDecisionRules tint={tint}/>}
+  {/* Q-136: the quiet hours of the autopilot (lib night rules) are said among its rules, not only felt. */}
+  {rules&&<Text style={[h.note,{marginTop:8}]}>{tr('Тихие часы 23:00–08:00: ночью исполнителей не ищем, уборка после ночного выезда — с 09:00. Брони и ответы гостям — круглые сутки.')}</Text>}
   {/* D-050: the second frame «Выключен · включается в объекте» is gone: the frame on top says the state. */}
   <Text style={o.group}>{tr('СДЕЛАЛ ЗА НЕДЕЛЮ · {n}',{n:week.length})}</Text>
   {journal.length>0?<Group><AiJournal entries={journal} now={now} onOpen={onOpen} icons/></Group>:<Text style={h.note}>{tr('Пока ничего: включите ИИ у объекта, и здесь появятся его шаги.')}</Text>}
