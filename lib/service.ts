@@ -870,11 +870,14 @@ export class RentalService {
     // «Убрали сами» (the notices about the guest at the door ask exactly that). A cleaner at work or a report still blocks.
     const unclaimed=pending.filter(j=>j.status==='open'&&!j.assigned_to);
     if(readiness==='ready'&&pending.length>unclaimed.length)throw new DomainError('Сначала завершите и примите запланированную уборку.',409);
+    const expected=body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000);
+    // Codex PR #435: the cleaning closes only when the readiness itself was written (a stale version changes nothing).
+    const written="EXISTS(SELECT 1 FROM property_operations WHERE property_id=? AND version=? AND readiness='ready')";
     const closeUnclaimed=readiness==='ready'?unclaimed.flatMap(j=>[
-      this.query("UPDATE cleaning_jobs SET status='completed',completed_at=?,report=CASE WHEN report='' THEN ? ELSE report END WHERE id=? AND status='open' AND assigned_to IS NULL",now(),'Убрано без исполнителя, закрыто владельцем.',j.id),
-      this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending'",j.id),
-      this.audit(j.id,'job.closed_without_cleaner')]):[];
-    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000)),this.audit(propertyId,'property.readiness_requested'),...closeUnclaimed]);
+      this.query("UPDATE cleaning_jobs SET status='completed',completed_at=?,report=CASE WHEN report='' THEN ? ELSE report END WHERE id=? AND status='open' AND assigned_to IS NULL AND "+written,now(),'Убрано без исполнителя, закрыто владельцем.',j.id,propertyId,expected+1),
+      this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",j.id,j.id),
+      this.query("INSERT INTO audit_events SELECT ?,?,?,'job.closed_without_cleaner',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",id(),this.userId,j.id,now(),j.id)]):[];
+    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,expected),this.audit(propertyId,'property.readiness_requested'),...closeUnclaimed]);
     if(!result[0].meta.changes)throw new DomainError('Состояние уже изменилось. Обновите карточку.',409);
     if(upcoming.length){
       let cancelled=0;

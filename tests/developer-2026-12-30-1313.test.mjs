@@ -104,3 +104,17 @@ test('Q-936: «Выезд завтра к 11:55», never «Выезд к зав�
  assert.equal(leaveBy({start:day+3*3600},day),'Выезд к 12:30');
  assert.equal(leaveBy({start:day+86400+2*3600+1800},day),'Выезд завтра к 12:00');
 });
+
+test('Codex PR #435: a stale readiness version closes no cleaning',async()=>{
+ const f=await fixture();try{
+  const R=f.db.raw,t=now();
+  R.prepare("UPDATE property_operations SET readiness='awaiting_cleaning',version=10 WHERE property_id=?").run(f.property);
+  R.prepare("INSERT INTO cleaning_jobs(id,property_id,owner_id,booking_id,start,end,fee,description,status,checklist,report,created_at) VALUES ('nobody',?,'owner',NULL,?,?,3000,'x','open','[]','',?)").run(f.property,t-3600,t-600,t-7200);
+  await assert.rejects(f.owner.readinessAction(f.property,{readiness:'ready',inspected:true,expectedVersion:9}),/Состояние уже изменилось/);
+  assert.equal(R.prepare("SELECT status FROM cleaning_jobs WHERE id='nobody'").get().status,'open');
+ }finally{f.db.close();}
+});
+
+test('Codex PR #435: the administrator planner reads the guest\'s «я на месте»',()=>{
+ assert.match(src('lib/administrator-runtime.ts'),/t\.checkout_reported_at,t\.checkin_reported_at,t\.paid_amount/);
+});
