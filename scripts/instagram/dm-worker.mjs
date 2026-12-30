@@ -49,6 +49,11 @@ export function refusal(reply, chats, accountId, now) {
   return null;
 }
 
+// После отправки последнее сообщение беседы наше: второй такой же ответ в этом запуске refusal() не пропустит.
+export function markAnswered(chat, accountId, text) {
+  chat.messages.unshift({ id: 'sent', from: { id: accountId }, created_time: new Date().toISOString(), message: text });
+}
+
 async function main() {
   if (!token) throw new Error('нет секрета IG_ACCESS_TOKEN');
   const accounts = (await ig('/me/assigned_instagram_accounts', { fields: 'id,username' })).data || [];
@@ -70,9 +75,11 @@ async function main() {
     for (const r of replies) {
       const why = refusal(r, chats, own(chats), Date.now());
       if (why) { results.push({ conversation: r.conversation, ok: false, why }); continue; }
-      const to = chats.find((c) => c.id === r.conversation).messages[0].from.id;
+      const chat = chats.find((c) => c.id === r.conversation);
+      const to = chat.messages[0].from.id;
       try {
         await ig(`/${acc.id}/messages`, { recipient: JSON.stringify({ id: to }), message: JSON.stringify({ text: r.text }) }, 'POST');
+        markAnswered(chat, own(chats), r.text);
         results.push({ conversation: r.conversation, ok: true });
       } catch (e) { results.push({ conversation: r.conversation, ok: false, why: e.message }); }
     }
