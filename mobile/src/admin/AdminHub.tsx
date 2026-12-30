@@ -205,7 +205,7 @@ function WorkGroup({go}:{go:Go}){
  const inside=[places?t('Жильё {n}',{n:places}):'',people?t('исполнители {n}',{n:people}):'',ids?t('удостоверения {n}',{n:ids}):''].filter(Boolean).join(' · ');
  if(!w.data)return <Loading error={w.error}/>;
  const open:Row[]=(gov.data?.tickets||[]).filter((x:Row)=>x.status!=='resolved'),yours:Row[]=gov.data?waitingIssues(gov.data):[];
- const late=open.filter(x=>x.deadline<=now),mine=yours.filter(x=>x.deadline>now),ai=open.filter(x=>!yours.includes(x));
+ const late=open.filter(x=>x.deadline<=now),mine=yours.filter(x=>x.deadline>now),ai=open.filter(x=>!yours.includes(x)&&x.deadline>now);
  const reports:Row[]=rep.data?.queue||[];
  const issue=(x:Row)=>{const overdue=x.deadline<=now;return <Line key={'i:'+x.issue_id+':'+x.version} icon="messages" dot={x.priority==='urgent'||overdue?'red':undefined} title={x.description?issueTitle(String(x.description)):x.property_title} note={[t('Обращение')+' · '+t(roleName[x.opened_role]||'Участник').toLowerCase(),x.property_title,overdue?t('срок прошёл {v} назад',{v:span(now-x.deadline)}):t('осталось {v}',{v:span(x.deadline-now)})].filter(Boolean).join(' · ')} value={x.priority==='urgent'?t('Срочно'):undefined} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:gov.data?.currentUserId}})}/>;};
  const report=(r:Row)=><Line key={'r:'+r.id+':'+(r.version||0)} icon="flag" dot="ink" title={String(r.reason||t('Жалоба'))} note={[r.target_kind==='ai'?t('Жалоба на ответ ИИ'):t('Жалоба на сообщение'),t(roleName[r.role]||'Участник').toLowerCase(),when(r.created_at)].join(' · ')} onPress={()=>go({id:'report',title:'Жалоба',param:r})}/>;
@@ -214,7 +214,7 @@ function WorkGroup({go}:{go:Go}){
  const lateRows=show('issues')?late.map(issue):[],waitRows=[...(show('issues')?mine.map(issue):[]),...(show('reports')?reports.map(report):[])],aiRows=show('issues')?ai.map(issue):[];
  const total=open.length+reports.length+reviews+ids;
  return <View>
-  <Tabs value={only} onChange={setOnly} items={[['all',t('Все'),late.length+yours.length+reports.length+reviews+ids],['issues',t('Обращения'),open.length],['reports',t('Жалобы'),reports.length],['reviews',t('Проверки'),reviews+ids]]}/>
+  <Tabs value={only} onChange={setOnly} items={[['all',t('Все'),total],['issues',t('Обращения'),open.length],['reports',t('Жалобы'),reports.length],['reviews',t('Проверки'),reviews+ids]]}/>
   {!total&&!gov.error&&!rep.error&&<Group><Line icon="check" title={t('Всё решено')} note={t('Срочное и просроченное появится здесь само.')}/></Group>}
   {lateRows.length>0&&<Group title={t('Срок прошёл · {n}',{n:lateRows.length})}>{lateRows}</Group>}
   {(waitRows.length>0||(show('reviews')&&reviews+ids>0))&&<Group title={t('Ждут вас · {n}',{n:waitRows.length+(show('reviews')&&reviews+ids?1:0)})}>{waitRows}{show('reviews')&&reviews+ids>0&&checks}</Group>}

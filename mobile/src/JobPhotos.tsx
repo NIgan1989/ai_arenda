@@ -45,6 +45,8 @@ export function JobPhotos({jobId,phase,role,title,mine,readOnly=false,disabled=f
   <View style={p.cells}>{photos.map(x=>x.uri?<Image key={x.id} source={{uri:x.uri}} style={p.cell} alt={title||t('Фото уборки')} accessibilityLabel={title||t('Фото уборки')}/>:<View key={x.id} style={[p.cell,{backgroundColor:C.surfaceAlt}]}/>)}
    {Array.from({length:free},(_,i)=>{const gallery=free>1&&i===free-1;const label=gallery?t('Галерея'):t('Снять');return <Pressable key={'free'+i} accessibilityRole="button" accessibilityLabel={gallery?t('Из галереи'):t('Снять фото')} disabled={off} onPress={()=>void add(!gallery)} style={({pressed})=>[p.cell,p.free,(pressed||off)&&{opacity:.6}]}>
     <Image source={menuIcons[gallery?'plus':'camera']} style={p.cellIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={s.meta}>{busy?'…':label}</Text></Pressable>;})}</View>
+  {/* Codex (PR #436): with one cell left the gallery stays, as a line under the cells. */}
+  {free===1&&<Pressable accessibilityRole="button" disabled={off} onPress={()=>void add(false)} hitSlop={8} style={({pressed})=>(pressed||off)&&{opacity:.6}}><Text style={[s.meta,{textDecorationLine:'underline'}]}>{t('Из галереи')}</Text></Pressable>}
   {!!error&&<Text accessibilityRole="alert" style={[s.meta,{color:C.danger}]}>{error}</Text>}
  </View>;}
  return <View style={p.block}>
