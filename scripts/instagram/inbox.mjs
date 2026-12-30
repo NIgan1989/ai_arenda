@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Чтение директа Instagram @aiqonaq (только чтение, ничего не отправляет и не отмечает прочитанным).
 // Запуск: IG_ACCESS_TOKEN=… node scripts/instagram/inbox.mjs <выход.json>
-// Репозиторий открытый: в журнал идут только числа. Сам файл workflow шифрует ключом inbox-public.pem,
+// Репозиторий открытый: в журнал идут только числа. Сам файл workflow шифрует ключом inbox-public-key.txt,
 // закрытый ключ лежит только в файлах проекта (instagram-inbox/private.pem). Расшифровка: scripts/instagram/inbox-read.sh
 import { writeFileSync } from 'node:fs';
 
@@ -40,6 +40,10 @@ async function main() {
     total += c.messages.length;
   }
   writeFileSync(outFile, JSON.stringify({ account: acc.username || acc.id, account_id: acc.id, fetched_at: new Date().toISOString(), conversations: chats }, null, 1));
+  const errs = {};
+  for (const c of chats) if (c.error) errs[c.error] = (errs[c.error] || 0) + 1;
+  for (const [e, n] of Object.entries(errs)) console.log(`не прочитано бесед: ${n}, причина: ${e}`);
+  console.log(`сообщений по беседам: ${chats.map((c) => c.messages.length).join(', ')}`);
   const line = `Директ прочитан: бесед ${chats.length}, сообщений ${total}.`;
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) {
