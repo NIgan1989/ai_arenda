@@ -12,7 +12,7 @@ type Row=Record<string,any>; // eslint-disable-line @typescript-eslint/no-explic
 // the guest's deposit and the refund after a cancellation. Each has a
 // time after which the AI administrator acts by itself or calls the service administrator; each notice is said once.
 export const CHECKIN_WAIT=600,CHECKIN_HANDOVER=1800,ACCEPT_WAIT=24*3600,PAY_TELL=24*3600,PAY_HANDOVER=72*3600,
- CHECKOUT_WAIT=1800,CHECKOUT_HANDOVER=7200,GUEST_LEFT_MIN=900,DOOR_REMIND=900,DOOR_HANDOVER=1800,MONEY_TELL=24*3600,MONEY_HANDOVER=72*3600;
+ CHECKOUT_WAIT=1800,CHECKOUT_HANDOVER=7200,GUEST_LEFT_MIN=900,DOOR_REMIND=900,DOOR_HANDOVER=1800,MONEY_TELL=24*3600,MONEY_HANDOVER=5*86400;
 const admins=(config:{PLATFORM_ADMIN_IDS?:string})=>typeof config.PLATFORM_ADMIN_IDS==='string'?config.PLATFORM_ADMIN_IDS.split(',').map(v=>v.trim()).filter(Boolean):[];
 const notice=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),user,body,dedupe,at);
 const tenge=(n:number)=>Number(n).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
@@ -89,7 +89,11 @@ async function reports(db:D1Database,at:number,result:Row,admin:string[]){
   // Q-700: the owner did answer, with a complaint about the cleaning: «не отвечает» would be untrue to the cleaner.
   const disputed=!!(await rows(db,"SELECT 1 x FROM administrator_issues WHERE entity_kind='job' AND entity_id=? AND status='open' AND opened_by=? LIMIT 1",job.id,job.owner_id)).length;
   const toCleaner=disputed?'ИИ-администратор: отчёт об уборке «'+title+'» и жалоба владельца переданы администратору сервиса. Он свяжется с вами.':'ИИ-администратор: владелец больше суток не отвечает на ваш отчёт об уборке «'+title+'». Вопрос передан администратору сервиса.';
+  // Q-957: the cleaner's own open issue on this job («Поломка или ущерб» in the report) now waits for the administrator:
+  // the card says so instead of «ждём ответа» (lib/administrator.ts with_admin).
+  const mine=await rows(db,"SELECT i.id FROM administrator_issues i JOIN operator_tickets t ON t.issue_id=i.id WHERE i.entity_kind='job' AND i.entity_id=? AND i.status='open' AND i.opened_by=? LIMIT 1",job.id,job.assigned_to);
   const r=await db.batch([notice(db,job.assigned_to,toCleaner,'cleaner:silence-report:'+job.id+':'+job.version,at),
+   ...mine.map(i=>q(db,"INSERT OR IGNORE INTO operator_history(id,issue_id,actor_id,actor_role,action,body,visibility,created_at) VALUES (?,?,'ai-administrator','system','escalated',?,'participants',?)",'silence-admin:'+i.id,i.id,'Владелец больше суток не отвечает: вопрос передан администратору сервиса.',at)),
    ...admin.map(a=>notice(db,a,'Отчёт об уборке «'+title+'» больше суток ждёт владельца'+(review.ok?'':'. Замечания ИИ: '+review.findings.join('; '))+'. Свяжитесь с владельцем.','admin:silence-report:'+job.id+':'+job.version+':'+a,at))]);
   if(said(r))result.escalated++;
  }
@@ -109,7 +113,7 @@ async function pay(db:D1Database,at:number,result:Row,admin:string[]){
  const missing=await rows(db,`SELECT j.id,j.assigned_to,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE ${OPEN} AND ${KASPI} IS NULL
   AND COALESCE(j.completed_at,j.end)<=?1 AND COALESCE(j.completed_at,j.end)>?2
   AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=j.assigned_to AND n.dedupe='cleaner:silence-pay-kaspi:'||j.id) LIMIT 100`,at-PAY_TELL,at-30*86400);
- for(const j of missing)if(said(await db.batch([notice(db,j.assigned_to,'ИИ-администратор: владелец не знает, куда перевести оплату за уборку «'+(j.title||'жильё')+'». Укажите номер Kaspi в задании — кнопка «Указать Kaspi».','cleaner:silence-pay-kaspi:'+j.id,at)])))result.told++;
+ for(const j of missing)if(said(await db.batch([notice(db,j.assigned_to,'ИИ-администратор: владелец не знает, куда перевести оплату за уборку «'+(j.title||'жильё')+'». Укажите номер Kaspi — кнопка «Указать» на главной.','cleaner:silence-pay-kaspi:'+j.id,at)])))result.told++;
  const list=await rows(db,`SELECT j.id,j.owner_id,j.assigned_to,j.fee-${PAID} owed,${DONE} done,p.title FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id
   WHERE ${OPEN} AND ${KASPI} IS NOT NULL
   AND ${DONE}<=?1 AND COALESCE(j.completed_at,j.end)>?2
@@ -156,6 +160,10 @@ async function departures(db:D1Database,at:number,result:Row,admin:string[]){
 // Money the owner holds for the guest: the deposit after the stay and the refund after a cancellation. A day later
 // the guest hears that it is remembered and the owner is reminded; after three days the service administrator is called.
 // A stay counts from the checkout. A cancelled booking keeps no time of its own, so it counts from the first sweep that saw it.
+// Q-927: the card promises the deposit «в течение 3 рабочих дней», so the administrator is called after three working days
+// (Saturday and Sunday in Kazakhstan time skipped), and every notice names the same term. MONEY_HANDOVER, five days, is the
+// longest those three working days can take.
+export function moneyHandoverAt(since:number){let at=since,added=0;while(added<3){at+=86400;const day=new Date((at+18000)*1000).getUTCDay();if(day!==0&&day!==6)added++;}return at;}
 const SUM=(kind:string)=>`(SELECT SUM(f.amount) FROM finance_entries f WHERE f.booking_id=b.id AND f.kind='${kind}')`;
 const SEEN="(SELECT MIN(a.created_at) FROM audit_events a WHERE a.entity_id=b.id AND a.actor_id='ai-administrator' AND a.action='silence.money_seen')";
 async function money(db:D1Database,at:number,result:Row,admin:string[]){
@@ -171,17 +179,17 @@ async function money(db:D1Database,at:number,result:Row,admin:string[]){
  for(const b of list){
   if(b.since==null){await q(db,"INSERT INTO audit_events VALUES (?,'ai-administrator',?,'silence.money_seen',?)",uuid(),b.id,at).run();continue;}
   if(b.since>at-MONEY_TELL)continue;
-  const title=b.title||'жильё',late=b.since<=at-MONEY_HANDOVER&&admin.length>0;
+  const title=b.title||'жильё',late=moneyHandoverAt(Number(b.since))<=at&&admin.length>0;
   const deposit=b.deposit_status==='owner_verified'&&!b.deposit_returned_at?Math.max(0,Number(b.dep??b.deposit)-Number(b.depBack)-Number(b.deposit_kept||0)):0;
   const left=Number(b.paid??b.paid_amount)-Number(b.refunded);
   const refund=b.status!=='completed'&&b.paid_amount>0&&!b.refund_recorded_at?b.refund_due==null?Math.max(0,left):Math.min(left,Math.max(0,Number(b.refund_due)-Number(b.refunded))):0;
   for(const m of [{key:'deposit',sum:deposit,what:'возврат депозита',button:'«Вернул депозит»'+(b.status==='completed'?' в брони. Если есть повреждения, удержите часть и укажите причину':' в брони')},
    {key:'refund',sum:refund,what:'возврат оплаты по отменённой брони',button:'«Вернул гостю» в брони'}]){
    if(m.sum<=0)continue;
-   if(said(await db.batch([notice(db,b.guest_id,'ИИ-администратор: владелец ещё не отметил '+m.what+' '+tenge(m.sum)+' за «'+title+'». Я напомнил ему.'+(admin.length?' Если деньги не придут за трое суток, подключится администратор сервиса.':''),'guest:silence-'+m.key+':'+b.id,at),
+   if(said(await db.batch([notice(db,b.guest_id,'ИИ-администратор: владелец ещё не отметил '+m.what+' '+tenge(m.sum)+' за «'+title+'». Я напомнил ему.'+(admin.length?' Если деньги не придут за 3 рабочих дня, подключится администратор сервиса.':''),'guest:silence-'+m.key+':'+b.id,at),
     notice(db,b.owner_id,'ИИ-администратор: гость ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'». Переведите деньги и нажмите '+m.button+'.','owner:silence-'+m.key+':'+b.id,at)])))result.told++;
    if(!late)continue;
-   if(said(await db.batch(admin.map(a=>notice(db,a,'Гость больше трёх суток ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'»: владелец не отметил расчёт. Свяжитесь с владельцем.','admin:silence-'+m.key+':'+b.id+':'+a,at))))){
+   if(said(await db.batch(admin.map(a=>notice(db,a,'Гость больше 3 рабочих дней ждёт '+m.what+' '+tenge(m.sum)+' за «'+title+'»: владелец не отметил расчёт. Свяжитесь с владельцем.','admin:silence-'+m.key+':'+b.id+':'+a,at))))){
     await db.batch([notice(db,b.guest_id,'ИИ-администратор передал '+m.what+' '+tenge(m.sum)+' за «'+title+'» администратору сервиса. С вами свяжутся.','guest:silence-'+m.key+'-escalated:'+b.id,at),
      notice(db,b.owner_id,'ИИ-администратор передал '+m.what+' за «'+title+'» администратору сервиса. Переведите гостю '+tenge(m.sum)+' и нажмите '+m.button+'.','owner:silence-'+m.key+'-escalated:'+b.id,at)]);
     result.escalated++;

@@ -84,7 +84,7 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
  // (an assignment made after the start counts from the assignment, not from the start). A short cleaning stays on this
  // clock after its window ends, so the 45-minute promise holds; an hour past it the end-based sweep below takes over.
  const since="MAX(j.start,COALESCE((SELECT t.actual_checkout FROM booking_terms t WHERE t.booking_id=j.booking_id),0),COALESCE((SELECT MAX(a.created_at) FROM audit_events a WHERE a.entity_id=j.id),0))";
- const list=await rows(db,`SELECT j.*,p.title,p.cleaning_minutes,${since} since,${HELD} issue FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status='assigned' AND j.assigned_to IS NOT NULL AND ${since}>? AND j.start<=? AND ${since}<=? AND (j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) ORDER BY j.start LIMIT 50`,at-LATE_RELEASE-3600,at-LATE_ASK,at-LATE_ASK);
+ const list=await rows(db,`SELECT j.*,p.title,p.cleaning_minutes,${since} since,${HELD} issue,EXISTS(SELECT 1 FROM audit_events a WHERE a.entity_id=j.id AND a.actor_id=j.assigned_to AND a.action='job.cleaner_late') warned FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.status='assigned' AND j.assigned_to IS NOT NULL AND ${since}>? AND j.start<=? AND ${since}<=? AND (j.booking_id IS NULL OR EXISTS(SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.status='completed')) ORDER BY j.start LIMIT 50`,at-LATE_RELEASE-3600,at-LATE_ASK,at-LATE_ASK);
  for(const j of list){
   const title=j.title||'жильё',start=Number(j.since),rule=await ruleFor(db,j.owner_id,'overdue_job');
   // The cleaner is at the door or told what stops them («Не могу попасть в жильё…»): they have answered, so the AI
@@ -98,8 +98,8 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
    const window=await releaseWindow(db,j,at);
    if(window){
     const r=await db.batch([...releaseStatements(db,j,window,at,'removed'),
-     q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.assigned_to,'ИИ-администратор снял вас с уборки «'+title+'»: вы не начали её и не ответили.','cleaner:late-released:'+j.id+':'+start,at,j.id),
-     q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.owner_id,'ИИ-администратор: исполнитель не пришёл на уборку «'+title+'» и не ответил. Я вернул уборку в поиск до '+clockOf(window.end)+'.'+shortWindowNote(window,Number(j.cleaning_minutes)*60),'owner:late-released:'+j.id+':'+start,at,j.id),
+     q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.assigned_to,'ИИ-администратор снял вас с уборки «'+title+'»: '+(j.warned?'вы предупредили об опоздании, но не начали её к '+clockOf(Number(j.start))+'.':'вы не начали её и не ответили.'),'cleaner:late-released:'+j.id+':'+start,at,j.id),
+     q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.owner_id,'ИИ-администратор: '+(j.warned?'исполнитель предупредил об опоздании, но не начал уборку «'+title+'» к '+clockOf(Number(j.start))+'.':'исполнитель не пришёл на уборку «'+title+'» и не ответил.')+' Я вернул уборку в поиск до '+clockOf(window.end)+'.'+shortWindowNote(window,Number(j.cleaning_minutes)*60),'owner:late-released:'+j.id+':'+start,at,j.id),
      q(db,"INSERT INTO audit_events SELECT ?,'ai-administrator',?,'job.late_start_released',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='open')",uuid(),j.id,at,j.id)]);
     if(r[0].meta.changes){result.released++;continue;}
    }

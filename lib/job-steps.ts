@@ -27,8 +27,10 @@ export function tooEarly(job: Row, clock?: number): boolean {
 export function goEarly(job: Row, clock?: number): boolean {
   return clock !== undefined && Number(job.start) - 5400 > clock;
 }
+// Q-936: «Выезд к 11:55» today, «Выезд завтра к 11:55», «Выезд 02.01 к 11:55»; never «Выезд к завтра 11:55».
 export function leaveBy(job: Row, clock: number): string {
-  return t('Выезд к {time}', { time: startFrom(Number(job.start) - 1800, clock) });
+  const when = startFrom(Number(job.start) - 1800, clock), at = when.lastIndexOf(' ');
+  return at < 0 ? t('Выезд к {time}', { time: when }) : t('Выезд {day} к {time}', { day: when.slice(0, at), time: when.slice(at + 1) });
 }
 // The server takes «я на месте» from an hour before the start (lib/service.ts): until then the route says from when.
 export function arriveFrom(job: Row, clock?: number): string {
@@ -65,9 +67,17 @@ export function cleanerLine(job: Row, clock?: number): string {
   if (job.status === 'cancelled') return t('Отменена');
   if (job.status === 'submitted') return t('На приёмке у владельца');
   if (job.status === 'in_progress') return t('Уборка идёт, подготовьте отчёт');
-  if (job.status === 'assigned' && job.checkout_confirmed && tooEarly(job, clock)) return t('Начать можно с {time}', { time: startFrom(Number(job.start) - 3600, clock!) });
+  if (job.status === 'assigned' && job.checkout_confirmed && tooEarly(job, clock)) return startLine(Number(job.start) - 3600, clock!);
   if (job.booking_id === null && job.checkout_confirmed) return t('Можно начинать в назначенное время');
   return job.checkout_confirmed ? t('Гость выехал, можно начинать') : t('Ждём выезда гостя');
+}
+
+// Q-956: «Начать можно с 14:02» today, «Начать можно завтра с 14:02», «Начать можно 31.12 с 14:02» further on.
+function startLine(at: number, clock: number): string {
+  const when = startFrom(at, clock), cut = when.lastIndexOf(' ');
+  if (cut < 0) return t('Начать можно с {time}', { time: when });
+  const hm = when.slice(cut + 1), day = when.slice(0, cut);
+  return day === t('завтра {time}', { time: '' }).trim() ? t('Начать можно завтра с {time}', { time: hm }) : t('Начать можно {date} с {time}', { date: day, time: hm });
 }
 
 // «14:30» today, «завтра 14:30», «24.12 14:30» further on; Almaty time as everywhere in the app.

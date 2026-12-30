@@ -12,8 +12,13 @@ export const UNREADY_AHEAD=3*3600;
 const clock=(at:number)=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(at*1000));
 const notice=(db:D1Database,user:string,body:string,dedupe:string,at:number)=>q(db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),user,body,dedupe,at);
 
+export const SEARCH_MARGIN=1800;
 /** A cleaning that will make the home ready before `start`: someone took it, it ends in time and is not overdue. */
-export const CLEANING_IN_TIME=(property:string,start:string,at:string)=>`EXISTS(SELECT 1 FROM cleaning_jobs cj WHERE cj.property_id=${property} AND cj.assigned_to IS NOT NULL AND (cj.status='submitted' OR cj.status IN ('assigned','in_progress') AND cj.end>${at} AND cj.end<=${start}))`;
+// Q-933: a cleaning still looking for a cleaner is in time too while the arrival is at least its length plus half an hour
+// away, whether or not its hour has come (its end still ahead: a window that passed can no longer be taken): a cleaning after a checkout starts the minute the guest leaves, and the search
+// right after it takes a minute, not a reason to alarm the owner.
+export const CLEANING_IN_TIME=(property:string,start:string,at:string)=>`EXISTS(SELECT 1 FROM cleaning_jobs cj WHERE cj.property_id=${property} AND (cj.assigned_to IS NOT NULL AND (cj.status='submitted' OR cj.status IN ('assigned','in_progress') AND cj.end>${at} AND cj.end<=${start})
+ OR cj.assigned_to IS NULL AND cj.status='open' AND cj.end>${at} AND cj.end<=${start} AND ${start}-${at}>=cj.end-cj.start+${SEARCH_MARGIN}))`;
 
 export async function sweepUnreadyArrivals(db:D1Database,at=epoch()){
  const due=await rows(db,`SELECT b.id,b.start,b.guest_id,p.owner_id,p.title,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) type

@@ -150,3 +150,11 @@ test('an addition to an open appeal is shown first and triaged by its own words 
   assert.match(f.db.raw.prepare("SELECT body FROM operator_history WHERE issue_id='iss'").get().body,/дополнено, тема «доступ в жильё»/);
  }finally{f.db.close();}
 });
+test('Q-961: a dirty flat during the stay is urgent and reaches the admin at once',async()=>{
+ const f=await fixture();try{
+  f.db.raw.prepare("UPDATE bookings SET start=? WHERE id=?").run(now()-600,f.booking);
+  await f.guest.bookingAction(f.booking,{action:'issue',issue:'Заселились, а в квартире грязно: постель не сменили. Владелец не отвечает 20 минут',requestKey:'q961'});
+  const r=await sweepIssues(f.db,{PLATFORM_ADMIN_IDS:'admin'});assert.equal(r.escalated,1);
+  assert.equal(f.db.raw.prepare('SELECT priority FROM operator_tickets').get().priority,'urgent');
+ }finally{f.db.close();}
+});

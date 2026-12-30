@@ -3,7 +3,7 @@ import {jobPayNote} from '../../lib/regular-cleaner-text';
 import {timeLeft} from './time-left';
 import {wordsOf} from '../../lib/stay-words';
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
-import {View,Text,TextInput,Pressable,StyleSheet,Platform,LayoutAnimation,UIManager} from 'react-native';
+import {View,Text,TextInput,Pressable,StyleSheet,Platform,LayoutAnimation,UIManager,Image} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
 import {SwipeConfirm} from './SwipeConfirm';
@@ -17,7 +17,7 @@ import {processStatus} from '../../lib/process-status';
 import {canRate} from '../../lib/review-window';
 import {recordSpan,hallLine,bookingWhen} from '../../lib/record-span';
 import type {ProcessThread} from '../../lib/process-threads';
-import type {MenuIcon} from './AccountRows';
+import {menuIcons,type MenuIcon} from './AccountRows';
 import {PopRow,PopSheet} from './PopSheet';
 const tones:Record<string,[string,string]>={success:[C.successSoft,C.success],warning:[C.warningSoft,C.warning],active:[C.surfaceAlt,C.ink],neutral:[C.surfaceAlt,C.muted],danger:[C.dangerSoft,C.danger]};
 // «На карте»: a small pill next to the place of a booking, a cleaning or an object, in a chat's subject line too.
@@ -161,14 +161,18 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  if(compact&&!unfolded&&waiting){
   const until=Number(item.expires_at),from=Number(item.created_at)||until-900,left=Math.max(0,until-clock),gone=Math.max(0,Math.min(1,1-left/Math.max(60,until-from)));
   const at=new Date((until+5*3600)*1000),by=String(at.getUTCHours()).padStart(2,'0')+':'+String(at.getUTCMinutes()).padStart(2,'0');
-  const half=(a:RecordAction|undefined,title:string,pick:()=>RecordAction|undefined,first:boolean)=>a?<Pressable accessibilityRole="button" accessibilityLabel={title+': '+item.title} disabled={busy} onPress={press(pick)} style={({pressed})=>[r.reqHalf,first&&r.reqHalfLine,(pressed||busy)&&r.dim]}><Text style={r.reqHalfText}>{title}</Text></Pressable>:null;
-  return <View style={[r.card,r.reqCard]}>
-   <Pressable accessibilityRole="button" accessibilityLabel={item.title+', '+bookingWhen(item)+', '+money(item.amount)+', '+t('Ждёт ответа владельца')} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.reqTop,pressed&&r.pressed]}>
-    <View style={r.reqPhoto}>{!!pics[0]&&<Photo id={pics[0]} alt={t('{title}, фото',{title:item.title})} fill/>}</View>
-    <View style={r.grow}><Text numberOfLines={1} style={r.dealTitle}>{item.title}</Text><Text numberOfLines={1} style={r.rowWhen}>{bookingWhen(item)+' · '+money(item.amount)}</Text><Text numberOfLines={1} style={r.reqState}>{'● '+t('Ждёт ответа владельца')}</Text></View>
-   </Pressable>
-   {left>0&&<View accessible accessibilityLabel={t('Ответ придёт до {t}',{t:by})+', '+t('{n} мин',{n:Math.max(1,Math.ceil(left/60))})} style={r.reqWait}><View style={r.reqWaitRow}><Text style={r.reqWaitText}>{t('Ответ придёт до {t}',{t:by})}</Text><Text style={r.reqWaitLeft}>{t('{n} мин',{n:Math.max(1,Math.ceil(left/60))})}</Text></View><View style={r.reqBar}><View style={[r.reqFill,{width:`${Math.round(gone*100)}%` as const}]}/></View></View>}
-   {(!!chat||!!cancel)&&<View style={r.reqButtons}>{half(chat,t('Чат'),()=>latest.current.all.find(a=>a.title===t('Открыть чат')),!!cancel)}{half(cancel,t('Отменить заявку'),()=>latest.current.all.find(a=>a.kind==='danger'),false)}</View>}
+  // D-087 (2026-12-30, agreed): a row as Agoda's trips, the status and the minutes left in one line with the bar under
+  // it, and two small buttons «Чат», «Отменить заявку» under the text instead of two halves of a card.
+  const half=(a:RecordAction|undefined,title:string,pick:()=>RecordAction|undefined,icon?:string)=>a?<Pressable accessibilityRole="button" accessibilityLabel={title+': '+item.title} disabled={busy} onPress={press(pick)} style={({pressed})=>[r.reqPill,(pressed||busy)&&r.dim]}>{!!icon&&<Image source={menuIcons.messages} style={r.reqIcon} accessibilityElementsHidden importantForAccessibility="no"/>}<Text style={r.reqHalfText}>{title}</Text></Pressable>:null;
+  const openRow=()=>{smooth();setUnfolded(true);};
+  return <View style={r.reqCard}>
+   <Pressable accessibilityRole="button" accessibilityLabel={item.title+', '+bookingWhen(item)+', '+money(item.amount)+', '+t('Ждёт ответа владельца')} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={openRow} style={({pressed})=>[r.reqPhoto,pressed&&r.pressed]}>{!!pics[0]&&<Photo id={pics[0]} alt={t('{title}, фото',{title:item.title})} fill/>}</Pressable>
+   <View style={r.grow}>
+    <Pressable accessibilityRole="button" accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={openRow} style={({pressed})=>pressed&&r.pressed}>{/* Q-946: the sum stands right of the title, as in the rows of «Прошлые», so a long date never cuts it. */}<View style={r.reqTitleRow}><Text numberOfLines={1} style={[r.dealTitle,r.grow]}>{item.title}</Text><Text style={r.reqSum}>{money(item.amount)}</Text></View><Text numberOfLines={1} style={r.rowWhen}>{bookingWhen(item)}</Text>
+     <View accessible accessibilityLabel={t('Ждёт ответа владельца')+(left>0?', '+t('Ответ придёт до {t}',{t:by})+', '+t('{n} мин',{n:Math.max(1,Math.ceil(left/60))}):'')} style={r.reqWait}><View style={r.reqWaitRow}><Text numberOfLines={1} style={[r.reqState,r.grow]}>{'● '+t('Ждёт ответа владельца')}</Text>{left>0&&<Text style={r.reqWaitLeft}>{t('{n} мин',{n:Math.max(1,Math.ceil(left/60))})}</Text>}</View>{left>0&&<View style={r.reqBar}><View style={[r.reqFill,{width:`${Math.round(gone*100)}%` as const}]}/></View>}</View>
+    </Pressable>
+     {(!!chat||!!cancel)&&<View style={r.reqButtons}>{half(chat,t('Чат'),()=>latest.current.all.find(a=>a.title===t('Открыть чат')),'chat')}{half(cancel,t('Отменить заявку'),()=>latest.current.all.find(a=>a.kind==='danger'))}</View>}
+   </View>
   </View>;
  }
  if(compact&&!unfolded){
@@ -301,11 +305,11 @@ const r=StyleSheet.create({
  waitLinks:{flexDirection:'row',justifyContent:'center',gap:24},waitLink:{minHeight:H.touch,justifyContent:'center',paddingHorizontal:8},waitLinkText:{...type.label,color:C.accentPressed,fontWeight:'600'},
  waitBare:{padding:0,borderWidth:0,backgroundColor:'transparent'},
  // D-049: the guest's request card in «Мои брони».
- reqCard:{padding:0,gap:0,overflow:'hidden',backgroundColor:C.surface,borderColor:C.line},reqTop:{flexDirection:'row',alignItems:'center',gap:12,padding:12},
- reqPhoto:{width:64,height:64,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surfaceAlt},reqState:{...type.label,color:C.warning,fontWeight:'600',marginTop:4},
- reqWait:{paddingHorizontal:12,paddingBottom:12,gap:8},reqWaitRow:{flexDirection:'row',alignItems:'center',gap:8},reqWaitText:{...type.label,color:C.muted,flex:1},reqWaitLeft:{...type.label,color:C.ink,fontWeight:'600'},
+ reqCard:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},reqTop:{flexDirection:'row',alignItems:'flex-start',gap:12},reqIcon:{width:16,height:16,tintColor:C.ink},
+ reqPhoto:{width:64,height:64,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surfaceAlt},reqState:{...type.label,color:C.warning,fontWeight:'600'},
+ reqWait:{gap:8,marginTop:4},reqTitleRow:{flexDirection:'row',alignItems:'center',gap:8},reqSum:{...type.body,color:C.ink,fontWeight:'600'},reqWaitRow:{flexDirection:'row',alignItems:'center',gap:8},reqWaitText:{...type.label,color:C.muted,flex:1},reqWaitLeft:{...type.label,color:C.ink,fontWeight:'600'},
  reqBar:{height:4,borderRadius:R.full,backgroundColor:C.surfaceAlt,overflow:'hidden'},reqFill:{height:4,backgroundColor:C.accent},
- reqButtons:{flexDirection:'row',borderTopWidth:1,borderTopColor:C.line},reqHalf:{flex:1,minHeight:H.primary,alignItems:'center',justifyContent:'center',paddingHorizontal:8},reqHalfLine:{borderRightWidth:1,borderRightColor:C.line},reqHalfText:{...type.label,color:C.ink,fontWeight:'600'},
+ reqButtons:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:8},reqPill:{flexDirection:'row',alignItems:'center',gap:8,minHeight:36,paddingHorizontal:12,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},reqHalf:{flex:1,minHeight:H.primary,alignItems:'center',justifyContent:'center',paddingHorizontal:8},reqHalfLine:{borderRightWidth:1,borderRightColor:C.line},reqHalfText:{...type.label,color:C.ink,fontWeight:'600'},
  waitPlace:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:R.lg,backgroundColor:C.surfaceAlt},waitThumb:{width:56,height:56,borderRadius:R.md,overflow:'hidden',backgroundColor:C.surface},
  askHead:{flexDirection:'row',alignItems:'center',gap:12},askTimer:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},askTimerText:{...type.label,color:C.warning,fontWeight:'600',fontVariant:['tabular-nums']},askTimerNote:{...type.caption,color:C.muted},askBar:{height:4,borderRadius:R.full,backgroundColor:C.surfaceAlt,overflow:'hidden',marginTop:-4},askBarFill:{height:4,backgroundColor:C.warning},askAvatar:{width:48,height:48,borderRadius:R.full,backgroundColor:C.surfaceAlt,alignItems:'center',justifyContent:'center'},askAvatarText:{...type.label,color:C.ink,fontWeight:'600'},askTrust:{gap:4,padding:12,borderRadius:T.radius.md,borderWidth:StyleSheet.hairlineWidth,borderColor:C.line},trustLine:{...type.label},askHome:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},askThumb:{width:48,height:48,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},askCaption:{...type.caption,color:C.muted},askWho:{...type.title,color:C.ink,fontWeight:'600'},
  ring:{width:88,height:88,alignItems:'center',justifyContent:'center'},ringArc:{position:'absolute',top:0,left:0,width:88,height:88,borderRadius:999,borderWidth:6,transform:[{rotate:'45deg'}]},ringText:{...type.body,fontWeight:'600',color:C.ink,fontVariant:['tabular-nums']},

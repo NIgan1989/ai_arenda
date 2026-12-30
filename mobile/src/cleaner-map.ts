@@ -31,7 +31,7 @@ export function progress(startedAt:unknown,end:unknown,now:number){
 export type CleanerPin={label:string;tone:PinTone;order?:number;progress?:number;plain?:boolean;rank?:number};
 // «3 000 ₸»: an open job on the map says what it pays, as a price on the guest's map (concept of 2026-11-25).
 export const feeLabel=(fee:unknown)=>String(Math.round(Number(fee)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' ₸';
-export function cleanerPin(job:Row,stop:Stop|undefined,now:number,applied:boolean):CleanerPin{
+export function cleanerPin(job:Row,stop:Stop|undefined,now:number,applied:boolean,noKaspi=false):CleanerPin{
  const status=String(job.status);
  // Past the deadline: the report is due now.
  if(status==='in_progress'&&Number(job.end)<=now)return {label:t('Срок вышел'),tone:'alert',order:stop?.order};
@@ -40,7 +40,8 @@ export function cleanerPin(job:Row,stop:Stop|undefined,now:number,applied:boolea
  // Accepted: the pin waits for the owner's transfer, then says it is done (Q-596), never the open job's price again.
  if(status==='completed'){const paid=Number(job.settlement_paid)>=Number(job.fee)||!!job.settled_at||job.guarantee==='paid';// Q-663: the owner marked the transfer, the cleaner has not confirmed it: «Проверьте оплату», «Готово» after «получено».
  const check=paid&&!!job.settled_at&&!job.payment_received_at&&!job.guarantee&&Number(job.fee)>0;
- return {label:check?t('Проверьте оплату'):paid?t('Готово'):t('Ждём перевод'),tone:check?'pending':paid?'job':'booking'};}
+ // Q-935: with no Kaspi the owner has nowhere to transfer: the pin asks for it instead of «Ждём перевод».
+ return {label:check?t('Проверьте оплату'):paid?t('Готово'):noKaspi&&Number(job.fee)>0?t('Укажите Kaspi'):t('Ждём перевод'),tone:check?'pending':paid?'job':noKaspi&&Number(job.fee)>0?'pending':'booking'};}
  if(status==='assigned'){
   // Not started and the window is over: the day's route has dropped it, the pin still says so.
   if(Number(job.end)<=now)return {label:t('Срок вышел'),tone:'alert'};

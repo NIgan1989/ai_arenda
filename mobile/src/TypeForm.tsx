@@ -25,8 +25,12 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
  // step 2 was one long form). A section the AI only guessed opens by itself, so «Проверьте» is never hidden.
  const [opened,setOpened]=React.useState('');
  const FOLD=['amenities','rules','cleaning','entry','menu','prep','services'];
+ // D-088: a home's folded sections are flat rows «название · что внутри ›», as Vestiaire's steps, not boxes in the sheet.
+ const flat=form==='stay';
+ const NOTE:Record<string,string>={entry:t('время, как гостю войти'),cleaning:t('кто готовит после гостя'),amenities:t('что есть в жилье'),rules:t('питомцы, курение')};
  const sec=(id:string,title:string,body:React.ReactNode,guess=false)=>{const fold=FOLD.includes(id)&&!guess,on=!fold||opened===id;
-  return <View key={id} style={f.sec}>{fold?<Pressable accessibilityRole="button" accessibilityState={{expanded:on}} onPress={()=>setOpened(v=>v===id?'':id)} style={({pressed})=>[f.secHead,pressed&&{opacity:.6}]}><Text accessibilityRole="header" style={[f.secTitle,f.grow1]}>{title}</Text><Text style={f.secChev}>{on?'⌃':'⌄'}</Text></Pressable>:<Text accessibilityRole="header" style={f.secTitle}>{title}{guess?<Text style={f.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>}{on&&body}</View>;};
+  if(flat&&fold)return <View key={id} style={f.flat}><Pressable accessibilityRole="button" accessibilityState={{expanded:on}} accessibilityLabel={title+(NOTE[id]?', '+NOTE[id]:'')} onPress={()=>setOpened(v=>v===id?'':id)} style={({pressed})=>[f.flatHead,pressed&&{opacity:.6}]}><View style={f.grow1}><Text accessibilityRole="header" style={f.secTitle}>{title}</Text>{!!NOTE[id]&&!on&&<Text style={f.hint}>{NOTE[id]}</Text>}</View><Text style={f.secChev}>{on?'⌄':'›'}</Text></Pressable>{on&&<View style={f.flatBody}>{body}</View>}</View>;
+  return <View key={id} style={flat?f.flatOpen:f.sec}>{fold?<Pressable accessibilityRole="button" accessibilityState={{expanded:on}} onPress={()=>setOpened(v=>v===id?'':id)} style={({pressed})=>[f.secHead,pressed&&{opacity:.6}]}><Text accessibilityRole="header" style={[f.secTitle,f.grow1]}>{title}</Text><Text style={f.secChev}>{on?'⌃':'⌄'}</Text></Pressable>:<Text accessibilityRole="header" style={f.secTitle}>{title}{guess?<Text style={f.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>}{on&&body}</View>;};
  const money=(label:string,value:number,onChange:(v:number)=>void,max=10000000)=><View style={f.tile} key={label}><Text style={f.label}>{label}</Text><TextInput accessibilityLabel={label} style={f.value} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder="0" placeholderTextColor={C.muted} onChangeText={v=>onChange(Math.min(max,Number(v.replace(/[^\d]/g,''))||0))}/></View>;
  // The size of the home only as the owner said it (Q-022, Q-593): a default «5 этажей» looks like a filled field.
  const SAID=['area','floor','floors'];
@@ -130,22 +134,24 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
   <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше',{label})} disabled={value>=max} onPress={()=>onChange(Math.min(max,value+1))} style={[f.round,value>=max&&f.dim]}><Text style={f.roundText}>+</Text></Pressable>
  </View>;
  const cell=(key:keyof ListingDraft,label:string,max:number,empty='—',narrow=false)=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
-  return <TextInput accessibilityLabel={label} style={[f.lineInput,narrow&&f.lineInputNarrow]} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
- const field=(key:keyof ListingDraft,label:string,unit:string,max=10000000,empty='—')=><View key={String(key)} style={f.line}><Text style={f.lineLabel}>{label}</Text>{cell(key,label,max,empty)}{!!unit&&<Text style={f.unit}>{unit}</Text>}</View>;
+  return <TextInput accessibilityLabel={label} style={[f.lineInput,f.box,narrow&&f.lineInputNarrow]} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
+ // D-088: the number is typed into a box that looks like a field; a line under the name says what it is for.
+ const field=(key:keyof ListingDraft,label:string,unit:string,max=10000000,empty='',note='')=><View key={String(key)} style={f.line}><View style={f.lineText}><Text style={f.lineName}>{label}</Text>{!!note&&<Text style={f.hint}>{note}</Text>}</View>{cell(key,label,max,empty||unit||'—')}</View>;
  return <View style={f.list}>
   {plain('size',t('Размер'),<>
    {!single&&count(t('Комнаты'),d.rooms,1,20,v=>patch({rooms:v}))}
    {count(t('Гостей'),d.capacity,1,50,v=>patch({capacity:v,beds:Math.max(d.beds,v)}))}
-   {field('area',t('Площадь'),t('м²'),2000)}
-   {house?field('floors',t('Этажей'),'',100):<View style={f.line}><Text numberOfLines={1} style={[f.lineLabel,f.lineLabelKeep]}>{t('Этаж')}</Text>{cell('floor',t('Этаж'),100,'—',true)}<Text style={f.unit}>{t('из')}</Text>{cell('floors',t('Этажей в доме'),100,'—',true)}</View>}
+   {/* D-088: the area and the floor in one row. */}
+   <View style={f.line}><Text numberOfLines={1} style={f.lineLabel}>{house?t('Площадь и этажи'):t('Площадь и этаж')}</Text>{cell('area',t('Площадь'),2000,t('м²'),true)}{house?cell('floors',t('Этажей'),100,t('этажей'),true):<>{cell('floor',t('Этаж'),100,t('эт.'),true)}{cell('floors',t('Этажей в доме'),100,t('из'),true)}</>}</View>
   </>,any('rooms','capacity','area','floor'))}
   {plain('prices',t('Цены'),<>
-   {field('price',t('Сутки'),'₸')}
+   {field('price',t('Сутки'),'₸',10000000,'',t('обязательно'))}
    {field('hourlyPrice',t('Час'),'₸',10000000,t('не сдаю'))}
    {field('nightlyPrice',t('Ночь'),'₸',10000000,t('не сдаю'))}
-   {field('deposit',t('Депозит'),'₸')}
+   {field('deposit',t('Депозит'),'₸',10000000,'',t('вернёте после выезда'))}
    {!!feeLine&&<Text style={[f.hint,f.lineNote]}>{feeLine}</Text>}
   </>,any('price'))}
+  <Text accessibilityRole="header" style={[f.caps,f.more]}>{t('Ещё')}</Text>
   {entry}{cleaning}{amenityList}{rules}
  </View>;
 }
@@ -166,9 +172,12 @@ const f=StyleSheet.create({
  hint:{color:C.muted,...type.caption},
  plain:{gap:0},caps:{color:C.muted,...type.caption,fontWeight:'600',textTransform:'uppercase',letterSpacing:.5,paddingBottom:4},
  line:{flexDirection:'row',alignItems:'center',gap:8,minHeight:56,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},
- lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineLabelKeep:{minWidth:64,flexShrink:0},lineInputNarrow:{width:56,maxWidth:56},lineNote:{paddingTop:8},
+ lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineLabelKeep:{minWidth:64,flexShrink:0},lineInputNarrow:{width:64,maxWidth:64,minWidth:56,paddingHorizontal:8},lineNote:{paddingTop:8},
  lineInput:{minWidth:56,maxWidth:140,textAlign:'right',color:C.ink,...type.body,fontWeight:'600',paddingVertical:8,...(Platform.OS==='web'?({outlineStyle:'none'} as object):null)},
  unit:{color:C.muted,...type.body},
+ box:{width:120,maxWidth:120,minHeight:44,paddingHorizontal:12,borderRadius:R.md,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
+ lineText:{flex:1,minWidth:0,gap:2},lineName:{color:C.ink,...type.body},
+ flat:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},flatHead:{flexDirection:'row',alignItems:'center',gap:8,minHeight:60,paddingVertical:8},flatBody:{gap:12,paddingBottom:16},flatOpen:{gap:12},more:{paddingTop:12,paddingBottom:0},
  round:{width:36,height:36,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,alignItems:'center',justifyContent:'center'},roundText:{color:C.ink,...type.body},dim:{opacity:.35},
  count:{minWidth:28,textAlign:'center',color:C.ink,...type.body,fontWeight:'600'},
  link:{paddingVertical:8},linkText:{color:C.ink,...type.label,fontWeight:'600',textDecorationLine:'underline'},

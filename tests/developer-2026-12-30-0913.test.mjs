@@ -49,7 +49,7 @@ test('Q-301: a stale platform calendar is a row of «Нужны вы» and leads
 
 test('Q-115, Q-136, Q-888: low rating opens «Есть проблема», quiet hours said, owner told the cost of cancelling',()=>{
  const app=src('mobile/App.tsx');
- assert.equal((app.match(/if\(done&&rating<=2\)whenFree\(\(\)=>raiseIssue\('booking',id,'guest'\)\)/g)||[]).length,2);
+ assert.equal((app.match(/if\(done&&rating<=2\)whenFree\(\(\)=>raiseIssue\('booking',id,'guest','',undefined,text\)\)/g)||[]).length,2);
  assert.match(app,/Отмена подтверждённой брони снизит вашу надёжность, её видят гости/);
  assert.match(src('mobile/src/OwnerAutopilot.tsx'),/Тихие часы 23:00–08:00/);
 });

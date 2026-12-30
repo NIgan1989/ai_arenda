@@ -34,7 +34,7 @@ test('Q-914: a confirmed stay with the cleaning not done says so in the check-in
  assert.ok(!set.steps.some(s=>/найдите исполнителя/.test(s.note||'')));
  const ready=bookingThread(b,{ownProperties:[{id:'p1',operation:{readiness:'ready'},policy:{}}]},now);
  assert.ok(!ready.steps.some(s=>/Уборка не сделана/.test(s.note||'')));
- assert.match(src('mobile/src/MapHome.tsx'),/unreadyNoCleaner\?tr\('Нет исполнителя'\)/);
+ assert.match(src('mobile/src/MapHome.tsx'),/unreadyNoCleaner\?\(unreadySearching\?tr\('Ищем исполнителя'\):tr\('Нет исполнителя'\)\)/);
 });
 
 test('Q-915/916/917: names by their last part, a refused request is «Заявка отклонена» for the owner too',async()=>{

@@ -74,7 +74,7 @@ test('Q-760, Q-775: a refund the owner marked is not «Возвращено» un
 });
 
 test('Q-799: while a refund is due «Ответить гостю» is the second button',()=>{
- assert.match(src('mobile/App.tsx'),/title:tr\('Ответить гостю'\),kind:\['cancelled','expired'\]\.includes\(b\.status\)&&refundLeft\(b\)>0\?'side':'main'/);
+ assert.match(src('mobile/App.tsx'),/title:tr\('Ответить гостю'\),kind:\['cancelled','expired'\]\.includes\(b\.status\)&&refundLeft\(b\)>0\|\|/);
 });
 
 test('Q-801, Q-803: an offer passed on says who did not answer; «Не на линии» is not a «no»',()=>{

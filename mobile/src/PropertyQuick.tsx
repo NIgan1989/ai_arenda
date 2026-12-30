@@ -9,7 +9,7 @@ import {forms,t} from '../../lib/i18n';
 // Same reading as on the site: lib/listing-draft.ts; what the kinds add: lib/listing-forms.ts.
 import {homeAskFromText,type HomeAsk} from '../../lib/home-ask';
 import React,{useEffect,useMemo,useState} from 'react';
-import {Platform,View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
+import {Platform,ScrollView,View,Text,TextInput,Pressable,StyleSheet,useWindowDimensions} from 'react-native';
 import {Thinking} from './Thinking';
 import {AddressField} from './AddressSuggest';
 import {request} from './api';
@@ -44,6 +44,8 @@ const percent=(bp:number)=>String(bp/100).replace('.',',')+'%';
 const FAMILIES:[string,string,string,string][]=[['stay',/* i18n */'Жильё','на часы и сутки','apartment'],['bath','Баня или сауна','по часам','banya'],['hall','Зал или площадка','банкеты, мероприятия','banquet'],['rooms','Гостиница или база','номера по типам и количеству','hotel'],['other','Другое','спорт, отдых, авто','other']];
 const familyOf=(id:string):((kind:string)=>boolean)|undefined=>!id?undefined:id==='stay'?k=>kindCategory(k)==='stay'&&!roomKinds.includes(k):id==='rooms'?k=>roomKinds.includes(k):id==='bath'?k=>kindCategory(k)==='bath':id==='hall'?k=>kindCategory(k)==='banquet':k=>['leisure','sport','auto'].includes(kindCategory(k));
 export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onPlace,onReview,onClose,onMap,onPin,onDone,onHome,onUnderstand,onTop,onClassGuess,onClass}:{onReady?:(id:string)=>Promise<unknown>;onClassGuess?:(body:Row)=>Promise<Row>;onClass?:(body:Row)=>Promise<unknown>;city:string;onHome?:(ask?:HomeAsk)=>void;onSave:(body:Row)=>Promise<Row>;onUpdate?:(id:string,body:Row)=>Promise<unknown>;call?:(path:string,body:Row)=>Promise<any>;onGuestMode:(body:Row)=>Promise<unknown>;onPlace?:(body:Row)=>Promise<unknown>;onReview?:(body:Row)=>Promise<unknown>;onClose:()=>void;onMap?:(id:string)=>void;onPin?:(id:string)=>void;onDone:(saved:Saved)=>void;onUnderstand?:(text:string)=>Promise<Row|null>;onTop?:()=>void;onPriceHint?:(body:Row)=>Promise<Row>}){
+ // Q-939: the height of step 2's own scroll, leaving room for the sheet's head and the pinned «Назад / Далее».
+ const {height:screenHeight}=useWindowDimensions(),formHeight=Math.max(320,screenHeight-340);
  const [step,setStep]=useState(0),[text,setText]=useState(''),[draft,setDraft]=useState<ListingDraft>(()=>emptyDraft(city)),[found,setFound]=useState<string[]>([]);
  const [extras,setExtras]=useState<FormExtras|null>(null);
  const [photos,setPhotos]=useState<string[]>([]),[uploading,setUploading]=useState(false),[mode,setMode]=useState<'auto'|'manual'>('auto'),[open,setOpen]=useState('');
@@ -191,9 +193,10 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
  // D-043: the step bars at the top with «Шаг N из 3 · что здесь», the kind as a line with «сменить».
  const stepHead=(what:string,kind?:boolean)=><View style={q.stepHead}>
   <View style={q.seg} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{[0,1,2].map(i=><View key={i} style={[q.segBar,i<=step&&q.segOn]}/>)}</View>
-  <View style={q.stepLine}><Text accessibilityRole="header" style={[q.hint,{flex:1}]} numberOfLines={1}>{t('Шаг {n} из 3 · {what}',{n:step+1,what})}</Text>
-   {kind&&<><KindIcon id={draft.type} size={16} color={C.ink}/><Text style={q.stepKind} numberOfLines={1}>{propertyTypes[draft.type as keyof typeof propertyTypes]}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>{setStep(0);setListOpen(true);setError('');onTop?.();}} hitSlop={8}><Text style={q.stepChange}>{t('сменить')}</Text></Pressable></>}</View>
+  {/* D-088: «Шаг 2 из 3 · Размер и цены» whole as the title, the kind under it with «сменить». */}
+  <Text accessibilityRole="header" style={q.stepTitle}>{t('Шаг {n} из 3 · {what}',{n:step+1,what})}</Text>
+  {kind&&<View style={q.stepLine}><Text style={q.hint} numberOfLines={1}>{propertyTypes[draft.type as keyof typeof propertyTypes]+' ·'}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Выбрать другой тип')} onPress={()=>{setStep(0);setListOpen(true);setError('');onTop?.();}} hitSlop={8}><Text style={q.stepChange}>{t('сменить')}</Text></Pressable></View>}
  </View>;
  const kindName=propertyTypes[shownKind as keyof typeof propertyTypes]||'';
 
@@ -223,15 +226,23 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
   </View>}
 
   {step===1&&<View style={q.body}>
-   {stepHead(form==='stay'?t('размер и цены'):t('условия'),true)}
-   {found.length>0&&<Text style={q.sub}>{t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')})}</Text>}
-   <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
-   {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
-   {foot(go(0),t('Далее'),toPlace,false)}
+   {/* Q-939 (D-088): the form scrolls on its own and «Назад / Далее» with what is missing stay pinned under it, so
+       on a 390×844 phone the owner sees both without scrolling to the end. */}
+   <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:formHeight}} contentContainerStyle={q.body}>
+    {stepHead(form==='stay'?t('Размер и цены'):t('Условия'),true)}
+    {found.length>0&&<Text style={q.sub}>{t('ИИ заполнил по рассказу {n}. Проверьте отмеченное.',{n:found.length+' '+forms(found.length,'поле','поля','полей')})}</Text>}
+    <TypeForm draft={draft} extras={ex} patch={patch} onExtras={putExtras} guessed={guessed} feeLine={feeLine}/>
+   </ScrollView>
+   <View style={q.pinned}>
+    {!!error&&<Text accessibilityRole="alert" style={q.error}>{error}</Text>}
+    {/* D-088: what is still missing stands over «Далее», not only after a tap. */}
+    {!error&&missing.some(m=>m.step===1)&&<Text style={[q.hint,q.center]}>{t('Укажите: {v}',{v:missing.filter(m=>m.step===1).map(m=>m.label.charAt(0).toLowerCase()+m.label.slice(1)).join(', ')})}</Text>}
+    {foot(go(0),t('Далее'),toPlace,missing.some(m=>m.step===1))}
+   </View>
   </View>}
 
   {step===2&&<View style={q.body}>
-   {stepHead(t('адрес и фото'))}
+   {stepHead(t('Адрес и фото'))}
    {heading(t('Где и как выглядит'),t('Адрес, фото и текст объявления'))}
    <View style={q.sec}>
     <Text style={q.secTitle}>{t('Адрес')}{(guessed('address')||guessed('district'))&&draft.address?<Text style={q.guess}>{'  '}{t('Проверьте')}</Text>:null}</Text>
@@ -291,19 +302,21 @@ const q=StyleSheet.create({
  family:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},familyIcon:{width:40,height:40,borderRadius:24,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  or:{flexDirection:'row',alignItems:'center',gap:12,marginVertical:12},orLine:{flex:1,height:StyleSheet.hairlineWidth,backgroundColor:C.lineStrong},
  describe:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,paddingHorizontal:16,borderRadius:T.radius.md,borderWidth:1,borderColor:C.lineStrong},
- sheet:{backgroundColor:C.surface,borderRadius:R.xl,padding:16,gap:16,borderWidth:1,borderColor:C.line},
+ // D-088: the form lies on the sheet itself, no card with a frame inside the sheet.
+ sheet:{backgroundColor:C.surface,gap:16},
  top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
  pill:{minHeight:36,paddingHorizontal:16,borderRadius:R.full,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,justifyContent:'center'},pillText:{color:C.ink,...type.label,fontWeight:'600'},
  heading:{gap:4},title:{color:C.ink,...type.title,fontWeight:'600',letterSpacing:-.3},sub:{color:C.muted,...type.label},
  error:{color:C.danger,backgroundColor:C.dangerSoft,borderRadius:R.md,padding:12,...type.label},
  body:{gap:12},
+ pinned:{gap:8,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  line:{borderWidth:1,borderColor:C.lineStrong,borderRadius:R.lg,backgroundColor:C.surface,overflow:'hidden'},
  lineInput:{minHeight:136,padding:16,color:C.ink,...type.body},
  lineBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:12,paddingBottom:12},
  hint:{color:C.muted,...type.caption},
  homeLink:{paddingVertical:8},homeAsk:{gap:4,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},homeAskTitle:{color:C.ink,...type.label,fontWeight:'600'},homeAskText:{color:C.inkSoft,...type.caption},homeLinkText:{color:C.inkSoft,...type.label},homeLinkGo:{color:C.ink,fontWeight:'600'},
  foot:{gap:16,marginTop:8},seg:{flexDirection:'row',gap:4},segBar:{flex:1,height:4,borderRadius:R.full,backgroundColor:C.line},segOn:{backgroundColor:C.ink},
- stepHead:{gap:8},stepLine:{flexDirection:'row',alignItems:'center',gap:8},stepKind:{color:C.ink,...type.caption,fontWeight:'600',maxWidth:140},stepChange:{color:C.ink,...type.caption,fontWeight:'600',textDecorationLine:'underline'},
+ stepHead:{gap:8},stepLine:{flexDirection:'row',alignItems:'center',gap:4},stepTitle:{color:C.ink,...type.subtitle,fontWeight:'600',marginTop:4},center:{textAlign:'center'},stepKind:{color:C.ink,...type.caption,fontWeight:'600',maxWidth:140},stepChange:{color:C.ink,...type.caption,fontWeight:'600',textDecorationLine:'underline'},
  footRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:16},
  back:{color:C.ink,...type.body,fontWeight:'600',textDecorationLine:'underline'},
  next:{minHeight:H.primary,minWidth:132,borderRadius:R.full,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:24},nextOff:{backgroundColor:C.lineStrong},

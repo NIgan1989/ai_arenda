@@ -109,8 +109,10 @@ test('a prepaid no-show is never released by the AI: the owner marks «Гост�
   // Not coming is a late cancellation: the owner is asked to return only what the rules leave to the guest.
   const terms=f.db.raw.prepare('SELECT paid_amount,refund_due FROM booking_terms WHERE booking_id=?').get(f.booking);
   assert.ok(terms.refund_due!=null&&terms.refund_due<terms.paid_amount,'refund_due '+terms.refund_due+' of '+terms.paid_amount);
-  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:stay-no-show:%'").get().body,/Неявка отмечена.*у вас остаётся/);
-  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'guest:stay-no-show:%'").get().body,/Владелец отметил/);
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'owner:no-show-marked:%'").get().body,/Неявка отмечена.*у вас остаётся/);
+  assert.match(f.db.raw.prepare("SELECT body FROM notifications WHERE dedupe LIKE 'guest:no-show-marked:%'").get().body,/Владелец отметил/);
+  // Q-952: the AI's ask to mark the no-show is read once the owner marked it.
+  assert.equal(f.db.raw.prepare("SELECT read FROM notifications WHERE dedupe LIKE 'owner:stay-no-show-ask:%'").get().read,1);
   assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM audit_events WHERE entity_id=? AND action='booking.no_show_marked'").get(f.booking).n,1);
  }finally{f.db.close();}
 });

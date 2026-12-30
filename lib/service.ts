@@ -31,6 +31,7 @@ import {prepaySum,prepayLabel,prepayState,dueNow,payoutOpen,prepayOf} from './pr
 import {placePrepay} from './prepay-db';
 import {requireEvidence} from './evidence';
 import {hash as operationHash} from './operation-core';
+import {silenceSolved} from './silence-solved';
 import {assertCalendarAvailable} from './external-calendar';
 import {gapError} from './cleaning-gap';
 import {cancellationTerms} from './cancellation';
@@ -560,6 +561,8 @@ export class RentalService {
       this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",j.id,j.id),
       this.audit(j.id,'job.closed_without_cleaner')]);
     if(!r[0].meta.changes)throw new DomainError('Задание уже изменилось. Обновите карточку.',409);
+    // Q-932: the guest who already said «я на месте» and paid is checked in at once, not at the next background tick.
+    if(r[1].meta.changes){await afterReady(this.db,j.property_id);await this.arrivalsAfterReady(j.property_id);}
     return {message:'Уборка закрыта.'+(r[1].meta.changes?' Жильё отмечено готовым.':'')};
   }
   // An overdue cleaning (or one about to be): more time, a new cleaner, or the owner closes work that was done.
@@ -688,13 +691,13 @@ export class RentalService {
         CASE WHEN p.owner_id=? THEN g.name ELSE NULL END guest_name,
         CASE WHEN p.owner_id=? AND ${PHONE_OPEN_SQL} THEN g.contact ELSE NULL END guest_contact,
         CASE WHEN p.owner_id=? THEN (SELECT json_object('level',level,'score',score,'reasons',reasons,'deposit_advice',deposit_advice,'phone_verified',phone_verified,'held',held) FROM booking_risks WHERE booking_id=b.id) ELSE NULL END risk_row,
-        CASE WHEN b.status='cancelled' AND EXISTS(SELECT 1 FROM platform_commissions pc WHERE pc.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.entity_id=b.id AND a.action LIKE 'stay.checked:%') THEN 1 ELSE 0 END stay_check,
+        CASE WHEN b.status='cancelled' AND EXISTS(SELECT 1 FROM platform_commissions pc WHERE pc.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.entity_id=b.id AND a.action LIKE 'stay.checked:%') AND NOT EXISTS(SELECT 1 FROM booking_terms rt WHERE rt.booking_id=b.id AND rt.refund_confirmed_at IS NOT NULL) THEN 1 ELSE 0 END stay_check,
         CASE WHEN b.status='cancelled' AND EXISTS(SELECT 1 FROM audit_events a WHERE a.entity_id=b.id AND a.action='booking.cancelled' AND a.actor_id=p.owner_id AND b.guest_id<>p.owner_id) THEN 1 ELSE 0 END owner_cancelled,
         CASE WHEN b.status='cancelled' THEN (SELECT a.action FROM audit_events a WHERE a.entity_id=b.id AND a.action IN ('booking.unpaid_released','booking.no_show_closed','booking.no_show_released') ORDER BY a.created_at DESC LIMIT 1) END ai_closed,
         CASE WHEN b.status='cancelled' THEN (SELECT MAX(a.created_at) FROM audit_events a WHERE a.entity_id=b.id AND (a.action='booking.rejected' OR substr(a.action,1,28)='{"action":"booking.rejected"')) ELSE NULL END owner_rejected_at
         FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN profiles o ON o.id=p.owner_id LEFT JOIN profiles g ON g.id=b.guest_id
         WHERE b.guest_id=? OR p.owner_id=? ORDER BY b.start DESC`, ...Array(18).fill(this.userId)),
-      this.all(`SELECT j.*,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=COALESCE(j.assigned_to,?)) regular,CASE WHEN j.owner_id=? OR j.assigned_to=? THEN (SELECT status FROM cleaning_holds h WHERE h.job_id=j.id AND h.cleaner_id=j.assigned_to AND h.status<>'returned') END guarantee,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM booking_terms t WHERE t.booking_id=j.booking_id AND t.actual_checkout IS NOT NULL)) checkout_confirmed,CASE WHEN j.status IN ('assigned','in_progress') THEN (SELECT MIN(nb.start) FROM bookings nb WHERE nb.property_id=j.property_id AND nb.status='confirmed' AND nb.start>=j.start AND (j.booking_id IS NULL OR nb.id<>j.booking_id)) END next_arrival,COALESCE((SELECT require_photos FROM operation_rules r WHERE r.property_id=j.property_id),0) photos_required,p.title,p.city,p.district,p.rooms,p.capacity,p.cleaning_minutes,p.demo_owner,(SELECT photos FROM property_details WHERE property_id=p.id) property_photos,(SELECT details FROM property_details WHERE property_id=p.id) property_details,CASE WHEN j.status='open' THEN p.address END open_address,
+      this.all(`SELECT j.*,EXISTS(SELECT 1 FROM regular_cleaners rc WHERE rc.property_id=j.property_id AND rc.cleaner_id=COALESCE(j.assigned_to,?)) regular,EXISTS(SELECT 1 FROM property_policies pp WHERE pp.property_id=j.property_id AND pp.auto_assign=1 AND j.fee<=pp.cleaning_budget AND (pp.mandate_until IS NULL OR pp.mandate_until=0 OR pp.mandate_until>CAST(strftime('%s','now') AS INTEGER))) owner_auto,CASE WHEN j.owner_id=? OR j.assigned_to=? THEN (SELECT status FROM cleaning_holds h WHERE h.job_id=j.id AND h.cleaner_id=j.assigned_to AND h.status<>'returned') END guarantee,(j.booking_id IS NULL OR EXISTS(SELECT 1 FROM booking_terms t WHERE t.booking_id=j.booking_id AND t.actual_checkout IS NOT NULL)) checkout_confirmed,CASE WHEN j.status IN ('assigned','in_progress') THEN (SELECT MIN(nb.start) FROM bookings nb WHERE nb.property_id=j.property_id AND nb.status='confirmed' AND nb.start>=j.start AND (j.booking_id IS NULL OR nb.id<>j.booking_id)) END next_arrival,COALESCE((SELECT require_photos FROM operation_rules r WHERE r.property_id=j.property_id),0) photos_required,p.title,p.city,p.district,p.rooms,p.capacity,p.cleaning_minutes,p.demo_owner,(SELECT photos FROM property_details WHERE property_id=p.id) property_photos,(SELECT details FROM property_details WHERE property_id=p.id) property_details,CASE WHEN j.status='open' THEN p.address END open_address,
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN p.address ELSE NULL END address,
         CASE WHEN j.owner_id=? OR j.assigned_to=? THEN o.contact ELSE NULL END owner_contact,
         (SELECT COUNT(*) FROM payment_receipts r WHERE r.job_id=j.id) receipts,
@@ -862,9 +865,19 @@ export class RentalService {
     const upcoming=closing?await this.all("SELECT b.id,b.start FROM bookings b LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND (b.status='confirmed' OR (b.status='requested' AND b.expires_at>?)) AND b.end>? AND t.actual_checkin IS NULL ORDER BY b.start",propertyId,now(),now()):[];
     const day=(v:number)=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(v*1000));
     if(upcoming.length&&body.bookings!=='keep'&&body.bookings!=='cancel')throw new DomainError('У жилья есть брони: '+upcoming.length+', ближайший заезд '+day(upcoming[0].start)+'. Решите, оставить их в силе или отменить с полным возвратом гостям.',409);
-    const pending=await this.one("SELECT id FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?))",propertyId,now());
-    if(readiness==='ready'&&pending)throw new DomainError('Сначала завершите и примите запланированную уборку.',409);
-    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000)),this.audit(propertyId,'property.readiness_requested')]);
+    const pending=await this.all("SELECT id,status,assigned_to FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?))",propertyId,now());
+    // Q-931: a cleaning nobody took is no reason to refuse: the owner who cleaned and says «Жильё готово» closes it as
+    // «Убрали сами» (the notices about the guest at the door ask exactly that). A cleaner at work or a report still blocks.
+    const unclaimed=pending.filter(j=>j.status==='open'&&!j.assigned_to);
+    if(readiness==='ready'&&pending.length>unclaimed.length)throw new DomainError('Сначала завершите и примите запланированную уборку.',409);
+    const expected=body.expectedVersion===undefined?op.version:number(body.expectedVersion,'Версия состояния',1,10000000);
+    // Codex PR #435: the cleaning closes only when the readiness itself was written (a stale version changes nothing).
+    const written="EXISTS(SELECT 1 FROM property_operations WHERE property_id=? AND version=? AND readiness='ready')";
+    const closeUnclaimed=readiness==='ready'?unclaimed.flatMap(j=>[
+      this.query("UPDATE cleaning_jobs SET status='completed',completed_at=?,report=CASE WHEN report='' THEN ? ELSE report END WHERE id=? AND status='open' AND assigned_to IS NULL AND "+written,now(),'Убрано без исполнителя, закрыто владельцем.',j.id,propertyId,expected+1),
+      this.query("UPDATE applications SET status='rejected' WHERE job_id=? AND status='pending' AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",j.id,j.id),
+      this.query("INSERT INTO audit_events SELECT ?,?,?,'job.closed_without_cleaner',? WHERE EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed')",id(),this.userId,j.id,now(),j.id)]):[];
+    const result=await this.db.batch([this.query('UPDATE property_operations SET readiness=?,note=?,version=version+1,updated_at=? WHERE property_id=? AND version=?',readiness,note,now(),propertyId,expected),this.audit(propertyId,'property.readiness_requested'),...closeUnclaimed]);
     if(!result[0].meta.changes)throw new DomainError('Состояние уже изменилось. Обновите карточку.',409);
     if(upcoming.length){
       let cancelled=0;
@@ -876,7 +889,7 @@ export class RentalService {
     if(readiness==='ready'){await afterReady(this.db,propertyId);await this.arrivalsAfterReady(propertyId);}
     const advice=readiness==='ready'?await this.priceAdviceAfterReady(propertyId):null;
     const place=isVenue((await this.one("SELECT json_extract(details,'$.type') type FROM property_details WHERE property_id=?",propertyId))?.type);
-    return {message:readiness==='ready'?(place?'Место готово к следующей брони.':'Готовность жилья подтверждена.')+(advice?' ИИ-администратор предлагает новую цену, решение за вами.':''):(place?'Состояние места сохранено.':'Состояние жилья сохранено.'),priceSuggestion:advice};
+    return {message:readiness==='ready'?(place?'Место готово к следующей брони.':'Готовность жилья подтверждена.')+(unclaimed.length?' Уборка без исполнителя закрыта: убрали сами.':'')+(advice?' ИИ-администратор предлагает новую цену, решение за вами.':''):(place?'Состояние места сохранено.':'Состояние жилья сохранено.'),priceSuggestion:advice};
   }
   // The flat is ready for the next guest: the moment for the AI administrator's price advice.
   // The advice is optional, so a failure here never undoes the owner's action.
@@ -884,12 +897,19 @@ export class RentalService {
   // confirm (the money in the bank, the home ready). The moment the last of them comes, the stay starts by itself,
   // and nobody swipes «Подтвердить заселение» after the guest already said it.
   async arrivalByGuestWord(bookingId:string,ownerId:string):Promise<boolean>{
-    try{await new RentalService(this.db,ownerId).bookingAction(bookingId,{action:'checkin'});return true;}
+    try{await new RentalService(this.db,ownerId).bookingAction(bookingId,{action:'checkin'});
+      // Q-928: a signal of the guest at the door, handed to the service administrator, closes with «Решено».
+      try{await silenceSolved(this.db,bookingId);}catch(error){console.error('Silence close failed',error instanceof Error?error.message:'');}
+      return true;}
     catch(error){if(!(error instanceof DomainError))throw error;return false;}
   }
   async arrivalsAfterReady(propertyId:string):Promise<void>{
-    const waiting=await this.all("SELECT b.id,p.owner_id FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='confirmed' AND b.end>? AND t.checkin_reported_at IS NOT NULL AND t.actual_checkin IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' ORDER BY b.start LIMIT 1",propertyId,now());
-    for(const b of waiting)await this.arrivalByGuestWord(b.id,b.owner_id);
+    const waiting=await this.all("SELECT b.id,b.guest_id,b.end,p.owner_id,p.title FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE b.property_id=? AND b.status='confirmed' AND b.end>? AND t.checkin_reported_at IS NOT NULL AND t.actual_checkin IS NULL AND b.payment_status='owner_verified' AND t.deposit_status<>'pending' ORDER BY b.start LIMIT 1",propertyId,now());
+    // Q-949: the guest at the door may have closed the app: both hear that the stay began the moment the home is ready.
+    for(const b of waiting)if(await this.arrivalByGuestWord(b.id,b.owner_id)){
+      const title=String(b.title||'жильё'),leave=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(b.end)*1000));
+      await this.db.batch([this.notify(b.guest_id,'«'+title+'» готово, вы заселены. Выезд в '+leave+'.','ready-checkin:'+b.id,'guest'),this.notify(b.owner_id,'Гость заселён в «'+title+'»: жильё готово, заселение открыто по его слову «я на месте».','ready-checkin:'+b.id,'owner')]);
+    }
   }
   async priceAdviceAfterReady(propertyId:string){
     try{return await offerPriceAdvice(this.db,propertyId);}catch(error){console.error('Price advice failed',error instanceof Error?error.message:'');return null;}
@@ -1292,7 +1312,9 @@ export class RentalService {
       if(b.guest_id!==this.userId)throw new DomainError(venueOr(b,'Сообщить о заселении может гость.','Сообщить '+wordsOf(b).ofArrive+' может гость.'),403);
       if(b.status!=='confirmed'||b.end<=now()||terms?.actual_checkin)throw new DomainError(venueOr(b,'Сейчас нельзя сообщить о заселении по этой брони.','Сейчас нельзя сообщить '+wordsOf(b).ofArrive+' по этой брони.'),409);
       if(checkinOpensAt(b.start,terms?.early_checkin_at)>now())throw new DomainError(venueOr(b,'Сообщить о заселении можно за 15 минут до заезда: ','Сообщить '+wordsOf(b).ofArrive+' можно за 15 минут до '+wordsOf(b).arriveGen+': ')+checkinOpensLabel(b.start,now(),terms?.early_checkin_at)+'.',409);
-      await this.db.batch([this.query('UPDATE booking_terms SET checkin_reported_at=?,version=version+1 WHERE booking_id=? AND checkin_reported_at IS NULL AND actual_checkin IS NULL',now(),bookingId),this.notify(b.owner_id,venueOr(b,'Гость сообщил, что заселился в «'+b.title+'».','Гость сообщил '+wordsOf(b).ofArrive+' в «'+b.title+'».'),'checkin-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkin_reported')]);
+      // Q-950: at a home not yet ready the guest is not in: the owner hears that the guest waits at the door for it.
+      const notReady=['awaiting_cleaning','cleaning','inspection'].includes(String((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',b.property_id))?.readiness||''));
+      await this.db.batch([this.query('UPDATE booking_terms SET checkin_reported_at=?,version=version+1 WHERE booking_id=? AND checkin_reported_at IS NULL AND actual_checkin IS NULL',now(),bookingId),this.notify(b.owner_id,notReady?'Гость у двери «'+b.title+'» и ждёт готовности. Уберите и нажмите «'+wordsOf(b).ready+'»: заселение отметится само.':venueOr(b,'Гость сообщил, что заселился в «'+b.title+'».','Гость сообщил '+wordsOf(b).ofArrive+' в «'+b.title+'».'),'checkin-reported:'+bookingId,'owner'),this.audit(bookingId,'booking.checkin_reported')]);
       // The answer says what is really awaited: the guest's payment, or the home marked ready.
       const unpaid=b.payment_status!=='owner_verified'?venueOr(b,'проживание','бронь'):terms?.deposit_status==='pending'?'депозит':'';
       // Paid and the home is ready: the guest's word starts the stay at once, the owner only hears it (2026-12-02).
@@ -1710,7 +1732,9 @@ export class RentalService {
       // through, and when the owner chose the first one the second went quietly to «Отменённые».
       const held=await this.one("SELECT oj.start FROM applications a JOIN cleaning_jobs oj ON oj.id=a.job_id WHERE a.user_id=? AND a.status='pending' AND oj.status='open' AND oj.id<>? AND oj.start<? AND oj.end>? ORDER BY oj.start LIMIT 1",this.userId,jobId,j.end,j.start);
       if(held)throw new DomainError('Это время пересекается с вашим откликом на '+clockLabel(held.start)+'. Сначала отзовите его.',409);
-      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn') OR applications.status='released' AND ?=1",id(),this.userId,now(),jobId,now(),this.userId,regular?1:0),this.notify(j.owner_id,regular?'Ваш постоянный исполнитель снова откликнулся на уборку «'+j.title+'».':'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.','application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
+      // Q-952: with the owner's autopilot it chooses: the owner is not asked to look at the profile.
+      const ownerAuto=!regular&&!!await this.one('SELECT 1 x FROM property_policies WHERE property_id=? AND auto_assign=1 AND ?<=cleaning_budget AND (mandate_until IS NULL OR mandate_until=0 OR mandate_until>?)',j.property_id,j.fee,now());
+      const results=await this.db.batch([this.query("INSERT INTO applications SELECT ?,id,?,'pending',? FROM cleaning_jobs WHERE id=? AND status='open' AND end>? AND NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') ON CONFLICT(job_id,user_id) DO UPDATE SET status='pending',created_at=excluded.created_at WHERE applications.status IN ('rejected','withdrawn') OR applications.status='released' AND ?=1",id(),this.userId,now(),jobId,now(),this.userId,regular?1:0),this.notify(j.owner_id,regular?'Ваш постоянный исполнитель снова откликнулся на уборку «'+j.title+'».':(ownerAuto?'Новый отклик на уборку «'+j.title+'». Исполнителя выберет автопилот, назначение придёт уведомлением.':'Новый отклик на уборку «'+j.title+'». Посмотрите анкету исполнителя.'),'application:'+jobId+':'+this.userId+':'+j.start,'owner'),this.audit(jobId,'job.application')]);
       if(!results[0].meta.changes && !await this.one('SELECT id FROM applications WHERE job_id=? AND user_id=?',jobId,this.userId)) throw new DomainError('Задание больше недоступно.',409);
       // Q-804: the regular cleaner who gave the cleaning up and came back is still the owner's choice made in advance:
       // the response is the assignment, as their «да» to an offer (lib/dispatch.ts), and an offer to someone else goes.
@@ -1750,6 +1774,8 @@ export class RentalService {
         // Q-717: which responses were still waiting when the assignment closed them; only those wait again if the owner takes the cleaner off.
         this.query("INSERT INTO audit_events SELECT lower(hex(randomblob(16))),?,job_id,'job.closed_by_assign:'||id,? FROM applications WHERE job_id=? AND status='pending' AND user_id<>? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",this.userId,now(),jobId,a.user_id,auditId),
         this.query("UPDATE applications SET status=CASE WHEN user_id=(SELECT assigned_to FROM cleaning_jobs WHERE id=?) THEN 'accepted' ELSE 'rejected' END WHERE job_id=? AND status NOT IN ('released','removed') AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",jobId,jobId,auditId),
+        // Q-952: the owner's «Новый отклик… Посмотрите анкету» about this cleaning is done once someone is assigned (substr: D1 limits LIKE).
+        this.query("UPDATE notifications SET read=1 WHERE read=0 AND user_id=? AND substr(dedupe,1,?)=? AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",j.owner_id,('owner:application:'+jobId+':').length,'owner:application:'+jobId+':',auditId),
         // Q-119: the others whose responses this choice closed are told, instead of their response silently gone.
         this.query("INSERT OR IGNORE INTO notifications SELECT lower(hex(randomblob(16))),a.user_id,?,'cleaner:assign-other:'||?||':'||a.user_id,0,? FROM applications a WHERE a.job_id=? AND a.status='rejected' AND a.user_id<>? AND EXISTS(SELECT 1 FROM audit_events e WHERE e.entity_id=a.job_id AND e.action='job.closed_by_assign:'||a.id) AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",'Владелец выбрал другого исполнителя на уборку «'+j.title+'», '+new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}).format(new Date(Number(j.start)*1000))+'. Другие задания рядом — на карте.',jobId,now(),jobId,a.user_id,auditId),
         this.query("INSERT OR IGNORE INTO notifications SELECT ?,assigned_to,?,?,0,? FROM cleaning_jobs WHERE id=? AND assigned_to=? AND status='assigned' AND EXISTS(SELECT 1 FROM audit_events WHERE id=?)",id(),(!homeOrderOf(j.description)?'Вас назначили на уборку «'+j.title+'». Адрес и чат с владельцем в задании.':'Вас назначили на уборку «'+j.title+'». Адрес и контакт заказчика доступны в задании.'),'cleaner:assigned:'+jobId+':'+a.user_id+':'+j.start,now(),jobId,a.user_id,auditId)
@@ -1900,7 +1926,7 @@ export class RentalService {
       // The owner pays the performer directly; the service only shows where to transfer and keeps both marks.
       const tenge=(n:number)=>n.toLocaleString('ru-RU').replace(/\u00a0|\u202f/g,' ')+' ₸',payTo=j.assigned_to?await payoutOf(this.db,j.assigned_to):null;
       const approveGate=this.execution?" AND EXISTS(SELECT 1 FROM property_policies WHERE property_id=cleaning_jobs.property_id AND version=? AND auto_assign=1 AND auto_confirm=1 AND (mandate_until=0 OR mandate_until>?))":'';
-      const r=await this.db.batch([this.query("UPDATE cleaning_jobs SET status='completed' WHERE id=? AND status='submitted' AND version=?"+approveGate,jobId,j.version,...(this.execution?[this.execution.policyVersion,now()]:[])),this.query("UPDATE property_operations SET readiness='ready',version=version+1,updated_at=? WHERE property_id=? AND readiness='inspection' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?)))",now(),j.property_id,jobId,j.property_id,now()),this.notify(j.assigned_to,(this.execution?'ИИ-администратор принял уборку по фотоотчёту.':(this.silentAccept?'ИИ-администратор принял вашу уборку: '+(!homeOrderOf(j.description)?'владелец':'заказчик')+' сутки не отвечал на отчёт.':!homeOrderOf(j.description)?'Владелец принял уборку.':'Заказчик принял уборку.'))+(j.fee>0&&this.silentAccept?' '+(!homeOrderOf(j.description)?'Владелец':'Заказчик')+' должен перевести вам '+tenge(j.fee)+' напрямую, я напомню ему.'+(payTo?'':' Укажите номер Kaspi: задание, кнопка «Указать Kaspi».'):'')+(j.fee>0&&!this.silentAccept?(!homeOrderOf(j.description)?' Владелец переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.':' Заказчик переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.')+(payTo?'':' Укажите номер Kaspi: задание, кнопка «Указать Kaspi».'):''),'approved:'+jobId,'cleaner'),this.audit(jobId,'job.completed')]);
+      const r=await this.db.batch([this.query("UPDATE cleaning_jobs SET status='completed' WHERE id=? AND status='submitted' AND version=?"+approveGate,jobId,j.version,...(this.execution?[this.execution.policyVersion,now()]:[])),this.query("UPDATE property_operations SET readiness='ready',version=version+1,updated_at=? WHERE property_id=? AND readiness='inspection' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='completed') AND NOT EXISTS(SELECT 1 FROM cleaning_jobs WHERE property_id=? AND (status IN ('in_progress','submitted') OR (status IN ('open','assigned') AND start<=?)))",now(),j.property_id,jobId,j.property_id,now()),this.notify(j.assigned_to,(this.execution?'ИИ-администратор принял уборку по фотоотчёту.':(this.silentAccept?'ИИ-администратор принял вашу уборку: '+(!homeOrderOf(j.description)?'владелец':'заказчик')+' сутки не отвечал на отчёт.':!homeOrderOf(j.description)?'Владелец принял уборку.':'Заказчик принял уборку.'))+(j.fee>0&&this.silentAccept?' '+(!homeOrderOf(j.description)?'Владелец':'Заказчик')+' должен перевести вам '+tenge(j.fee)+' напрямую, я напомню ему.'+(payTo?'':' Укажите номер Kaspi — кнопка «Указать» на главной.'):'')+(j.fee>0&&!this.silentAccept?(!homeOrderOf(j.description)?' Владелец переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.':' Заказчик переведёт вам '+tenge(j.fee)+' напрямую и отметит оплату.')+(payTo?'':' Укажите номер Kaspi — кнопка «Указать» на главной.'):''),'approved:'+jobId,'cleaner'),this.audit(jobId,'job.completed')]);
       if(!r[0].meta.changes) throw new DomainError('Нет отчёта для приёмки.',409);
       if((await this.one('SELECT readiness FROM property_operations WHERE property_id=?',j.property_id))?.readiness==='ready'){await afterReady(this.db,j.property_id);await this.arrivalsAfterReady(j.property_id);}
       const advice=await this.priceAdviceAfterReady(j.property_id);

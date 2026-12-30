@@ -51,7 +51,10 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
   // guest got «платить заново не нужно» and «Оплатить проживание» in the same second).
   if(b.payment_status!=='owner_verified')bookingTask(b,'payment',home('Проверить оплату проживания','Проверить оплату брони'),subject+' · отметьте, когда деньги придут',b.start,terms.payment_reported_at?['owner']:undefined);
   if(terms.deposit_status==='pending')bookingTask(b,'deposit','Проверить депозит',subject+' · ждём депозит от гостя',b.start,terms.deposit_reported_at?['owner']:undefined);
-  if(!terms.actual_checkin&&!terms.actual_checkout){
+  // Q-934: the guest already said «я на месте»: the guest is not asked to mark the arrival again, and the owner gets one
+  // line about the guest at the door instead of «Подготовить жильё» and «Проверить заселение» on top of the silence notices.
+  if(!terms.actual_checkin&&!terms.actual_checkout&&terms.checkin_reported_at)bookingTask(b,'checkin',home('Гость у двери','Гость на месте'),subject+' · '+(p?.readiness!=='ready'?home('отметьте «Жильё готово»','отметьте готовность места'):'подтвердите деньги, остальное отметится само'),b.start,['owner']);
+  else if(!terms.actual_checkin&&!terms.actual_checkout){
    if(p?.readiness!=='ready')bookingTask(b,'readiness',home('Подготовить жильё к заезду','Подготовить место'),home(subject+' · готовность жилья не подтверждена',subject+' · готовность места не подтверждена'),b.start,['owner']);
    bookingTask(b,'checkin',home('Проверить заселение','Проверить '+w.arriveAcc),home(subject+' · отметьте заезд после оплаты',subject+' · отметки «'+w.iAmIn+'» ещё нет; сначала нужны готовность, оплата и депозит'),b.start);
   }
@@ -121,7 +124,7 @@ export async function readAdministratorState(db:D1Database,userId:string,role:Ro
  const [taskRows,counts,issueRows,run,heartbeat]=await Promise.all([
   db.prepare(`SELECT * FROM administrator_tasks WHERE ${scope} AND status='open' ORDER BY priority DESC,deadline,id LIMIT 100`).bind(...args).all<Row>(),
   db.prepare(`SELECT COUNT(*) total,SUM(CASE WHEN priority=3 THEN 1 ELSE 0 END) urgent FROM administrator_tasks WHERE ${scope} AND status='open'`).bind(...args).first<Row>(),
-  db.prepare("SELECT i.* FROM administrator_issues i WHERE (i.owner_id=? AND ?='owner') OR (i.opened_by=? AND i.opened_role=?) OR (i.other_user=? AND i.other_role=?) ORDER BY i.status='open' DESC,i.created_at DESC LIMIT 50").bind(userId,role,userId,role,userId,role).all<Row>(),
+  db.prepare("SELECT i.*,EXISTS(SELECT 1 FROM operator_history h WHERE h.issue_id=i.id AND h.action='escalated') with_admin FROM administrator_issues i WHERE (i.owner_id=? AND ?='owner') OR (i.opened_by=? AND i.opened_role=?) OR (i.other_user=? AND i.other_role=?) ORDER BY i.status='open' DESC,i.created_at DESC LIMIT 50").bind(userId,role,userId,role,userId,role).all<Row>(),
   db.prepare("SELECT checked_at,last_success,last_error FROM administrator_runs WHERE id=?").bind('owner:'+userId).first<Row>(),
   db.prepare("SELECT last_success,last_error FROM administrator_runs WHERE id='scheduler'").first<Row>(),
  ]);
