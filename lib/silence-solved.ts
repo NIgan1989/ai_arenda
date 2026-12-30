@@ -5,7 +5,7 @@ import {epoch,uuid,q,rows,one} from './operation-core';
 // and the guest, who was told «С вами свяжутся», hears that the administrator is no longer needed.
 const clock=(at:number)=>{const m=Math.floor(((at+18000)%86400)/60);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
 export async function silenceSolved(db:D1Database,bookingId:string,at=epoch()){
- const signals=await rows(db,"SELECT id,user_id,body FROM notifications WHERE dedupe LIKE 'admin:silence-transfer:'||?||':%' OR dedupe LIKE 'admin:silence-checkin:'||?||':%'",bookingId,bookingId);
+ const signals=await rows(db,"SELECT id,user_id,body FROM notifications WHERE substr(dedupe,1,length(?1))=?1 OR substr(dedupe,1,length(?2))=?2",'admin:silence-transfer:'+bookingId+':','admin:silence-checkin:'+bookingId+':');
  if(!signals.length)return 0;
  const b=await one(db,'SELECT b.guest_id,p.title FROM bookings b JOIN properties p ON p.id=b.property_id WHERE b.id=?',bookingId);
  if(!b)return 0;
