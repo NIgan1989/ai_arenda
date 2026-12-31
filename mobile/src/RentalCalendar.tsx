@@ -59,7 +59,10 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged,on
  const shutDays=inMonth.filter(d=>!entriesOn(entries,d).some(e=>e.kind==='booking')&&(closed.has(d)||!!platformOn(d))).length,ofDays=inMonth.length%10===1&&inMonth.length%100!==11?tr('дня'):tr('дней');
  const busyLine=shutDays?tr('Занято {n} · закрыто {k} из {m} {days}',{n:busyDays,k:shutDays,m:inMonth.length,days:ofDays}):tr('Занято {n} из {m} {days}',{n:busyDays,m:inMonth.length,days:ofDays});
  const money=(v:number)=>new Intl.NumberFormat('ru-RU').format(v)+' ₸';
- const income=rolling&&flat&&typeof flat.price==='number'&&!hourly&&busyDays?' · '+tr('{v} дохода',{v:money(busyDays*flat.price)}):'';
+ // Income ahead is what the confirmed bookings in the window were agreed at (bookings.amount), not days × today's price.
+ const aheadIds=rolling?new Set(inMonth.flatMap(d=>entriesOn(entries,d).filter(e=>e.kind==='booking'&&e.tone!=='request').map(e=>e.id))):new Set<string>();
+ const aheadSum=(data.bookings||[]).filter((b:Row)=>aheadIds.has(b.id)).reduce((n:number,b:Row)=>n+(Number(b.amount)||0),0);
+ const income=rolling&&aheadSum>0?' · '+tr('{v} дохода',{v:money(aheadSum)}):'';
  const aheadLine=tr('Впереди занято {n} из {m} {days}',{n:busyDays,m:inMonth.length,days:ofDays})+income;
  const lo=rangeEnd==null?day:Math.min(day,rangeEnd),hi=rangeEnd==null?day:Math.max(day,rangeEnd),inRange=(d:number)=>rangeEnd!=null&&d>=lo&&d<=hi;
  // The first tap picks a day; a second tap on another free day ahead makes a range; a third starts again.
