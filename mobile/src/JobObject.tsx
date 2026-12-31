@@ -47,7 +47,7 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
      <Text style={o.muted}>{[where,v.exact?'':t('точный адрес после назначения')].filter(Boolean).join(' · ')}</Text>
      {(v.facts.length>0||v.kit.length>0)&&<View style={o.facts}>{v.facts.map(f=><Text key={f.id} style={o.fact}>{f.value+' '+f.label}</Text>)}{v.kit.map(k=><Text key={k} style={o.fact}>{t(k)}</Text>)}</View>}
      {section(t('Что убрать'),v.tasks.join(' · ')||kind)}
-     {section(t('Сколько времени'),cleaningTime(v.minutes))}
+     {/* Q-558: an estimate, not the time left of the window. */section(t('Сколько времени'),v.minutes?t('обычно {v}',{v:cleaningTime(v.minutes)}):'')}
      {section(t('Ключи'),keys)}
      <Pressable accessibilityRole="button" onPress={onMore} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('Все подробности задания')}</Text><Text style={o.muted}>›</Text></Pressable>
     </View>

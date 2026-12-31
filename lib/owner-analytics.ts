@@ -86,7 +86,7 @@ export function buildOwnerAnalytics(all:AnalyticsInput,period:AnalyticsPeriod){
  const result={
   period,days,from,to,objects:input.places.filter(p=>!p.archived_at).length,
   money:{...now,margin:now.revenue>0?Math.round(now.net/now.revenue*100):null,change:{revenue:pct(now.revenue,before.revenue),net:before.net>0?pct(now.net,before.net):null},before:{revenue:before.revenue,net:before.net}},
-  stays:{sold:sold.length,requests:requests.length,lost:lost.length,cancelled:cancelled.length,cancelRate:requests.length?Math.round(cancelled.length/requests.length*100):0,
+  stays:{sold:sold.length,requests:requests.length,noShows:requests.filter(b=>SOLD.includes(b.status)&&noShow(b)).length,lost:lost.length,cancelled:cancelled.length,cancelRate:requests.length?Math.round(cancelled.length/requests.length*100):0,
    occupancy:Math.round(occ*100),occupancyChange:occBefore===null?null:Math.round((occ-occBefore)*100),average:sold.length?Math.round(now.revenue/sold.length):0,
    perNight:stayTime>=DAY?Math.round(now.revenue/(stayTime/DAY)):0,nights,hours:Math.round(stayTime/3600),guests,repeat,rating,reviews:reviews.length},
   funnel:{days:viewDays,views,requests:viewRequests,conversion:views>0?Math.round(viewRequests/views*1000)/10:null},
@@ -106,6 +106,8 @@ export function ownerAdvice(r:Omit<OwnerAnalytics,'advice'>&{advice?:string[]}):
  if(!r.objects)return ['Добавьте жильё: как только гости начнут бронировать, здесь появятся доход и загрузка.'];
 // Q-851: bookings ahead are bookings, so «броней пока нет» is said only with none ahead; «4 раза», not «4 раз».
  if(!s.sold&&!m.revenue&&r.ahead.count>0)return [`Впереди ${r.ahead.count} ${times(r.ahead.count,'бронь','брони','броней')} на ${tenge(r.ahead.amount)}. Доход появится здесь после заселения гостей.`];
+ // Q-178: requests that came and fell through (expired, no-shows) are not «броней пока нет»: the advice is about them, not the price.
+ if(!s.sold&&!m.revenue&&s.requests>0)return [s.noShows>0?`Заявок было ${s.requests}, но ${s.noShows} ${times(s.noShows,'гость не приехал','гостя не приехали','гостей не приехали')}. Включите предоплату: она отсекает неявки.`:`Заявок было ${s.requests}, но до заселения не дошло. Отвечайте на заявки за 15 минут или передайте их автопилоту.`];
  if(!s.sold&&!m.revenue)return [r.funnel.views>0?`Жильё видели ${count(r.funnel.views)} ${times(r.funnel.views,'раз','раза','раз')}, но броней пока нет. Проверьте цену и первое фото.`:'За этот срок броней нет. Попросите ИИ-администратора проверить цену и описание.'];
  const weak=r.places.find(p=>!p.archived&&p.occupancy<35&&r.days>=7);
  if(weak)out.push(`У «${weak.title}» загрузка ${weak.occupancy}%. Снизьте цену в будни на 10% или откройте почасовые окна.`);

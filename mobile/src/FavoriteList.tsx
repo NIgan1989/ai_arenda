@@ -5,14 +5,20 @@ import {classLabel} from '../../lib/stay-class';
 import {placeWords} from '../../lib/place-words';
 import {Photo} from './ListingMedia';
 import {Heart} from './Favorites';
-import type {Row} from './model';
+import {money,type Row} from './model';
 import {C,type} from './styles';
 import {T} from './tokens';
 
 // D-042 (2026-12-23, agreed; Klook, OpenTable): «Избранное» is a list of rows, not one whole card a screen. Each row:
 // the photo with its heart, the title, «★ 4,8 · класс · район», whether the home is free now, the price. A floating
 // «Карта» shows the saved homes on the map; the empty list says how to save one.
-export function FavoriteList({properties,onOpen,onHeart,onMap}:{properties:Row[];onOpen:(p:Row)=>void;onHeart:(p:Row)=>void;onMap?:()=>void}){
+// The days of the guest's search for a place priced by the day; 0 when the search is not by days.
+function daysOf(p:Row,note:string,stay?:{mode:string;start:string;end:string}){
+ if(!stay||stay.mode!=='daily'||!(Number(p.price)>0)||![t('За сутки'),t('За 1 сутки')].includes(note))return 0;
+ const a=Date.parse(stay.start.slice(0,16)+':00+05:00'),b=Date.parse(stay.end.slice(0,16)+':00+05:00');
+ return a>0&&b>a?Math.ceil((b-a)/86400000):0;
+}
+export function FavoriteList({properties,onOpen,onHeart,onMap,stayOf}:{properties:Row[];onOpen:(p:Row)=>void;onHeart:(p:Row)=>void;onMap?:()=>void;stayOf?:(p:Row)=>{mode:string;start:string;end:string}|undefined}){
  if(!properties.length)return <Text style={f.empty}>{t('Нажмите ♡ на фото в поиске, чтобы сохранить жильё сюда.')}</Text>;
  return <View>
   {properties.map((p,i)=>{
@@ -20,7 +26,10 @@ export function FavoriteList({properties,onOpen,onHeart,onMap}:{properties:Row[]
    const facts=[rated,classLabel(p.stay_class),p.district].filter(Boolean).join(' · ');
    const ready=p.display_status?.tone==='good';
    // The place's own price and unit (an hour, a guest, a service), as on its page (lib/place-words.ts), never a day for all.
-   const w=placeWords(p),price=Number(p.price)>0||w.price.startsWith(t('от'))?w.price:'',unit=String(w.priceNote||'').split(' · ')[0].toLocaleLowerCase('ru');
+   const w0=placeWords(p),days=daysOf(p,w0.priceNote,stayOf?.(p));
+   // Q-085: with a search of several days the row shows the sum for them, as the request will: «26 500 ₸ за 2 суток».
+   const w=days>1?{...w0,price:money(days*Number(p.price)),priceNote:t('за {n} сут.',{n:days})}:w0;
+   const price=Number(p.price)>0||w.price.startsWith(t('от'))?w.price:'',unit=String(w.priceNote||'').split(' · ')[0].toLocaleLowerCase('ru');
    return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={[p.title,facts,price].filter(Boolean).join(', ')} onPress={()=>onOpen(p)} style={({pressed})=>[f.row,i>0&&f.line,pressed&&f.dim]}>
     <View style={f.thumb}><Photo id={p.photos?.[0]} alt={t('{title}, фото',{title:String(p.title||'')})} fill/><View style={f.heart}><Heart on title={String(p.title||'')} onPress={()=>onHeart(p)}/></View></View>
     <View style={f.text}>

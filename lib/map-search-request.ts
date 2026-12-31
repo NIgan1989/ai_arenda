@@ -528,19 +528,23 @@ export function stayLine(start: string, end: string, mode: string, now = Date.no
   const length = mode === 'hourly'
     ? hours + ' ' + plural(hours, 'час', 'часа', 'часов')
     : nights + ' ' + plural(nights, 'сутки', 'суток', 'суток');
-  const span = start.slice(0, 10) === end.slice(0, 10)
-    ? dayMonth(start, now) + ', ' + start.slice(11) + '–' + end.slice(11)
+  const span = start.slice(0, 10) === end.slice(0, 10) || atMidnightAfter(start, end)
+    ? dayMonth(start, now) + ', ' + start.slice(11) + '–' + endClock(start, end)
     : dayMonth(start, now) + ', ' + start.slice(11) + ' — ' + dayMonth(end, now) + ', ' + end.slice(11);
   return span + ' · ' + length;
 }
+
+// Q-193: an end at midnight belongs to the evening it closes: «12 декабря, 18:00–24:00», not «– 13 декабря, 00:00».
+const atMidnightAfter = (start: string, end: string) => end.slice(11, 16) === '00:00' && addDays(start.slice(0, 10), 1) === end.slice(0, 10);
+const endClock = (start: string, end: string) => (atMidnightAfter(start, end) ? '24:00' : end.slice(11));
 
 /** The short "when" of the one-line summary: "сегодня 19:00–22:00", "12–13 ноября", "10–15 ноября 2027". */
 export function stayWhen(start: string, end: string, mode: string, now = Date.now()) {
   const today = kzToday(now), tomorrow = addDays(today, 1);
   const day = (local: string) => local.slice(0, 10) === today ? tr('сегодня') : local.slice(0, 10) === tomorrow ? tr('завтра') : dayMonth(local, now);
   if (mode === 'hourly') {
-    return start.slice(0, 10) === end.slice(0, 10)
-      ? day(start) + ' ' + start.slice(11) + '–' + end.slice(11)
+    return start.slice(0, 10) === end.slice(0, 10) || atMidnightAfter(start, end)
+      ? day(start) + ' ' + start.slice(11) + '–' + endClock(start, end)
       : day(start) + ' ' + start.slice(11) + ' — ' + day(end) + ' ' + end.slice(11);
   }
   if (start.slice(0, 10) === end.slice(0, 10)) return dayMonth(start, now);
