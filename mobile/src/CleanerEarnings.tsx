@@ -62,8 +62,8 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
 export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,onBilling}:{jobs:Row[];userId:string;now:number;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void;onBilling?:()=>void}){
  const w=cleanerWeek(jobs,userId,now),[period,setPeriod]=useState<Period>('week');
  // The service's own share is said here too (cleaner audit 2026-12-04: it was only in «Автопилот → Тариф»): free days first.
- const [freeUntil,setFreeUntil]=useState(0),[rate,setRate]=useState(0);
- useEffect(()=>{let live=true;request('/api/operations/autopilot/state',undefined,undefined,undefined,'cleaner').then(v=>{if(live){setFreeUntil(Number(v?.billing?.freeUntil)||0);setRate(Number(v?.settings?.cleanerRate)||0);}}).catch(()=>{/* Without the answer the row says the rate only. */});return()=>{live=false;};},[]);
+ const [freeUntil,setFreeUntil]=useState(0),[rate,setRate]=useState(0),[charging,setCharging]=useState(false);
+ useEffect(()=>{let live=true;request('/api/operations/autopilot/state',undefined,undefined,undefined,'cleaner').then(v=>{if(live){setFreeUntil(Number(v?.billing?.freeUntil)||0);setRate(Number(v?.settings?.cleanerRate)||0);/* Codex (PR #439): no commission is charged while the launch is free or charging is off. */setCharging(!!v?.settings?.charge&&!v?.billing?.launchFree?.on);}}).catch(()=>{/* Without the answer the row says the rate only. */});return()=>{live=false;};},[]);
  const freeDate=freeUntil>now?new Date((freeUntil+ZONE)*1000):null;
  const fee=freeDate?t('Бесплатно до {d} {m}',{d:freeDate.getUTCDate(),m:t(MONTHS[freeDate.getUTCMonth()])}):t('{rate} с принятой уборки · раз в неделю с карты',{rate:String((rate||500)/100).replace('.',',')+'%'});
  const next=w.tomorrow.map(j=>clock(Number(j.start))).join(t(' и '));
@@ -101,7 +101,7 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
   <View>
    {row(t('Получено от владельцев'),tenge(p.got),p.paid?t(forms(p.paid,'{n} уборка','{n} уборки','{n} уборок'),{n:p.paid}):undefined)}
    {/* Q-532: the commission of the period as a sum, and the row opens «Оплата услуг» with the charges. */}
-   {(()=>{const cut=freeDate?0:Math.round(p.sum*(rate||500)/10000),body=row(t('Комиссия сервиса'),cut>0?tenge(cut):'',fee,onBilling?<Text style={e.chev}>›</Text>:undefined);return onBilling?<Pressable accessibilityRole="button" accessibilityLabel={t('Комиссия сервиса')+'. '+t('Оплата услуг')} onPress={onBilling} style={({pressed})=>pressed&&{opacity:.6}}>{body}</Pressable>:body;})()}
+   {(()=>{const cut=freeDate||!charging?0:Math.round(p.sum*(rate||500)/10000),body=row(t('Комиссия сервиса'),cut>0?tenge(cut):'',fee,onBilling?<Text style={e.chev}>›</Text>:undefined);return onBilling?<Pressable accessibilityRole="button" accessibilityLabel={t('Комиссия сервиса')+'. '+t('Оплата услуг')} onPress={onBilling} style={({pressed})=>pressed&&{opacity:.6}}>{body}</Pressable>:body;})()}
    {row(w.tomorrow.length?t('Завтра уборок: {n}',{n:w.tomorrow.length}):t('Завтра свободно'),'',next||t('Возьмите уборку на завтра'),!w.tomorrow.length&&!!onNear?<Pressable accessibilityRole="button" accessibilityLabel={t('Задания')} onPress={onNear} style={({pressed})=>[e.outline,pressed&&{opacity:.6}]}><Text style={e.outlineText}>{t('Задания')}</Text></Pressable>:undefined,true)}
   </View>
  </View>;

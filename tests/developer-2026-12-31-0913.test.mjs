@@ -32,6 +32,8 @@ test('Q-178: requests that fell through are not «броней пока нет»
 });
 test('Q-532/Q-558/Q-085: commission as a sum, time left in hours, favourites priced for the searched days',()=>{
  const e=src('mobile/src/CleanerEarnings.tsx');assert.match(e,/Math\.round\(p\.sum\*\(rate\|\|500\)\/10000\)/);assert.match(e,/onPress=\{onBilling\}/);
+ // Codex (PR #439): no commission while the launch is free or charging is off.
+ assert.match(e,/setCharging\(!!v\?\.settings\?\.charge&&!v\?\.billing\?\.launchFree\?\.on\)/);assert.match(e,/const cut=freeDate\|\|!charging\?0:/);
  assert.match(src('mobile/src/AccountControl.tsx'),/onBilling=\{\(\)=>go\('billing'\)\}/);
  assert.match(src('mobile/App.tsx'),/tr\('осталось \{h\} ч \{m\} мин · до \{due\}'/);
  assert.match(src('mobile/src/JobObject.tsx'),/t\('обычно \{v\}',\{v:cleaningTime\(v\.minutes\)\}\)/);
