@@ -50,7 +50,8 @@ export function stepLine(b:EditBody,key:EditStep):string{
    return isHourlyVenue(d.type)?[r.hourlyPrice?t('{v}/ч',{v:money(r.hourlyPrice)}):t('Цена за час не задана'),r.hourlyPrice?t('от {minHours} ч',{minHours:r.minHours}):'',r.includedGuests&&r.extraGuestPrice?t('+{v} за гостя сверх {includedGuests}',{v:money(r.extraGuestPrice),includedGuests:r.includedGuests}):''].filter(Boolean).join(' · ')
    :[money(b.price),r.hourlyPrice?t('{v}/ч',{v:money(r.hourlyPrice)}):'',r.nightlyPrice?t('{v}/ночь',{v:money(r.nightlyPrice)}):'',r.repeatDiscount?t('постоянным −{n}%',{n:r.repeatDiscount}):''].filter(Boolean).join(' · ');
   case 'checkin':return isAuto(d.type)?t('Перерыв между машинами {n} мин',{n:b.cleaningMinutes}):isVenue(d.type)?t('{v} · перерыв {cleaningMinutes} мин',{v:(d.checkinMethod==='meet'?t('Встречает администратор'):checkinMethods[d.checkinMethod]||t('Не выбрано')),cleaningMinutes:b.cleaningMinutes}):t('заезд с {from}, выезд до {to}',{from:r.checkinTime,to:r.checkoutTime});
-  case 'rules':return r.houseRules.trim()?(d.pets?t('с питомцами'):t('без питомцев')):t('Не написаны');
+  // Q-167: a car place has no pets to speak of.
+  case 'rules':return r.houseRules.trim()?(isAuto(d.type)?t('Есть'):d.pets?t('с питомцами'):t('без питомцев')):t('Не написаны');
  }
 }
 // A step that blocks showing the flat to guests, or that is clearly missing.

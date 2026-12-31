@@ -59,7 +59,7 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
 // «Заработок» of the cleaner. D-053 (2026-12-24): Неделя / Месяц / Год; the sum large with how it went; the days as dark
 // bars with their sums (Aave, Copilot), no mint fill; «Kaspi не указан» on top when the owners have nowhere to pay; what
 // waits for payment cleaning by cleaning with «Напомнить» (Clubhouse's «pending»); «Завтра свободно» with «Задания».
-export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind}:{jobs:Row[];userId:string;now:number;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void}){
+export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,onBilling}:{jobs:Row[];userId:string;now:number;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void;onBilling?:()=>void}){
  const w=cleanerWeek(jobs,userId,now),[period,setPeriod]=useState<Period>('week');
  // The service's own share is said here too (cleaner audit 2026-12-04: it was only in «Автопилот → Тариф»): free days first.
  const [freeUntil,setFreeUntil]=useState(0),[rate,setRate]=useState(0);
@@ -100,13 +100,15 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind}:
   </View>}
   <View>
    {row(t('Получено от владельцев'),tenge(p.got),p.paid?t(forms(p.paid,'{n} уборка','{n} уборки','{n} уборок'),{n:p.paid}):undefined)}
-   {row(t('Комиссия сервиса'),'',fee)}
+   {/* Q-532: the commission of the period as a sum, and the row opens «Оплата услуг» with the charges. */}
+   {(()=>{const cut=freeDate?0:Math.round(p.sum*(rate||500)/10000),body=row(t('Комиссия сервиса'),cut>0?tenge(cut):'',fee,onBilling?<Text style={e.chev}>›</Text>:undefined);return onBilling?<Pressable accessibilityRole="button" accessibilityLabel={t('Комиссия сервиса')+'. '+t('Оплата услуг')} onPress={onBilling} style={({pressed})=>pressed&&{opacity:.6}}>{body}</Pressable>:body;})()}
    {row(w.tomorrow.length?t('Завтра уборок: {n}',{n:w.tomorrow.length}):t('Завтра свободно'),'',next||t('Возьмите уборку на завтра'),!w.tomorrow.length&&!!onNear?<Pressable accessibilityRole="button" accessibilityLabel={t('Задания')} onPress={onNear} style={({pressed})=>[e.outline,pressed&&{opacity:.6}]}><Text style={e.outlineText}>{t('Задания')}</Text></Pressable>:undefined,true)}
   </View>
  </View>;
 }
 
 const e=StyleSheet.create({
+ chev:{...type.subtitle,color:C.lineStrong,marginLeft:8},
  box:{gap:16},
  head:{gap:2},
  caption:{...type.label,color:C.muted},

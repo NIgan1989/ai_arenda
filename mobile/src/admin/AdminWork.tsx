@@ -207,7 +207,9 @@ export function Issues({go}:Nav){
 const actions:Row={triage:'Срочность и срок',claim:'Взято в работу',release:'Возвращено в очередь',note:'Комментарий',resolve:'Решение',reopen:'Открыто повторно',takeover:'Смена ответственного',source_resolved:'Решение участника',bypass_warning:'Предупреждение за обход'};
 export function Issue({ticket:x,back}:{ticket:Row}&Nav){
  const d=useAdmin(null),key=useRef(uid()),[mode,setMode]=useState<''|'resolve'|'note'|'internal'>(''),[history,setHistory]=useState(false);
- const [version,setVersion]=useState<number>(x.version),[mine,setMine]=useState(false);
+ const [version,setVersion]=useState<number>(x.version),[mine,setMine]=useState(false),[added,setAdded]=useState<Row[]>([]);
+ // Q-154: what this admin just sent stands in «История» at once, not after a new visit.
+ const past:Row[]=[...(x.history||[]),...added];
  const bypassUser=['owner','cleaner'].includes(x.other_role)?x.other_user:['owner','cleaner'].includes(x.opened_role)?x.opened_by:'';
  const now=Date.now()/1000,late=x.deadline<=now,ai=(x.history||[]).find((h:Row)=>h.actor_id==='ai-administrator'),resolved=x.status==='resolved';
  useEffect(()=>{setMine(!!x.assigned_to&&x.assigned_to===x.currentUserId);},[]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -217,7 +219,7 @@ export function Issue({ticket:x,back}:{ticket:Row}&Nav){
   let v=version;
   if(mode==='resolve'&&!mine&&!x.assigned_to){const c=await claim();if(!c)return;v=c.version??v+1;}
   const r=await send(mode==='internal'?'note':mode,v,{note:text,confirmed:true,visibility:mode==='internal'?'operators':'participants'});
-  if(r){key.current=uid();setMode('');if(mode==='resolve')back();else setVersion(r.version??v+1);}
+  if(r){key.current=uid();setMode('');if(mode==='resolve')back();else{setVersion(r.version??v+1);setAdded(a=>[...a,{id:'sent:'+key.current,action:'note',visibility:mode==='internal'?'operators':'participants',created_at:Date.now()/1000,body:mode==='internal'?text:t('Вы сторонам: «{v}»',{v:text})}]);setHistory(true);}}
  }
  return <View>
   <Title title={clip(String(x.description||''),80)||x.property_title} note={[t(roleName[x.opened_role]||'Участник'),x.property_title,when(x.created_at)].filter(Boolean).join(' · ')}/>
@@ -227,9 +229,9 @@ export function Issue({ticket:x,back}:{ticket:Row}&Nav){
    <Line title={t('Ведёт')} value={x.assigned_to||mine?(mine?t('вы'):t('другой оператор')):t('ИИ-администратор')}/>
    {!resolved&&<Line title={t('Срок ответа')} value={late?t('прошёл {v} назад',{v:span(now-x.deadline)}):when(x.deadline)} dot={late?'red':undefined}/>}
    {resolved&&<Line title={t('Решение')} note={x.resolution||'—'}/>}
-   {(x.history||[]).length>0&&<Line title={t('История')} value={String(x.history.length)} onPress={()=>setHistory(v=>!v)}/>}
+   {past.length>0&&<Line title={t('История')} value={String(past.length)} onPress={()=>setHistory(v=>!v)}/>}
   </Group>
-  {history&&<Group>{(x.history as Row[]).map(h=><Line key={h.id} title={t(actions[h.action]||'Событие')+(h.visibility==='operators'?' · '+t('только операторам'):'')} note={when(h.created_at)+' · '+String(h.body||'')}/>)}</Group>}
+  {history&&<Group>{past.map(h=><Line key={h.id} title={t(actions[h.action]||'Событие')+(h.visibility==='operators'?' · '+t('только операторам'):'')} note={when(h.created_at)+' · '+String(h.body||'')}/>)}</Group>}
   <Bottom>
    {!resolved&&<SwipeConfirm label={t('Проведите: ответить и закрыть')} disabled={d.busy||(!!x.assigned_to&&!mine)} onConfirm={()=>setMode('resolve')}/>}
    <Link title={t('Написать сторонам')} onPress={()=>setMode('note')}/>

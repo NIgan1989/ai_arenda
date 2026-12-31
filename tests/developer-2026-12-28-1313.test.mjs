@@ -42,7 +42,8 @@ test('Q-840/Q-844: no «Как гостю войти» after «мы на мес�
 
 test('Q-851: «броней пока нет» is not said with bookings ahead, and «раза» agrees with the number',async()=>{
  const {ownerAdvice}=await load('owner-analytics');
- const base={objects:1,days:30,money:{revenue:0,net:0,cleaning:0,change:{net:null}},stays:{sold:0,requests:2,cancelRate:0,occupancy:0},funnel:{views:4,requests:2,conversion:50},places:[],ahead:{count:0,amount:0}};
+ const base={objects:1,days:30,money:{revenue:0,net:0,cleaning:0,change:{net:null}},stays:{sold:0,requests:0,cancelRate:0,occupancy:0},funnel:{views:4,requests:2,conversion:50},places:[],ahead:{count:0,amount:0}};
+ // Q-178 (31.12): requests that came and fell through get their own advice, not «броней пока нет» (developer-2026-12-31-0913).
  assert.match(ownerAdvice(base)[0],/видели 4 раза, но броней пока нет/);
  assert.match(ownerAdvice({...base,funnel:{...base.funnel,views:5}})[0],/видели 5 раз,/);
  assert.match(ownerAdvice({...base,ahead:{count:2,amount:14500}})[0],/^Впереди 2 брони на 14 500 ₸/);

@@ -275,7 +275,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[
   ...(p.id&&call&&unitKinds.includes(base.details.type)?[{key:'rooms' as Sub,icon:'building' as MenuIcon,title:t(unitWords(base.details.type).title),line:roomsLine(p)}]:[]),
-  ...(p.id&&call&&(venue||!!p.venue)?[{key:'halls' as Sub,icon:'building' as MenuIcon,title:t('Залы'),line:p.venue?t('{title} · залов: {halls}',{title:p.venue.title,halls:p.venue.halls}):t('Один зал')}]:[]),
+  /* Q-167: a car place has boxes («Посты»), not halls. */...(p.id&&call&&(venue||!!p.venue)&&!isAuto(base.details.type)?[{key:'halls' as Sub,icon:'building' as MenuIcon,title:t('Залы'),line:p.venue?t('{title} · залов: {halls}',{title:p.venue.title,halls:p.venue.halls}):t('Один зал')}]:[]),
   // The person on shift is named here, in the settings of the object, and nowhere else.
   // «Посты» of a car place (lib/bays.ts): the boxes marked by the person on shift, here for the owner too.
   ...(p.id&&isAuto(base.details.type)?[{key:'posts' as Sub,icon:'calendar' as MenuIcon,title:t('Посты'),line:t('Боксы и очередь сейчас')}]:[]),

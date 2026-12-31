@@ -27,7 +27,7 @@ const HOME:Record<string,string>={
  job:"SELECT p.title,(SELECT json_extract(details,'$.type') FROM property_details WHERE property_id=p.id) type,'job' kind,j.id,j.start,(SELECT name FROM profiles WHERE id=j.assigned_to) who FROM cleaning_jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?",
  property:"SELECT title,'property' kind,id FROM properties WHERE id=?",
  'matching-offer':"SELECT p.title,'property' kind,p.id FROM matching_offers o JOIN properties p ON p.id=o.property_id WHERE o.id=?",
- 'cleaning-offer':"SELECT p.title,'job' kind,j.id,j.start FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id JOIN properties p ON p.id=j.property_id WHERE o.id=?",
+ 'cleaning-offer':"SELECT p.title,'job' kind,j.id,j.start,(SELECT name FROM profiles WHERE id=o.worker_id) who FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id JOIN properties p ON p.id=j.property_id WHERE o.id=?",
  application:"SELECT p.title,'job' kind,j.id,j.start,(SELECT name FROM profiles WHERE id=a.user_id) who FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id JOIN properties p ON p.id=j.property_id WHERE a.id=?",
  price:"SELECT p.title,'property' kind,p.id FROM price_suggestions x JOIN properties p ON p.id=x.property_id WHERE x.id=?",
  window:"SELECT p.title,'property' kind,p.id FROM calendar_windows x JOIN properties p ON p.id=x.property_id WHERE x.id=?",

@@ -21,7 +21,7 @@ import {RightsRow} from './RightDocs';
 import {EditRow} from './EditSheet';
 import {PlaceReviews} from './PlaceReviews';
 import {formKind} from '../../lib/listing-forms';
-import {isVenue} from '../../lib/listings';
+import {isAuto,isVenue} from '../../lib/listings';
 import {stayWords} from '../../lib/stay-words';
 import {ownerPrice} from '../../lib/place-words';
 import {CAR_CLASSES,servicePrice,servicesOf} from '../../lib/venue-services';
@@ -147,7 +147,7 @@ export function FlatHub({flat,data,now,tab,onOpen,onEdit,onChanged,list=false}:O
   <FlatAutopilotRow propertyId={flat.id} onChanged={onChanged}/>
   <View>
    <EditRow icon="file" title={tr('Объявление')} line={isVenue(flat.details?.type)?tr('Фото, описание, удобства, вход'):tr('Фото, описание, удобства, заезд')} onPress={()=>onEdit(null)}/>
-   <EditRow icon="shield" title={tr('Готовность и автопилот')} line={tr('Подтверждение броней, скидки, цена уборки')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
+   <EditRow icon="shield" title={tr('Готовность и автопилот')} line={/* Q-167: a car place has records, not stays and cleanings. */isAuto(flat.details?.type)?tr('Подтверждение записей, скидки'):tr('Подтверждение броней, скидки, цена уборки')} onPress={()=>onEdit('settings')} last={!!flat.demo_owner&&!!Number(flat.own_staff)}/>
    {!flat.demo_owner&&<RightsRow propertyId={flat.id} approved={!!flat.verified} onPress={()=>onEdit('rights')} last={!!Number(flat.own_staff)}/>}
    {!Number(flat.own_staff)&&<EditRow icon="users" title={tr('Постоянный исполнитель')} line={flat.regular_cleaner_name||tr('Не закреплён')} onPress={()=>onEdit('cleaner')} last/>}
   </View>

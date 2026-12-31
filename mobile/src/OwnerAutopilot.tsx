@@ -59,7 +59,7 @@ export function OwnerAutopilot({journal,now,tint,onOpen}:{journal:JournalEntry[]
   {rules&&<Text style={[h.note,{marginTop:8}]}>{tr('Тихие часы 23:00–08:00: ночью исполнителей не ищем, уборка после ночного выезда — с 09:00. Брони и ответы гостям — круглые сутки.')}</Text>}
   {/* D-050: the second frame «Выключен · включается в объекте» is gone: the frame on top says the state. */}
   <Text style={o.group}>{tr('СДЕЛАЛ ЗА НЕДЕЛЮ · {n}',{n:week.length})}</Text>
-  {journal.length>0?<Group><AiJournal entries={journal} now={now} onOpen={onOpen} icons/></Group>:<Text style={h.note}>{tr('Пока ничего: включите ИИ у объекта, и здесь появятся его шаги.')}</Text>}
+  {/* Q-138: offering a cleaning to cleaners is not the paid autopilot; said so the journal does not read as work without asking. */}{journal.some(e=>/предложил уборку исполнителю/.test(String(e.text)))&&<Text style={[h.note,{marginBottom:8}]}>{tr('Подбор исполнителя для уборки ИИ делает всегда, даже с выключенным автопилотом.')}</Text>}{journal.length>0?<Group><AiJournal entries={journal} now={now} onOpen={onOpen} icons/></Group>:<Text style={h.note}>{tr('Пока ничего: включите ИИ у объекта, и здесь появятся его шаги.')}</Text>}
  </View>;
 }
 const o=StyleSheet.create({
