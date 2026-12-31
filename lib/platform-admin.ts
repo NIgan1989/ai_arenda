@@ -179,7 +179,10 @@ async function moneySummary(db:D1Database,period=''){
   // commission still waits for the card charges.
   const cf=none?{}:period==='year'?fin.ytd?.cf||{}:fin.current?.cf||{};
   const revenue=Number(pl.revenue)||0,net=Number(pl.net)||0,received=Number(cf.inflow)||0,pending=Math.max(0,(Number(pl.gross)||0)-received);
-  return {month,period:period==='prev'||period==='year'?period:'',revenue,forecastRevenue:Number(fpl.revenue)||0,net,expenses:net-revenue,received,pending,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null};
+  // D-095: what the month's costs went to, largest first (Wealthsimple «Categories»), and whether the launch is free.
+  const costs=none||period==='year'?[]:(fin.costs||[]).filter((c:Row)=>Number(c.inMonth)>0).map((c:Row)=>({name:String(c.name),kind:String(c.kind),amount:Math.round(Number(c.inMonth)),currency:String(c.currency),original:Number(c.amount),period:String(c.period)})).sort((a:Row,b:Row)=>b.amount-a.amount).slice(0,8);
+  const free=await launchFree(db).catch(()=>null);
+  return {month,period:period==='prev'||period==='year'?period:'',revenue,forecastRevenue:Number(fpl.revenue)||0,net,expenses:net-revenue,received,pending,cash:fin.balance.assets.cash,taxesDue:acc.totals.due,overdue:acc.totals.overdue,next:acc.totals.next?{name:acc.totals.next.name,due:acc.totals.next.due,left:acc.totals.next.left}:null,costs,launchFree:free?{on:free.on,until:free.until}:null};
  }catch{return null;}
 }
 // «Принять всё без замечаний» (thread «Разгрузить проверки администратора», 2026-12-11): one swipe for the list.

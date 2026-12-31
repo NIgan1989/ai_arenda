@@ -15,8 +15,12 @@ export type FormCount = {
   min: number | null;
   max: number | null;
   bars: number[];
+  // D-092: the prices themselves while there are few of them: the slider draws a dot for each instead of bars.
+  prices?: number[];
 };
 export const BARS = 16;
+// D-092: under this many prices the histogram looks like a barcode; the slider shows a dot per place and quick chips.
+export const FEW = 15;
 
 /** The conditions the count asks for: every one but the class and the price, so that one answer counts every class
  * and draws the prices under the slider; both are applied here. */
@@ -43,7 +47,7 @@ export function formCount(draft: GuestDraft, properties: Row[]): FormCount {
   const min = prices.length ? Math.floor(prices[0]) : null, max = prices.length ? Math.ceil(prices[prices.length - 1]) : null;
   const bars = Array.from({ length: BARS }, () => 0);
   if (min !== null && max !== null) for (const v of prices) bars[Math.min(BARS - 1, Math.floor(((v - min) / Math.max(1, max - min)) * BARS))]++;
-  return { total, classes, low: enough ? round(quartile(prices, 0.25)) : null, high: enough ? round(quartile(prices, 0.75)) : null, min, max, bars };
+  return { total, classes, low: enough ? round(quartile(prices, 0.25)) : null, high: enough ? round(quartile(prices, 0.75)) : null, min, max, bars, prices: prices.length < FEW ? prices.map(v => Math.round(v)) : undefined };
 }
 
 /** «Сбросить»: what the guest chose is taken off; the day, the guests, the city and the category stay. */

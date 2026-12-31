@@ -166,7 +166,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
           onChange={guests => onChange({ ...draft, guests })}
           disabled={busy}
         /></>,
-    price: slider ? <PriceRange min={count!.min!} max={count!.max!} bars={count!.bars} from={draft.minPrice || ''} to={draft.perUnit ? draft.maxPrice : ''} unit={unitWords} disabled={busy}
+    price: slider ? <PriceRange min={count!.min!} max={count!.max!} bars={count!.bars} prices={count!.prices} from={draft.minPrice || ''} to={draft.perUnit ? draft.maxPrice : ''} unit={unitWords} disabled={busy}
         onChange={(minPrice, maxPrice) => onChange({ ...draft, minPrice, maxPrice: minPrice && maxPrice && Number(maxPrice) < Number(minPrice) ? minPrice : maxPrice, perUnit: true })} />
       : <><View style={f.picks} accessibilityRole="radiogroup" accessibilityLabel={budgetLabel}>{[['', t('Любая')] as [string, string], ...budgets.map(v => [String(v), t('до {sum}', { sum: money(v) })] as [string, string])].map(([v, title]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: budgetChosen === v, disabled: busy }} disabled={busy} onPress={() => { setTypedPrice(''); onChange({ ...draft, maxPrice: v, perUnit: true }); }} style={[h.chip, budgetChosen === v && h.chipOn]}><Text style={[h.chipText, budgetChosen === v && h.chipTextOn]}>{title}</Text></Pressable>)}</View><View><Text style={h.label}>{budgetChosen === 'own' ? budgetLabel : t('Или своя цена')}</Text><TextInput
             accessibilityLabel={budgetLabel.replace(', ₸', ' в тенге')}
@@ -219,6 +219,7 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
   const typed = venue ? draft.kinds.length < allKinds(category).length : draft.kinds.length > 0;
   const partTitle = (id: Part) => id === 'kind' ? (hall ? t('Зал или кафе') : bath ? t('Баня или сауна') : car ? t('Какой сервис') : venue ? t('Какое место') : t('Тип жилья')) : id === 'class' ? t('Класс жилья') : id === 'rooms' ? t('Комнаты') : id === 'where' && whole ? t('Район') : titles[id];
   const partWords = (id: Part) => id === 'kind' ? (typed ? cap(homeWords({ kinds: draft.kinds, rooms: '' })) : bath ? t('Любая') : venue && !hall && !car ? t('Любое') : t('Любой'))
+    : id === 'wishes' && !draft.features.length ? wishList.slice(0, 3).map(([, w]) => w.toLocaleLowerCase('ru')).join(', ') + (wishList.length > 3 ? ' ' + t('и ещё {n}', { n: wishList.length - 3 }) : '')
     : id === 'class' ? classWords(draft.classes) || t('Любой') : id === 'rooms' ? roomOptions[roomAt][1] : id === 'where' && whole ? (draft.near ? t('Рядом с точкой') : draft.district || t('Любой')) : sectionWords(draft, id);
   const partsOf = (section: Section) => PARTS[section].filter(id => (!venue || (id !== 'class' && id !== 'rooms')) && !(car && id === 'guests'));
   // «Комнаты» is one line with its counter: there is nothing to fold.
@@ -232,13 +233,14 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше', { label: t('Гостей') })} disabled={busy || draft.guests >= maxGuestsOf(category)} onPress={() => onChange({ ...draft, guests: Math.min(maxGuestsOf(category), draft.guests + (hall ? 10 : 1)) })} style={[f.round, (busy || draft.guests >= maxGuestsOf(category)) && f.roundOff]}><Text style={[f.roundText, draft.guests >= maxGuestsOf(category) && f.roundTextOff]}>+</Text></Pressable>
   </View></View>;
   const priceHead = <View accessibilityRole="header" style={f.head}><Text style={f.title}>{partTitle('price')}{slider ? ' ' + unitWords : ''}</Text>
-    {!!usualPrice && <Text numberOfLines={1} style={f.value}>{t('обычно {low}–{high} тыс. ₸', { low: thousands(usualPrice.low), high: thousands(usualPrice.high) })}</Text>}</View>;
+    {slider && count!.prices ? <Text numberOfLines={1} style={f.value}>{count!.prices.length + ' ' + plural(count!.prices.length, 'вариант', 'варианта', 'вариантов') + ' · ' + money(count!.min!) + '–' + money(count!.max!) + ' ₸'}</Text>
+      : !!usualPrice && <Text numberOfLines={1} style={f.value}>{t('обычно {low}–{high} тыс. ₸', { low: thousands(usualPrice.low), high: thousands(usualPrice.high) })}</Text>}</View>;
   const sections = (list: Part[], fold: boolean) => <View>{list.map((id, at) => {
     if (id === 'rooms') return <View key={id} style={at > 0 && f.sectionNext}>{rooms}</View>;
     if (id === 'guests' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{guestRow}</View>;
     if (id === 'price' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{priceHead}<View style={f.body}>{parts.price}</View></View>;
     // D-035 (2026-12-22, agreed): «Класс жилья» and «Удобства» are chips in sight, one tap each, not folded under «Любой ⌄».
-    const shown = fold && (id === 'class' || id === 'wishes');
+    const shown = fold && id === 'class';
     const on = !fold || shown || open.includes(id), title = partTitle(id), words = partWords(id);
     if (shown) return <View key={id} style={at > 0 && f.sectionNext}><View accessibilityRole="header" style={f.headOpen}><Text style={f.title}>{title}</Text></View><View style={f.body}>{parts[id]}</View></View>;
     const head = <><Text style={f.title}>{title}</Text><Text numberOfLines={1} style={f.value}>{words}</Text>{fold && <Image source={chevron} style={[f.chevron, on && f.chevronOpen]} accessibilityIgnoresInvertColors />}</>;

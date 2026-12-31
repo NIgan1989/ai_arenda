@@ -59,7 +59,7 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
 // «Заработок» of the cleaner. D-053 (2026-12-24): Неделя / Месяц / Год; the sum large with how it went; the days as dark
 // bars with their sums (Aave, Copilot), no mint fill; «Kaspi не указан» on top when the owners have nowhere to pay; what
 // waits for payment cleaning by cleaning with «Напомнить» (Clubhouse's «pending»); «Завтра свободно» with «Задания».
-export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,onBilling}:{jobs:Row[];userId:string;now:number;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void;onBilling?:()=>void}){
+export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,onBilling,city}:{jobs:Row[];userId:string;now:number;city?:string;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void;onBilling?:()=>void}){
  const w=cleanerWeek(jobs,userId,now),[period,setPeriod]=useState<Period>('week');
  // The service's own share is said here too (cleaner audit 2026-12-04: it was only in «Автопилот → Тариф»): free days first.
  const [freeUntil,setFreeUntil]=useState(0),[rate,setRate]=useState(0),[charging,setCharging]=useState(false);
@@ -69,9 +69,15 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
  const next=w.tomorrow.map(j=>clock(Number(j.start))).join(t(' и '));
  const from=new Date((w.monday*DAY)*1000),to=new Date(((w.monday+6)*DAY)*1000);
  const range=from.getUTCMonth()===to.getUTCMonth()?from.getUTCDate()+'–'+to.getUTCDate()+' '+t(MONTHS[to.getUTCMonth()]):from.getUTCDate()+' '+t(MONTHS[from.getUTCMonth()])+' – '+to.getUTCDate()+' '+t(MONTHS[to.getUTCMonth()]);
- const p=period==='week'?{caption:range,sum:w.sum,count:w.count,hours:w.hours,rating:w.rating,late:w.late,got:w.got,paid:w.paid,bars:w.days.map((v,i)=>({label:t(DAYS[i]),value:v,now:i===w.todayIndex}))}:periodStats(jobs,userId,now,period);
- const facts=[t(forms(p.count,'{n} уборка','{n} уборки','{n} уборок'),{n:p.count}),t('{v} ч работы',{v:String(Math.round(p.hours*10)/10).replace('.',',')}),p.rating?'★ '+p.rating.toFixed(1).replace('.',','):'',p.count?(p.late?t('опозданий: {n}',{n:p.late}):t('без опозданий')):''].filter(Boolean).join(' · ');
- const open=jobs.filter(j=>j.status==='open'&&Number(j.fee)>0),cheapest=open.length?Math.min(...open.map(j=>Number(j.fee))):3000,top=Math.max(1,...p.bars.map(b=>b.value));
+ // D-094 (Clubhouse «estimated», Wolt): the assigned cleanings of this week not yet done are «ожидается», each a row in
+ // «Впереди»; an empty week with one of them is not «0 ₸ · 0 уборок» and «Первая уборка».
+ const ahead=jobs.filter(j=>j.assigned_to===userId&&Number(j.fee)>0&&!['open','completed','cancelled','canceled','expired'].includes(String(j.status))&&dayOf(Number(j.start))>=dayOf(now)&&dayOf(Number(j.start))<w.monday+7).sort((a,b)=>Number(a.start)-Number(b.start));
+ const aheadSum=ahead.reduce((s,j)=>s+(Number(j.fee)||0),0),planned=DAYS.map((_,i)=>ahead.filter(j=>dayOf(Number(j.start))===w.monday+i).reduce((s,j)=>s+(Number(j.fee)||0),0));
+ const p=period==='week'?{caption:range,sum:w.sum,count:w.count,hours:w.hours,rating:w.rating,late:w.late,got:w.got,paid:w.paid,bars:w.days.map((v,i)=>({label:t(DAYS[i]),value:v,now:i===w.todayIndex,plan:planned[i]}))}:periodStats(jobs,userId,now,period);
+ const expect=period==='week'&&!p.sum&&aheadSum>0;
+ const facts=expect?t('получено {v}',{v:tenge(p.got)})+' · '+t(forms(ahead.length,'{n} уборка впереди','{n} уборки впереди','{n} уборок впереди'),{n:ahead.length}):[t(forms(p.count,'{n} уборка','{n} уборки','{n} уборок'),{n:p.count}),t('{v} ч работы',{v:String(Math.round(p.hours*10)/10).replace('.',',')}),p.rating?'★ '+p.rating.toFixed(1).replace('.',','):'',p.count?(p.late?t('опозданий: {n}',{n:p.late}):t('без опозданий')):''].filter(Boolean).join(' · ');
+ // D-094: «Рядом N» counts the open jobs of the cleaner's city, as the map does (MapHome nearby), not of the whole country.
+ const open=jobs.filter(j=>j.status==='open'&&Number(j.fee)>0&&(!city||String(j.city||'').toLocaleLowerCase('ru').includes(city.trim().toLocaleLowerCase('ru')))),cheapest=open.length?Math.min(...open.map(j=>Number(j.fee))):3000,top=Math.max(1,...p.bars.map(b=>b.value),...(period==='week'?planned:[]));
  // Waiting for the owners' money, newest first: each cleaning with its object, its date and «Напомнить».
  const owed=jobs.filter(j=>j.assigned_to===userId&&j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').sort((a,b)=>Number(b.completed_at||b.end)-Number(a.completed_at||a.end));
  const pic=(j:Row)=>{try{const v=Array.isArray(j.property_photos)?j.property_photos:JSON.parse(j.property_photos||'[]');return String(v[0]||'');}catch{return '';}};
@@ -79,13 +85,21 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
  const row=(title:string,value:string,note?:string,right?:React.ReactNode,last=false)=><View style={[e.row,last&&e.rowLast]}><View style={e.grow}><Text style={e.rowTitle}>{title}</Text>{!!note&&<Text numberOfLines={1} style={e.note}>{note}</Text>}</View>{!!value&&<Text style={e.rowValue}>{value}</Text>}{right}</View>;
  return <View style={e.box}>
   <View accessibilityRole="tablist" style={e.seg}>{([['week',t('Неделя')],['month',t('Месяц')],['year',t('Год')]] as [Period,string][]).map(([id,title])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:period===id}} onPress={()=>setPeriod(id)} style={[e.segItem,period===id&&e.segOn]}><Text style={[e.segText,period===id&&e.segTextOn]}>{title}</Text></Pressable>)}</View>
-  <View style={e.head}><Text style={e.caption}>{p.caption}</Text><Text accessibilityRole="header" style={e.sum}>{tenge(p.sum)}</Text><Text style={e.facts}>{facts}</Text></View>
+  <View style={e.head}><Text style={e.caption}>{p.caption}</Text><View style={e.sumRow}><Text accessibilityRole="header" style={e.sum}>{tenge(expect?aheadSum:p.sum)}</Text>{expect&&<Text style={e.facts}>{t('ожидается')}</Text>}</View><Text style={e.facts}>{facts}</Text></View>
   <View style={e.bars} accessibilityLabel={t('По дням: {v}',{v:p.bars.map(b=>b.label+' '+tenge(b.value)).join(', ')})}>
-   {p.bars.map((b,i)=><View key={i} style={e.col}><View style={e.track}>{b.value>0&&<Text numberOfLines={1} style={e.barSum}>{String(Math.round(b.value)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</Text>}<View style={[e.bar,b.value>0?{height:Math.max(8,Math.round(64*b.value/top))}:e.barZero]}/></View><Text numberOfLines={1} style={[e.day,b.now&&e.dayNow]}>{b.label}</Text></View>)}
+   {p.bars.map((b,i)=><View key={i} style={e.col}><View style={e.track}>{b.value>0&&<Text numberOfLines={1} style={e.barSum}>{String(Math.round(b.value)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</Text>}{b.value>0?<View style={[e.bar,{height:Math.max(8,Math.round(64*b.value/top))}]}/>:Number((b as {plan?:number}).plan)>0?<View style={[e.barPlan,{height:Math.max(24,Math.round(64*Number((b as {plan?:number}).plan)/top))}]}/>:<View style={e.barZero}/>}</View><Text numberOfLines={1} style={[e.day,b.now&&e.dayNow]}>{b.label}</Text></View>)}
   </View>
-  {kaspi===false&&<View style={e.warn}><Image source={menuIcons.alert} style={e.warnIcon} accessibilityIgnoresInvertColors/><View style={e.grow}><Text style={e.warnTitle}>{t('Kaspi не указан')}</Text><Text style={e.warnText}>{w.owed?t('Владелец не сможет перевести {v}',{v:tenge(w.owed)}):t('Владельцам некуда перевести оплату')}</Text></View>
+  {kaspi===false&&<View style={e.warn}><Image source={menuIcons.alert} style={e.warnIcon} accessibilityIgnoresInvertColors/><View style={e.grow}><Text style={e.warnTitle}>{t('Kaspi не указан')}</Text><Text style={e.warnText}>{w.owed+aheadSum?t('Владелец не сможет перевести {v}',{v:tenge(w.owed+aheadSum)}):t('Владельцам некуда перевести оплату')}</Text></View>
    {!!onKaspi&&<Pressable accessibilityRole="button" accessibilityLabel={t('Указать Kaspi')} onPress={onKaspi} style={({pressed})=>[e.near,pressed&&{opacity:.7}]}><Text style={e.nearText}>{t('Указать')}</Text></Pressable>}</View>}
-  {!p.sum&&!p.count&&!owed.length&&<View style={e.status}>
+  {period==='week'&&ahead.length>0&&<View>
+   <Text style={e.group}>{t('ВПЕРЕДИ · {v}',{v:tenge(aheadSum)})}</Text>
+   {ahead.map(j=><View key={j.id} style={e.row}>
+    <View style={e.when}><Text style={e.rowTitle}>{clock(Number(j.start))}</Text><Text numberOfLines={1} style={e.note}>{dayOf(Number(j.start))===dayOf(now)?t('сегодня'):dayOf(Number(j.start))===dayOf(now)+1?t('завтра'):dayName(Number(j.start))}</Text></View>
+    <View style={e.grow}><Text numberOfLines={1} style={e.rowTitle}>{j.title}</Text>{!!j.status_label&&<Text numberOfLines={1} style={e.note}>{String(j.status_label)}</Text>}</View>
+    <Text style={e.rowValue}>{tenge(Number(j.fee))}</Text>
+   </View>)}
+  </View>}
+  {!p.sum&&!p.count&&!owed.length&&!ahead.length&&<View style={e.status}>
    <Text style={e.title}>{t('Первая уборка — от {v}',{v:tenge(cheapest)})}</Text>
    <Text style={e.statusText}>{open.length?t(forms(open.length,'Рядом {n} задание.','Рядом {n} задания.','Рядом {n} заданий.'),{n:open.length})+' ':''}{t('Владелец платит вам на Kaspi сразу после приёмки.')}</Text>
    {!!onNear&&<Pressable accessibilityRole="button" onPress={onNear} style={({pressed})=>[e.near,pressed&&{opacity:.7}]}><Text style={e.nearText}>{t('Задания рядом')}</Text></Pressable>}
@@ -114,10 +128,10 @@ const e=StyleSheet.create({
  caption:{...type.label,color:C.muted},
  sum:{...type.display,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
  facts:{...type.label,color:C.muted},
- bars:{flexDirection:'row',alignItems:'flex-end',gap:8},
+ bars:{flexDirection:'row',alignItems:'flex-end',gap:8},sumRow:{flexDirection:'row',alignItems:'baseline',gap:8},when:{width:64},barPlan:{width:'100%',borderRadius:T.radius.sm,borderWidth:1.5,borderStyle:'dashed',borderColor:C.ink},
  seg:{flexDirection:'row',padding:4,borderRadius:T.radius.md,backgroundColor:C.surfaceAlt},segItem:{flex:1,minHeight:40,borderRadius:T.radius.sm,alignItems:'center',justifyContent:'center'},segOn:{backgroundColor:C.surface},segText:{...type.label,color:C.muted},segTextOn:{color:C.ink,fontWeight:'600'},
  barSum:{...type.caption,color:C.ink,fontWeight:'600',textAlign:'center',marginBottom:4,fontVariant:['tabular-nums']},barZero:{height:4,backgroundColor:C.line},
- warn:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.warningLine,backgroundColor:C.warningSoft},warnIcon:{width:20,height:20,tintColor:C.ink},warnTitle:{...type.label,color:C.ink,fontWeight:'600'},warnText:{...type.label,color:C.ink},
+ warn:{flexDirection:'row',alignItems:'center',gap:12,padding:12,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},warnIcon:{width:20,height:20,tintColor:C.ink},warnTitle:{...type.label,color:C.ink,fontWeight:'600'},warnText:{...type.label,color:C.ink},
  thumb:{width:40,height:40,borderRadius:T.radius.md,overflow:'hidden',backgroundColor:C.surfaceAlt},owedSide:{alignItems:'flex-end',gap:2},remind:{...type.caption,color:C.muted,fontWeight:'600'},
  outline:{minHeight:40,paddingHorizontal:16,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},outlineText:{...type.label,color:C.ink,fontWeight:'600'},
  group:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginBottom:4},rowTitle:{...type.body,color:C.ink},rowValue:{...type.body,color:C.ink,fontVariant:['tabular-nums']},
