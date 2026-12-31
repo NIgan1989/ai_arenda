@@ -1,7 +1,8 @@
 // What guests may read in a listing. The first review and every later save of a shown flat use the same rules.
 export const MIN_PHOTOS=3;
 const CONTACT=/(?:\+?[78])[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}|https?:\/\/|www\.|t\.me\/|wa\.me|whatsapp|ватсап|вотсап|телеграм|telegram|инстаграм|instagram/i;
-const DIRECT_PAY=/перевод(ом)? на карту|переведите|оплат[аиу] напрямую|предоплат|kaspi\s*(gold|перевод)|каспи\s*(голд|перевод)/i;
+// Q-985: a deal out of the service without a number: «оплатите мне на карту», «отмените бронь, я верну… сдам дешевле напрямую».
+const DIRECT_PAY=/перевод(ом)? на карту|переведите|оплат[аиу] напрямую|предоплат|kaspi\s*(gold|перевод)|каспи\s*(голд|перевод)|оплати(те|ть)?\s+(мне\s+)?на\s+(карту|каспи|kaspi)|отмени(те|ть)?\s+(эту\s+|свою\s+)?брон[ьию]|(сдам|сдаю|отдам)\s+(дешевле\s+)?напрямую|напрямую\s+дешевле|без\s+(сервиса|приложения|комиссии)/i;
 export function hasContacts(text:string){return CONTACT.test(text)||DIRECT_PAY.test(text);}
 // A phone (also with every digit apart), a link, a messenger or a @nick: what a profile others read may not carry.
 export function hasContactWays(text:string){

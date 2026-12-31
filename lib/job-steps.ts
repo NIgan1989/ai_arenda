@@ -29,8 +29,9 @@ export function goEarly(job: Row, clock?: number): boolean {
 }
 // Q-936: «Выезд к 11:55» today, «Выезд завтра к 11:55», «Выезд 02.01 к 11:55»; never «Выезд к завтра 11:55».
 export function leaveBy(job: Row, clock: number): string {
-  const when = startFrom(Number(job.start) - 1800, clock), at = when.lastIndexOf(' ');
-  return at < 0 ? t('Выезд к {time}', { time: when }) : t('Выезд {day} к {time}', { day: when.slice(0, at), time: when.slice(at + 1) });
+  const when = startFrom(Number(job.start) - 1800, clock), at = when.lastIndexOf(' '), day = at < 0 ? '' : when.slice(0, at);
+  // Q-978: «02.01» next to «2 января» of the same row read as a code: a date in digits is left out, the row names the day.
+  return at < 0 || /^\d{1,2}\.\d{2}$/.test(day) ? t('Выезд к {time}', { time: at < 0 ? when : when.slice(at + 1) }) : t('Выезд {day} к {time}', { day, time: when.slice(at + 1) });
 }
 // The server takes «я на месте» from an hour before the start (lib/service.ts): until then the route says from when.
 export function arriveFrom(job: Row, clock?: number): string {

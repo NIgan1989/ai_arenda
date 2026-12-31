@@ -6,7 +6,8 @@ const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('Q-954: a cleaner removed by the AI is not told the owner chose someone else',async()=>{
  const {processJourney}=await load('process-journey');
- assert.equal(processJourney('job',{status:'open'},false,{status:'removed'}).hint,'ИИ снял вас с уборки.');
+ // Q-976: the plate «ИИ снял вас с уборки» says it once; the line under the steps is empty.
+ assert.equal(processJourney('job',{status:'open'},false,{status:'removed'}).hint,'');
  assert.equal(processJourney('job',{status:'open'},false,{status:'rejected'}).hint,'Владелец выбрал другого исполнителя.');
 });
 test('Q-955: a cleaner who warned about being late is not told «не ответили»',()=>{

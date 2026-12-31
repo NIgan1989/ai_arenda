@@ -22,7 +22,7 @@ import {dealBadge} from '../../lib/price-deal';
 import {C,type as fonts} from './styles';
 import {T} from './tokens';
 import {LiveMap,type HeatPoint,type MapLine,type MapPin} from './LiveMap';
-import {ownerPin,travellers,withAiResult} from './owner-map';
+import {dateShort,ownerPin,travellers,withAiResult} from './owner-map';
 import {ownerPrice} from '../../lib/place-words';
 import {bestJob,clashOf,clock as jobClock,dayTitle,cleanerPin,dayRoute,distance,kmLabel,routeLines,routeSummary} from './cleaner-map';
 import {JobList} from './JobList';
@@ -91,6 +91,12 @@ import {readSkipped,saveSkipped} from './skipped-jobs';
 import {ECHO_WINDOW,pinStates,recallMap,rememberMap,stageOf,targetPin,withEchoes,type MapTarget} from './map-memory';
 import {wordsOf} from '../../lib/stay-words';
 // Q-898: one Almaty day (UTC+5), as the times on the screen.
+// Q-965: requests in «Нужны вы» go by the time they run out: the one that burns first is answered first.
+// Q-966: the tag of a deal names the object as its state does («№2 · Заявка · 13 мин»).
+const numbered=<A extends {label:string}>(act:A|null,no:string|undefined)=>act?(no&&!act.label.startsWith(no)?{...act,label:no+' · '+act.label}:act):undefined;
+// Q-978: «2 янв.», not «2.01», where a day is named in words next to it.
+const dayWord=(at:number,clock:number)=>{const l=timeLabel(at,clock);return /\d\.\d/.test(l)?dateShort(at):l;};
+export const soonestAsk=(a:Row,b:Row)=>Number(a.expires_at)-Number(b.expires_at);
 const sameDay=(at:number,clock:number)=>Math.floor((Number(at)+18000)/86400)===Math.floor((Number(clock)+18000)/86400);
 
 // Map-first home screen, like a taxi app: a full-screen map and one bottom sheet.
@@ -772,7 +778,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
    const state=spare?{label:spare,tone:'job' as const}:unready?{label:tr('Ждёт уборки'),tone:'pending' as const}:unconfirmed?{label:tr('Ждём подтверждения'),tone:'pending' as const}:deal?.finished&&calm.tone==='home'?{label:tr('Готово ✓'),tone:'booked' as const}:calm,quiet=asked.has(p.id)||sent;
    // D-056: each object says which one it is and its state («№1 · Заявка»), the owner tells his places apart at a glance.
    const no=String(p.title||'').match(/№\s*\d+/)?.[0]?.replace(/\s+/g,''),said=asked.has(p.id)?tr('Запрос'):sent?tr('Ответ отправлен'):state.label;
-   return point?[{key:'property:'+p.id,point,round:true,title:p.title,act:quiet?undefined:ownerPinAct(threads,data,p.id,clock)||undefined,chain:deal?dealChain(deal):undefined,label:no&&said?no+' · '+said:said,rank:typeof p.price==='number'?p.price:0,tone:asked.has(p.id)?'pending':sent?'offer':state.tone,best:!asked.has(p.id)&&!sent&&state.best,until:asked.get(p.id),progress:asked.has(p.id)||sent?undefined:state.progress,ai:aiMove}]:[];});
+   return point?[{key:'property:'+p.id,point,round:true,title:p.title,act:quiet?undefined:numbered(ownerPinAct(threads,data,p.id,clock),no),chain:deal?dealChain(deal):undefined,label:no&&said?no+' · '+said:said,rank:typeof p.price==='number'?p.price:0,tone:asked.has(p.id)?'pending':sent?'offer':state.tone,best:!asked.has(p.id)&&!sent&&state.best,until:asked.get(p.id),progress:asked.has(p.id)||sent?undefined:state.progress,ai:aiMove}]:[];});
   const moving=travellers(mapData?.journeys||[]).map((t):MapPin=>({...t,title:t.label,tone:'active'}));
   // Demand: the heat of the city, and sparks over the busiest places while guests are asking owners right now.
   const cells:Row[]=mapData?.demand?.cells||[],searching=Number(mapData?.demand?.searching)||0;
@@ -787,7 +793,7 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const placeOf=(p:Row)=>(mapData?.properties||[]).find((x:Row)=>x.id===p.id)||p;
  // ── The top plate (OwnerPlate.tsx) and what drops under it ──
  const uid=String(data.user?.id||''),waits=ownerWaiting(data,uid,clock);
- const asks:Row[]=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='requested'&&b.expires_at>clock),replies=ownerResponses(data,uid,clock);
+ const asks:Row[]=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='requested'&&b.expires_at>clock).sort(soonestAsk),replies=ownerResponses(data,uid,clock);
  const booked=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&ownerRequestTab(b,uid,clock)==='booked').length;
  // Q-310: «Ждут вас: N» counts the rows of «Нужны вы»: one row per cleaning with responses (not per response), and a
  // deal that already has its own row (a request, a guest's change, responses) is not counted again from the day's threads.
@@ -1159,7 +1165,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  async function comeBack(){if(backBusy)return;setBackBusy(true);setError('');try{const r=await request('/api/operations/autopilot/back',{},undefined,undefined,'cleaner');if(r?.state)readTerms(r.state);else setPausedUntil(0);}catch(e){setError(message(e));}finally{setBackBusy(false);}}
  // Q-385: a new cleaner waits for the platform's check: the plate says so, and what is missing, not «Ждут назначения» alone.
  const review=String(data.profile?.admission||''),reviewLine=review==='pending'?(data.profile?.avatar_id?tr('Анкета на проверке'):tr('Анкета на проверке: добавьте фото профиля')):review==='expired'?tr('Срок проверки анкеты истёк'):review==='rejected'?tr('Анкета не прошла проверку'):'';
- const plateLine=!plate?'':away?tr('До завтра предложения не придут. Включите, чтобы вернуться'):proposal?(free.length?plural(free.length,'Рядом {n} задание','Рядом {n} задания','Рядом {n} заданий').replace('{n}',String(free.length)):tr('Вам предлагают уборку')):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:timeLabel(ahead[0].start,clock)}):reviewLine||(waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):onCheck?tr('На приёмке: {n}',{n:onCheck}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет'))):tr('Задания не придут');
+ const plateLine=!plate?'':away?tr('До завтра предложения не придут. Включите, чтобы вернуться'):proposal?(free.length?plural(free.length,'Рядом {n} задание','Рядом {n} задания','Рядом {n} заданий').replace('{n}',String(free.length)):tr('Вам предлагают уборку')):plate.on?summary||(ahead[0]?tr('Ближайшая уборка: {t}',{t:dayWord(ahead[0].start,clock)}):reviewLine||(waitingOwner?tr('Ждут назначения: {n}',{n:waitingOwner}):onCheck?tr('На приёмке: {n}',{n:onCheck}):todayDone?tr('Сегодня: {v}',{v:todayDone}):(terms&&termsLine(terms))||tr('Сегодня заданий нет'))):tr('Задания не придут');
  useEffect(()=>{if(!plate||!setTop)return;setTop(<CleanerPlate inset={inset} quiet={!plate.on&&!away} on={plate.on&&!away} busy={plate.busy||backBusy} can={plate.can} title={away?tr('Сегодня не работаю'):plate.on?tr('На линии'):tr('Не на линии')} line={plateLine} alert={!!proposal} drop={drop} onDrop={setDrop} onSwitch={v=>{if(away&&v)void comeBack();else plate.onSwitch(v);}}>{dropped}</CleanerPlate>);},
   [inset,plate?.on,plate?.busy,plate?.can,plateLine,away,backBusy,!!proposal,drop,pickDay,weekSum,termsKey,termsBusy,termsError,pilotLive,fittingIds,working,error,routeIds,own.map(j=>j.id+j.status).join(),mine.map(j=>j.id+j.status).join(),next,week.sum,nav.trip?.id,data.profile?.profile_version]);
  useEffect(()=>()=>setTop?.(null),[]);

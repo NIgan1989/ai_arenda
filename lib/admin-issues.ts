@@ -24,7 +24,8 @@ const RULES:[IssueKind,RegExp][]=[
  // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the
  // bypass first, not about the door, so it is before «доступ»; such an issue is also a sign for «Обход сервиса».
  ['bypass',BYPASS_TEXT],
- ['access',/ключ|код|двер|замок|домофон|не могу (попасть|зайти|войти)|не открыва|не пуска|не заселил|заселить|закрыт/i],
+ // Q-975: «дверца шкафа» is a broken thing, not the door into the place.
+ ['access',/ключ|код|двер(?!ц)|замок|домофон|не могу (попасть|зайти|войти)|не открыва|не пуска|не заселил|заселить|закрыт/i],
  ['money',/деньг|оплат|возврат|депозит|залог|списал|перевод|предоплат|доплат|штраф/i],
  ['condition',/грязн|не убран|мусор|клоп|таракан|нет (воды|света|горяч|отоплен|интернет)|не работает|сломан|слома|шум|холодно|запах|wi-?fi|вай-?фай|бель[её]|полотенц/i]
 ];
@@ -40,8 +41,11 @@ export function stayUrgent(kind:IssueKind,text:string,b:{start?:number;end?:numb
  return kind==='condition'&&!!b&&b.status==='confirmed'&&typeof b.start==='number'&&typeof b.end==='number'&&b.start<=at+STAY_SOON&&b.end>at&&STAY_BLOCKING.test(text);
 }
 export const ANSWER_WITHIN:Record<Priority,number>={urgent:30*60,high:3*3600,normal:24*3600};
+// Q-975: the reason the person picked in the form (mobile/src/JobProblem.tsx) goes first; danger in the words still wins.
+const PICKED:[RegExp,IssueKind][]=[[/^\s*Поломка или ущерб:/i,'condition'],[/^\s*Не могу попасть в жильё/i,'access']];
 export function classifyIssue(text:string):{kind:IssueKind;priority:Priority}{
- const kind=RULES.find(([,re])=>re.test(text))?.[0]||'other';
+ const picked=PICKED.find(([re])=>re.test(text))?.[1],safety=RULES[0][1].test(text);
+ const kind=picked&&!safety?picked:RULES.find(([,re])=>re.test(text))?.[0]||'other';
  return {kind,priority:PRIORITY[kind]};
 }
 const RANK:Record<Priority,number>={normal:1,high:2,urgent:3};
