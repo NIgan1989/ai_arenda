@@ -37,10 +37,12 @@ test('Q-971: a cleaning closed «Убрали сами» costs nothing in «До
 
 test('Q-974: with the autopilot the owner is not told to find a cleaner before the start',async()=>{
  const {planAdministrator}=await load('administrator'),t=1_800_000_000;
- const job={id:'j1',property_id:'p1',status:'open',start:t+3600,end:t+7200,owner_id:'o'};
- const plan=on=>planAdministrator({ownerId:'o',properties:[{id:'p1',title:'№5',auto_assign_on:on}],bookings:[],jobs:[job],applications:[],issues:[],settings:{}},t).filter(x=>x.stage==='assignment');
+ const job={id:'j1',property_id:'p1',status:'open',start:t+3600,end:t+7200,owner_id:'o',fee:3000};
+ const plan=(on,budget=5000)=>planAdministrator({ownerId:'o',properties:[{id:'p1',title:'№5',auto_assign_on:on,cleaning_budget:budget}],bookings:[],jobs:[job],applications:[],issues:[],settings:{}},t).filter(x=>x.stage==='assignment');
  assert.equal(plan(1).length,0);
  assert.equal(plan(0).length,1);
+ // Above the autopilot's budget the AI does not assign: the owner is still told.
+ assert.equal(plan(1,2000).length,1);
 });
 
 test('Q-975: the reason picked in the form decides the theme; «дверца» is not the door',async()=>{

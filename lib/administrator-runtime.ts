@@ -36,7 +36,7 @@ async function ownerData(service:RentalService){
  const owner=service.userId;
  const [properties,bookings,jobs,applications,issues]=await Promise.all([
   // Q-974: `auto_assign_on`: the autopilot picks the cleaner here, so «Найти исполнителя» is not the owner's task before the start.
-  service.all('SELECT p.*,o.readiness,EXISTS(SELECT 1 FROM property_policies pp WHERE pp.property_id=p.id AND pp.auto_assign=1 AND (pp.mandate_until=0 OR pp.mandate_until>?)) auto_assign_on FROM properties p LEFT JOIN property_operations o ON o.property_id=p.id WHERE p.owner_id=? AND p.archived_at IS NULL',Math.floor(Date.now()/1000),owner),
+  service.all('SELECT p.*,o.readiness,EXISTS(SELECT 1 FROM property_policies pp WHERE pp.property_id=p.id AND pp.auto_assign=1 AND (pp.mandate_until=0 OR pp.mandate_until>?)) auto_assign_on,(SELECT pp.cleaning_budget FROM property_policies pp WHERE pp.property_id=p.id) cleaning_budget FROM properties p LEFT JOIN property_operations o ON o.property_id=p.id WHERE p.owner_id=? AND p.archived_at IS NULL',Math.floor(Date.now()/1000),owner),
   service.all(`SELECT b.*,${TYPE_SQL},t.deposit,t.deposit_status,t.actual_checkin,t.actual_checkout,t.checkout_reported_at,t.checkin_reported_at,t.paid_amount,t.deposit_returned_at,t.refund_recorded_at FROM bookings b JOIN properties p ON p.id=b.property_id LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=?`,owner),
   service.all("SELECT j.*,(SELECT status FROM cleaning_holds h WHERE h.job_id=j.id AND h.status IN ('due','paid')) guarantee FROM cleaning_jobs j WHERE j.owner_id=?",owner),
   service.all('SELECT a.* FROM applications a JOIN cleaning_jobs j ON j.id=a.job_id WHERE j.owner_id=?',owner),
