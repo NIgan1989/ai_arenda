@@ -22,7 +22,12 @@ import {noticeShelved} from '../../lib/notice-feed';
 // A row opens the card of its booking or cleaning when the person still has it; a row with no card opens its own
 // words in full. Eight rows, the rest open in place.
 export type NoticeWaiting={key:string;title:string;line:string;action:string;heading?:string;onPress:()=>void};
-export function noticeParts(text:string):[string,string]{const i=text.indexOf('. ');return i>0&&i<72?[text.slice(0,i),text.slice(i+2)]:[text,''];}
+// Q-988: a quote («Ответ администратора по обращению: «Здравствуйте. …»») is never cut: the head ends before it, at its colon.
+export function noticeParts(text:string):[string,string]{
+ const q=text.indexOf('«'),c=text.lastIndexOf(':',q);
+ if(q>0&&c>0&&q-c<=2&&text.slice(q).indexOf('. ')>=0&&text.indexOf('. ')>q)return [text.slice(0,c),text.slice(c+1).trim()];
+ const i=text.indexOf('. ');return i>0&&i<72?[text.slice(0,i),text.slice(i+2)]:[text,''];
+}
 // One line per deal (audit 2026-12-02): the AI administrator's reminders about the same booking or cleaning (payment,
 // deposit, check-in, check-out) fold into the newest one, and a deal that waits on top is not repeated below.
 export function dealOfNotice(v:Row){const key=String(v.dedupe||''),plain=/^\w+:(booking|job):([\w-]+)$/.exec(key);if(plain)return plain[1]+':'+plain[2];/* The guest's events of one booking («подтверждена», «выезд подтверждён») fold into one row (guest audit 2026-12-02). */const stay=/^guest:(?!phone-ask:)[a-z-]+:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(key);if(stay)return 'booking:'+stay[1];/* «Новая заявка» (owner:booking:id) is the same deal as its row under «Нужно ваше решение». */const m=/^\w+:administrator:(\[.*\]):\d+$/.exec(key);if(!m)return '';try{const a=JSON.parse(m[1]);return String(a[1])+':'+String(a[2]);}catch{return '';}}

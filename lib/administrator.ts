@@ -72,7 +72,11 @@ export function planAdministrator(data:Row,t:number):AdministratorTask[]{
  for(const j of data.jobs||[]){
   const subject=properties.get(j.property_id)?.title||'Жильё',base=data.bookings.find((b:Row)=>b.id===j.booking_id);
   // Past its end an open cleaning is an overdue one (below), not a second reminder to find a cleaner.
-  if(j.status==='open'&&j.end>t){
+  // Q-974: with the autopilot on the AI looks for a cleaner itself; the owner hears about it only once the start has come
+  // (an overdue cleaning is told below as before).
+  // Codex PR #441: only within the autopilot's cleaning budget (the AI assigns only j.fee<=cleaning_budget).
+  const byAi=(p:Row|undefined)=>!!p&&Number(p.auto_assign_on)>0&&Number(j.fee)<=Number(p.cleaning_budget);
+  if(j.status==='open'&&j.end>t&&!(byAi(properties.get(j.property_id))&&j.start>t)){
    const applicants=(data.applications||[]).filter((a:Row)=>a.job_id===j.id&&a.status==='pending');
    add(j,'job','assignment',owner,'owner',applicants.length?'Выбрать исполнителя из откликов':'Найти исполнителя уборки',subject+' · '+(applicants.length?'есть отклики; назначение ещё не выполнено':'откликов пока нет'),j.start,j.start<=t?3:due(j.start,owner,'owner')?2:1);
   }

@@ -38,7 +38,8 @@ export function RecordFacts({rows}:{rows:(readonly [string,string,boolean?]|fals
 // The sheet a card is shown in may pin its buttons at the bottom (2026-11-26): however long the card, its main action
 // stays in sight under the scroll. The sheet gives this setter; a card then hands it its buttons instead of drawing them.
 // Several open cards may offer their buttons; the sheet pins the last one's (active) and the others keep theirs inline.
-export const DealFootContext=createContext<{set:(key:string,node:React.ReactNode|null)=>void;active:string}|null>(null);
+// `tapped`: when the person opened that card by a tap (Q-963): the card they opened holds the bottom even when another open card re-registers later.
+export const DealFootContext=createContext<{set:(key:string,node:React.ReactNode|null,tapped?:number)=>void;active:string}|null>(null);
 // Under «Ещё» the same action stays an ordinary button with its confirmation card.
 // row: a side action shown in the card as a plain button under the status line, not under «Ещё» (the performer's
 // «Я на месте» / «Гость ещё здесь», the owner's «Подождать 30 минут» while the guest is still inside).
@@ -122,7 +123,7 @@ export function KaspiInline({name,busy,onSave}:{name:string;busy:boolean;onSave:
 const initials=(name:string)=>String(name||'').replace(/[·,.]/g,' ').split(/\s+/).filter(Boolean).slice(-2).map(w=>w.charAt(0).toUpperCase()).join('')||'Г';
 const tail=(phone:string)=>{const d=String(phone||'').replace(/\D/g,'');return d.length>=4?'•• '+d.slice(-4,-2)+' '+d.slice(-2):'';};
 export function DealCard({kind,item,role,userId,application,thread,line:own,actions,busy,always,details,extra,onMap,compact=false,startOpen=false,request,place,onRoute}:{onRoute?:()=>void;request?:OwnerAsk;kind:'booking'|'job';item:Row;role:string;userId:string;application?:Row;thread?:ProcessThread|null;line?:string|null;actions:Maybe<RecordAction>[];busy:boolean;always?:React.ReactNode;details?:React.ReactNode;extra?:React.ReactNode;onMap?:()=>void;compact?:boolean;startOpen?:boolean;place?:React.ReactNode}){
- const [open,setOpen]=useState(false),[more,setMore]=useState(false),[unfolded,setUnfolded]=useState(startOpen),clock=useActivityClock();
+ const [open,setOpen]=useState(false),[more,setMore]=useState(false),[unfolded,setUnfolded]=useState(startOpen),[tapped,setTapped]=useState(0),clock=useActivityClock();
  // Q-132: «Отклонить» asks once more with a swipe: one stray tap sent the guest a refusal that cannot be taken back.
  const [declining,setDeclining]=useState(false);
  const ownerFee=useOwnerFee(kind==='booking'&&!!request);
@@ -155,7 +156,10 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  const askRow=askCard?<View style={r.askButtons}>{<SwipeConfirm label={noPay?t('Сначала сохраните Kaspi'):askCard.depositLabel?t('Проведите: {v}',{v:askLow(t('Подтвердить {v}',{v:askLow(askCard.depositLabel)}))}):t('Проведите, чтобы принять')} disabled={busy||noPay} onConfirm={()=>askDecide(latest.current.request?.card.depositLabel?'deposit':'accept')}/>}{!noPay&&!!askCard.depositLabel&&<Pressable accessibilityRole="button" accessibilityLabel={t('Без депозита')} disabled={busy} onPress={()=>askDecide('accept')} style={({pressed})=>[r.askReject,(pressed||busy)&&r.dim]}><Text style={r.askRejectText}>{t('Без депозита')}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={t('Отклонить заявку')} disabled={busy} onPress={()=>{const q=latest.current.request;if(q?.card.requiresReason)q.onReview();else setDeclining(true);}} style={({pressed})=>[r.askReject,(pressed||busy)&&r.dim]}><Text style={r.askRejectText}>{t('Отклонить')}</Text></Pressable></View>:null;
  const declineRow=askCard&&declining?<View style={r.askButtons}><Text style={r.riskWhy}>{t('Гость сразу получит отказ, вернуть заявку нельзя.')}</Text><SwipeConfirm label={t('Проведите: отклонить заявку')} disabled={busy} onConfirm={()=>{setDeclining(false);askDecide('reject');}}/><Pressable accessibilityRole="button" accessibilityLabel={t('Не отклонять')} disabled={busy} onPress={()=>setDeclining(false)} style={({pressed})=>[r.askReject,(pressed||busy)&&r.dim]}><Text style={r.askRejectText}>{t('Не отклонять')}</Text></Pressable></View>:null;
  const pinnedNode=!offer?null:ownerAsk?(declineRow||askRow):waiting?waitRow:<RecordActions busy={busy} actions={[{...main!,onPress:()=>latest.current.main?.onPress(),onSwipe:()=>{const m=latest.current.main;(m?.onSwipe||m?.onPress)?.();}}]}/>;
- useEffect(()=>{if(!foot)return;foot(item.id,pinnedNode);return()=>foot(item.id,null);},[foot,offer,waiting,ownerAsk,busy,noPay,askCard?.id,askCard?.revision,askCard?.depositLabel,main?.title,main?.swipe,main?.disabled,main?.note,!!chat,!!cancel,item.id,declining]);
+ // Q-963: a card opened by a tap with nothing to do still holds the bottom (empty), so the swipe of another open card
+ // («получено 8 500 ₸» of №3) is not pinned under the booking the owner is reading.
+ const claim=compact&&unfolded&&tapped>0?tapped:0;
+ useEffect(()=>{if(!foot)return;foot(item.id,pinnedNode??(claim?true:null),claim);return()=>foot(item.id,null);},[foot,claim,offer,waiting,ownerAsk,busy,noPay,askCard?.id,askCard?.revision,askCard?.depositLabel,main?.title,main?.swipe,main?.disabled,main?.note,!!chat,!!cancel,item.id,declining]);
  // D-049: the guest's request in «Мои брони» is a card of its own: the photo, when and the price, «Ждёт ответа
  // владельца», by when the answer comes with a line that runs, and «Чат | Отменить заявку» under it, without opening the row.
  if(compact&&!unfolded&&waiting){
@@ -164,7 +168,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   // D-087 (2026-12-30, agreed): a row as Agoda's trips, the status and the minutes left in one line with the bar under
   // it, and two small buttons «Чат», «Отменить заявку» under the text instead of two halves of a card.
   const half=(a:RecordAction|undefined,title:string,pick:()=>RecordAction|undefined,icon?:string)=>a?<Pressable accessibilityRole="button" accessibilityLabel={title+': '+item.title} disabled={busy} onPress={press(pick)} style={({pressed})=>[r.reqPill,(pressed||busy)&&r.dim]}>{!!icon&&<Image source={menuIcons.messages} style={r.reqIcon} accessibilityElementsHidden importantForAccessibility="no"/>}<Text style={r.reqHalfText}>{title}</Text></Pressable>:null;
-  const openRow=()=>{smooth();setUnfolded(true);};
+  const openRow=()=>{smooth();setUnfolded(true);setTapped(Date.now());};
   return <View style={r.reqCard}>
    <Pressable accessibilityRole="button" accessibilityLabel={item.title+', '+bookingWhen(item)+', '+money(item.amount)+', '+t('Ждёт ответа владельца')} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={openRow} style={({pressed})=>[r.reqPhoto,pressed&&r.pressed]}>{!!pics[0]&&<Photo id={pics[0]} alt={t('{title}, фото',{title:item.title})} fill/>}</Pressable>
    <View style={r.grow}>
@@ -177,7 +181,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  }
  if(compact&&!unfolded){
   const sum=money(kind==='job'?item.fee:item.amount),said=!!main&&status.label.toLowerCase().includes(main.title.toLowerCase().slice(0,8)),next=main?main.title.replace(/^Оплатил /,'Оплатить ').replace(/^Вернул /,'Вернуть '):'',label=item.title+', '+sum+', '+recordSpan(item.start,item.end)+', '+status.label+(item.demo_owner?t(', учебная'):'')+(main&&!said?t(', дальше: {next}',{next}):'');
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Открыть подробности')} accessibilityState={{expanded:false}} onPress={()=>{smooth();setUnfolded(true);setTapped(Date.now());}} style={({pressed})=>[r.card,r.row,pressed&&r.pressed]}>
    <View style={r.rowHead}><Text numberOfLines={2} style={[r.dealTitle,r.grow]}>{item.title}</Text><Text style={r.rowSum}>{sum}</Text></View>
    <Text numberOfLines={1} style={r.rowWhen}>{kind==='booking'?bookingWhen(item):recordSpan(item.start,item.end)}{!!item.demo_owner&&<Text style={r.rowDemo}>{' · '+(kind==='job'?t('Учебное'):t('Учебная'))}</Text>}</Text>
    <View style={r.rowTop}><View style={[r.dot,{backgroundColor:ink}]}/><Text numberOfLines={1} style={[r.rowStatus,r.grow]}>{status.label}{!!main&&!said&&<Text style={r.rowDo}>{' · '+rowNext(next)}</Text>}</Text>{!!onRoute&&<Pressable accessibilityRole="button" accessibilityLabel={t('Маршрут')+': '+item.title} hitSlop={6} onPress={onRoute} style={({pressed})=>[r.rowRoute,pressed&&r.dim]}><Text style={r.rowRouteText}>{t('Маршрут')}</Text></Pressable>}<Text style={r.chevron}>⌄</Text></View>
@@ -247,7 +251,7 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
    <MoreSheet open={more} onClose={()=>setMore(false)} busy={busy} extra={extra} actions={others}/>
   </View>;
  }
- const fold=compact?()=>{smooth();setUnfolded(false);setOpen(false);setMore(false);}:undefined;
+ const fold=compact?()=>{smooth();setUnfolded(false);setTapped(0);setOpen(false);setMore(false);}:undefined;
  // An unfolded row of «Мои брони» shows its facts at once; its head folds it back. A card on its own opens them by a tap.
  const shown=open||!!fold,halves=kind==='booking'&&!hallLine(item)&&!!item.end;
  return <View style={r.card}>

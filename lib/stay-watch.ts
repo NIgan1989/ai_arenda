@@ -180,8 +180,10 @@ async function arrivals(db:D1Database,at:number,result:Row,rule:Rules){
  }
 }
 
+// Q-964: only a stay somebody is in asks to leave: a guest who never came is a no-show (emptyEnded above), not a late checkout.
+const STAYED="(t.actual_checkin IS NOT NULL OR t.checkin_reported_at IS NOT NULL OR EXISTS(SELECT 1 FROM property_operations so WHERE so.property_id=b.property_id AND so.active_booking_id=b.id))";
 async function checkouts(db:D1Database,at:number,result:Row,admin:string[],rule:Rules){
- const list:Row[]=await rows(db,STAY_SQL+` WHERE b.status='confirmed' AND b.end<=?1 AND t.actual_checkout IS NULL AND t.checkout_reported_at IS NULL AND ${CHECKOUT_STEP}<3 ORDER BY b.end LIMIT 50`,at);
+ const list:Row[]=await rows(db,STAY_SQL+` WHERE b.status='confirmed' AND b.end<=?1 AND t.actual_checkout IS NULL AND t.checkout_reported_at IS NULL AND ${CHECKOUT_STEP}<3 AND ${STAYED} ORDER BY b.end LIMIT 50`,at);
  for(const b of list){
   const title=b.title||'жильё',s=Number(b.checkout_step),late=at-Number(b.end);
   const handover=await rule(b.owner_id,'checkout');

@@ -8,7 +8,7 @@ test('Q-729/Q-959: Kaspi is «перед работой» only before the work; 
  const a=src('mobile/App.tsx');
  assert.match(a,/j\.status==='assigned'\?tr\('Перед работой: укажите Kaspi, сюда владелец переведёт оплату'\):tr\('Укажите Kaspi: сюда владелец переведёт оплату'\)/);
  assert.match(a,/selectedRole==='cleaner'&&!data\.payout\?\.phone&&\/\(\^\|:\)approved:\//);
- assert.match(src('mobile/src/AccountControl.tsx'),/active==='cleaner'&&\/\(\^\|:\)approved:\/\.test\(String\(n\.dedupe\|\|''\)\)&&\/Kaspi\/\.test\(String\(n\.text\|\|''\)\)\?\(\)=>go\('payout'\)/);
+ assert.match(src('mobile/src/AccountControl.tsx'),/active==='cleaner'&&\/\(\^\|:\)approved:\/\.test\(String\(n\.dedupe\|\|''\)\)&&\/Kaspi\/\.test\(String\(n\.body\|\|n\.text\|\|''\)\)\?\(\)=>go\('payout'\)/);
 });
 test('Q-145: a job cancelled with its stay says why and has nothing to pay',async()=>{
  const {processJourney}=await load('process-journey');

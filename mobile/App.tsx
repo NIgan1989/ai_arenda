@@ -394,9 +394,11 @@ function Chat(){
   // A sign-out or another role leaves no sheet of the last account behind, open or queued.
   const dropSheets=()=>{nextSheet.current=null;setAsk(null);setStep(null);};
   // The buttons of the open booking or cleaning, pinned under the sheet's scroll (RecordCard DealFootContext): the last card that gave them.
-  const [feet,setFeet]=useState<{key:string;node:ReactNode}[]>([]);
-  const setFoot=useCallback((key:string,node:ReactNode|null)=>setFeet(prev=>{const rest=prev.filter(f=>f.key!==key);return node?[...rest,{key,node}]:rest;}),[]);
-  const activeFoot=feet.length?feet[feet.length-1].key:'',footing=useMemo(()=>({set:setFoot,active:activeFoot}),[setFoot,activeFoot]);
+  // Q-963: a card opened by a tap (`tapped`, the time of the tap) holds the bottom over cards open by themselves; `true` = held empty.
+  const [feet,setFeet]=useState<{key:string;node:ReactNode;tapped:number}[]>([]);
+  const setFoot=useCallback((key:string,node:ReactNode|null,tapped=0)=>setFeet(prev=>{const rest=prev.filter(f=>f.key!==key);return node?[...rest,{key,node,tapped}]:rest;}),[]);
+  const topFoot=feet.reduce<{key:string;node:ReactNode;tapped:number}|null>((best,f)=>!best||f.tapped>=best.tapped?f:best,null);
+  const activeFoot=topFoot?topFoot.key:'',footing=useMemo(()=>({set:setFoot,active:activeFoot}),[setFoot,activeFoot]);
   const activeRoleRef=useRef<Role|null>(null),scrollMessage=useRef<string|null>(null);
   // A new message is brought into view once, where it starts; a form growing as the person types must not pull them back to its top.
   const scrolledTo=useRef<Record<string,number>>({});
@@ -465,6 +467,9 @@ function Chat(){
   // What waits for the platform administrator in «Управление сервисом» (lib/admin-waiting.ts): only the number, shown on the profile photo.
   const adminWaiting=Number(((data as Row).adminWaiting as Row|null)?.total)||0;
   useEffect(()=>{setToast(null);setTabPick({});},[userId,selectedRole]);
+  // Q-945: the missed refusal is shown after the clearing above: set straight from the first load, it was cleared in the same commit.
+  const [missed,setMissed]=useState<Row|null>(null);
+  useEffect(()=>{if(!missed)return;if(selectedRole==='guest')setToast({notice:missed,more:0});setMissed(null);},[missed,selectedRole,userId]);
   useEffect(()=>{if(pageId!=='overview')setDeal(null);},[pageId]);
   useEffect(()=>{dealRef.current=deal&&pageId==='overview'?deal.kind:'';},[deal,pageId]);
   const dealFrom=useRef('');
@@ -559,7 +564,7 @@ function Chat(){
     const [fetched,history]=await Promise.all([request(catalog?'/api/state?catalog=0':'/api/state',undefined,undefined,undefined,role),request('/api/conversation',undefined,undefined,undefined,role)]);
     if(generation!==getSessionGeneration()||activeRoleRef.current!==role)throw new StaleSessionError();
     const state=catalog?{...fetched,properties:catalog}:fetched;
-    setData(state);if(!catalog)catalogAt.current=Date.now();historyEnd.current=pruneHistory(history.messages||[]).at(-1)?.id||'';setMessages(pruneHistory(history.messages||[]));setFlow(keptFlow(history.flow));setActor(role);setSelectedRole(role);setPageId(keptFlow(history.flow)?'overview':'map');if(history.draftInvalid)setLinkError(tr('Сохранённый ввод не удалось открыть. Начните форму заново; заявки сохранены на сервере.'));setSaveError(false);setOnline(true);(state.notifications||[]).forEach((n:Row)=>seen.current.add(n.id));setHistoryReady(true);seen.current=new Set(state.notifications.map((n:Row)=>n.id));void missedOnOpen(state,role).then(notice=>{if(notice&&activeRoleRef.current===role)setToast({notice,more:0});});void saveLastRole(state.user?.id||null,role);return state;
+    setData(state);if(!catalog)catalogAt.current=Date.now();historyEnd.current=pruneHistory(history.messages||[]).at(-1)?.id||'';setMessages(pruneHistory(history.messages||[]));setFlow(keptFlow(history.flow));setActor(role);setSelectedRole(role);setPageId(keptFlow(history.flow)?'overview':'map');if(history.draftInvalid)setLinkError(tr('Сохранённый ввод не удалось открыть. Начните форму заново; заявки сохранены на сервере.'));setSaveError(false);setOnline(true);(state.notifications||[]).forEach((n:Row)=>seen.current.add(n.id));setHistoryReady(true);seen.current=new Set(state.notifications.map((n:Row)=>n.id));void missedOnOpen(state,role).then(notice=>{if(notice&&activeRoleRef.current===role)setMissed(notice);});void saveLastRole(state.user?.id||null,role);return state;
     // Push to this phone for the role that opened (src/NativePush.tsx): the system question once per phone.
     void registerPush(role,'once').catch(()=>undefined);
   }
@@ -767,7 +772,8 @@ function Chat(){
       if(result?.edit?.propertyId){await load();setPageId('overview');say('','property-editor',{id:result.edit.propertyId,step:result.edit.step},true);return null;}
       if(!quiet)say(result.message||tr('Сохранено.'));
       // Audit 2026-12-06 (12): a booking just cancelled is looked for in «Отменённые», not in «Завершённые».
-      if(/^bookings\/[^/]+$/.test(path)&&body.action==='cancel')setTabPick(p=>({...p,bookings:'cancelled'}));
+      // Q-967: the owner's page has no «Отменённые»: a cancelled booking lies in «Архив», so the owner sees it went through.
+      if(/^bookings\/[^/]+$/.test(path)&&body.action==='cancel')setTabPick(p=>({...p,bookings:activeRoleRef.current==='owner'?'archive':'cancelled'}));
       try{const state=await load();
         // A payment that went through is marked: the night plate, the crown and its rays (BrandMoments.tsx).
         if(path==='operations/payment-test'&&body.bookingId){const b=state?(state.bookings||[]).find((x:Row)=>x.id===body.bookingId):null;const was=(data.bookings||[]).find((x:Row)=>x.id===body.bookingId),due=was?Math.max(0,was.amount-(was.terms?.paid_amount||0))+(was.terms?.deposit>0&&was.terms?.deposit_status==='pending'?Number(was.terms.deposit):0):0;celebrate({title:tr('Оплачено'),sum:due>0?money(due):undefined,lines:b?[String(b.title||''),recordSpan(b.start,b.end),tr('ИИ-администратор пришлёт всё для заселения')].filter(Boolean):undefined});}
@@ -1074,7 +1080,7 @@ function Chat(){
           {title:tr('Открыть чат'),kind:'side',icon:'messages',onPress:()=>{setChatInitial({kind:'booking',entityId:id,channel:'stay'});setPageId('chats');}},
           {title:tr('Позвонить'),kind:'side',icon:'phone',onPress:()=>{setChatInitial({kind:'booking',entityId:id,channel:'stay',key:uid(),call:true});setPageId('chats');}},
           // After a refund the guest closes the money or opens an appeal about this transfer (lib/service.ts refund_missing).
-          !owner&&closed&&returned>0&&!b.terms?.refund_confirmed_at&&{title:/* Q-943: the deposit still with the owner is said on the same line, so the guest does not take the refund for all of it. */Number(b.terms?.deposit_balance)>0?tr('Владелец вернул {v} · депозит {d} ещё у него · подтвердите возврат {v}',{v:money(returned),d:money(Number(b.terms.deposit_balance))}):tr('Владелец вернул {v} · подтвердите',{v:money(returned)}),kind:'main',swipe:tr('Проведите: возврат получен'),onSwipe:()=>swiped('bookings/'+id,{action:'refund_received'}),onPress:()=>confirm('bookings/'+id,{action:'refund_received'},tr('Подтверждаю: возврат {v} получен',{v:money(returned)}))},
+          !owner&&closed&&returned>0&&!b.terms?.refund_confirmed_at&&{title:/* Q-943: the deposit still with the owner is said on the same line, so the guest does not take the refund for all of it. */Number(b.terms?.deposit_balance)>0?tr('Владелец вернул {v} · депозит {d} ещё у него · подтвердите возврат {v}',{v:money(returned),d:money(Number(b.terms.deposit_balance))}):tr('Владелец вернул {v} · подтвердите',{v:money(returned)}),kind:'main',swipe:tr('Проведите: возврат получен'),/* Q-943 (returned): the title of a swipe is not on screen; the deposit left with the owner is a line under the swipe. */note:Number(b.terms?.deposit_balance)>0?tr('Ещё {d} депозита: владелец должен вернуть',{d:money(Number(b.terms.deposit_balance))}):undefined,onSwipe:()=>swiped('bookings/'+id,{action:'refund_received'}),onPress:()=>confirm('bookings/'+id,{action:'refund_received'},tr('Подтверждаю: возврат {v} получен',{v:money(returned)}))},
           !owner&&closed&&returned>0&&{title:tr('Деньги не пришли'),kind:'side',onPress:()=>confirm('bookings/'+id,{action:'refund_missing'},tr('Сообщить, что возврат не пришёл'),undefined,tr('Откроется обращение по этому переводу. Его увидят владелец и администратор сервиса.'))},
           // Q-799: while a refund is due the swipe «вернул гостю» stays main, the answer to the complaint is the second button.
           // Q-947: so does the deposit still with the owner after the stay: «вернул депозит» main, «Ответить гостю» second.
@@ -1098,7 +1104,7 @@ function Chat(){
       const j=data.jobs.find((j:Row)=>j.id===id);if(!j)return null;const owner=j.owner_id===userId&&payload.role==='owner',assigned=j.assigned_to===userId&&!owner;
       const applied=data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId&&isLiveApplication(a.status));
       // Q-764: a cleaning this cleaner turned down or was taken off shows the district only, as before an answer: no house, no route.
-      const gone=!owner&&!assigned&&!applied&&data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId);
+      const gone=!owner&&(j.status==='cancelled'||!assigned&&!applied&&data.applications.some((a:Row)=>a.job_id===id&&a.user_id===userId));/* Q-980: a cancelled job has no route or address: nobody goes there. */
       const busyAt=!owner?busyWith(j,data.jobs,userId||''):undefined,found=data.applications.find((a:Row)=>a.job_id===id&&a.user_id===userId),held=!owner&&!found?heldBy(j,data.jobs,data.applications,userId||''):undefined,application=found&&busyAt?{...found,busy:busyAt}:found||(held?{status:'held',held}:undefined);
       const home=j.booking_id===null&&!!homeOrderOf(j.description),hired=!!j.assigned_to&&j.assigned_to!==j.owner_id,lateDue=j.status==='cancelled'&&j.cancel_fee>0?Math.max(0,j.cancel_fee-(j.settlement_paid||0)):0,gotSum=j.status==='cancelled'?Number(j.cancel_fee)||0:Number(j.fee)||0,stars=(n:number)=>'★'.repeat(n)+'☆'.repeat(5-n);
       const clock=data.serverTime||Date.now()/1000,running=j.status==='in_progress',reported=['submitted','completed'].includes(j.status),canClaim=owner&&hired&&(j.status==='submitted'||j.status==='completed'&&(j.completed_at||0)>=clock-HOME_DAMAGE_WINDOW),thread=owner?cleaningThread(j,data,clock):assigned?jobThread(j,data,clock):null;
@@ -1271,7 +1277,7 @@ function Chat(){
       {/* In a card's sheet the swipe itself holds its check while the answer is on its way: a spinner under the card grew the sheet and moved it. */}{busy&&!dealOpen&&<Thinking label={tr('Ожидаем ответ сервера')} style={{alignSelf:'flex-start',marginBottom:20}}/>}
       {saveError&&<Text accessibilityRole="alert" style={s.error}>{tr('История ещё не сохранена. Проверьте связь; заявки хранятся на сервере.')}</Text>}
     </RevealProvider></ScrollView>
-    {!placeMsg&&!flow&&feet.length>0&&<View style={s.dealFoot}>{feet[feet.length-1].node}</View>}
+    {!placeMsg&&!flow&&!!topFoot&&topFoot.node!==true&&<View style={s.dealFoot}>{topFoot.node}</View>}
     {placeMsg&&placeShown&&<PlaceBar property={placeShown} stay={placeMsg.payload?.stay} busy={busy} onChoose={()=>placeMsg.payload?.stay?bookFromMap(placeShown,placeMsg.payload.stay):run('book:'+placeShown.id)}/>}
     {flow?<View style={s.composerWrap}>{flow?.questions[flow.index].choices&&<View style={s.buttonRow}>{flow.questions[flow.index].choices!.map(choice=><Button key={choice.value} title={choice.label} secondary disabled={busy} onPress={()=>send(choice.label)}/>)}</View>}{!!flow&&<View style={s.flowProgress}><Text style={s.flowLabel}>{tr('Вопрос {n} из {total}',{n:flow.index+1,total:flow.questions.length})}</Text><View style={s.buttonRow}>{flow.index>0&&<Button title={tr('Назад')} secondary disabled={busy} onPress={()=>{const previous={...flow,index:flow.index-1};setFlow(previous);say(previous.questions[previous.index].text);}}/>}<Button title={tr('Стоп')} secondary disabled={busy} onPress={()=>send('Стоп')}/></View></View>}{(()=>{const key=flow.questions[flow.index]?.key;return key==='city'||key==='districts'?<AnswerSuggest kind={key==='city'?'city':'district'} multi={key==='districts'} value={input} city={String(flow.answers.city||'')} onChoose={text=>{setInput(text);composer.current?.focus();}}/>:null;})()}<View style={s.composer}><TextInput ref={composer} accessibilityLabel={tr('Ваш ответ')} placeholder={tr('Ваш ответ…')} placeholderTextColor={C.muted} value={input} onChangeText={setInput} style={s.input} maxLength={2500} multiline submitBehavior="submit" onSubmitEditing={()=>send()} editable={ready&&!busy}/><Pressable accessibilityRole="button" accessibilityLabel={tr('Отправить сообщение')} accessibilityState={{disabled:!ready||busy||!input.trim()}} disabled={!ready||busy||!input.trim()} onPress={()=>send()} style={[s.send,(!input.trim()||busy)&&s.disabled]}><Text style={s.sendText}>{busy?tr('Ждите'):tr('Отправить')}</Text></Pressable></View><Text style={s.footnote}>{tr('Данные формы отправятся после проверки и подтверждения.')}</Text></View>:null}</>}</View></PageTransition></View>}</View>
   <KeyboardBar hidden={pageId==='chats'}/></KeyboardAvoidingView>{!!userId&&<CallCenter key={userId} userId={userId} paused={!!legalDue} onOpenChat={(role,roomId)=>{if(role===activeRoleRef.current){dropSheets();setChatInitial({roomId});setPageId('chats');}}}/>}{legalDue&&!legalLater&&<LegalAccept legal={legalDue} role={selectedRole} onAccepted={()=>void load()} onLeave={()=>setLegalLater(true)}/>}</SafeAreaView></ActivityClockProvider></DealFootContext.Provider>;

@@ -15,6 +15,8 @@ export function cleanerNext(job:Row,application:Row|undefined,admission:string|u
  // Overlaps the cleaner's own waiting response elsewhere (Q-614, lib/job-steps.ts heldBy).
  if(application.status==='held'&&application.held)return {title:t('Время занято вашим откликом'),text:t('В это время вы откликнулись на уборку «{title}» {from}–{to}. Отзовите тот отклик, чтобы откликнуться сюда.',{title:String(application.held.title||t('жильё')),from:clock(Number(application.held.start)),to:clock(Number(application.held.end))}),tone:'info'};
  if(job.status!=='open')return {title:t('Выбран другой исполнитель'),text:t('На это задание назначен другой исполнитель. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
+ // Q-976: the card's own line no longer repeats the title; a cleaner who warned about being late is told so honestly.
+ if(application.status==='removed'&&Number(application.late_warned))return {title:t('ИИ снял вас с уборки'),text:t('Вы предупредили об опоздании, но не начали уборку вовремя. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  if(application.status==='removed')return {title:t('ИИ снял вас с уборки'),text:t('Уборка не началась к назначенному времени. Она вернулась в поиск. Посмотрите другие уборки в «Найти задания».'),tone:'warning'};
  // Q-753: the line of the card above already says «Вы отказались от задания.»: the plate says what happens next.
  if(application.status==='released')return {title:t('Уборка вернулась в поиск'),text:t('Посмотрите другие уборки в «Найти задания».'),tone:'info'};

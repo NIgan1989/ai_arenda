@@ -35,7 +35,8 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  // A guest who never checked in is not «Выезд не подтверждён» (Q-062): the owner marks «Гость не приехал».
  const over=of('booking','confirmed').filter(b=>Number(b.start)<=now&&now>=Number(b.end));
  if(over.some(b=>b.checkedIn!==false))return {label:venue?t('Уход не подтверждён'):t('Выезд не подтверждён'),tone:'pending'};
- if(over.length)return {label:t('Гость не заселился'),tone:'pending'};
+ // Q-966: short, so «№3 · Не приехал?» fits the pin.
+ if(over.length)return {label:t('Не приехал?'),tone:'pending'};
  // A home not marked ready with guests arriving within 6 hours is not a calm «Заезд 14:00» (Q-019): the pin is yellow
  // until a cleaner is on a cleaning before the arrival (the report then makes it ready) or the owner marks it ready.
  const code=String((property.display_status||{}).code||'');

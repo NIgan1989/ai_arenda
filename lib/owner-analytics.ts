@@ -36,7 +36,8 @@ const n=(v:unknown)=>Number(v)||0;
 const pct=(now:number,before:number)=>before>0?Math.round((now-before)/before*100):null;
 /** The start of the calendar month in Kazakhstan time, `back` months before the one holding `at`. */
 export function monthStart(at:number,back=0){const d=new Date((at+KZ)*1000);const m=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1));return Math.floor(m.getTime()/1000)-KZ;}
-const cleaningCost=(j:Row,owner:string)=>j.assigned_to===owner?0:j.status==='completed'?n(j.fee):j.status==='cancelled'?n(j.cancel_fee):0;
+// Q-971: «Убрали сами, закрыть» closes a cleaning nobody took: nobody is paid, so it costs nothing.
+const cleaningCost=(j:Row,owner:string)=>j.assigned_to===owner||(j.status==='completed'&&!j.assigned_to)?0:j.status==='completed'?n(j.fee):j.status==='cancelled'?n(j.cancel_fee):0;
 
 // A cleaning counts when it ended (Q-567): accepted at 10:55 for a planned 11:03 start is in today's money at once.
 const cleaningAt=(j:Row)=>Math.min(n(j.start),n(j.status==='completed'?j.completed_at:j.cancelled_at)||n(j.start));
