@@ -27,11 +27,13 @@ export function tooEarly(job: Row, clock?: number): boolean {
 export function goEarly(job: Row, clock?: number): boolean {
   return clock !== undefined && Number(job.start) - 5400 > clock;
 }
-// Q-936: «Выезд к 11:55» today, «Выезд завтра к 11:55», «Выезд 02.01 к 11:55»; never «Выезд к завтра 11:55».
+// Q-936: never «Выезд к завтра 11:55». Q-1003: «Выйти к 11:30», not «Выезд»: next to «ждём выезда гостя» it read as the
+// guest's checkout. The row already names the day of the cleaning, so the day is said only when one leaves the day before.
 export function leaveBy(job: Row, clock: number): string {
-  const when = startFrom(Number(job.start) - 1800, clock), at = when.lastIndexOf(' '), day = at < 0 ? '' : when.slice(0, at);
+  const leave = Number(job.start) - 1800, when = startFrom(leave, clock), at = when.lastIndexOf(' '), day = at < 0 ? '' : when.slice(0, at);
+  const almaty = (x: number) => Math.floor((x + 5 * 3600) / 86400), sameDay = almaty(leave) === almaty(Number(job.start));
   // Q-978: «02.01» next to «2 января» of the same row read as a code: a date in digits is left out, the row names the day.
-  return at < 0 || /^\d{1,2}\.\d{2}$/.test(day) ? t('Выезд к {time}', { time: at < 0 ? when : when.slice(at + 1) }) : t('Выезд {day} к {time}', { day, time: when.slice(at + 1) });
+  return at < 0 || sameDay || /^\d{1,2}\.\d{2}$/.test(day) ? t('Выйти к {time}', { time: at < 0 ? when : when.slice(at + 1) }) : t('Выйти {day} к {time}', { day, time: when.slice(at + 1) });
 }
 // The server takes «я на месте» from an hour before the start (lib/service.ts): until then the route says from when.
 export function arriveFrom(job: Row, clock?: number): string {

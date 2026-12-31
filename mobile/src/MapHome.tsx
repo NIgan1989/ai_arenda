@@ -722,20 +722,22 @@ function useServiceBill(on:boolean){
 // «Новые брони остановлены». Without it the folded feed said «Всё по плану» while new bookings were stopped.
 function billDebt(bill:ServiceBill|null){return !!bill&&(bill.paused||(!!bill.payBy&&bill.due>0));}
 // door (Q-815): a confirmed stay within a day at a place without «Как заселиться»: the row asks how the guest gets in.
-function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string;venue?:boolean};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
+function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,bare,onPhotos,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;bare?:Row;onPhotos?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string;venue?:boolean};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
  const noKaspi=!payout?.phone,noCard=bill?.card===false,debt=billDebt(bill);
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
+ // Q-524: an object without a photo is not shown to guests: its next step is a row here, not a quiet «Всё по плану».
+ const shot=bare&&onPhotos&&bare.id!==unpinned?.id?<IconRow icon="camera" title={tr('Добавьте фото')} value={tr('{v} · гости не видят без фото',{v:String(bare.title||'')})} label={tr('Объект не виден гостям: добавьте фото')} onPress={()=>onPhotos(String(bare.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
  const entry=door&&onDoor?<IconRow icon="key" title={door.venue?tr('Как гости попадут внутрь'):tr('Как гостю войти')} value={String(door.flat.title||'')+' · '+(door.venue?tr('начало {when}',{when:door.when}):tr('заезд {when}',{when:door.when}))} label={tr('Нет инструкции заселения: напишите, как гостю войти')} onPress={()=>onDoor(String(door.flat.id))}/>:null;
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
- if(only==='rest')return pin||fix||entry?<>{title}{entry}{fix}{pin}</>:null;
+ if(only==='rest')return pin||fix||entry||shot?<>{title}{entry}{fix}{pin}{shot}</>:null;
  const pay=debt&&bill?<IconRow stack plate={framed} icon="wallet" title={bill.paused?tr('Новые брони остановлены'):tr('К оплате {v}',{v:money(bill.due)})} value={bill.paused?tr('Оплатите {v}, чтобы снять паузу',{v:money(bill.due)}):tr('до {date}, иначе пауза',{date:dateText(bill.payBy!*1000,{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long'})})} label={bill.paused?tr('Новые брони остановлены до оплаты услуг сервиса'):tr('К оплате {v}',{v:money(bill.due)})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{bill.card?tr('Оплатить'):tr('Привязать карту')}</Text></View>} onPress={()=>onOpenPage('account:billing')}/>:null;
- if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix||entry)?null:<>{title}{entry}{fix}{pin}</>;
+ if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix||entry||shot)?null:<>{title}{entry}{fix}{pin}{shot}</>;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
  // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
  const row=noKaspi||(noCard&&!pay)?<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>:null;
  if(only==='money')return <>{pay}{row}</>;
- return <>{title}{entry}{fix}{pin}{pay}{row}</>;
+ return <>{title}{entry}{fix}{pin}{shot}{pay}{row}</>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
@@ -922,13 +924,14 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const renting=flats.filter(f=>f.details?.type!=='home');
  const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
+ const bareFlat=renting.find(f=>!f.demo_owner&&!(placeOf(f).photos||f.photos||[]).length);
  // Q-815: a confirmed stay in the next 24 h at a place with no «Как заселиться» (access_version 0), not «Мой дом».
  // Q-840: guests who already said «я на месте» are inside, so «Как гостю войти» is no longer asked, like `door` above.
  const doorStay=(data.bookings||[]).filter((b:Row)=>b.status==='confirmed'&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&Number(b.start)>clock-3600&&Number(b.start)<clock+86400).sort((x:Row,y:Row)=>Number(x.start)-Number(y.start)).find((b:Row)=>{const f=renting.find(f=>f.id===b.property_id);return !!f&&!f.demo_owner&&!Number(f.access_version);});
  const entryFlat=doorStay?renting.find(f=>f.id===doorStay.property_id)!:undefined,entryVenue=!!entryFlat&&isVenue(entryFlat.details?.type);
  const entryDoor=doorStay&&entryFlat?{flat:entryFlat,when:arrivalClock(doorStay.start,clock),venue:entryVenue}:undefined;
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
- const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
+ const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} bare={bareFlat} onPhotos={id=>onEdit?.(id,'photos')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
  // D-056/D-057: Kaspi (or the card) is its own row in full words: framed on top of the day, a row under «Нужны вы» folded.
  const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" bill={bill} framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
@@ -1150,7 +1153,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const dropped=!plate?null:drop==='day'?<>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}<WeekPick days={weekDays} value={pickDay} onPick={setPickDay}/>
    <Text accessibilityRole="header" style={h.label}>{/* D-089: the picked day by name, so «1 уборка · 3 000 ₸» is not a second copy of the plate. */}{(pickDay===0?tr('Сегодня')+' · ':'')+''}{shownDay.count?plural(shownDay.count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(shownDay.count))+' · '+money(shownDay.sum):tr('Свободно')}</Text>
    {shownDay.list.map((j,i,list)=>dayRow(j,i,list,true))}
-   {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
+   {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={/* Q-1004: the same number as the head of «Заработок»: «ожидается» while nothing of the week is accepted yet. */!week.sum&&week.ahead>0?tr('{v} ожидается',{v:money(week.ahead)}):tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
   :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}} onShow={shut(()=>{setPilotTab('near');expand(2);})} onClose={()=>setDrop('')}/>:null;
  // The plate says what the day holds, the same as its calendar (cleaner audit 2026-12-02: «Сегодня заданий нет» over a
  // day with a cleaning accepted that morning). A personal offer is said shortly, with its time to answer.
@@ -1200,7 +1203,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const tabs=<SheetTabs value={sheetTab} onChange={setSheetTab} tabs={[{id:'day',title:tr('Мой день'),count:mine.length||undefined},{id:'near',title:tr('Рядом'),count:free.length||undefined},{id:'week',title:tr('Неделя')}]}/>;
  const ask=<AskLine role="cleaner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const body=sheetTab==='near'?<View><JobList jobs={nearby} now={clock} metres={metres} clashOf={clash} applied={applied} passed={id=>skipped.includes('x:'+id)?'declined':skipped.includes(id)} onOpen={openObject} empty={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
-  :sheetTab==='week'?<View><WeekDays jobs={jobs} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
+  :sheetTab==='week'?<View><WeekDays jobs={jobs} applications={data.applications||[]} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={!week.sum&&week.ahead>0?tr('{v} ожидается',{v:money(week.ahead)}):money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
   :<>{nowCard}{lead!=='offer'&&offerCard}{mine.length>0&&<View><BlockHead title={route.length?tr('Мой день'):tr('Ваше задание')}/>{!!summary&&<Text style={[h.note,{marginBottom:8}]}>{summary}</Text>}{mine.map((j,i)=>{
     const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next;
     const button=j.id===leadJob?null:step?.id==='start'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:step?.id==='report'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:isNext&&!goEarly(j,clock)?{title:tr('Поехали'),run:()=>go(j)}:null;
@@ -1216,12 +1219,14 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
 }
 
 // «Неделя» of the cleaner: seven days from today, each with its cleanings and their money, as the days of ClickUp.
-function WeekDays({jobs,userId,now,onOpen}:{jobs:Row[];userId:string;now:number;onOpen:()=>void}){
+function WeekDays({jobs,applications=[],userId,now,onOpen}:{jobs:Row[];applications?:Row[];userId:string;now:number;onOpen:()=>void}){
  const zone=5*3600,dayOf=(t:number)=>Math.floor((t+zone)/86400),today=dayOf(now);
  const names=[tr('Чт'),tr('Пт'),tr('Сб'),tr('Вс'),tr('Пн'),tr('Вт'),tr('Ср')];
  const mine=jobs.filter(j=>j.assigned_to===userId&&j.status!=='cancelled');
- const days=Array.from({length:7},(_,i)=>{const d=today+i,list=mine.filter(j=>dayOf(Number(j.start))===d);return {d,list,sum:list.reduce((s,j)=>s+(Number(j.fee)||0),0),date:new Date(d*86400*1000).getUTCDate()};});
- return <View>{days.map((x,i)=><TimeRow key={x.d} now={i===0} last={i===6} time={names[((x.d%7)+7)%7]+' '+x.date} title={x.list.length?plural(x.list.length,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(x.list.length))+' · '+money(x.sum):tr('Свободно')} line={x.list.length?x.list.map(j=>j.title).join(', '):undefined} onPress={x.list.length?onOpen:undefined}/>)}</View>;
+ // Q-563: a day with one's own responses still waiting for the owner (the autopilot's too) is not «Свободно».
+ const asked=jobs.filter(j=>j.status==='open'&&!j.assigned_to&&applications.some(a=>a.job_id===j.id&&a.user_id===userId&&a.status==='pending'));
+ const days=Array.from({length:7},(_,i)=>{const d=today+i,list=mine.filter(j=>dayOf(Number(j.start))===d),wait=asked.filter(j=>dayOf(Number(j.start))===d);return {d,list,wait,sum:list.reduce((s,j)=>s+(Number(j.fee)||0),0),date:new Date(d*86400*1000).getUTCDate()};});
+ return <View>{days.map((x,i)=><TimeRow key={x.d} now={i===0} last={i===6} time={names[((x.d%7)+7)%7]+' '+x.date} title={x.list.length?plural(x.list.length,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(x.list.length))+' · '+money(x.sum):x.wait.length?tr('Ждёт владельца · откликов: {n}',{n:x.wait.length}):tr('Свободно')} line={x.list.length?x.list.map(j=>j.title).join(', '):x.wait.length?x.wait.map(j=>j.title).join(', '):undefined} onPress={x.list.length||x.wait.length?onOpen:undefined}/>)}</View>;
 }
 
 type Props = {

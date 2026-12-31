@@ -58,7 +58,7 @@ import {cleanerOffers} from './dispatch';
 import {ownerClosedDays,ownerPlatformBusy} from './closed-days';
 import {homePlaces,homeDeals} from './home-order';
 import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
-import {reportNamesFit} from './cleaning-report';
+import {reportNamesFit,REPORT_NO_REMARKS,reportWithProblem} from './cleaning-report';
 import {venuesFor} from './venue';
 import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsInside,roomsOf} from './room-units';
 import {anyCaseSql,caseVariants,digitsSql,phoneDigits} from './phone-search';
@@ -684,7 +684,7 @@ export class RentalService {
         (SELECT COUNT(*) FROM stay_photos f WHERE f.booking_id=b.id AND f.phase='handover' AND EXISTS(SELECT 1 FROM stay_handovers x WHERE x.booking_id=b.id)) handover_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase IN ('before','damage')) ELSE 0 END cleaner_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase='damage') ELSE 0 END cleaner_damage,
-        CASE WHEN p.owner_id=? THEN NULLIF(TRIM(COALESCE((SELECT group_concat(d,' · ') FROM (SELECT substr(replace(i.description,char(10),' '),1,200) d FROM administrator_issues i JOIN cleaning_jobs j ON j.id=i.entity_id WHERE i.entity_kind='job' AND i.opened_role='cleaner' AND j.booking_id=b.id ORDER BY i.created_at DESC LIMIT 3)),'')||' · '||COALESCE((SELECT j.report FROM cleaning_jobs j WHERE j.booking_id=b.id AND j.status IN ('submitted','completed') AND j.report<>'' AND j.report<>'Всё сделано по чек-листу, замечаний нет.' ORDER BY j.submitted_at DESC LIMIT 1),''),' ·'),'') ELSE NULL END cleaner_note,
+        CASE WHEN p.owner_id=? THEN NULLIF(TRIM(COALESCE((SELECT group_concat(d,' · ') FROM (SELECT substr(replace(i.description,char(10),' '),1,200) d FROM administrator_issues i JOIN cleaning_jobs j ON j.id=i.entity_id WHERE i.entity_kind='job' AND i.opened_role='cleaner' AND j.booking_id=b.id ORDER BY i.created_at DESC LIMIT 3)),'')||' · '||COALESCE((SELECT j.report FROM cleaning_jobs j WHERE j.booking_id=b.id AND j.status IN ('submitted','completed') AND j.report<>'' AND j.report<>'Всё сделано по чек-листу, замечаний нет.' AND substr(j.report,1,25)<>'Всё сделано по чек-листу.' ORDER BY j.submitted_at DESC LIMIT 1),''),' ·'),'') ELSE NULL END cleaner_note,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND ${PHONE_OPEN_SQL}) THEN o.contact ELSE NULL END owner_contact,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=p.owner_id AND d.phone<>'') ELSE NULL END owner_pay_row,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'locked_at',locked_at) FROM booking_payouts x WHERE x.booking_id=b.id) ELSE NULL END locked_pay_row,
@@ -1900,7 +1900,10 @@ export class RentalService {
       const named=Array.isArray(body.items)?body.items.map(String):null;
       if(named&&(named.length!==checklist.length||!reportNamesFit(j.description,named)))throw new DomainError('Чек-лист изменился. Откройте отчёт заново.',409);
       const kept=named||checklist;
-      const report=required(body.report,'Отчёт о работе',1500);
+      let report=required(body.report,'Отчёт о работе',1500);
+      // Q-1000: a report without the cleaner's own words after a reported problem does not say «замечаний нет»: the customer
+      // reads the problem on the acceptance, before the swipe «принять работу».
+      if(report===REPORT_NO_REMARKS){const told=await this.one("SELECT description FROM administrator_issues WHERE entity_kind='job' AND entity_id=? AND opened_by=? ORDER BY created_at DESC LIMIT 1",jobId,this.userId);if(told?.description)report=reportWithProblem(String(told.description));}
       if(j.status!=='in_progress')throw new DomainError('Сначала отметьте начало работы.',409);
       const r=await this.db.batch([this.query("UPDATE cleaning_jobs SET status='submitted',checklist=?,report=? WHERE id=? AND assigned_to=? AND status='in_progress' AND version=?",JSON.stringify(kept),report,jobId,this.userId,j.version),this.query("UPDATE property_operations SET readiness='inspection',version=version+1,updated_at=? WHERE property_id=? AND readiness='cleaning' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='submitted')",now(),j.property_id,jobId),this.notify(j.owner_id,'Уборка отправлена на проверку. Прочитайте отчёт и примите работу.','submitted:'+jobId+':'+j.version,'owner'),this.audit(jobId,'job.submitted')]);
       if(!r[0].meta.changes) throw new DomainError('Статус задания изменился.',409);
