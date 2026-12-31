@@ -1,5 +1,5 @@
-import {t} from '../../lib/i18n';
-import React,{useState} from 'react';
+import {t,dateText} from '../../lib/i18n';
+import React,{useEffect,useState} from 'react';
 import {View,Text,Pressable} from 'react-native';
 import {request} from './api';
 import {Row,a} from './AccountRows';
@@ -55,10 +55,19 @@ export function BypassWatch({tint}:{tint?:string}){
 // Q-703: from an issue or a complaint the link names the case (`source`): the server refuses a second warning for it,
 // and the link opens as already used when the case was warned for before.
 export function WarnBypassLink({userId,render,source,warned}:{userId:string;source?:string;warned?:boolean;render:(p:{title:string;disabled:boolean;onPress:()=>void})=>React.ReactNode}){
- const [state,setState]=useState<''|'busy'|'done'>(''),[said,setSaid]=useState(''),[error,setError]=useState('');
- async function warn(){if(state)return;setState('busy');setError('');
+ const [state,setState]=useState<''|'busy'|'done'|'sure'>(''),[said,setSaid]=useState(''),[error,setError]=useState('');
+ // Q-987: the link says how many warnings the person already has; the second one, the last before the block, asks again.
+ const [had,setHad]=useState<{warnings:number;last:number}|null>(null);
+ useEffect(()=>{let live=true;request('/api/admin/bypass/warnings?userId='+encodeURIComponent(userId)).then(r=>{if(live&&r)setHad({warnings:Number(r.warnings)||0,last:Number(r.last)||0});},()=>undefined);return()=>{live=false;};},[userId]);
+ async function warn(){if(state==='busy'||state==='done')return;
+  if(had&&had.warnings===1&&state!=='sure'){setState('sure');return;}
+  setState('busy');setError('');
   try{const r=await request('/api/admin/bypass/warn',source?{userId,source}:{userId});setSaid(r?.message||t('Готово.'));setState('done');}
   catch(e){setError(e instanceof Error&&e.message?e.message:t('Не получилось.'));setState('');}}
- return <>{render({title:state==='busy'?t('Отправляем…'):state==='done'||warned?t('Предупреждение отправлено'):t('Предупредить за обход'),disabled:!!state||!!warned,onPress:()=>void warn()})}
+ const full=!!had&&had.warnings>=2,when=had?.last?dateText(new Date(had.last*1000),{timeZone:'Asia/Almaty',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ const title=state==='busy'?t('Отправляем…'):state==='done'||warned?t('Предупреждение отправлено'):full?t('Два предупреждения уже были'):state==='sure'?t('Точно: второе, последнее перед блокировкой'):had?.warnings===1?t('Второе предупреждение'):t('Предупредить за обход');
+ return <>{!!had?.warnings&&state!=='done'&&<Text style={s.meta}>{t('Уже предупреждён: {n} · {when}',{n:had.warnings,when})}</Text>}{render({title,disabled:state==='busy'||state==='done'||!!warned||full,onPress:()=>void warn()})}
+  {state==='sure'&&<Text style={s.meta}>{t('После второго предупреждения следующее нарушение — блокировка. Нажмите ещё раз, чтобы отправить.')}</Text>}
   {!!said&&<Text style={s.meta}>{said}</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}</>;
 }
+

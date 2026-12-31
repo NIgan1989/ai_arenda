@@ -232,9 +232,11 @@ export function GuestForm({ draft, only = 'all', onChange, onPickPoint, onNearMe
     <Text accessibilityLiveRegion="polite" style={f.counterValue}>{draft.guests}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше', { label: t('Гостей') })} disabled={busy || draft.guests >= maxGuestsOf(category)} onPress={() => onChange({ ...draft, guests: Math.min(maxGuestsOf(category), draft.guests + (hall ? 10 : 1)) })} style={[f.round, (busy || draft.guests >= maxGuestsOf(category)) && f.roundOff]}><Text style={[f.roundText, draft.guests >= maxGuestsOf(category) && f.roundTextOff]}>+</Text></Pressable>
   </View></View>;
-  const priceHead = <View accessibilityRole="header" style={f.head}><Text style={f.title}>{partTitle('price')}{slider ? ' ' + unitWords : ''}</Text>
-    {slider && count!.prices ? <Text numberOfLines={1} style={f.value}>{count!.prices.length + ' ' + plural(count!.prices.length, 'вариант', 'варианта', 'вариантов') + ' · ' + money(count!.min!) + '–' + money(count!.max!) + ' ₸'}</Text>
-      : !!usualPrice && <Text numberOfLines={1} style={f.value}>{t('обычно {low}–{high} тыс. ₸', { low: thousands(usualPrice.low), high: thousands(usualPrice.high) })}</Text>}</View>;
+  // Q-995 (D-092): the count and the range of prices go on their own line under the title: on 390 px the upper price was cut.
+  const priceHead = slider && count!.prices ? <View accessibilityRole="header" style={f.headTwo}><View style={f.head}><Text style={f.title}>{partTitle('price')}{' ' + unitWords}</Text></View>
+    <Text numberOfLines={1} style={f.under}>{count!.prices.length + ' ' + plural(count!.prices.length, 'вариант', 'варианта', 'вариантов') + ' · ' + money(count!.min!) + '–' + money(count!.max!) + ' ₸'}</Text></View>
+    : <View accessibilityRole="header" style={f.head}><Text style={f.title}>{partTitle('price')}{slider ? ' ' + unitWords : ''}</Text>
+    {!!usualPrice && <Text numberOfLines={1} style={f.value}>{t('обычно {low}–{high} тыс. ₸', { low: thousands(usualPrice.low), high: thousands(usualPrice.high) })}</Text>}</View>;
   const sections = (list: Part[], fold: boolean) => <View>{list.map((id, at) => {
     if (id === 'rooms') return <View key={id} style={at > 0 && f.sectionNext}>{rooms}</View>;
     if (id === 'guests' && fold) return <View key={id} style={at > 0 && f.sectionNext}>{guestRow}</View>;
@@ -277,6 +279,8 @@ const f = StyleSheet.create({
   head: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { ...type.subtitle, color: C.ink, fontWeight: '600' },
   value: { flex: 1, minWidth: 0, textAlign: 'right', ...type.label, color: C.muted },
+  headTwo: { paddingBottom: 4 },
+  under: { ...type.label, color: C.muted },
   chevron: { width: 14, height: 14, tintColor: C.muted, transform: [{ rotate: '90deg' }] },
   chevronOpen: { transform: [{ rotate: '-90deg' }] },
   body: { gap: 12, paddingBottom: 20 },

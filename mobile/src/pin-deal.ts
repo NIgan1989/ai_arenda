@@ -160,18 +160,22 @@ export function ownerMargin(data:Row|null|undefined,propertyId:unknown,now:numbe
   // A cleaning that has not begun ends at its hour, not a window from now: the wait till its start counts too.
   const work=j.status==='submitted'?0:j.status==='in_progress'?Math.max(0,Number(j.end)-now):Math.max(window,Number(j.end)-now);
   const need=work+ACCEPT_BUFFER,tight=left<need,near=left<=HOT;
+  // Q-970: the guest already said «я на месте»: not «До заезда 8 мин» but «Гость у двери», and the pin opens the stay,
+  // where the owner who cleaned says «Жильё готово» at once.
+  const door=!taken?((data!.bookings||[]) as Row[]).find(b=>b.property_id===propertyId&&b.status==='confirmed'&&!!b.terms?.checkin_reported_at&&!b.terms?.actual_checkin&&Number(b.start)>=Number(j.start)):undefined;
   const [verb,reason,decide]:[string,string,boolean]=
    j.status==='submitted'?[tr('Проверить уборку'),tr('отчёт ждёт приёмки'),true]
    // Q-933: the search right after a checkout has time while the arrival is its length plus half an hour away: the pin
    // says the same word as the owner's day line, «Ищем исполнителя», and asks nothing yet.
    :!taken&&j.status==='open'&&Number(j.end)>now&&Number(j.end)<=arrival&&left>=window+1800?[tr('Ищем исполнителя'),tr('исполнитель ещё не назначен'),false]
+   :door?[tr('Гость у двери'),tr('убрали сами? Отметьте «Жильё готово»'),true]
    :!taken?[tr('Найти исполнителя'),tr('исполнитель не назначен'),true]
    :!out?[tr('Подтвердить выезд'),tr('гость ещё не выехал'),tight||near]
    :j.status==='in_progress'?[tight?tr('Уборка не успевает'):tr('Следить за уборкой'),work>0?tr('уборке осталось {v}',{v:span(work)}):tr('срок уборки вышел'),tight||near]
    :[tight?tr('Уборка не успевает'):tr('Следить за уборкой'),Number(j.start)-now>=60?tr('уборка закончится через {v}',{v:span(work)}):tr('уборка займёт {v}',{v:span(work)}),tight||near];
   // The owner confirms the departure on the card of the stay, so that is where «Подтвердить выезд» leads.
   const stay=taken&&!out&&j.status==='assigned'&&j.booking_id;
-  return {jobId:String(j.id),open:stay?{kind:'booking',id:String(j.booking_id)}:{kind:'job',id:String(j.id)},status:taken?String(j.status):'open',left,need,tight,decide,verb,reason,why:(left>0?tr('До заезда {v}',{v:span(left)}):tr('Заезд уже начался'))+' · '+reason};
+  return {jobId:String(j.id),open:door?{kind:'booking',id:String(door.id)}:stay?{kind:'booking',id:String(j.booking_id)}:{kind:'job',id:String(j.id)},status:taken?String(j.status):'open',left,need,tight,decide,verb,reason,why:(door?tr('Гость у двери'):left>0?tr('До заезда {v}',{v:span(left)}):tr('Заезд уже начался'))+' · '+reason};
  }
  return null;
 }

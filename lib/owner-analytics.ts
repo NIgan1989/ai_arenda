@@ -30,8 +30,8 @@ export type AnalyticsInput={
  reviews:Row[];     // property_id,rating,created_at
  views:Row[];       // property_id,day,shown
 };
-type Money={revenue:number;cleaning:number;commission:number;autopilot:number;other:number;expenses:number;net:number};
-const zero=():Money=>({revenue:0,cleaning:0,commission:0,autopilot:0,other:0,expenses:0,net:0});
+type Money={revenue:number;kept:number;cleaning:number;commission:number;autopilot:number;other:number;expenses:number;net:number};
+const zero=():Money=>({revenue:0,kept:0,cleaning:0,commission:0,autopilot:0,other:0,expenses:0,net:0});
 const n=(v:unknown)=>Number(v)||0;
 const pct=(now:number,before:number)=>before>0?Math.round((now-before)/before*100):null;
 /** The start of the calendar month in Kazakhstan time, `back` months before the one holding `at`. */
@@ -44,6 +44,8 @@ const cleaningAt=(j:Row)=>Math.min(n(j.start),n(j.status==='completed'?j.complet
 function money(input:AnalyticsInput,from:number,to:number,place?:string):Money{
  const m=zero(),inside=(t:unknown)=>n(t)>=from&&n(t)<to,mine=(r:Row)=>!place||r.property_id===place;
  for(const b of input.bookings)if(mine(b)&&isSold(b)&&inside(b.start))m.revenue+=n(b.amount);
+ // Q-972: a cancelled stay (a no-show, a late cancellation) whose refund the owner marked: what stayed with the owner is income too.
+ for(const b of input.bookings)if(mine(b)&&b.status==='cancelled'&&!!b.refund_recorded_at&&n(b.paid_amount)>0&&inside(b.start)){m.kept+=n(b.paid_amount);m.revenue+=n(b.paid_amount);}
  for(const j of input.jobs)if(mine(j)&&inside(cleaningAt(j)))m.cleaning+=cleaningCost(j,input.owner);
  for(const c of input.commissions)if(mine(c)&&inside(c.at))m.commission+=n(c.amount);
  if(!place)for(const p of input.plans)if(inside(p.period_start))m.autopilot+=n(p.amount);
