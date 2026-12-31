@@ -247,12 +247,22 @@ function MoneyGroup({go}:{go:Go}){
  const thisMonth=name(m&&!period?m.month:String(new Date().toISOString().slice(0,7))),prevMonth=name(shiftKey(m&&!period?m.month:new Date().toISOString().slice(0,7),-1));
  const waitCharge=Number(m?.pending)||0;
  const why=!m?'':m.net<0?(m.revenue>0?t('Расходы старта больше дохода.'):t('Расходы есть, дохода пока нет.'))+(waitCharge>0?' '+t('Комиссия пока по прогнозу: в банк не пришло.'):''):m.revenue>0?t('Доход больше расходов.'):t('Движения пока нет.');
- const head=period==='year'?t('Итог года'):t('Итог {v}',{v:monthOf(m?.month||now)});
+ // D-095 (2026-12-31): while nothing is earned the month says what it cost, in black without a minus, and why there is
+ // no income (the free launch); the costs follow by item with their share (Wealthsimple, N26).
+ const spentOnly=!!m&&m.revenue<=0&&m.expenses<0,free=m?.launchFree?.on;
+ const head=spentOnly?(period==='year'?t('Расходы года'):t('Расходы {v}',{v:monthOf(m?.month||now)})):period==='year'?t('Итог года'):t('Итог {v}',{v:monthOf(m?.month||now)});
+ const total=spentOnly?-m.expenses:m?.net||0;
+ const whyTop=spentOnly?(free?t('Дохода нет: сервис бесплатный до {n} участников',{n:new Intl.NumberFormat('ru-RU').format(Number(m.launchFree.until)||0)}):t('Дохода пока нет.'))+(waitCharge>0?' '+t('Комиссия пока по прогнозу: в банк не пришло.'):''):why;
+ const costs:{name:string;kind:string;amount:number;currency:string;original:number;period:string}[]=m?.costs||[],costSum=costs.reduce((v,c)=>v+c.amount,0)||1;
+ const costNote=(c:{kind:string;currency:string;original:number;period:string})=>[c.currency==='USD'?'$'+Math.round(c.original/100):'',c.period==='year'?t('раз в год'):c.period==='once'?t('разово'):t('каждый месяц')].filter(Boolean).join(' · ');
  return <View>
   <Tabs value={period} onChange={setPeriod} items={[['',thisMonth],['prev',prevMonth],['year',t('Год')]]}/>
   {m?<>
-   <View accessible accessibilityLabel={head+': '+money(m.net)+'. '+why} style={mg.top}><Text style={a.note}>{head}</Text><Text style={mg.total}>{money(m.net)}</Text><Text style={a.note}>{why}</Text></View>
-   <View style={mg.frame}>{([[t('Комиссия начислена'),m.revenue,false],[t('Пришло в банк'),Number(m.received)||0,false],[t('Расходы'),m.expenses,false],[t('Ждут списания с карт'),waitCharge,true]] as [string,number,boolean][]).map(([k,v,soft],i)=><View key={k} accessible accessibilityLabel={k+': '+money(v)} style={[mg.cell,i>0&&mg.cellLine]}><Text style={[a.title,soft&&{color:C.muted,fontWeight:'400'}]}>{k}</Text><Text style={[a.title,soft?{color:C.muted,fontWeight:'400'}:{fontWeight:'600'}]}>{money(v)}</Text></View>)}</View>
+   <View accessible accessibilityLabel={head+': '+money(total)+'. '+whyTop} style={mg.top}><Text style={a.note}>{head}</Text><Text style={mg.total}>{money(total)}</Text><Text style={a.note}>{whyTop}</Text></View>
+   <View style={mg.trio}>{([[t('Комиссия'),m.revenue],[t('В банк'),Number(m.received)||0],[t('К списанию'),waitCharge]] as [string,number][]).map(([k,v],i)=><View key={k} accessible accessibilityLabel={k+': '+money(v)} style={[mg.third,i>0&&mg.thirdLine]}><Text numberOfLines={1} style={a.note}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={mg.thirdValue}>{money(v)}</Text></View>)}</View>
+   {!spentOnly&&<Text style={[a.note,{marginTop:8}]}>{t('Расходы {v}',{v:money(-m.expenses)})}</Text>}
+   {costs.length>0&&<Group title={t('На что ушло')}>{costs.map(c=><View key={c.name} accessible accessibilityLabel={c.name+': '+money(c.amount)} style={mg.cost}><View style={mg.costCopy}><Text numberOfLines={1} style={a.title}>{c.name}</Text><Text numberOfLines={1} style={a.note}>{costNote(c)}</Text><View style={mg.track}><View style={[mg.fill,{width:`${Math.max(2,Math.round(c.amount/costSum*100))}%`}]}/></View></View><View style={mg.costSide}><Text style={[a.title,{fontWeight:'600'}]}>{money(c.amount)}</Text><Text style={a.note}>{Math.round(c.amount/costSum*100)+'%'}</Text></View></View>)}
+    <Line title={t('Изменить расходы')} onPress={()=>go({id:'finance',title:'Финансист'})}/></Group>}
   </>:<Loading error={o.error}/>}
   <Group title={t('Разделы')}>
    <Line title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} dot={charges?'red':undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
@@ -269,7 +279,13 @@ const mg=StyleSheet.create({
  total:{fontSize:36,lineHeight:40,fontWeight:'700',color:C.ink},
  frame:{borderWidth:1,borderColor:C.line,borderRadius:T.radius.md,paddingHorizontal:16,backgroundColor:C.surface},
  cell:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},
- cellLine:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line}
+ cellLine:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
+ trio:{flexDirection:'row',borderWidth:1,borderColor:C.line,borderRadius:T.radius.md,backgroundColor:C.surface},
+ third:{flex:1,minWidth:0,gap:2,paddingVertical:12,paddingHorizontal:12},thirdLine:{borderLeftWidth:1,borderLeftColor:C.line},
+ thirdValue:{...type.subtitle,color:C.ink,fontWeight:'600'},
+ cost:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
+ costCopy:{flex:1,minWidth:0,gap:2},costSide:{alignItems:'flex-end',gap:2},
+ track:{height:6,borderRadius:3,backgroundColor:C.line,marginTop:6,overflow:'hidden'},fill:{height:6,borderRadius:3,backgroundColor:C.ink}
 });
 export const monthLabel=(m:string)=>{const [y,mm]=String(m||'').split('-').map(Number);return y&&mm?new Date(Date.UTC(y,mm-1,15)).toLocaleDateString('ru-RU',{month:'long',timeZone:'UTC'}):'';};
 function SettingsGroup({go}:{go:Go}){

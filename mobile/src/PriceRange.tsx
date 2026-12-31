@@ -1,6 +1,6 @@
 import { t } from '../../lib/i18n';
 import React, { useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { C, type } from './styles';
 import { T } from './tokens';
 
@@ -11,6 +11,7 @@ type Props = {
   min: number; // the cheapest and the dearest price found without a price (form-count.ts)
   max: number;
   bars: number[];
+  prices?: number[]; // D-092: few prices: a dot per place on the line and quick chips «до N · k» instead of bars
   from: string; // '' for no lower end
   to: string; // '' for no upper end
   onChange: (from: string, to: string) => void;
@@ -24,7 +25,7 @@ const money = (v: number) => new Intl.NumberFormat('ru-RU').format(v).replace(/\
 const step = (v: number) => (v >= 20000 ? 1000 : v >= 2000 ? 500 : 100);
 const snap = (v: number) => Math.round(v / step(v)) * step(v);
 
-export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit }: Props) {
+export function PriceRange({ min, max, bars, prices, from, to, onChange, disabled, unit }: Props) {
   const [width, setWidth] = useState(0);
   const span = Math.max(1, max - min);
   const low = from ? Math.min(Math.max(Number(from), min), max) : min;
@@ -64,14 +65,23 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
     />
     <Text style={p.fieldUnit}>₸</Text></View>
   </View>;
+  // D-092 (Klook, ASOS): with few places two round budgets that each find some of them, and «любая · N».
+  const few = !!prices && prices.length > 0;
+  const quick = few ? [...new Set([0.25, 0.6].map(q => { const v = prices![Math.min(prices!.length - 1, Math.floor((prices!.length - 1) * q))]; return Math.ceil((v + 1) / 1000) * 1000; }))].filter(v => v < max) : [];
+  const chip = (title: string, on: boolean, press: () => void) => <Pressable key={title} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} disabled={disabled} onPress={press} style={({ pressed }) => [p.chip, on && p.chipOn, pressed && p.dim]}><Text style={[p.chipText, on && p.chipTextOn]}>{title}</Text></Pressable>;
   return <View style={p.box}>
-    <View style={p.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{bars.map((n, i) => {
+    {few && <View style={p.chips} accessibilityRole="radiogroup" accessibilityLabel={t('Цена')}>
+      {quick.map(v => chip(t('до {sum}', { sum: money(v) }) + ' · ' + prices!.filter(x => x <= v).length, !from && to === String(v), () => onChange('', String(v))))}
+      {chip(t('любая') + ' · ' + prices!.length, !from && !to, () => onChange('', ''))}
+    </View>}
+    {!few && <View style={p.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{bars.map((n, i) => {
       const edge = min + (span * (i + 0.5)) / bars.length, inside = edge >= low && edge <= high;
       return <View key={i} style={[p.bar, { height: 3 + (n / tallest) * 53 }, inside && n > 0 ? p.barIn : p.barOut]} />;
-    })}</View>
+    })}</View>}
     <View style={p.track} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       <View style={p.rail} />
       {width > 0 && <View style={[p.railOn, { left: at(low) + THUMB / 2, width: Math.max(0, at(high) - at(low)) }]} />}
+      {width > 0 && few && prices!.map((v, i) => <View key={i} pointerEvents="none" style={[p.dot, { left: at(v) + THUMB / 2 - 5 }, (v < low || v > high) && p.dotOut]} />)}
       {width > 0 && <View {...lowPan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel={t('Цена от: {v} ₸ {unit}', { v: money(low), unit })}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={e => { const v = snap(low + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * step(low)); onChange(v <= min ? '' : String(Math.min(v, high)), to); }}
@@ -81,6 +91,7 @@ export function PriceRange({ min, max, bars, from, to, onChange, disabled, unit 
         onAccessibilityAction={e => { const v = snap(high + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * step(high)); onChange(from, v >= max ? '' : String(Math.max(v, low))); }}
         style={[p.thumb, { left: at(high) }]} />}
     </View>
+    {few && <Text style={p.note}>{t('Точка — свободное жильё по этой цене')}</Text>}
     <View style={p.fields}>
       {field(t('от'), from, v => onChange(v, to), min)}
       {field(t('до'), to, v => onChange(from, v), max)}
@@ -103,5 +114,14 @@ const p = StyleSheet.create({
   fieldLabel: { ...type.caption, color: C.muted },
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fieldUnit: { ...type.label, color: C.ink },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  chip: { minHeight: T.control.compact, justifyContent: 'center', paddingHorizontal: 14, borderRadius: T.radius.full, borderWidth: 1, borderColor: C.lineStrong, backgroundColor: C.surface },
+  chipOn: { backgroundColor: C.ink, borderColor: C.ink },
+  chipText: { ...type.label, color: C.inkSoft },
+  chipTextOn: { color: C.surface, fontWeight: '600' },
+  dim: { opacity: 0.6 },
+  dot: { position: 'absolute', top: THUMB / 2 + 4 - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: C.ink, borderWidth: 2, borderColor: C.surface },
+  dotOut: { backgroundColor: C.lineStrong },
+  note: { ...type.caption, color: C.muted, textAlign: 'center' },
   fieldInput: { ...type.label, color: C.ink, flex: 1, minWidth: 0, padding: 0, fontWeight: '600' }
 });
