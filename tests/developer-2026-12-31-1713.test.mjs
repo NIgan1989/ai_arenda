@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {load} from './helpers/platform.mjs';
+import {fixture,load} from './helpers/platform.mjs';
 // Очередь 31.12, запуск разработчика 17:13: Q-968…970, Q-972, Q-973, Q-977, Q-979, Q-986, Q-987, Q-989…999.
 const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
@@ -20,7 +20,8 @@ test('Q-969: a deposit returned after a confirmed refund asks about the new part
  assert.equal(guestMoneyWaits({status:'cancelled',terms:{refunded_amount:12500,deposit_returned_amount:5000,back_confirmed:12500}}),5000);
  const {processStatus}=await load('process-status');
  assert.match(processStatus('booking',{status:'cancelled',owner_cancelled:1,guest_id:'g',terms:{refunded_amount:12500,deposit_returned_amount:5000,back_confirmed:12500}},'guest','g').label,/5 000 ₸/);
- assert.match(src('lib/service.ts'),/a\.action='booking\.refund_confirmed'\),0\) THEN f\.amount ELSE 0 END\) back_confirmed/);
+ assert.match(src('lib/service.ts'),/substr\(a\.action,1,23\)='booking\.back_confirmed:' ORDER BY a\.created_at DESC,a\.rowid DESC LIMIT 1\),0\) back_confirmed/);
+ assert.match(src('lib/service.ts'),/this\.audit\(bookingId,'booking\.back_confirmed:0'\)/);
  assert.match(src('mobile/App.tsx'),/!owner&&closed&&backNew>0&&!b\.terms\?\.refund_confirmed_at/);
 });
 
@@ -92,4 +93,19 @@ test('Q-996…998: range open/close in the calendar, a chosen booked day stays d
 
 test('Q-999: the owner hears the first offer of a cleaning, not every hop',()=>{
  assert.match(src('lib/dispatch.ts'),/AND NOT EXISTS\(SELECT 1 FROM cleaning_offers o WHERE o\.job_id=\? AND o\.id<>\? AND o\.created_at>\?\)",uuid\(\),service\.userId,ownerText/);
+});
+
+test('Q-969 (Codex): the confirmed sum is the one the guest confirmed; «Деньги не пришли» drops it',async()=>{
+ const {recordFinance}=await load('finance');
+ const f=await fixture();try{
+  const terms=()=>f.db.raw.prepare('SELECT * FROM booking_terms WHERE booking_id=?').get(f.booking);
+  await recordFinance(f.owner,{kind:'payment',bookingId:f.booking,amount:4000,confirmed:true,note:'Оплата',requestKey:'p'});
+  await f.owner.bookingAction(f.booking,{action:'cancel'});
+  await f.owner.bookingAction(f.booking,{action:'record_refund',confirmed:true,expectedVersion:terms().version});
+  await f.guest.bookingAction(f.booking,{action:'refund_received'});
+  const back=async()=>(await f.guest.state()).bookings.find(x=>x.id===f.booking)?.terms?.back_confirmed;
+  assert.equal(await back(),4000);
+  await f.guest.bookingAction(f.booking,{action:'refund_missing'});
+  assert.equal(await back(),0);
+ }finally{f.db.close();}
 });
