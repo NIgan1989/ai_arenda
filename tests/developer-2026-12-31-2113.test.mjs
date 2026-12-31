@@ -69,3 +69,9 @@ test('Q-563 and Q-874: a day of waiting responses, and a withdrawn response keep
  assert.match(home,/tr\('Ждёт владельца · откликов: \{n\}',\{n:x\.wait\.length\}\)/);
  assert.match(app,/!\(a\.status==='withdrawn'&&j\.status==='open'\)/);
 });
+
+test('Codex PR #443: the owner\'s answer to the cleaner\'s report shows in the cleaner\'s card',()=>{
+ const app=src('mobile/App.tsx');
+ assert.match(app,/filter\(l=>l\.startsWith\('Ответ второй стороны \('\)\)/);
+ assert.match(app,/issueOpen\.opened_role==='cleaner'\?\(home\?'Заказчик ответил: «\{v\}» · решает администратор'/);
+});

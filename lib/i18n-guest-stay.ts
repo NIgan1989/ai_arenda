@@ -344,6 +344,8 @@ export const GUEST_STAY:Words={
  '{v} · гости не видят без фото':['{v} · фотосыз қонақтар көрмейді','{v} · guests cannot see it without photos'],
  'Объект не виден гостям: добавьте фото':['Нысан қонақтарға көрінбейді: фото қосыңыз','Guests cannot see the object: add photos'],
  'Ждёт владельца · откликов: {n}':['Иесін күтуде · өтінімдер: {n}','Waiting for the owner · responses: {n}'],
+ 'Владелец ответил: «{v}» · решает администратор':['Иесі жауап берді: «{v}» · әкімші шешеді','The owner answered: «{v}» · the administrator decides'],
+ 'Заказчик ответил: «{v}» · решает администратор':['Тапсырыс беруші жауап берді: «{v}» · әкімші шешеді','The customer answered: «{v}» · the administrator decides'],
  'Выйти к {time}':['{time} дейін шығу','Leave by {time}'],
  'Выйти {day} к {time}':['{day} {time} дейін шығу','Leave {day} by {time}'],
  'Что не так?':['Не дұрыс болмады?','What went wrong?'],
