@@ -186,8 +186,9 @@ export async function coordinateDispatch(service:RentalService){
    // tells the owner itself (Q-563: two notices for one cleaning), so the offer is told only if that does not happen.
    // Q-613: a new version of the same cleaning offered again to the same cleaner within the hour is not told twice.
    // Q-999: one notice per cleaning while the AI searches: the hops from cleaner to cleaner within 3 hours are not told,
-   // the owner hears the first offer and the outcome (assigned, or nobody took it by the deadline).
-   ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=? AND o.worker_id=? AND o.id<>? AND o.created_at>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=? AND o.id<>? AND o.created_at>?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id,job.id,worker.id,id,at-3600,job.id,id,at-3*3600)])
+   // the owner hears the first offer and the outcome (assigned, or nobody took it by the deadline). The regular cleaner's
+   // «не могу» is an outcome too: the offer to the next one is told.
+   ...(auto?[]:[q(db,"INSERT OR IGNORE INTO notifications SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cleaning_offers WHERE id=?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=? AND o.worker_id=? AND o.id<>? AND o.created_at>?) AND NOT EXISTS(SELECT 1 FROM cleaning_offers o WHERE o.job_id=? AND o.id<>? AND o.created_at>?)",uuid(),service.userId,ownerText,'owner:offer:'+id,0,at,id,job.id,worker.id,id,at-3600,job.id,id,job.regular_id?at+86400:at-3*3600)])
   ]);offered+=Number(results[0].meta.changes>0);
   if(auto&&results[0].meta.changes)await autopilotAccept(service,id,worker.id,job,workerText,at,ownerText);
  }

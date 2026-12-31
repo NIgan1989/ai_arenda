@@ -92,7 +92,7 @@ test('Q-996…998: range open/close in the calendar, a chosen booked day stays d
 });
 
 test('Q-999: the owner hears the first offer of a cleaning, not every hop',()=>{
- assert.match(src('lib/dispatch.ts'),/AND NOT EXISTS\(SELECT 1 FROM cleaning_offers o WHERE o\.job_id=\? AND o\.id<>\? AND o\.created_at>\?\)",uuid\(\),service\.userId,ownerText/);
+ assert.match(src('lib/dispatch.ts'),/AND NOT EXISTS\(SELECT 1 FROM cleaning_offers o WHERE o\.job_id=\? AND o\.id<>\? AND o\.created_at>\?\)",uuid\(\),service\.userId,ownerText,.*job\.regular_id\?at\+86400:at-3\*3600\)/);
 });
 
 test('Q-969 (Codex): the confirmed sum is the one the guest confirmed; «Деньги не пришли» drops it',async()=>{
