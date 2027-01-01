@@ -465,6 +465,8 @@ export const COMMON:Words={
   'Завершено':['Аяқталды','Completed'],
   'Отклик отправлен':['Өтінім жіберілді','Application sent'],
   'Вы назначены':['Сіз тағайындалдыңыз','You are assigned'],
+  'Сообщение скрыто после рассмотрения жалобы.':['Шағым қаралғаннан кейін хабар жасырылды.','The message was hidden after a complaint was reviewed.'],
+  'Вы назначены · {when}':['Сіз тағайындалдыңыз · {when}','You are assigned · {when}'],
   'Выбран другой исполнитель':['Басқа орындаушы таңдалды','Another cleaner was chosen'],
 
   // ── The names of sheets and of the profile (lib/sheet-title.ts, lib/role-experience.ts) ──

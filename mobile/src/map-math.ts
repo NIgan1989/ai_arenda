@@ -82,6 +82,27 @@ export function groupPins(boxes: PinBox[], gap = 6): PinGroup[] {
   return shown.map(({ box, members }) => ({ key: box.key, members }));
 }
 
+/**
+ * A cleaner's route stops and the other pins (Q-1009, 2027-01-01): stops never fold into a price pin, but a price pin
+ * that a stop would cover folds under the stop (the stop shows «+N»), so the stop is never drawn over half a price.
+ */
+export function groupWithStops(plain: PinBox[], stops: PinBox[], keep: (key: string) => boolean = () => false, gap = 6): PinGroup[] {
+  const stopGroups = groupPins(stops, gap), lead = new Map(stops.map(b => [b.key, b]));
+  const rest: PinGroup[] = [];
+  const plainBoxes = new Map(plain.map(b => [b.key, b]));
+  for (const group of groupPins(plain, gap)) {
+    const box = plainBoxes.get(group.key)!;
+    // The chosen, the offered and what waits for the person stay in view beside the stop.
+    const host = keep(group.key) || (box.rank ?? 0) < 0 ? undefined : stopGroups.find(g => {
+      const other = lead.get(g.key)!, reach = (other.width + SUFFIX + box.width) / 2 + gap;
+      return Math.abs(other.x - box.x) < reach && Math.abs(other.y - box.y) < (other.height + box.height) / 2 + gap;
+    });
+    if (host) host.members.push(...group.members);
+    else rest.push(group);
+  }
+  return [...rest, ...stopGroups];
+}
+
 // ---------- How a group is drawn (Mobbin, 2026-11-25: Airbnb, Google Maps, InPost) ----------
 // A group of pins that would cover each other is not one pin with «+N» any more:
 // - homes in one building (all within HOUSE degrees, about 20 m) are one mark «N в доме»; a tap lists them;
