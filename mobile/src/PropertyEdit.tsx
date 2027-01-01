@@ -81,7 +81,10 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
    // Q-781: the whole phrase from «Уборк» — the date «28 дек.» has its own dot. What the save changed beyond the form (a cleaning taken off matching by «Свой персонал») is said after «Сохранено.».
    const also=(said.match(/Уборк[^]*?с подбора[^.]*\./g)||[]).map(v=>v.trim()).join(' ');const b=fresh?editBody(fresh):next;
    const pinned=what==='place'?await savePin(saved):null;if(pinned!==null)saved={...saved,mapped:pinned||saved.mapped};
-   setP(saved);setBase(b);setDraft(b);if(!stay)setOpen(null);setHeld(false);setError('');
+   setP(saved);setBase(b);setDraft(b);
+   // Q-227: a step opened straight from the place's card («Цена → Изменить цены») goes back to that card after «Сохранить».
+   if(!stay&&what!=='publish'&&what!=='place'&&entry.current===what){setHeld(false);setError('');onClose();return;}
+   if(!stay)setOpen(null);setHeld(false);setError('');
    setDone(what==='place'?(saved.address_check?(isVenue(base.details.type)?t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят объект после проверки.'):t('Адрес сохранён и отправлен на проверку. Действующие брони в силе, новые гости увидят жильё после проверки.')):saved.mapped?t('Адрес и метка на карте сохранены.'):t('Адрес сохранён, а дом на карте не нашёлся: откройте «Адрес» и передвиньте карту к дому.')):SAVED[what]+(also?' '+also:''));}
   catch(e:any){const message=e?.message||t('Не удалось сохранить.');errorRu.current=String(e?.ru||message);
    // Publishing waits for the administrator: the place is sent for review instead of failing, and is shown once approved.

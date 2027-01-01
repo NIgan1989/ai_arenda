@@ -105,7 +105,7 @@ async function sweepLateStart(db:D1Database,at:number,result:Row){
    }
   }
   const asked=await db.batch([
-   notice(db,j.assigned_to,'ИИ-администратор: уборка «'+title+'» должна была начаться в '+clockOf(start)+'. Вы в пути? На месте нажмите «Начать уборку», если задерживаетесь — «Опаздываю».'+(rule.on?' Если не ответите до '+clockOf(start+LATE_RELEASE)+', уборку передадут другому исполнителю.':''),'cleaner:late-start:'+j.id+':'+start,at),
+   notice(db,j.assigned_to,'ИИ-администратор: уборка «'+title+'» должна была начаться в '+clockOf(start)+'. Вы в пути? '+(j.warned?/* Q-427: «Опаздываю» was already used; a second one is refused, so it is not offered. */'На месте нажмите «Начать уборку». Об опоздании вы уже предупреждали: если не успеваете, откажитесь от задания.':'На месте нажмите «Начать уборку», если задерживаетесь — «Опаздываю».')+(rule.on?' Если не ответите до '+clockOf(start+LATE_RELEASE)+', уборку передадут другому исполнителю.':''),'cleaner:late-start:'+j.id+':'+start,at),
    notice(db,j.owner_id,'ИИ-администратор: исполнитель ещё не начал уборку «'+title+'». Я спросил, где он.'+(rule.on?' Если не ответит до '+clockOf(start+LATE_RELEASE)+', найду замену.':' Решение о замене за вами: в карточке уборки.'),'owner:late-start:'+j.id+':'+start,at)]);
   if(asked[0].meta.changes)result.reminded++;
  }

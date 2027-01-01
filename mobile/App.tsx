@@ -136,6 +136,12 @@ const ownedBack=(b:Row)=>(Number(b.terms?.paid_amount)||0)+(b.terms?.deposit_sta
 function cleaningBefore(jobs:Row[]|undefined,b:Row){
  return (jobs||[]).some((j:Row)=>j.property_id===b.property_id&&j.booking_id!==b.id&&Number(j.start)<Number(b.start)&&['open','assigned','in_progress','submitted'].includes(j.status));
 }
+// Q-430: cancelling a booking takes the assigned cleaner off its cleaning; the owner is told whom and when before the swipe.
+function cleanerOff(jobs:Row[]|undefined,bookingId:string){
+ const j=(jobs||[]).find((x:Row)=>x.booking_id===bookingId&&x.status==='assigned'&&x.assigned_to);
+ if(!j)return '';
+ return '. '+tr('С уборки {when} снимется исполнитель {name}, ему придёт уведомление',{name:String(j.worker?.name||''),when:date(Number(j.start))}).replace(/\s+,/g,',');
+}
 function cancelLine(c:Row|null|undefined,owner:boolean,terms:Row|null|undefined){
  const paid=Number(terms?.paid_amount)||0,told=(terms?.payment_reported_at?Number(terms.payment_reported_amount)||0:0)+(terms?.deposit_reported_at?Number(terms.deposit_reported_amount)||0:0);
  const review=told?(owner?tr('Гость сообщил о переводе {sum}. Проверьте банк: если деньги пришли, верните их гостю по правилам отмены',{sum:money(told)}):tr('Вы сообщили о переводе {sum}. Владелец проверит поступление и вернёт деньги по правилам отмены. Переводить заново не нужно',{sum:money(told)})):'';
@@ -572,7 +578,8 @@ function Chat(){
   async function openLastRole(state?:Row){
     const id=state?.user?.id;if(!id)return;
     let roles:Role[]=[];try{roles=JSON.parse(state.profile?.roles||'[]');}catch{}
-    const saved=await restoreLastRole(id),role=roles.find(r=>r===saved)||(roles.length===1?roles[0]:null);
+    const saved=await restoreLastRole(id),role=roles.find(r=>r===saved)||(roles.length===1&&(roles[0]!=='guest'||!!saved)?roles[0]:null);
+    // Q-297: an account that is only «guest» and never opened a role on this phone (a newcomer who left the cleaner's or owner's form) sees «Что вы хотите делать?» again, not the guest's map by itself.
     if(!role)return;
     try{await hydrate(role);}catch(e){setWorkspaceRole(null);activeRoleRef.current=null;if(e instanceof ApiError&&e.status===401)throw e;}
   }
@@ -781,6 +788,8 @@ function Chat(){
         // «Гарантия заселения»: the card follows the guest to the booking that took them instead of the first one.
         if(path==='operations/guarantee/switch'&&result?.bookingId)setDeal(d=>d&&d.kind==='booking'?{...d,id:String(result.bookingId)}:d);
         if(toBooking&&result?.id&&state){opened=true;setDeal(d=>d&&d.kind==='review'?{kind:'booking',id:result.id,after:id}:d);finish(id);scroll.current?.scrollTo({y:0,animated:false});}
+        // Q-391: a cleaning just published opens as its own card («Опубликовано, ищем исполнителя»), not the list with another place's cleaning unfolded on top.
+        else if(path==='jobs'&&after==='owner-jobs'&&result?.id&&state&&(state.jobs||[]).some((j:Row)=>j.id===result.id)){opened=true;openDeal('job',String(result.id));}
         else if(after&&state&&!dealRef.current)run(after,state);
         // The cleaning is paid: the last thing left to the customer is the rating, so it is asked right away.
         const paid=body.action==='record_job_payment'&&state?(state.jobs||[]).find((j:Row)=>j.id===path.split('/')[1]):null;
@@ -1013,7 +1022,7 @@ function Chat(){
       // The stay is over and the guest never came, never paid, never said so (Q-062): «Гость не приехал» is the owner's main step,
       // not the swipe «получено» for money that never came.
       const guestIssue=owner?guestIssues(data.administrator?.issues,[b],userId||'')[0]?.issue:undefined;
-      const noShowNow=owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&!b.terms?.payment_reported_at&&!b.terms?.deposit_reported_at&&b.end<=data.serverTime&&b.end+NO_SHOW_AFTER>data.serverTime;
+      const noShowNow=owner&&confirmed&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&!b.terms?.payment_reported_at&&!b.terms?.deposit_reported_at&&(b.end<=data.serverTime||/* Q-424: a paid stay whose guest has not come by the time a no-show can be marked: «Гость не приехал» first, not the deposit of a guest who is not there. */(Number(b.terms?.paid_amount)>0&&data.serverTime>=noShowOpensAt({start:b.start,arrival_eta:b.terms?.arrival_eta,billing_mode:b.terms?.billing_mode})))&&b.end+NO_SHOW_AFTER>data.serverTime;
       const clock=data.serverTime||Date.now()/1000,inside=!!b.terms?.actual_checkin&&!b.terms?.actual_checkout,guideNow=!owner&&confirmed&&!missed&&!b.terms?.actual_checkout&&!b.terms?.checkout_reported_at,guideFirst=guideNow&&b.payment_status==='owner_verified'&&!b.terms?.actual_checkin,guideAt=Math.min(b.start,Number(b.terms?.early_checkin_at)||b.start)-3600,guideWait=b.terms?.actual_checkin?'':b.payment_status!=='owner_verified'||b.terms?.deposit_status==='pending'?(payDue(b,clock).reported||b.terms?.payment_reported_at||b.terms?.deposit_reported_at?tr('Откроется, когда владелец подтвердит перевод'):tr('Откроется после оплаты на месте')):clock<guideAt?tr('Инструкция откроется {when}',{when:recordSpan(guideAt)}):'',asked=(b.changes||[]).some((c:Row)=>c.status==='pending');
       // «Как гость оставил жильё?» after checkout; the guest's own photos of the home while staying (lib/stay-handover.ts).
       // Q-680: «у двери» with the transfer on the owner's check is not inside yet: no photos of the home, one line «Сообщили в …».
@@ -1089,7 +1098,7 @@ function Chat(){
           // The owner moved the flat after the guest booked (publication audit 2026-11-22): once a person checked the new address,
           // the guest accepts it or cancels for free; until then the card keeps the address the guest agreed to.
           !owner&&['requested','confirmed'].includes(b.status)&&b.address_change?.state==='offered'&&{title:tr('Принять новый адрес'),kind:'main',note:b.address_change.next?tr('Новый адрес: {v}',{v:b.address_change.next}):undefined,onPress:()=>confirm('bookings/'+id,{action:'address_accept'},tr('Принять новый адрес'),undefined,b.address_change.next?tr('Новый адрес: {v}. Бронь останется в силе.',{v:b.address_change.next}):tr('Бронь останется в силе. Точный адрес откроется после подтверждения брони.'))},
-          ['requested','confirmed'].includes(b.status)&&!b.terms?.actual_checkin&&{title:!owner&&b.address_change?tr('Отменить бесплатно'):tr('Отменить бронь'),kind:'danger',onPress:()=>confirm('bookings/'+id,{action:'cancel'},!owner&&b.address_change?tr('Отменить бронь из-за смены адреса'):tr('Отменить бронь'),undefined,cancelLine(b.cancel_terms,owner,b.terms)+(b.status==='confirmed'?'. '+(owner?tr('Отмена подтверждённой брони снизит вашу надёжность, её видят гости'):tr('Отмена после подтверждения снизит вашу надёжность, её видят владельцы')):'')+'.')},/* Q-888: the owner is told the cost of cancelling a confirmed stay as the guest is. */
+          ['requested','confirmed'].includes(b.status)&&!b.terms?.actual_checkin&&{title:!owner&&b.address_change?tr('Отменить бесплатно'):tr('Отменить бронь'),kind:'danger',onPress:()=>confirm('bookings/'+id,{action:'cancel'},!owner&&b.address_change?tr('Отменить бронь из-за смены адреса'):tr('Отменить бронь'),undefined,cancelLine(b.cancel_terms,owner,b.terms)+(owner?cleanerOff(data.jobs,b.id):'')+(b.status==='confirmed'&&(owner||/* Q-448: a free cancellation does not touch the guest's reliability. */!b.cancel_terms?.free)?'. '+(owner?tr('Отмена подтверждённой брони снизит вашу надёжность, её видят гости'):tr('Отмена после подтверждения снизит вашу надёжность, её видят владельцы')):'')+'.')},/* Q-888: the owner is told the cost of cancelling a confirmed stay as the guest is. */
           // Money after the stay or a cancellation: the owner marks each transfer in one tap, the amount is on the button.
           owner&&['cancelled','expired'].includes(b.status)&&refundLeft(b)>0&&{title:tr('Вернул гостю {v}',{v:money(refundLeft(b))}),kind:'main',swipe:tr('Проведите: вернул гостю {v}',{v:money(refundLeft(b))}),onSwipe:()=>swiped('bookings/'+id,{action:'record_refund',confirmed:true},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'record_refund',confirmed:true},tr('Вернул гостю {v}',{v:money(refundLeft(b))}),'owner-bookings',tr('Подтверждаю, что уже перевёл гостю эту сумму за отменённую бронь.'))},
           owner&&['completed','cancelled','expired'].includes(b.status)&&b.terms?.deposit_balance>0&&{title:tr('Вернул депозит {v}',{v:money(b.terms.deposit_balance)}),kind:handed==='ask'?'side':'main',swipe:tr('Проведите: вернул депозит {v}',{v:money(b.terms.deposit_balance)}),onSwipe:()=>swiped('bookings/'+id,{action:'record_deposit_return',confirmed:true},'owner-bookings'),onPress:()=>confirm('bookings/'+id,{action:'record_deposit_return',confirmed:true},tr('Вернул депозит {v}',{v:money(b.terms.deposit_balance)}),'owner-bookings',tr('Подтверждаю, что уже перевёл гостю депозит.'))},
@@ -1162,7 +1171,8 @@ function Chat(){
           // Right after the start the report opens, its first block the photos before the cleaning.
           // Q-642: not earlier than an hour before the start, as the server allows; before it the card's line says from when.
           assigned&&j.status==='assigned'&&j.checkout_confirmed&&(j.booking_id!==null||!!j.arrived_at)&&clock>=j.start-3600&&{title:tr('Начать уборку'),kind:'main',onPress:()=>confirm('jobs/'+id,{action:'start'},tr('Отметить начало работы'),'my-jobs'),swipe:tr('Проведите, чтобы начать уборку'),onSwipe:()=>void swiped('jobs/'+id,{action:'start'},'my-jobs').then(ok=>{if(ok&&j.photos_required)pop(tr('Отчёт об уборке'),'report',{id});})},
-          assigned&&j.status==='assigned'&&clock>=j.start-3*3600&&clock<=j.start+2700&&{title:tr('Опаздываю'),kind:'side',onPress:()=>/* Q-960: a short title, the new time under it and a short swipe, all readable at 390 px. */confirm('jobs/'+id,{action:'late'},tr('Опаздываю'),'my-jobs',tr('Начнёте к {time} · владелец узнает, время уборки сдвинется',{time:threadClock(Math.max(Number(j.start),clock)+1800)}),tr('предупредить'))},
+          /* Q-427: «Опаздываю» is once per cleaning; after it the row says so instead of a swipe that answers 409. */assigned&&j.status==='assigned'&&Number(j.late_said)>0&&clock>=j.start-3*3600&&clock<=j.start+2700&&{title:tr('Вы уже предупредили об опоздании'),kind:'side',onPress:()=>say(tr('Второй раз сдвинуть время нельзя. Если не успеваете к {time}, откажитесь от задания: ИИ найдёт замену.',{time:threadClock(Number(j.start))}))},
+          assigned&&j.status==='assigned'&&!(Number(j.late_said)>0)&&clock>=j.start-3*3600&&clock<=j.start+2700&&{title:tr('Опаздываю'),kind:'side',onPress:()=>/* Q-960: a short title, the new time under it and a short swipe, all readable at 390 px. */confirm('jobs/'+id,{action:'late'},tr('Опаздываю'),'my-jobs',tr('Начнёте к {time} · владелец узнает, время уборки сдвинется',{time:threadClock(Math.max(Number(j.start),clock)+1800)}),tr('предупредить'))},
           // Cannot come after all: said in advance, the cleaning goes back to the search and the owner hears at once.
           assigned&&j.status==='assigned'&&{title:tr('Отказаться от задания'),kind:'danger',onPress:()=>confirm('jobs/'+id,{action:'release'},tr('Отказаться от задания'),'my-jobs',tr('Уборка вернётся в поиск, владелец сразу узнает.'))},
           assigned&&j.status==='in_progress'&&{title:tr('Сдать отчёт'),kind:'main',onPress:()=>pop(tr('Отчёт об уборке'),'report',{id})},

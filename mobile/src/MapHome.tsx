@@ -1033,7 +1033,8 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const [lapsed,setLapsed]=useState(false);
  useEffect(()=>{if(!lapsed)return;const id=setTimeout(()=>setLapsed(false),8000);return ()=>clearTimeout(id);},[lapsed]);
  const personal=((data as Row).cleaningOffers||[]).filter((o:Row)=>!passed.includes(o.id)&&Number(o.expires_at)>clock&&jobs.some(j=>j.id===o.job_id)) as Row[];
- const idle=!mine.some(j=>j.status==='in_progress')&&!nav.trip,proposal=idle?personal[0]:undefined;
+ // Q-415: a personal offer stays during a cleaning under way, as the row «Предложение · ответ до …» under it, so it does not burn out unseen.
+ const idle=!mine.some(j=>j.status==='in_progress')&&!nav.trip,proposal=!nav.trip?personal[0]:undefined;
  const offer=proposal?jobs.find(j=>j.id===proposal.job_id):idle?offers[0]:undefined;
  // «Сейчас» (concept «Один стандарт», 2026-11-26): an offer made to this person with its time first, then what waits for
  // the cleaner's decision, the cleaning under way, the next stop of the day, a new job nearby, else a calm card.
