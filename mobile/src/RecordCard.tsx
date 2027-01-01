@@ -253,6 +253,9 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
  }
  const fold=compact?()=>{smooth();setUnfolded(false);setTapped(0);setOpen(false);setMore(false);}:undefined;
  // An unfolded row of «Мои брони» shows its facts at once; its head folds it back. A card on its own opens them by a tap.
+ // Q-1019: a cancelled cleaning with a fee for the late cancellation owes that fee, not the price of the cleaning «после
+ // приёмки»: the line of the whole sum goes; the fee and its payment are said in its own block.
+ const feeOnly=kind==='job'&&item.status==='cancelled'&&Number(item.cancel_fee)>0;
  const shown=open||!!fold,halves=kind==='booking'&&!hallLine(item)&&!!item.end;
  return <View style={r.card}>
   <View style={r.dealTop}><View style={[r.tags,r.grow]}><View style={r.state}><View style={[r.dot,{backgroundColor:ink}]}/><Text style={r.stateText}>{status.label}</Text></View>{!!item.demo_owner&&<Text style={r.tag}>{kind==='job'?t('Учебное'):t('Учебная')}</Text>}{kind==='job'&&!!item.regular&&<Text style={r.tag}>{t('Постоянный исполнитель')}</Text>}</View>{dots(more,hasMore)}</View>
@@ -267,14 +270,14 @@ export function DealCard({kind,item,role,userId,application,thread,line:own,acti
   {/* A job: the place right under the title, and the line with the main button at the very bottom, under the details. */}
   {place}
   {/* The paid sum stays in sight once the cleaner confirmed it (Q-050); the owner reads «вы» (Q-122). */}
-  {!!place&&(shown||!!item.payment_received_at)&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
+  {!!place&&!feeOnly&&(shown||!!item.payment_received_at)&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
   {!!place&&shown&&details}
   {!(flow.stopped&&kind==='booking')&&!done&&!!line&&<Text style={r.dealLine}>{line}</Text>}
   {kind==='booking'&&item.status==='requested'&&item.guest_id===userId&&<AnswerWait item={item}/>}
   {rowed.length>0&&<View style={r.waitButtons}>{rowed.map(a=><Pressable key={a.title} accessibilityRole="button" accessibilityLabel={a.title} disabled={busy||!!a.disabled} onPress={()=>latest.current.all.find(v=>v.title===a.title)?.onPress()} style={({pressed})=>[r.waitButton,r.waitCancel,(pressed||busy)&&r.dim]}><Text style={[r.actionText,r.waitCancelText]}>{a.title}</Text></Pressable>)}</View>}
   {always}
   {!!main&&!pinned&&<RecordActions busy={busy} actions={[main]}/>}
-  {!place&&(shown||!!item.payment_received_at)&&kind==='job'&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
+  {!place&&!feeOnly&&(shown||!!item.payment_received_at)&&kind==='job'&&<Text style={[r.sumNote,!!item.payment_received_at&&{color:C.success}]}>{money(item.fee)} · {jobPayNote(item,item.owner_id===userId)}</Text>}
   {!place&&shown&&details}
   <MoreSheet open={more} onClose={()=>setMore(false)} busy={busy} extra={extra} actions={rest}/>
  </View>;

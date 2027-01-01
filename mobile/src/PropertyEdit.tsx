@@ -129,7 +129,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     ok=EDIT_STEPS.length-miss.length-(few&&!miss.some(s=>s.key==='photos')?1:0),pct=Math.round(ok/EDIT_STEPS.length*100);
    const lack=[...(few?[t('ещё {n} фото',{n:few})]:[]),...miss.map(s=>stepTitle(base.details.type,s.key).toLowerCase())];
    return <View style={x.ready} accessible accessibilityLabel={t('Объявление готово на {pct}%',{pct})+(lack.length?'. '+t('Не хватает: {list}',{list:lack.join(', ')}):'')}>
-    <View style={x.readyHead}><Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text><Text style={x.readyCount}>{t('{n} из {m}',{n:ok,m:EDIT_STEPS.length})}</Text></View>
+    <View style={x.readyHead}><Text style={x.readyTitle}>{t('Объявление готово на {pct}%',{pct})}</Text><Text style={x.readyCount}>{t('{n} из {m} пунктов',{n:ok,m:EDIT_STEPS.length})}</Text></View>
     <View style={x.bar}><View style={[x.barFill,{width:`${pct}%`}]}/></View>
     {!!lack.length&&<Text style={x.readyLine}>{t('Не хватает: {list}',{list:lack.join(' · ')})}</Text>}
    </View>;})()}

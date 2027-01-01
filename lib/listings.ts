@@ -114,10 +114,13 @@ export function listingInput(b:Row){
 // Q-196: what «Все объекты» says of the owner's own place that guests do not see. A confirmed booking still ahead
 // stays (the owner hid the place, the guest still comes), a refused check says so; «Черновик» is only the rest.
 // `ahead` is the start of the next confirmed booking in seconds. Guests never get this: their places are shown ones.
-export function ownerHiddenStatus(p:Row,owner:boolean,refused:boolean,ahead?:number){
+// Q-1012: a place that passed the check (`shown`, it was on the map) and that the owner hid is «Скрыто от гостей», not
+// «Черновик»: the owner read «Черновик» as a listing thrown back to be filled in again.
+export function ownerHiddenStatus(p:Row,owner:boolean,refused:boolean,ahead?:number,shown=false){
  if(!owner||Number(p.published)!==0)return null;
  if(Number(ahead)>0)return {code:'hidden',label:tr('Скрыто от гостей · бронь остаётся'),tone:'warning',ahead:Number(ahead)};
  if(refused)return {code:'refused',label:tr('Не прошло проверку'),tone:'danger'};
+ if(shown)return {code:'hidden',label:tr('Скрыто от гостей'),tone:'muted'};
  return null;
 }
 export function propertyStatus(p:Row,operation?:Row,busy=false,type=''){

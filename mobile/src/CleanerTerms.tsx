@@ -15,7 +15,7 @@ import {Thinking} from './Thinking';
 // what to take by itself (lib/cleaner-terms.ts). The distance stands in place of the districts.
 export type Terms=CleanerTerms&{maxPerDay:number;askNewOwner:boolean};
 export const DEFAULT_TERMS:Terms={radiusKm:0,home:null,kinds:[],sizes:SIZE_ANY,days:127,fromMinute:360,toMinute:1380,minFee:0,maxPerDay:4,askNewOwner:true};
-const PARTS=[{id:'morning',title:'Утро',from:360,to:720},{id:'day',title:'День',from:720,to:1080},{id:'evening',title:'Вечер',from:1080,to:1380}] as const;
+const PARTS=[{id:'morning',title:'Утро',from:360,to:720},{id:'day',title:'День',from:720,to:1080},{id:'evening',title:'Вечер',from:1080,to:1380},{id:'night',title:'Ночь',from:1380,to:1440}] as const; // Q-1005: «Ночь» takes cleanings from 23:00 that run past midnight (till 06:00).
 const KIND_TITLES:Record<TermKind,string>={stay:'Жильё',home:'Дом',bath:'Баня',venue:'Заведение'};
 const FEES=[0,3000,5000,8000],LOADS=[2,4,6];
 /** A part of the day is on only when the hours take all of it (Q-296: a lit «Вечер» with hours till 20:00 hid the evening jobs). */

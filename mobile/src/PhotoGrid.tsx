@@ -50,7 +50,7 @@ export function PhotoGrid({photos,onChange,max=8,onBusy,disabled=false,slots,pic
    {more&&<Pressable accessibilityRole="button" accessibilityLabel={t('Добавить ещё фото')} disabled={off} onPress={()=>void add(false)} style={({pressed})=>[g.tile,g.empty,size,(pressed||off)&&g.dim]}><Image source={menuIcons.plus} style={g.emptyIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={g.emptyText}>{t('Ещё')}</Text></Pressable>}
    {room&&<Pressable accessibilityRole="button" accessibilityLabel={t('Снять фото камерой')} disabled={off} onPress={()=>void add(true)} style={({pressed})=>[g.tile,g.empty,size,(pressed||off)&&g.dim]}><Image source={menuIcons.camera} style={g.cameraIcon} accessibilityElementsHidden importantForAccessibility="no"/><Text style={g.cameraText}>{t('Снять')}</Text></Pressable>}
   </View>}
-  <Text style={g.count}>{t('{n} из {max}',{n:photos.length,max})}</Text>
+  {/* Q-1015: «5 из 8» next to «8 из 8» of the readiness read as two counts of one thing. */}<Text style={g.count}>{t('{n} фото из {max} возможных',{n:photos.length,max})}</Text>
   {!!error&&<EditNote tone="error" text={error}/>}
  </View>;
 }

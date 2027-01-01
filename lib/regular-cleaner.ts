@@ -112,6 +112,12 @@ export async function pinRegular(service:RentalService,body:Row){
   service.notify(c.id,`Вы постоянный исполнитель объекта «${p.title}». Все уборки этого жилья сначала приходят вам, ваше «да» сразу назначает вас. Владелец платит вам напрямую после приёмки и отмечает оплату. ${cleanerTermsText(terms)}`,'regular:'+p.id+':'+at,'cleaner'),
  ];
  if(before)statements.push(service.notify(before.cleaner_id,`Владелец закрепил за объектом «${p.title}» другого исполнителя. Уже назначенные вам уборки остаются за вами.`,'regular-ended:'+p.id+':'+at,'cleaner'));
+ // Q-1017: «все уборки этого жилья сначала приходят вам» holds for the cleanings already open too: a live personal
+ // offer to someone else is taken back, and the dispatch round after the pin (lib/operations-api.ts) offers the cleaning to the new regular cleaner first.
+ statements.push(
+  q(service.db,"UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||o.id FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE j.property_id=? AND j.status='open' AND o.status='offered' AND o.worker_id<>?)",p.id,c.id),
+  q(service.db,"UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND worker_id<>? AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status='open' AND end>?)",at,c.id,p.id,at),
+ );
  await service.db.batch(statements);
  // Q-819: без рода — имя может быть и женским.
  return {message:`Постоянный исполнитель «${p.title}»: ${c.name}. Уборки этого объекта сначала предлагаются этому исполнителю.`};
