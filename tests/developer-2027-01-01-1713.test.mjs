@@ -59,7 +59,8 @@ test('Q-1030: «Свой персонал» withdraws the live offer and tells t
 
 test('Q-1031: an unread guest question of a live booking is a row of «Нужны вы»',()=>{
  const home=src('mobile/src/MapHome.tsx'),app=src('mobile/App.tsx');
- assert.match(home,/for\(const r of chatRooms\)\{const b=r\.kind==='booking'&&Number\(r\.unread\)>0/);
+ assert.match(home,/for\(const r of chatRooms\)\{const b=r\.kind==='booking'&&Number\(r\.unread\)>0&&r\.latest&&String\(r\.latest\.sender_id\|\|''\)!==''&&String\(r\.latest\.sender_id\)!==uid/);
+ assert.match(src('lib/process-discussions.ts'),/SELECT seq,body,created_at,sender_id,/);
  assert.match(app,/setInboxRooms\(Array\.isArray\(inbox\?\.rooms\)\?inbox\.rooms:\[\]\)/);
  assert.match(app,/data=\{data\} inbox=\{inboxRooms\} /);
 });
