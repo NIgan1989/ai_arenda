@@ -32,8 +32,18 @@ type Sub='calendars'|'cleaner'|'staff'|'halls'|'rooms'|'rights'|'kind'|'posts';
 const ICONS:Record<EditStep,MenuIcon>={photos:'camera',flat:'properties',place:'pin',text:'file',amenities:'check',prices:'wallet',checkin:'key',rules:'shield'};
 const SAVED:Record<EditStep|'publish',string>=L({photos:'Фото сохранены.',flat:'Сохранено.',place:'Адрес сохранён.',text:'Описание сохранено.',amenities:'Удобства сохранены.',prices:'Цены сохранены.',checkin:'Заезд сохранён.',rules:'Правила сохранены.',publish:'Готово.'});
 // What to shoot, in the empty cells of the photos (Airbnb's photo tour): for a home, a bath and a hall.
-const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из окна','Вход'],rooms:['Номер','Санузел','Вид из окна','Ресепшн','Вход'],bath:['Парная','Комната отдыха','Душ','Двор','Вход'],banquet:['Зал','Столы','Сцена','Вход','Парковка'],
+/** Photo cells by the kind of place (Q-164: the new-place form uses them too). */
+export const SLOTS=L({stay:['Комната','Кухня','Санузел','Вид из окна','Вход'],rooms:['Номер','Санузел','Вид из окна','Ресепшн','Вход'],bath:['Парная','Комната отдыха','Душ','Двор','Вход'],banquet:['Зал','Столы','Сцена','Вход','Парковка'],
  leisure:['Помещение','Зона отдыха','Оборудование','Вход','Парковка'],sport:['Поле или зал','Раздевалка','Инвентарь','Вход','Парковка'],auto:['Бокс','Оборудование','Зона ожидания','Въезд','Вывеска']});
+const tenge=(v:number)=>new Intl.NumberFormat('ru-RU').format(v)+' ₸';
+/** The line under «Час» (Q-226): what is wrong with the hour price, or the usual «0 — без почасовой». */
+export function hourLine(hour:number,minHours:number,day:number){
+ if(hour>0&&hour<100)return t('Час {v}: проверьте цену, гости видят её как есть.',{v:tenge(hour)});
+ const least=Math.max(1,minHours||1);
+ if(hour>0&&day>=100&&hour*least>=day)return t('{n} ч стоят {sum} — не дешевле суток ({day}). Гость возьмёт сутки.',{n:least,sum:tenge(hour*least),day:tenge(day)});
+ return t('0 — без почасовой');
+}
+export const photoSlots=(type:string)=>roomKinds.includes(type)?SLOTS.rooms:SLOTS[kindCategory(type) as keyof typeof SLOTS];
 
 // Editing a place in the app (board «Экраны старой версии», 2026-11-26; Turo «Your car»): a sheet of its own with the
 // name in the head, the steps as rows with a black line icon and one grey line of what is there, a dot where
@@ -228,8 +238,10 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
     <EditNote text={t('Гость видит меню до брони. Телефоны и ссылки не пишите.')}/>
    </>;})()}
    {open==='prices'&&!isVenue(d.type)&&<View>
-    <EditNumber title={t('Сутки')} unit="₸" value={draft.price} onChange={n=>set({price:n})}/>
-    <EditNumber title={t('Час')} unit="₸" line={t('0 — без почасовой')} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
+    {/* Q-226: a price out of sense is said under its row before saving: no day price, an hour below 100 ₸ (a typo),
+        the least hours dearer than the whole day. */}
+    <EditNumber title={t('Сутки')} unit="₸" line={draft.price<100?t('Укажите цену суток: от 100 ₸.'):undefined} value={draft.price} onChange={n=>set({price:n})}/>
+    <EditNumber title={t('Час')} unit="₸" line={hourLine(r.hourlyPrice,r.minHours,draft.price)} value={r.hourlyPrice} onChange={n=>setR({hourlyPrice:n})}/>
     {r.hourlyPrice>0&&<EditCount title={t('Минимум часов')} value={r.minHours} min={1} max={24} onChange={n=>setR({minHours:n})}/>}
     <EditNumber title={t('Ночь')} unit="₸" line={r.nightlyPrice>0&&draft.price>0&&r.nightlyPrice<draft.price?t('Ночь дешевле суток: гость возьмёт {from}–{to} за {night} вместо {day}. Поставьте цену ночи не ниже суток или 0.',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00',night:new Intl.NumberFormat('ru-RU').format(r.nightlyPrice)+' ₸',day:new Intl.NumberFormat('ru-RU').format(draft.price)+' ₸'}):t('Заезд с {from}, выезд до {to} утром · 0 — без ночной',{from:r.checkinTime||'14:00',to:r.checkoutTime||'12:00'})} lines={3} value={r.nightlyPrice} onChange={n=>setR({nightlyPrice:n})}/>
     <EditNumber title={t('Депозит')} unit="₸" value={r.deposit} onChange={n=>setR({deposit:n})} last/>

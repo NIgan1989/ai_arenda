@@ -188,7 +188,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   {!!perk&&<Text style={p.note}>{perk}</Text>}
   {/* 2026-12-01: a guest must understand payment and keys before sending, without asking the chat. */}
   {!hall&&!bath&&<LineRow title={tr('Оплата')} value={tr('Перевод владельцу в Kaspi, карта не нужна')} onPress={()=>setSheet('how')}/>}
-  {!!quote?.policy?.house_rules&&<LineRow title={tr('Правила дома')} value={String(quote.policy.house_rules)} onPress={()=>setSheet('rules')}/>}
+  {!!quote?.policy?.house_rules&&<LineRow title={bath||hall?tr('Правила места'):tr('Правила дома')} value={String(quote.policy.house_rules)} onPress={()=>setSheet('rules')}/>}
   {!hall&&<LineRow title={tr('Отмена')} value={tr('Бесплатно, пока владелец не подтвердил')} onPress={()=>setSheet('how')}/>}
   {/* Q-741: the price is for the least order of the hall, said in full where the guests are fewer. */}
   {hall&&guests<least&&<Text style={p.lead}>{tr('Цена за {least} гостей: это наименьший заказ зала. У вас {guests}.',{least,guests})}</Text>}
@@ -196,7 +196,7 @@ export function StayRequest({property,initial,busy,done,result,onQuote,onSlots,o
   {!!held&&<Text accessibilityRole="alert" style={p.lead}>{tr('На эти даты у вас уже есть бронь «{v}». Чтобы взять другое, сначала отмените её в «Мои брони».',{v:held})}</Text>}
   <SwipeConfirm label={tr('Проведите: отправить заявку')} disabled={!ready} onConfirm={()=>{if(quote)onConfirm({...body(),expectedAmount:quote.amount,expectedPolicyVersion:quote.policy.version,acceptTerms:true});}}/>
   <Text style={[p.note,p.center]}>{(bath?tr('Проводя, вы соглашаетесь с временем, ценой, оплатой, депозитом и правилами места.'):tr('Проводя, вы соглашаетесь с датами, ценой, депозитом и правилами.'))}</Text>
-  <PopSheet visible={sheet==='rules'&&!!quote?.policy?.house_rules} title={tr('Правила дома')} onClose={()=>setSheet('')}><Text style={p.fact}>{String(quote?.policy?.house_rules||'')}</Text></PopSheet>
+  <PopSheet visible={sheet==='rules'&&!!quote?.policy?.house_rules} title={bath||hall?tr('Правила места'):tr('Правила дома')} onClose={()=>setSheet('')}><Text style={p.fact}>{String(quote?.policy?.house_rules||'')}</Text></PopSheet>
   <PopSheet visible={sheet==='when'} title={tr('Когда')} onClose={()=>setSheet('')} footer={<Send title={tr('Готово')} disabled={false} busy={false} onPress={()=>setSheet('')}/>}>
    <Days label={tr('Дата')} value={when.day} now={now} disabled={busy} onChange={day=>setWhen(settleSession(day,when.idx,now,sessions))}/>
    <HallTimes label={tr("Время")} value={when.idx} sessions={sessions} day={when.day} now={now} disabled={busy} taken={taken} onChange={idx=>setWhen(settleSession(when.day,idx,now,sessions))}/>
