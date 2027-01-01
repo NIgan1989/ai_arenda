@@ -42,7 +42,7 @@ test('Q-430: cancelling a booking names the cleaner taken off its cleaning',()=>
 test('Q-448: a free cancellation does not lower the guest reliability',async()=>{
  const {lateCancel}=await load('reliability');
  assert.match(lateCancel,/a\.created_at>b\.start-CASE WHEN/);
- assert.match(lateCancel,/NOT IN \('banquet','cafe'\)/);
+ assert.match(lateCancel,/SELECT bt\.occasion FROM booking_terms bt WHERE bt\.booking_id=b\.id\),''\)=''/);
  assert.match(src('lib/booking-risk.ts'),/\$\{lateCancel\}/);
  assert.match(src('mobile/App.tsx'),/b\.status==='confirmed'&&\(owner\|\|[^)]*!b\.cancel_terms\?\.free\)/);
 });

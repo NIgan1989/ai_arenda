@@ -36,8 +36,8 @@ export function ownerReliability(s:{answered:number;unanswered:number;completed:
 }
 
 // Q-448: a cancellation inside the free window the guest was promised («Отмена бесплатно до …», lib/cancellation.ts)
-// does not lower the guest's reliability; only a later one does. A banquet or a café is always free to cancel.
-export const lateCancel=`a.created_at>b.start-CASE WHEN (SELECT bt.billing_mode FROM booking_terms bt WHERE bt.booking_id=b.id)='hourly' THEN ${FREE_HOURLY} ELSE ${FREE_DAILY} END AND COALESCE((SELECT json_extract(pd.details,'$.type') FROM property_details pd WHERE pd.property_id=b.property_id),'') NOT IN ('banquet','cafe')`;
+// does not lower the guest's reliability; only a later one does. A banquet (an occasion in the booked terms, as lib/cancellation.ts reads it) is always free to cancel.
+export const lateCancel=`a.created_at>b.start-CASE WHEN (SELECT bt.billing_mode FROM booking_terms bt WHERE bt.booking_id=b.id)='hourly' THEN ${FREE_HOURLY} ELSE ${FREE_DAILY} END AND COALESCE((SELECT bt.occasion FROM booking_terms bt WHERE bt.booking_id=b.id),'')=''`;
 export async function reliabilityFor(db:D1Database,role:Role,ids:string[],t=epoch()):Promise<Map<string,Reliability>>{
  // One JSON parameter for the whole list: D1 caps bound parameters at 100 per statement.
  const list=[...new Set(ids.filter(Boolean))].slice(0,500),out=new Map<string,Reliability>();
