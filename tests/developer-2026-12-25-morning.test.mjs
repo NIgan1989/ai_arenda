@@ -12,7 +12,9 @@ test('Q-469: a day the owner closed goes out in the calendar link for other plat
   const day=dayOf(now())+6*DAY;await closeDay(f.owner,{propertyId:f.property,day});
   const feed=await createCalendarExport(f.owner,{propertyId:f.property},{});
   const ics=await exportCalendar(f.db,feed.url.split('/').at(-1));
-  const stamp=new Date(day*1000).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  // Q-1011: a nightly place is closed from its check-out time plus the cleaning, not from midnight.
+  const start=f.db.raw.prepare("SELECT start FROM external_blocks WHERE event_uid=?").get('closed:'+day).start;
+  const stamp=new Date(start*1000).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
   assert.ok(ics.includes('DTSTART:'+stamp),ics);
  }finally{f.release();}
 });
