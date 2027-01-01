@@ -84,3 +84,14 @@ test('Q-1019: a cancelled cleaning with a fee shows the fee, not the whole sum �
  const j=processJourney('job',{status:'cancelled',cancel_fee:2500,settled_at:1});
  assert.match(j.hint,/заказчик отметил оплату/);
 });
+
+test('Q-1017 (Codex): an offer stays with its cleaner when the new regular one cannot take the cleaning',async()=>{
+ const f=await fixture();try{
+  const {writeOperations}=await load('operations-api'),t=now(),job=f.db.raw.prepare('SELECT * FROM cleaning_jobs WHERE id=?').get(f.job.id);
+  f.db.raw.prepare("INSERT INTO cleaning_offers VALUES ('live',?,'guest',?,?,?,3000,0,'offered',?,?,NULL)").run(job.id,job.version,job.start,job.end,t-60,t+900);
+  // The new regular cleaner said «Не могу сегодня»: paused past this cleaning.
+  f.db.raw.prepare("INSERT INTO cleaner_autopilot(user_id,paused_until,updated_at) VALUES ('cleaner',?,?)").run(t+86400,t);
+  await writeOperations(f.owner,'owner',['regular','pin'],{propertyId:f.property,cleanerId:'cleaner'});
+  assert.equal(f.db.raw.prepare("SELECT status FROM cleaning_offers WHERE id='live'").get().status,'offered');
+ }finally{f.db.close();}
+});
