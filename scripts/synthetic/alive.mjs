@@ -208,7 +208,9 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
     const docs=Number((await db.query('SELECT COUNT(*) n FROM property_right_docs WHERE property_id=?',[p.id]))[0]?.n)||0;
     if(photo&&!docs)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
     await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
-    continue;
+    // Тестовых одобряют сразу (PR #374): уже одобренную заявку показываем в этом же ходе, ждущую — в следующем.
+    const review=(await db.query("SELECT status FROM participant_reviews WHERE property_id=? AND role='owner' ORDER BY created_at DESC LIMIT 1",[p.id]))[0];
+    if(review?.status!=='approved')continue;
    }
    const j=objectNo(owner,p),version=Number((await db.query('SELECT version FROM property_details WHERE property_id=?',[p.id]))[0]?.version)||p.listing_version||0;
    const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:version,policyVersion:p.policy?.version||0};

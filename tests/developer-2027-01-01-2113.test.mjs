@@ -7,7 +7,7 @@ const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Q-206, Q-260, Q-299, Q-358: «Оживление» shows a place only after approval, sends the document once and reads a fresh version',()=>{
  const s=src('scripts/synthetic/alive.mjs');
  assert.match(s,/if\(p\.review_pending\)continue;/,'a request waiting for review is left alone');
- assert.match(s,/if\(!p\.approved\)\{[\s\S]*?COUNT\(\*\) n FROM property_right_docs WHERE property_id=\?[\s\S]*?if\(photo&&!docs\)[\s\S]*?continue;\s*\}/,'no show before approval, the document only once');
+ assert.match(s,/if\(!p\.approved\)\{[\s\S]*?COUNT\(\*\) n FROM property_right_docs WHERE property_id=\?[\s\S]*?if\(photo&&!docs\)[\s\S]*?if\(review\?\.status!=='approved'\)continue;\s*\}/,'no show before approval, the document only once');
  assert.match(s,/SELECT version FROM property_details WHERE property_id=\?/,'the show uses the version read right before it');
 });
 
