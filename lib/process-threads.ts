@@ -132,7 +132,9 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   // Q-626: the AI leaves to the owner a request for a place not marked ready with the arrival within 6 hours (lib/unready.ts,
   // lib/administrator-runtime.ts), so such a request is the owner's step, not «ИИ проверяет заявку».
   const unready = b.status === 'requested' && ['awaiting_cleaning', 'cleaning', 'inspection'].includes(String(own?.operation?.readiness || b.readiness || '')) && Number(b.start) <= now + 6 * 3600;
-  const auto = !!Number(own?.policy?.auto_confirm) && !unready;
+  // Q-552: without the owner's Kaspi the AI confirms nothing (Q-468): the request is the owner's, not «ИИ проверяет заявку».
+  const noKaspi = !!data && Object.prototype.hasOwnProperty.call(data, 'payout') && !data.payout?.phone;
+  const auto = !!Number(own?.policy?.auto_confirm) && !unready && !noKaspi;
   // The guest pays the owner directly and says «Я оплатил»; the step turns to the owner once there is something to check.
   const told = !!terms.payment_reported_at || !!terms.deposit_reported_at;
   // Q-914: a place still waiting for its cleaning before this arrival says so in the check-in step, not «ждём гостя».
@@ -142,7 +144,7 @@ export function bookingThread(b: Row, data: Row, now: number): ProcessThread {
   const dirtyNote = dirty === 'awaiting_cleaning' ? (cleanerSet ? tr('Уборка назначена · ждём исполнителя') : tr('Уборка не сделана · найдите исполнителя')) : dirty === 'cleaning' ? tr('Идёт уборка') : dirty === 'inspection' ? tr('Уборка сдана · примите её') : '';
   const steps: Omit<ThreadStep, 'state'>[] = [
     { key: 'request', label: tr('Заявка'), by: confirmed ? (did('ИИ подтвердил бронь') ? 'ai' : 'owner') : auto ? 'ai' : 'you', at: b.created_at,
-      note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : unready && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердил: не отмечено готовым') : tr('Заявка ждёт вашего ответа') },
+      note: confirmed ? (did('ИИ подтвердил бронь') ? tr('ИИ подтвердил бронь') : tr('Бронь подтверждена')) : auto ? tr('ИИ проверяет заявку') : unready && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердил: не отмечено готовым') : noKaspi && Number(own?.policy?.auto_confirm) ? tr('Ждёт вашего ответа · ИИ не подтвердит: нет Kaspi') : tr('Заявка ждёт вашего ответа') },
     // An extension agreed while the guest is inside adds money, but the stay does not go back to «Оплата» (Q-263).
     { key: 'pay', label: tr('Оплата'), by: paid || !told ? 'guest' : 'you', note: paid ? tr('Оплата подтверждена') : inside && !told ? tr('Доплата {sum} · ждём от гостя',{sum:tenge(Math.max(0,Number(b.amount)-(Number(terms.paid_amount)||0)))}) : told ? tr('Гость сообщил о переводе · проверьте банк и подтвердите') : payLine(b, now) },
     { key: 'checkin', label: w.arrive, by: did('ИИ заселил гостя') ? 'ai' : 'guest', at: b.start,

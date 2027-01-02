@@ -58,10 +58,10 @@ import {cleanerOffers} from './dispatch';
 import {ownerClosedDays,ownerPlatformBusy} from './closed-days';
 import {homePlaces,homeDeals} from './home-order';
 import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
-import {reportNamesFit} from './cleaning-report';
+import {reportNamesFit,REPORT_NO_REMARKS,reportWithProblem} from './cleaning-report';
 import {venuesFor} from './venue';
 import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsInside,roomsOf} from './room-units';
-import {anyCaseSql,caseVariants,digitsSql,phoneDigits} from './phone-search';
+import {personSearch} from './phone-search';
 import {carClassInput,carInput,freeStarts,minutesWords,serviceLine,serviceNamed,serviceQuote} from './venue-services';
 import {showWaiting} from './show-waiting';
 import {ownerForecasts,decideForecast} from './load-forecast';
@@ -269,10 +269,18 @@ export class RentalService {
     statements.push(this.query('INSERT INTO property_details SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT version FROM property_policies WHERE property_id=?),0)=? ON CONFLICT(property_id) DO UPDATE SET details=excluded.details,photos=excluded.photos,version=excluded.version,revision=excluded.revision,updated_at=excluded.updated_at WHERE property_details.version=?',key,JSON.stringify(details),JSON.stringify(photos),expectedVersion+1,revision,now(),key,policyVersion,expectedVersion));
     if(propertyId){
       statements.push(this.query(`UPDATE properties SET title=?,city=?,district=?,address=?,description=?,price=?,rooms=?,capacity=?,cleaning_minutes=?,${shownBefore?'':'published=?,'}own_staff=? WHERE id=? AND owner_id=? AND ${gate}`,p.title,p.city,p.district,p.address,p.description,p.price,p.rooms,p.capacity,p.cleaningMinutes,...(shownBefore?[]:[published]),p.ownStaff,key,this.userId,key,revision));
+      // Q-1013: a shown place with no class set keeps the class guests saw: an edit of the guests or the rooms does not
+      // move it to another class silently (the estimate is frozen as the AI's; the owner changes it in «Класс жилья»).
+      if(shownBefore&&!current.stay_class){const before=classOfRow(current,(await this.one('SELECT details FROM property_details WHERE property_id=?',propertyId))?.details);
+        if(before)statements.push(this.query(`UPDATE properties SET stay_class=?,stay_class_by='ai' WHERE id=? AND stay_class IS NULL AND ${gate}`,before,key,key,revision));}
       // «Свой персонал» switched on: planned cleanings by executors are cancelled and the assigned executor is told.
       if(staffOn){
         statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:own-staff:'||id,0,? FROM cleaning_jobs WHERE property_id=? AND status='assigned' AND assigned_to IS NOT NULL AND ${gate}`,id()+':','Владелец перевёл «'+p.title+'» на свой персонал. Назначенная уборка отменена, оплата за неё не удерживается.',now(),key,key,revision));
         statements.push(this.query(`UPDATE applications SET status='rejected' WHERE status='pending' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,key,key,revision));
+        // Q-1030: the cleaner it was offered to is not left with a live «Ответьте до …» that opens nothing: the offer's
+        // notice goes to the archive and the cleaner hears why the cleaning is gone.
+        statements.push(this.query(`UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE status='offered' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned'))) AND ${gate}`,key,key,revision));
+        statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?||o.id,o.worker_id,?,'cleaner:offer-withdrawn:'||o.id,0,? FROM cleaning_offers o WHERE o.status='offered' AND o.job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,id()+':','Владелец снял уборку «'+p.title+'»: её сделают его люди. Предложение больше не действует.',now(),key,key,revision));
         // Q-781: an offer of a cancelled cleaning does not stay «offered» with a cleaner.
         statements.push(this.query(`UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,now(),key,key,revision));
         statements.push(this.query(`UPDATE cleaning_jobs SET status='cancelled' WHERE property_id=? AND status IN ('open','assigned') AND ${gate}`,key,key,revision));
@@ -388,7 +396,7 @@ export class RentalService {
   }
   async listUsers(platformAdmin:boolean,body:Row={}){
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
-    const {role,search,kind,page,limit}=userSearchInput(body),phone=phoneDigits(search),v=caseVariants(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR "+anyCaseSql('p.name')+" OR "+anyCaseSql("COALESCE(p.contact,'')")+" OR "+anyCaseSql("COALESCE(p.city,'')")+" OR (?<>'' AND (instr("+digitsSql('p.contact')+",?)>0 OR EXISTS(SELECT 1 FROM auth_accounts aa WHERE aa.id=p.id AND instr("+digitsSql('aa.phone')+",?)>0))))",args=[role,role,search,...v,...v,...v,phone,phone,phone];
+    const {role,search,kind,page,limit}=userSearchInput(body),who=personSearch(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND "+who.sql,args=[role,role,...who.args];
     // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
     // Q-539: one participant by id (the owner opened from a place) gets the same full row as from «Люди».
     const only=String(body.id||'').slice(0,100);
@@ -684,7 +692,7 @@ export class RentalService {
         (SELECT COUNT(*) FROM stay_photos f WHERE f.booking_id=b.id AND f.phase='handover' AND EXISTS(SELECT 1 FROM stay_handovers x WHERE x.booking_id=b.id)) handover_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase IN ('before','damage')) ELSE 0 END cleaner_photos,
         CASE WHEN p.owner_id=? THEN (SELECT COUNT(*) FROM job_evidence e JOIN cleaning_jobs j ON j.id=e.job_id WHERE j.booking_id=b.id AND e.phase='damage') ELSE 0 END cleaner_damage,
-        CASE WHEN p.owner_id=? THEN NULLIF(TRIM(COALESCE((SELECT group_concat(d,' · ') FROM (SELECT substr(replace(i.description,char(10),' '),1,200) d FROM administrator_issues i JOIN cleaning_jobs j ON j.id=i.entity_id WHERE i.entity_kind='job' AND i.opened_role='cleaner' AND j.booking_id=b.id ORDER BY i.created_at DESC LIMIT 3)),'')||' · '||COALESCE((SELECT j.report FROM cleaning_jobs j WHERE j.booking_id=b.id AND j.status IN ('submitted','completed') AND j.report<>'' AND j.report<>'Всё сделано по чек-листу, замечаний нет.' ORDER BY j.submitted_at DESC LIMIT 1),''),' ·'),'') ELSE NULL END cleaner_note,
+        CASE WHEN p.owner_id=? THEN NULLIF(TRIM(COALESCE((SELECT group_concat(d,' · ') FROM (SELECT substr(replace(i.description,char(10),' '),1,200) d FROM administrator_issues i JOIN cleaning_jobs j ON j.id=i.entity_id WHERE i.entity_kind='job' AND i.opened_role='cleaner' AND j.booking_id=b.id ORDER BY i.created_at DESC LIMIT 3)),'')||' · '||COALESCE((SELECT j.report FROM cleaning_jobs j WHERE j.booking_id=b.id AND j.status IN ('submitted','completed') AND j.report<>'' AND j.report<>'Всё сделано по чек-листу, замечаний нет.' AND substr(j.report,1,25)<>'Всё сделано по чек-листу.' ORDER BY j.submitted_at DESC LIMIT 1),''),' ·'),'') ELSE NULL END cleaner_note,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND ${PHONE_OPEN_SQL}) THEN o.contact ELSE NULL END owner_contact,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'changed_at',changed_at) FROM payout_details d WHERE d.user_id=p.owner_id AND d.phone<>'') ELSE NULL END owner_pay_row,
         CASE WHEN p.owner_id=? OR (b.guest_id=? AND b.status='confirmed') THEN (SELECT json_object('phone',phone,'recipient',recipient,'link',link,'locked_at',locked_at) FROM booking_payouts x WHERE x.booking_id=b.id) ELSE NULL END locked_pay_row,
@@ -1904,7 +1912,10 @@ export class RentalService {
       const named=Array.isArray(body.items)?body.items.map(String):null;
       if(named&&(named.length!==checklist.length||!reportNamesFit(j.description,named)))throw new DomainError('Чек-лист изменился. Откройте отчёт заново.',409);
       const kept=named||checklist;
-      const report=required(body.report,'Отчёт о работе',1500);
+      let report=required(body.report,'Отчёт о работе',1500);
+      // Q-1000: a report without the cleaner's own words after a reported problem does not say «замечаний нет»: the customer
+      // reads the problem on the acceptance, before the swipe «принять работу».
+      if(report===REPORT_NO_REMARKS){const told=await this.one("SELECT description FROM administrator_issues WHERE entity_kind='job' AND entity_id=? AND opened_by=? ORDER BY created_at DESC LIMIT 1",jobId,this.userId);if(told?.description)report=reportWithProblem(String(told.description));}
       if(j.status!=='in_progress')throw new DomainError('Сначала отметьте начало работы.',409);
       const r=await this.db.batch([this.query("UPDATE cleaning_jobs SET status='submitted',checklist=?,report=? WHERE id=? AND assigned_to=? AND status='in_progress' AND version=?",JSON.stringify(kept),report,jobId,this.userId,j.version),this.query("UPDATE property_operations SET readiness='inspection',version=version+1,updated_at=? WHERE property_id=? AND readiness='cleaning' AND active_booking_id IS NULL AND EXISTS(SELECT 1 FROM cleaning_jobs WHERE id=? AND status='submitted')",now(),j.property_id,jobId),this.notify(j.owner_id,'Уборка отправлена на проверку. Прочитайте отчёт и примите работу.','submitted:'+jobId+':'+j.version,'owner'),this.audit(jobId,'job.submitted')]);
       if(!r[0].meta.changes) throw new DomainError('Статус задания изменился.',409);

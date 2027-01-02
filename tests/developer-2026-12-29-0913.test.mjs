@@ -10,11 +10,14 @@ test('Q-282: the admin search finds «Павлодар» by «павлодар»
  assert.deepEqual(caseVariants('ГОСТЬ'),['ГОСТЬ','гость','Гость','ГОСТЬ']);
  assert.equal((anyCaseSql('p.name').match(/\?/g)||[]).length,4);
  assert.match(src('lib/platform-admin.ts'),/caseVariants\(pattern\)/);
- assert.match(src('lib/service.ts'),/v=caseVariants\(search\)/);
+ // Q-1039 moved the people search into lib/phone-search.ts personSearch (each word in four spellings).
+ assert.match(src('lib/service.ts'),/who=personSearch\(search\)/);
+ assert.match(src('lib/phone-search.ts'),/const v=caseVariants\(w\)/);
 });
 
 test('Q-252: a participant is found by the login number too',()=>{
- assert.match(src('lib/service.ts'),/EXISTS\(SELECT 1 FROM auth_accounts aa WHERE aa\.id=p\.id AND instr\(/);
+ assert.match(src('lib/phone-search.ts'),/EXISTS\(SELECT 1 FROM auth_accounts aa WHERE aa\.id=p\.id AND "/);
+ assert.match(src('lib/phone-search.ts'),/\$\{authDigits\}instr\(\$\{auth\},\?\)>0/);
 });
 
 test('Q-288: «8 701…» is shown as +7 on the password step',()=>{

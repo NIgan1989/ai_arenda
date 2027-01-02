@@ -21,10 +21,14 @@ export async function saveHomeRepeat(service:RentalService,body:Row){
  if(!place)throw new DomainError('Этот адрес недоступен.',404);
  const job=await last(service,place.id);
  if(every&&!job)throw new DomainError('Сначала закажите первую уборку: повтор возьмёт её условия, цену и время.',409);
+ // Q-1002: the regular cleaner of this home hears of the repeat (and of its end): the next order goes to them first.
+ const regular=await one(db,"SELECT cleaner_id FROM regular_cleaners WHERE property_id=? AND owner_id=?",place.id,service.userId);
+ const told=regular?.cleaner_id?(every?'Заказчик повторяет уборку «'+place.title+'»: '+repeatLabel(every).toLowerCase()+', следующая '+when(nextRepeat(job!.start,every,at))+'. Заказ придёт сначала вам, за три дня до даты.':'Заказчик выключил повтор уборки «'+place.title+'». Уже назначенные уборки остаются.'):'';
  await db.batch([
   every?q(db,"UPDATE property_details SET details=json_set(details,'$.repeat',json_object('every',?,'since',?)),updated_at=? WHERE property_id=?",every,at,at,place.id)
    :q(db,"UPDATE property_details SET details=json_remove(details,'$.repeat'),updated_at=? WHERE property_id=?",at,place.id),
-  service.audit(place.id,'home.repeat:'+every)]);
+  service.audit(place.id,'home.repeat:'+every),
+  ...(told?[service.notify(regular!.cleaner_id,told,'home-repeat-cleaner:'+place.id+':'+every+':'+at,'cleaner')]:[])]);
  if(!every)return {message:'Повтор выключен. Уже заказанные уборки остаются.',next:null};
  const next=nextRepeat(job!.start,every,at);
  return {message:repeatLabel(every)+': следующая уборка '+when(next)+' за '+tenge(Number(job!.fee))+'. Заказ появится сам за три дня, отменить его можно бесплатно до '+when(next-HOME_FREE_CANCEL)+'.',next};

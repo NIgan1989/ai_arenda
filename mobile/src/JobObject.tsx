@@ -59,6 +59,8 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
     {clash?<Text accessibilityRole="alert" style={o.clash}>{clash}</Text>
      :offerUntil?<SwipeConfirm label={offerTakes?t('Проведите, чтобы взять'):t('Проведите, чтобы согласиться')} disabled={busy} onConfirm={onApply}/>
      // Q-870: one's own response is taken back here, with one swipe, not five steps through «Все подробности».
+     // Q-1028: a response that assigned at once (the regular cleaner's) is the cleaning itself: no «Владелец выберет», no withdrawal.
+     :applied&&job.status&&job.status!=='open'?<Text style={o.done}>{t('Вы назначены · {when}',{when:recordSpan(job.start,job.end)})}</Text>
      :applied?<><Text style={o.done}>{/* Q-953: with the owner's autopilot it picks, as the offers say. */Number(job?.owner_auto)?t('Отклик отправлен. Исполнителя выберет автопилот владельца, ответ придёт уведомлением.'):t('Отклик отправлен. Владелец выберет исполнителя.')}</Text>{!!onWithdraw&&<SwipeConfirm label={t('Проведите, чтобы отозвать отклик')} disabled={busy} onConfirm={onWithdraw}/>}</>
      :<SwipeConfirm label={t('Проведите, чтобы откликнуться')} disabled={busy} onConfirm={onApply}/>}
    </View>

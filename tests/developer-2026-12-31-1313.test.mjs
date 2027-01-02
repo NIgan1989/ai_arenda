@@ -22,7 +22,7 @@ test('Q-965/966/978: requests by deadline, deal tags with the object number, day
  assert.match(home,/numbered\(ownerPinAct\(threads,data,p\.id,clock\),no\)/);
  assert.match(home,/tr\('Ближайшая уборка: \{t\}',\{t:dayWord\(ahead\[0\]\.start,clock\)\}\)/);
  const {leaveBy}=await load('job-steps'),day=Math.floor(Date.UTC(2026,11,31,5,0)/1000);
- assert.equal(leaveBy({start:day+2*86400+3600},day),'Выезд к 10:30');
+ assert.equal(leaveBy({start:day+2*86400+3600},day),'Выйти к 10:30');
 });
 
 test('Q-967: the owner page is «Брони», a cancelled booking is found in «Архив»',async()=>{

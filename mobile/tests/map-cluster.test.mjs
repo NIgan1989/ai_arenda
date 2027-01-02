@@ -79,3 +79,12 @@ test('the pin the guest looks at never hides in a round mark or «N в доме�
   assert.deepEqual(planGroup(house, 'a'), {kind: 'pin', key: 'a', dots: ['b']});
   assert.equal(planGroup(many, 'other').kind, 'cluster');
 });
+
+test('Q-1009: a price pin under a route stop folds under the stop, the chosen one stays beside it', async () => {
+  const {groupWithStops} = await loadPure('mobile/src/map-math.ts');
+  const stop = box('job:4', 100, 100, {rank: 2}), price = box('job:8', 120, 104, {rank: 3e9}), far = box('job:9', 300, 300, {rank: 3e9});
+  assert.deepEqual(groupWithStops([price, far], [stop]), [{key: 'job:9', members: ['job:9']}, {key: 'job:4', members: ['job:4', 'job:8']}]);
+  // The selected price pin (rank −1) and one the caller keeps are never hidden under a stop.
+  assert.deepEqual(groupWithStops([{...price, rank: -1}], [stop]).map(g => g.key).sort(), ['job:4', 'job:8']);
+  assert.deepEqual(groupWithStops([price], [stop], key => key === 'job:8').map(g => g.key).sort(), ['job:4', 'job:8']);
+});

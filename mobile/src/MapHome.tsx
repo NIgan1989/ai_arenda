@@ -110,7 +110,7 @@ type Publish=(pins:MapPin[],focusKey:string,extra?:MapExtra)=>void;
 // amount: the searched price of this stay, shown at the bottom of the place's page; the booking itself asks for a fresh quote.
 export type MapStay={mode:'daily'|'hourly'|'nightly';start:string;end:string;guests:number;occasion?:string;amount?:number;host?:Reliability|null};
 // showNow: whether the "Сейчас" card has its place in the sheet as it is now (see MapHome).
-type Common={demand?:boolean;setFloat?:(bar:ReactNode|null)=>void;onDropOpen?:(open:boolean)=>void;setFoot?:(bar:ReactNode|null)=>void;setScanning:(on:boolean)=>void;setQuiet:(on:boolean)=>void;accountId:string;data:Row;mapData:Row|null;city:string;publish:Publish;selected:string;setSelected:(key:string)=>void;focus:string;setFocus:(key:string)=>void;snap:number;showNow:boolean;expand:(snap:number)=>void;onHead:(height:number)=>void;onReach:(bottom:number)=>void;onAsk:(text:string)=>void;onIntent:(intent:string,stay?:MapStay)=>void;onBook:(property:Row,stay:MapStay)=>void;onChanged:()=>Promise<unknown>;onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void;onEdit?:(id:string,step:string|null)=>void;onChat?:(kind:'booking'|'job',id:string,call?:boolean)=>void;onAct?:(path:string,body:Row)=>Promise<boolean>;flyMe:()=>void;notify:(text:string)=>void};
+type Common={chatRooms?:Row[];demand?:boolean;setFloat?:(bar:ReactNode|null)=>void;onDropOpen?:(open:boolean)=>void;setFoot?:(bar:ReactNode|null)=>void;setScanning:(on:boolean)=>void;setQuiet:(on:boolean)=>void;accountId:string;data:Row;mapData:Row|null;city:string;publish:Publish;selected:string;setSelected:(key:string)=>void;focus:string;setFocus:(key:string)=>void;snap:number;showNow:boolean;expand:(snap:number)=>void;onHead:(height:number)=>void;onReach:(bottom:number)=>void;onAsk:(text:string)=>void;onIntent:(intent:string,stay?:MapStay)=>void;onBook:(property:Row,stay:MapStay)=>void;onChanged:()=>Promise<unknown>;onOpenProcess:(kind:'booking'|'job',id:string)=>void;onOpenPage:(id:string)=>void;onEdit?:(id:string,step:string|null)=>void;onChat?:(kind:'booking'|'job',id:string,call?:boolean)=>void;onAct?:(path:string,body:Row)=>Promise<boolean>;flyMe:()=>void;notify:(text:string)=>void};
 const liveRequests=new Map<string,string>();
 // The least room above an open card of a deal, under the buttons of the map, in which the pin of that deal is shown.
 const SPOT_ROOM=72;
@@ -725,25 +725,27 @@ function useServiceBill(on:boolean){
 // «Новые брони остановлены». Without it the folded feed said «Всё по плану» while new bookings were stopped.
 function billDebt(bill:ServiceBill|null){return !!bill&&(bill.paused||(!!bill.payBy&&bill.due>0));}
 // door (Q-815): a confirmed stay within a day at a place without «Как заселиться»: the row asks how the guest gets in.
-function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string;venue?:boolean};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
+function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,bare,onPhotos,refused,onRefused,door,onDoor,head=false,only,framed=false}:{payout:Row|null|undefined;bill:ServiceBill|null;onOpenPage:(id:string)=>void;unpinned?:Row;onPin?:(id:string)=>void;bare?:Row;onPhotos?:(id:string)=>void;refused?:Row;onRefused?:(id:string)=>void;door?:{flat:Row;when:string;venue?:boolean};onDoor?:(id:string)=>void;head?:boolean;only?:'money'|'rest';framed?:boolean}){
  const noKaspi=!payout?.phone,noCard=bill?.card===false,debt=billDebt(bill);
  const pin=unpinned&&onPin?<IconRow icon="pin" title={tr('Поставьте метку')} value={String(unpinned.title||'')} label={tr('Объекта нет на карте: поставьте метку')} onPress={()=>onPin(String(unpinned.id))}/>:null;
+ // Q-524: an object without a photo is not shown to guests: its next step is a row here, not a quiet «Всё по плану».
+ const shot=bare&&onPhotos&&bare.id!==unpinned?.id?<IconRow icon="camera" title={tr('Добавьте фото')} value={tr('{v} · гости не видят без фото',{v:String(bare.title||'')})} label={tr('Объект не виден гостям: добавьте фото')} onPress={()=>onPhotos(String(bare.id))}/>:null;
  const fix=refused&&onRefused?<IconRow icon="alert" title={tr('Проверка не пройдена')} value={String(refused.title||'')} label={tr('Проверка не пройдена: откройте объект')} onPress={()=>onRefused(String(refused.id))}/>:null;
  const entry=door&&onDoor?<IconRow icon="key" title={door.venue?tr('Как гости попадут внутрь'):tr('Как гостю войти')} value={String(door.flat.title||'')+' · '+(door.venue?tr('начало {when}',{when:door.when}):tr('заезд {when}',{when:door.when}))} label={tr('Нет инструкции заселения: напишите, как гостю войти')} onPress={()=>onDoor(String(door.flat.id))}/>:null;
  const title=head?<FeedHead title={tr('Нужны вы')}/>:null;
- if(only==='rest')return pin||fix||entry?<>{title}{entry}{fix}{pin}</>:null;
+ if(only==='rest')return pin||fix||entry||shot?<>{title}{entry}{fix}{pin}{shot}</>:null;
  const pay=debt&&bill?<IconRow stack plate={framed} icon="wallet" title={bill.paused?tr('Новые брони остановлены'):tr('К оплате {v}',{v:money(bill.due)})} value={bill.paused?tr('Оплатите {v}, чтобы снять паузу',{v:money(bill.due)}):tr('до {date}, иначе пауза',{date:dateText(bill.payBy!*1000,{timeZone:'Asia/Qyzylorda',day:'numeric',month:'long'})})} label={bill.paused?tr('Новые брони остановлены до оплаты услуг сервиса'):tr('К оплате {v}',{v:money(bill.due)})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{bill.card?tr('Оплатить'):tr('Привязать карту')}</Text></View>} onPress={()=>onOpenPage('account:billing')}/>:null;
- if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix||entry)?null:<>{title}{entry}{fix}{pin}</>;
+ if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix||entry||shot)?null:<>{title}{entry}{fix}{pin}{shot}</>;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
  // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
  const row=noKaspi||(noCard&&!pay)?<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>:null;
  if(only==='money')return <>{pay}{row}</>;
- return <>{title}{entry}{fix}{pin}{pay}{row}</>;
+ return <>{title}{entry}{fix}{pin}{shot}{pay}{row}</>;
 }
 const noTip=()=>false;
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
 type OwnerPlateData={title:string;line:string;caret:boolean;places:PickPlace[];selected:string;onPick:(id:string)=>void;chats?:ReactNode};
-function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,expand,onHead,onAsk,onIntent,onChanged,onOpenProcess,onOpenPage,onEdit,onChat,onAct,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:OwnerPlateData;setTop?:(bar:ReactNode|null)=>void}){
+function OwnerPanel({chatRooms=[],demand=false,accountId,data,mapData,publish,snap,showNow,expand,onHead,onAsk,onIntent,onChanged,onOpenProcess,onOpenPage,onEdit,onChat,onAct,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:OwnerPlateData;setTop?:(bar:ReactNode|null)=>void}){
  const [asked,setAsked]=useState(''),[tab,setTab]=useState<HubTab>('today'),[drop,setDrop]=useState<OwnerDrop>('');
  const bill=useServiceBill(true);
  // «Лента дел» (2026-12-09): the row pulled aside, the request opened under its row, the part of the object's card that is open.
@@ -855,6 +857,9 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const chat=(kind:'booking'|'job',id:string):SwipeAction[]=>onChat?[{key:'chat',label:tr('Чат'),icon:'chat',tone:'grey',onPress:()=>onChat(kind,id)}]:[];
  const needs:FeedItem[]=[];
  if(door)needs.push({key:'door:'+door.id,badge:'!',tone:'alert',title:tr('Гость не может заселиться'),line:String(door.title||''),meta:doorLeftOf(door,now),onPress:()=>onOpenProcess('booking',door.id),rare:chat('booking',door.id)});
+ // Q-1020: a late cancellation of a cleaning owes its fee to the cleaner: one row until the transfer is marked.
+ for(const j of (data.jobs||[]).filter((j:Row)=>j.owner_id===uid&&j.status==='cancelled'&&j.assigned_to&&j.assigned_to!==uid&&Number(j.cancel_fee)>(Number(j.settlement_paid)||0)&&!j.settled_at&&clock-Number(j.cancelled_at||j.end)<30*86400))
+  needs.push({key:'cancel-fee:'+j.id,badge:'₸',tone:'wait',title:tr('Оплатить за отмену')+' · '+String(j.title||tr('уборка')),line:money(Number(j.cancel_fee))+' · '+tr('уборку отменили поздно'),onPress:()=>onOpenProcess('job',String(j.id)),rare:chat('job',String(j.id))});
  // Q-731: the guest's open appeal on a booking of this owner is a thing to do, not only a notice in the menu.
  for(const {issue,booking} of guestIssues(data.administrator?.issues,data.bookings,uid))needs.push({key:'issue:'+issue.id,badge:'!',tone:'alert',title:tr('Гость сообщил о проблеме')+' · '+String(booking.title||''),line:issueText(issue),meta:tr('ответьте'),onPress:()=>onIntent('answer-guest:'+booking.id),rare:[{key:'open',label:tr('Бронь'),icon:'eye',tone:'grey',onPress:()=>onOpenProcess('booking',booking.id)},...chat('booking',booking.id)]});
  for(const o of offers)needs.push({key:'offer:'+o.id,badge:'?',tone:'wait',title:tr('Запрос гостя')+' · '+o.title,line:[date(Date.parse(o.filters.start)/1000)+' → '+date(Date.parse(o.filters.end)/1000),tr('гостей: {n}',{n:o.filters.guests}),money(o.amount)].join(' · '),meta:timeLeft(o.expires_at-now),onPress:()=>setShown(v=>v==='offer:'+o.id?'':'offer:'+o.id),
@@ -865,6 +870,12 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
   needs.push({key:'ask:'+b.id,badge:timeLeft(Number(b.expires_at)-clock)||'!',tone:'wait',title:tr('Ответить на заявку'),line:[String(b.title||''),recordSpan(Number(b.start),Number(b.end)),money(Number(b.amount)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('booking',b.id),
    main:swipe?{label:tr('Принять'),said:tr('Заявка принята: {title}',{title:String(b.title||'')}),run:()=>decide(card!,'accept')}:undefined,
    rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>later('ask:'+b.id,tr('Заявка отклонена: {title}',{title:String(b.title||'')}),()=>decide(card,'reject'))}]:[])]});}
+ // Q-1031: a guest of a current or coming booking wrote and the owner has not read it: one row with the words; a tap opens the chat.
+ // Codex PR #446: only while the guest's own message is the last one: an answer of the autopilot (sent as the owner)
+ // or the owner's own reply leaves no row, and the row never quotes the AI's words as the guest's.
+ for(const r of chatRooms){const b=r.kind==='booking'&&Number(r.unread)>0&&r.latest&&String(r.latest.sender_id||'')!==''&&String(r.latest.sender_id)!==uid&&String(r.latest.sender_id)!=='ai'?(data.bookings||[]).find((x:Row)=>String(x.id)===String(r.entityId)&&x.owner_id===uid&&['requested','confirmed'].includes(String(x.status))&&Number(x.end)>clock):null;if(!b||!onChat||b.guest_id&&String(r.latest.sender_id)!==String(b.guest_id))continue;
+  const said=r.latest&&!r.latest.photo&&!r.latest.voice&&!r.latest.place?String(r.latest.body||'').trim().slice(0,80):'';
+  needs.push({key:'asked:'+b.id,badge:String(Number(r.unread)>9?'9+':r.unread),tone:'wait',title:tr('Гость спрашивает')+' · '+String(b.title||''),line:said?'«'+said+'»':tr('Новое сообщение в чате брони'),meta:tr('ответьте'),onPress:()=>onChat('booking',String(b.id)),rare:[...chat('booking',String(b.id)),{key:'open',label:tr('Бронь'),icon:'eye',tone:'grey',onPress:()=>onOpenProcess('booking',String(b.id))}]});}
  // A guest asks to change or extend a stay (Q-262): the owner answers here within the 15 minutes, a swipe accepts.
  const changeRows:{b:Row;c:Row}[]=(data.bookings||[]).filter((b:Row)=>b.owner_id===uid&&b.status==='confirmed').flatMap((b:Row)=>(b.changes||[]).filter((c:Row)=>c.status==='pending'&&c.proposer_role==='guest'&&Number(c.expires_at)>clock).map((c:Row)=>({b,c})));
  for(const {b,c} of changeRows){const card=cardOf('change:'+c.id),length=lengthDelta(b as any,c as any),diff=moneyDelta(b as any,c as any);
@@ -925,13 +936,14 @@ function OwnerPanel({demand=false,accountId,data,mapData,publish,snap,showNow,ex
  const renting=flats.filter(f=>f.details?.type!=='home');
  const unpinned=mapData?.properties?renting.find(f=>!f.demo_owner&&!pointOf(placeOf(f))):undefined;
  const refusedFlat=flats.find(f=>f.review_refused!=null&&Number(f.published)===0);
+ const bareFlat=renting.find(f=>!f.demo_owner&&!(placeOf(f).photos||f.photos||[]).length);
  // Q-815: a confirmed stay in the next 24 h at a place with no «Как заселиться» (access_version 0), not «Мой дом».
  // Q-840: guests who already said «я на месте» are inside, so «Как гостю войти» is no longer asked, like `door` above.
  const doorStay=(data.bookings||[]).filter((b:Row)=>b.status==='confirmed'&&!b.terms?.actual_checkin&&!b.terms?.checkin_reported_at&&Number(b.start)>clock-3600&&Number(b.start)<clock+86400).sort((x:Row,y:Row)=>Number(x.start)-Number(y.start)).find((b:Row)=>{const f=renting.find(f=>f.id===b.property_id);return !!f&&!f.demo_owner&&!Number(f.access_version);});
  const entryFlat=doorStay?renting.find(f=>f.id===doorStay.property_id)!:undefined,entryVenue=!!entryFlat&&isVenue(entryFlat.details?.type);
  const entryDoor=doorStay&&entryFlat?{flat:entryFlat,when:arrivalClock(doorStay.start,clock),venue:entryVenue}:undefined;
  const openFlat=(id:string)=>{setSelected('property:'+id);expand(1);};
- const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
+ const setup=renting.length>0?<ReadyLine only="rest" bill={bill} payout={data.payout} onOpenPage={onOpenPage} unpinned={unpinned} onPin={id=>onEdit?.(id,'place')} bare={bareFlat} onPhotos={id=>onEdit?.(id,'photos')} refused={refusedFlat} onRefused={openFlat} door={entryDoor} onDoor={onEdit?id=>onEdit(id,'checkin'):undefined} head={!live.length&&!unready}/>:null;
  // D-056/D-057: Kaspi (or the card) is its own row in full words: framed on top of the day, a row under «Нужны вы» folded.
  const kaspiLine=(framed:boolean)=>renting.length>0?<ReadyLine only="money" bill={bill} framed={framed} payout={data.payout} onOpenPage={onOpenPage}/>:null;
  // Folded with nothing else to do, the place's own step stands first instead of «Всё по плану» (Q-589, Q-590).
@@ -1029,8 +1041,12 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const offers=first?[first,...pool.filter(j=>j.id!==first.id).sort((a,b)=>a.start-b.start)]:[];
  // The object of a job (JobObject.tsx): opened from the card, a row of «Рядом» or the job's pin on the map.
  const [objectId,setObjectId]=useState(''),objectJob=objectId?jobs.find(j=>j.id===objectId)||null:null;
+ // Q-1028: when one's response made the cleaning one's own (the regular cleaner), the object gives way to the cleaning.
+ useEffect(()=>{if(objectJob&&objectJob.assigned_to===userId&&objectJob.status!=='open'){const id=String(objectJob.id);setObjectId('');onOpenProcess('job',id);}},[objectJob?.status,objectJob?.assigned_to]);
  const openObject=(j:Row)=>{if(j.status==='open'&&j.owner_id!==userId){setError('');setObjectId(j.id);}else onOpenProcess('job',j.id);};
- useEffect(()=>{if(!selected?.startsWith('job:'))return;const j=jobs.find(x=>'job:'+x.id===selected);if(j&&j.status==='open'&&j.owner_id!==userId){setSelected('');setObjectId(j.id);}},[selected]);
+ // Q-1007: a tap on the pin of one's own cleaning that the card on top does not lead with opens that cleaning (time,
+ // address, its step), instead of only lighting the pin while the sheet keeps the other stop.
+ useEffect(()=>{if(!selected?.startsWith('job:'))return;const j=jobs.find(x=>'job:'+x.id===selected);if(!j)return;if(j.status==='open'&&j.owner_id!==userId){setSelected('');setObjectId(j.id);}else if(j.assigned_to===userId&&j.id!==leadJob&&['assigned','in_progress','submitted'].includes(j.status)){setSelected('');onOpenProcess('job',j.id);}},[selected]);
  // A cleaning offered to this person with a time to answer (lib/dispatch.ts) comes first, wherever it is: it waits for
  // this answer only. Its card counts the time down and leaves when the time is up or the answer is given.
  const [passed,setPassed]=useState<string[]>([]);
@@ -1116,13 +1132,18 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  // Q-853: the cleaner's own wait (a report on the check, an answer to the owner) stays one row over a new job.
  // Q-918: the owner marked the transfer: the cleaner's «деньги пришли?» stays a row over a new offer, not only in the bell.
  const paidJob=jobs.filter(j=>j.assigned_to===userId&&j.owner_id!==userId&&j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&!j.guarantee&&(!!j.settled_at||Number(j.settlement_paid)>=Number(j.fee))).sort((a,b)=>Number(b.end)-Number(a.end))[0];
+ // Q-1018: a late cancellation owes the cleaner its fee: the money is a row of the main screen until «получено»,
+ // not only a notice and the tab «Отменённые».
+ const feeJob=paidJob?undefined:jobs.filter(j=>j.assigned_to===userId&&j.owner_id!==userId&&j.status==='cancelled'&&Number(j.cancel_fee)>0&&!j.payment_received_at&&clock-Number(j.cancelled_at||j.end)<30*86400).sort((a,b)=>Number(b.cancelled_at||0)-Number(a.cancelled_at||0))[0];
+ const feeTitle=feeJob?(feeJob.settled_at?tr('Деньги пришли? {v}',{v:money(Number(feeJob.cancel_fee))}):!data.payout?.phone?tr('За отмену {v} · укажите Kaspi',{v:money(Number(feeJob.cancel_fee))}):tr('За отмену {v} · ждём перевод',{v:money(Number(feeJob.cancel_fee))})):'';
+ const feeOpen=()=>feeJob&&(!feeJob.settled_at&&!data.payout?.phone?onOpenPage('account:payout'):onOpenProcess('job',feeJob.id));
  // Q-895: the wait shows under the next own cleaning too, while that one is more than an hour away.
- const waitJob=paidJob||handedJob||answeredJob;
+ const waitJob=paidJob||feeJob||handedJob||answeredJob;
  // Q-935: the owner accepted the cleaning and the cleaner has no Kaspi: the row asks for it, the owner waits for it.
  const kaspiOwed=!paidJob&&!!handedJob&&handedJob.status==='completed'&&!data.payout?.phone;
  // Q-937: «Ждёте владельца» names the day and the time of the cleaning answered, so two jobs of one place are not mixed up.
  const answeredWhen=!paidJob&&!handedJob&&answeredJob?(sameDay(answeredJob.start,clock)?tr('сегодня {time}',{time:jobClock(answeredJob.start)}):threadWhen(Number(answeredJob.start),clock)):'';
- const waitRow=(lead==='offer'||lead==='next'&&!holdOwn)&&waitJob?<IconRow stack icon={kaspiOwed?'wallet':'check'} title={paidJob?tr('Деньги пришли? {v}',{v:money(paidJob.fee)}):kaspiOwed?tr('Владелец ждёт Kaspi · {v}',{v:money(handedJob.fee)}):handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(waitJob.title||tr('уборка'))+(answeredWhen?' · '+answeredWhen:'')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',waitJob.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{paidJob?tr('Подтвердить'):kaspiOwed?tr('Указать'):tr('Открыть')}</Text></View>}/>:null;
+ const waitRow=(lead==='offer'||lead==='next'&&!holdOwn)&&waitJob?feeJob&&waitJob===feeJob?<IconRow icon="wallet" title={feeTitle} value={String(feeJob.title||tr('уборка'))} onPress={feeOpen} right={<View style={h.rowPill}><Text style={h.rowPillText}>{feeJob.settled_at?tr('Подтвердить'):!data.payout?.phone?tr('Указать'):tr('Открыть')}</Text></View>}/>:<IconRow stack icon={kaspiOwed?'wallet':'check'} title={paidJob?tr('Деньги пришли? {v}',{v:money(paidJob.fee)}):kaspiOwed?tr('Владелец ждёт Kaspi · {v}',{v:money(handedJob.fee)}):handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(waitJob.title||tr('уборка'))+(answeredWhen?' · '+answeredWhen:'')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',waitJob.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{paidJob?tr('Подтвердить'):kaspiOwed?tr('Указать'):tr('Открыть')}</Text></View>}/>:null;
  const nowCard=lead==='offer'?<>{waitRow}{offerCard}{nextRow}{!kaspiOwed&&kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
   :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?<>{stopNow(coming)}{waitRow}</>
   // Q-684: the owner's complaint about damage is the cleaner's step on the main screen, not only a notice.
@@ -1131,6 +1152,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
   // and has no Kaspi sees it as the step of «Сейчас», so the owner knows where to pay.
   :needKaspi?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr('Укажите Kaspi')} line={tr('На этот номер владелец переведёт оплату за принятую уборку.')}><DarkButton title={tr('Указать Kaspi')} onPress={()=>onOpenPage('account:payout')}/></NowFrame>
   // Q-127: an answered job or an accepted offer waits for the owner: «Сейчас» says so, not «Новых заданий нет».
+  :feeJob?<NowFrame dot="wait" kicker={feeJob.settled_at||!data.payout?.phone?tr('Сейчас · ваш шаг'):tr('Сейчас · ждём владельца')} title={feeTitle} line={String(feeJob.title||tr('уборка'))+' · '+tr('заказ отменён поздно, плата за отмену ваша')}><DarkButton title={feeJob.settled_at?tr('Подтвердить'):!data.payout?.phone?tr('Указать Kaspi'):tr('Открыть')} onPress={feeOpen}/></NowFrame>
   :answeredJob?<NowFrame dot="wait" kicker={tr('Сейчас · ждём владельца')} title={tr('Вы откликнулись · {title}',{title:String(answeredJob.title||tr('уборка'))})} line={recordSpan(answeredJob.start,answeredJob.end)+' · '+money(answeredJob.fee)}><DarkButton title={tr('Открыть')} onPress={()=>onOpenProcess('job',answeredJob.id)}/></NowFrame>
   // Q-043: a report on the owner's check, or an accepted cleaning not paid yet, waits for the owner: «Сейчас» says so.
   :handedJob?<NowFrame dot="wait" kicker={kaspiOwed?tr('Сейчас · ваш шаг'):tr('Сейчас · ждём владельца')} title={(handedJob.status==='submitted'?tr('Отчёт на приёмке'):kaspiOwed?tr('Укажите Kaspi'):tr('Ждём перевод {v}',{v:money(handedJob.fee)}))+' · '+String(handedJob.title||tr('уборка'))} line={handedJob.status==='submitted'?tr('Владелец проверяет фото и принимает уборку'):kaspiOwed?tr('Уборка принята · владелец ждёт, куда перевести {v}',{v:money(handedJob.fee)}):tr('Уборка принята · владелец переведёт на ваш Kaspi')}><DarkButton title={kaspiOwed?tr('Указать'):tr('Открыть')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',handedJob.id)}/></NowFrame>
@@ -1156,7 +1178,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const dropped=!plate?null:drop==='day'?<>{!!error&&<Text accessibilityRole="alert" style={h.error}>{error}</Text>}<WeekPick days={weekDays} value={pickDay} onPick={setPickDay}/>
    <Text accessibilityRole="header" style={h.label}>{/* D-089: the picked day by name, so «1 уборка · 3 000 ₸» is not a second copy of the plate. */}{(pickDay===0?tr('Сегодня')+' · ':'')+''}{shownDay.count?plural(shownDay.count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(shownDay.count))+' · '+money(shownDay.sum):tr('Свободно')}</Text>
    {shownDay.list.map((j,i,list)=>dayRow(j,i,list,true))}
-   {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
+   {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={/* Q-1004: the same number as the head of «Заработок»: «ожидается» while nothing of the week is accepted yet. */!week.sum&&week.ahead>0?tr('{v} ожидается',{v:money(week.ahead)}):tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
   :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} blocker={blocker} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}} onShow={shut(()=>{setPilotTab('near');expand(2);})} onClose={()=>setDrop('')}/>:null;
  // The plate says what the day holds, the same as its calendar (cleaner audit 2026-12-02: «Сегодня заданий нет» over a
  // day with a cleaning accepted that morning). A personal offer is said shortly, with its time to answer.
@@ -1206,7 +1228,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const tabs=<SheetTabs value={sheetTab} onChange={setSheetTab} tabs={[{id:'day',title:tr('Мой день'),count:mine.length||undefined},{id:'near',title:tr('Рядом'),count:free.length||undefined},{id:'week',title:tr('Неделя')}]}/>;
  const ask=<AskLine role="cleaner" text={asked} onText={setAsked} onSend={text=>{setAsked('');onAsk(text);}}/>;
  const body=sheetTab==='near'?<View><JobList jobs={nearby} now={clock} metres={metres} clashOf={clash} applied={applied} passed={id=>skipped.includes('x:'+id)?'declined':skipped.includes(id)} onOpen={openObject} empty={tr('{city}: открытых заданий сейчас нет. Адрес виден только назначенному исполнителю.',{city})}/><IconRow icon="briefcase" title={tr('Все задания')} value={open.length?String(open.length):undefined} onPress={()=>onOpenPage('jobs')}/></View>
-  :sheetTab==='week'?<View><WeekDays jobs={jobs} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
+  :sheetTab==='week'?<View><WeekDays jobs={jobs} applications={data.applications||[]} userId={userId||''} now={clock} onOpen={()=>onOpenPage('calendar')}/><IconRow icon="calendar" title={tr('График')} onPress={()=>onOpenPage('calendar')}/><IconRow icon="wallet" title={tr('Заработок за неделю')} value={!week.sum&&week.ahead>0?tr('{v} ожидается',{v:money(week.ahead)}):money(week.sum)} onPress={()=>onOpenPage('account:money')}/></View>
   :<>{nowCard}{lead!=='offer'&&offerCard}{mine.length>0&&<View><BlockHead title={route.length?tr('Мой день'):tr('Ваше задание')}/>{!!summary&&<Text style={[h.note,{marginBottom:8}]}>{summary}</Text>}{mine.map((j,i)=>{
     const step=cleanerStep(j,undefined,userId,clock),isNext=j.id===next;
     const button=j.id===leadJob?null:step?.id==='start'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:step?.id==='report'?{title:step.label,run:()=>onOpenProcess('job',j.id)}:isNext&&!goEarly(j,clock)?{title:tr('Поехали'),run:()=>go(j)}:null;
@@ -1222,12 +1244,14 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
 }
 
 // «Неделя» of the cleaner: seven days from today, each with its cleanings and their money, as the days of ClickUp.
-function WeekDays({jobs,userId,now,onOpen}:{jobs:Row[];userId:string;now:number;onOpen:()=>void}){
+function WeekDays({jobs,applications=[],userId,now,onOpen}:{jobs:Row[];applications?:Row[];userId:string;now:number;onOpen:()=>void}){
  const zone=5*3600,dayOf=(t:number)=>Math.floor((t+zone)/86400),today=dayOf(now);
  const names=[tr('Чт'),tr('Пт'),tr('Сб'),tr('Вс'),tr('Пн'),tr('Вт'),tr('Ср')];
  const mine=jobs.filter(j=>j.assigned_to===userId&&j.status!=='cancelled');
- const days=Array.from({length:7},(_,i)=>{const d=today+i,list=mine.filter(j=>dayOf(Number(j.start))===d);return {d,list,sum:list.reduce((s,j)=>s+(Number(j.fee)||0),0),date:new Date(d*86400*1000).getUTCDate()};});
- return <View>{days.map((x,i)=><TimeRow key={x.d} now={i===0} last={i===6} time={names[((x.d%7)+7)%7]+' '+x.date} title={x.list.length?plural(x.list.length,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(x.list.length))+' · '+money(x.sum):tr('Свободно')} line={x.list.length?x.list.map(j=>j.title).join(', '):undefined} onPress={x.list.length?onOpen:undefined}/>)}</View>;
+ // Q-563: a day with one's own responses still waiting for the owner (the autopilot's too) is not «Свободно».
+ const asked=jobs.filter(j=>j.status==='open'&&!j.assigned_to&&applications.some(a=>a.job_id===j.id&&a.user_id===userId&&a.status==='pending'));
+ const days=Array.from({length:7},(_,i)=>{const d=today+i,list=mine.filter(j=>dayOf(Number(j.start))===d),wait=asked.filter(j=>dayOf(Number(j.start))===d);return {d,list,wait,sum:list.reduce((s,j)=>s+(Number(j.fee)||0),0),date:new Date(d*86400*1000).getUTCDate()};});
+ return <View>{days.map((x,i)=><TimeRow key={x.d} now={i===0} last={i===6} time={names[((x.d%7)+7)%7]+' '+x.date} title={x.list.length?plural(x.list.length,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(x.list.length))+' · '+money(x.sum):x.wait.length?tr('Ждёт владельца · откликов: {n}',{n:x.wait.length}):tr('Свободно')} line={x.list.length?x.list.map(j=>j.title).join(', '):x.wait.length?x.wait.map(j=>j.title).join(', '):undefined} onPress={x.list.length||x.wait.length?onOpen:undefined}/>)}</View>;
 }
 
 type Props = {
@@ -1238,6 +1262,8 @@ type Props = {
   // The owner's and the cleaner's top plate (RolePlate.tsx) in place of the round menu button: the photo opens the menu.
   account?: { avatarId?: string | null; avatarName?: string; adminWaiting?: number; open: boolean; busy: boolean; onProfile: () => void };
   chats?: ReactNode;
+  // The rows of the chats (discussion/inbox): an unread question of a guest is a thing to do on the owner's feed (Q-1031).
+  inbox?: Row[];
   onChanged: () => Promise<unknown>;
   onOpenProcess: (kind: 'booking' | 'job', id: string) => void;
   onOpenPage: (id: string) => void;
@@ -1274,7 +1300,7 @@ function ownerFlatLine(p: Row, m: Row, bookings: Row[], now: number, jobs: Row[]
 // The screen itself: the map, the avatar button over it, and the sheet with its three positions
 // (0: only the head, 1: a little over half of the screen, 2: almost all of it).
 export const answeredClaim=(issue:Row)=>/Ответ второй стороны \((исполнитель|гость)/.test(String(issue.description||''));
-export function MapHome({ role, accountId, data, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, onAct, target, onTargetDone, route, onRouteDone, spot, cover = 0, onDropOpen }: Props) {
+export function MapHome({ role, accountId, data, inbox, menu, account, chats, onChanged, onOpenProcess, onOpenPage, onAsk, onIntent, onBook, onEdit, onChat, onAct, target, onTargetDone, route, onRouteDone, spot, cover = 0, onDropOpen }: Props) {
   // What the map kept from the last visit of this account in this role (map-memory.ts): the view, the chosen pin,
   // the last map answer and how each pin looked. A pin asked for by «На карте» wins over the remembered view.
   const scope = accountId + ':' + role;
@@ -1552,7 +1578,7 @@ export function MapHome({ role, accountId, data, menu, account, chats, onChanged
     if (covered) cardEdge.setValue(cover);
     Animated.timing(veil, { toValue: covered ? 0 : 1, duration: calmRef.current ? 0 : T.motion.base, useNativeDriver: false }).start();
   }, [covered, cover]);
-  const common: Common = { demand, setFloat: setFloatBar, onDropOpen, setFoot: setFootBar, setScanning, setQuiet, accountId, data, mapData, city, publish, selected, setSelected, focus, setFocus, snap, showNow, expand: setSnap, onHead: setHead, onReach: setReach, onAsk, onIntent, onBook, onChanged, onOpenProcess, onOpenPage, onEdit, onChat, onAct, flyMe: () => setMeFly(n => n + 1), notify: setNotice };
+  const common: Common = { chatRooms: inbox, demand, setFloat: setFloatBar, onDropOpen, setFoot: setFootBar, setScanning, setQuiet, accountId, data, mapData, city, publish, selected, setSelected, focus, setFocus, snap, showNow, expand: setSnap, onHead: setHead, onReach: setReach, onAsk, onIntent, onBook, onChanged, onOpenProcess, onOpenPage, onEdit, onChat, onAct, flyMe: () => setMeFly(n => n + 1), notify: setNotice };
   const center = mapCities[city] || validPoint(mapData?.center) || mapCities['Павлодар'];
 
   // Where the person is (here.ts). The first visit of the map asks the phone (the system prompt appears only if it was
