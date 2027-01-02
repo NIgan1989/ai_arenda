@@ -269,10 +269,18 @@ export class RentalService {
     statements.push(this.query('INSERT INTO property_details SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT version FROM property_policies WHERE property_id=?),0)=? ON CONFLICT(property_id) DO UPDATE SET details=excluded.details,photos=excluded.photos,version=excluded.version,revision=excluded.revision,updated_at=excluded.updated_at WHERE property_details.version=?',key,JSON.stringify(details),JSON.stringify(photos),expectedVersion+1,revision,now(),key,policyVersion,expectedVersion));
     if(propertyId){
       statements.push(this.query(`UPDATE properties SET title=?,city=?,district=?,address=?,description=?,price=?,rooms=?,capacity=?,cleaning_minutes=?,${shownBefore?'':'published=?,'}own_staff=? WHERE id=? AND owner_id=? AND ${gate}`,p.title,p.city,p.district,p.address,p.description,p.price,p.rooms,p.capacity,p.cleaningMinutes,...(shownBefore?[]:[published]),p.ownStaff,key,this.userId,key,revision));
+      // Q-1013: a shown place with no class set keeps the class guests saw: an edit of the guests or the rooms does not
+      // move it to another class silently (the estimate is frozen as the AI's; the owner changes it in «Класс жилья»).
+      if(shownBefore&&!current.stay_class){const before=classOfRow(current,(await this.one('SELECT details FROM property_details WHERE property_id=?',propertyId))?.details);
+        if(before)statements.push(this.query(`UPDATE properties SET stay_class=?,stay_class_by='ai' WHERE id=? AND stay_class IS NULL AND ${gate}`,before,key,key,revision));}
       // «Свой персонал» switched on: planned cleanings by executors are cancelled and the assigned executor is told.
       if(staffOn){
         statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?||id,assigned_to,?,'cleaner:own-staff:'||id,0,? FROM cleaning_jobs WHERE property_id=? AND status='assigned' AND assigned_to IS NOT NULL AND ${gate}`,id()+':','Владелец перевёл «'+p.title+'» на свой персонал. Назначенная уборка отменена, оплата за неё не удерживается.',now(),key,key,revision));
         statements.push(this.query(`UPDATE applications SET status='rejected' WHERE status='pending' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,key,key,revision));
+        // Q-1030: the cleaner it was offered to is not left with a live «Ответьте до …» that opens nothing: the offer's
+        // notice goes to the archive and the cleaner hears why the cleaning is gone.
+        statements.push(this.query(`UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||id FROM cleaning_offers WHERE status='offered' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned'))) AND ${gate}`,key,key,revision));
+        statements.push(this.query(`INSERT OR IGNORE INTO notifications SELECT ?||o.id,o.worker_id,?,'cleaner:offer-withdrawn:'||o.id,0,? FROM cleaning_offers o WHERE o.status='offered' AND o.job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,id()+':','Владелец снял уборку «'+p.title+'»: её сделают его люди. Предложение больше не действует.',now(),key,key,revision));
         // Q-781: an offer of a cancelled cleaning does not stay «offered» with a cleaner.
         statements.push(this.query(`UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND job_id IN (SELECT id FROM cleaning_jobs WHERE property_id=? AND status IN ('open','assigned')) AND ${gate}`,now(),key,key,revision));
         statements.push(this.query(`UPDATE cleaning_jobs SET status='cancelled' WHERE property_id=? AND status IN ('open','assigned') AND ${gate}`,key,key,revision));
