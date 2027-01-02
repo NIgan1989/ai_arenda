@@ -112,6 +112,15 @@ export async function pinRegular(service:RentalService,body:Row){
   service.notify(c.id,`Вы постоянный исполнитель объекта «${p.title}». Все уборки этого жилья сначала приходят вам, ваше «да» сразу назначает вас. Владелец платит вам напрямую после приёмки и отмечает оплату. ${cleanerTermsText(terms)}`,'regular:'+p.id+':'+at,'cleaner'),
  ];
  if(before)statements.push(service.notify(before.cleaner_id,`Владелец закрепил за объектом «${p.title}» другого исполнителя. Уже назначенные вам уборки остаются за вами.`,'regular-ended:'+p.id+':'+at,'cleaner'));
+ // Codex PR #445: only a cleaning the new regular cleaner can take now: not away, not paused, free at that time.
+ // Otherwise the offer stays with whom it went to, or the cleaning would be left with nobody to ask.
+ const free=(j:string)=>`NOT EXISTS(SELECT 1 FROM profile_details WHERE user_id=? AND work_status='away') AND NOT EXISTS(SELECT 1 FROM cleaner_autopilot WHERE user_id=? AND paused_until>?) AND NOT EXISTS(SELECT 1 FROM cleaning_jobs b WHERE b.assigned_to=? AND b.status IN ('assigned','in_progress','submitted') AND b.start<${j}.end AND b.end>${j}.start)`,freeArgs=[c.id,c.id,at,c.id];
+ // Q-1017: «все уборки этого жилья сначала приходят вам» holds for the cleanings already open too: a live personal
+ // offer to someone else is taken back, and the dispatch round after the pin (lib/operations-api.ts) offers the cleaning to the new regular cleaner first.
+ statements.push(
+  q(service.db,`UPDATE notifications SET read=2 WHERE read<2 AND dedupe IN (SELECT 'cleaner:offer:'||o.id FROM cleaning_offers o JOIN cleaning_jobs j ON j.id=o.job_id WHERE j.property_id=? AND j.status='open' AND j.end>? AND o.status='offered' AND o.worker_id<>? AND ${free('j')})`,p.id,at,c.id,...freeArgs),
+  q(service.db,`UPDATE cleaning_offers SET status='superseded',decided_at=? WHERE status='offered' AND worker_id<>? AND job_id IN (SELECT j.id FROM cleaning_jobs j WHERE j.property_id=? AND j.status='open' AND j.end>? AND ${free('j')})`,at,c.id,p.id,at,...freeArgs),
+ );
  await service.db.batch(statements);
  // Q-819: без рода — имя может быть и женским.
  return {message:`Постоянный исполнитель «${p.title}»: ${c.name}. Уборки этого объекта сначала предлагаются этому исполнителю.`};

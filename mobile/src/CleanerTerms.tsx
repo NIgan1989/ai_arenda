@@ -4,7 +4,7 @@ import {DarkButton} from './MainParts';
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SIZE_ANY,SIZE_LARGE,SIZE_SMALL,TERM_KINDS,TERM_RADII,type CleanerTerms,type TermKind} from '../../lib/cleaner-terms';
 import {IconRow} from './MainParts';
-import {money} from './model';
+import {money,type Row} from './model';
 import {h} from './SheetParts';
 import {C,type} from './styles';
 import {T} from './tokens';
@@ -15,7 +15,7 @@ import {Thinking} from './Thinking';
 // what to take by itself (lib/cleaner-terms.ts). The distance stands in place of the districts.
 export type Terms=CleanerTerms&{maxPerDay:number;askNewOwner:boolean};
 export const DEFAULT_TERMS:Terms={radiusKm:0,home:null,kinds:[],sizes:SIZE_ANY,days:127,fromMinute:360,toMinute:1380,minFee:0,maxPerDay:4,askNewOwner:true};
-const PARTS=[{id:'morning',title:'Утро',from:360,to:720},{id:'day',title:'День',from:720,to:1080},{id:'evening',title:'Вечер',from:1080,to:1380}] as const;
+const PARTS=[{id:'morning',title:'Утро',from:360,to:720},{id:'day',title:'День',from:720,to:1080},{id:'evening',title:'Вечер',from:1080,to:1380},{id:'night',title:'Ночь',from:1380,to:1440}] as const; // Q-1005: «Ночь» takes cleanings from 23:00 that run past midnight (till 06:00).
 const KIND_TITLES:Record<TermKind,string>={stay:'Жильё',home:'Дом',bath:'Баня',venue:'Заведение'};
 const FEES=[0,3000,5000,8000],LOADS=[2,4,6];
 /** A part of the day is on only when the hours take all of it (Q-296: a lit «Вечер» with hours till 20:00 hid the evening jobs). */
@@ -44,7 +44,16 @@ export function changedTerms(terms:Terms){
 }
 // D-070: a sheet over the whole screen — «✕ · Условия · N · Сбросить» on top, the rows, and «Показать подходящие · N»
 // pinned at the bottom; at zero a hint on what to widen.
-export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadius,onAutopilot,onRetry,onShow,onClose}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void;onClose?:()=>void}){
+// Q-1057: which single term hides the open jobs nearby, tried one at a time from the money down; '' when none alone does.
+export type TermBlocker='fee'|'radius'|'time'|'kinds'|'sizes'|'';
+export function termBlocker(terms:Terms,jobs:Row[],fit:(t:Terms,j:Row)=>boolean):TermBlocker{
+ if(!jobs.length||jobs.some(j=>fit(terms,j)))return '';
+ const tries:[TermBlocker,Partial<Terms>][]=[['fee',{minFee:0}],['radius',{radiusKm:0}],['time',{fromMinute:DEFAULT_TERMS.fromMinute,toMinute:DEFAULT_TERMS.toMinute,days:DEFAULT_TERMS.days}],['kinds',{kinds:[]}],['sizes',{sizes:SIZE_ANY}]];
+ for(const [name,patch] of tries)if(jobs.some(j=>fit({...terms,...patch},j)))return name;
+ return '';
+}
+const blockerText=(b:TermBlocker,terms:Terms)=>b==='fee'?tr('Все задания рядом дешевле {v}. Уменьшите «Оплата от».',{v:money(terms.minFee)}):b==='radius'?tr('Задания рядом дальше {n} км. Увеличьте «Расстояние».',{n:terms.radiusKm}):b==='time'?tr('Задания рядом в другое время. Расширьте «Время» или «Дни».'):b==='kinds'?tr('Рядом задания других объектов. Измените «Объекты».'):b==='sizes'?tr('Рядом задания другого размера. Измените «Размер».'):tr('Под условия нет заданий. Расширьте «Время» или «Расстояние».');
+export function CleanerTermsForm({terms,live,busy,error,fitting,blocker='',onChange,onRadius,onAutopilot,onRetry,onShow,onClose}:{terms:Terms|null;live:boolean;busy:boolean;error:string;fitting:number;blocker?:TermBlocker;onChange:(patch:Partial<Terms>)=>void;onRadius:(km:number)=>void;onAutopilot:()=>void;onRetry:()=>void;onShow?:()=>void;onClose?:()=>void}){
  const changed=terms?changedTerms(terms):0;
  // One save with every default, the radius too (Codex PR #421: two saves each kept the other's old terms).
  const reset=()=>{if(terms)onChange({...DEFAULT_TERMS,radiusKm:0,home:null});};
@@ -56,7 +65,7 @@ export function CleanerTermsForm({terms,live,busy,error,fitting,onChange,onRadiu
   </View>
   <ScrollView style={{flex:1}} contentContainerStyle={c.scroll} keyboardShouldPersistTaps="handled"><TermsRows terms={terms} live={live} busy={busy} error={error} onChange={onChange} onRadius={onRadius} onAutopilot={onAutopilot} onRetry={onRetry}/></ScrollView>
   {!!terms&&<View style={c.footBox}>
-   {fitting===0&&<Text style={c.foot}>{changed?tr('Под условия нет заданий. Расширьте «Время» или «Расстояние».'):tr('Сейчас рядом нет заданий. Новые придут уведомлением.')}</Text>}
+   {fitting===0&&<Text style={c.foot}>{changed?blockerText(blocker,terms):tr('Сейчас рядом нет заданий. Новые придут уведомлением.')}</Text>}
    {onShow?<DarkButton title={tr('Показать подходящие · {n}',{n:fitting})} onPress={onShow}/>:<Text style={c.foot}>{tr('Подходит сейчас: {n}',{n:fitting})}</Text>}
   </View>}
  </View>;

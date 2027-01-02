@@ -7,7 +7,7 @@ import {declineAssignment} from './dispatch';
 import {autopilotWeek} from './autopilot-week-db';
 import {sweepHallMonths} from './platform-billing';
 import {launchFree} from './synthetic';
-import {TERM_KINDS,SIZE_ANY,placeFits} from './cleaner-terms';
+import {TERM_KINDS,SIZE_ANY,placeFits,nightTail} from './cleaner-terms';
 
 // «Автопилот» and the tariff. Since 2026-11-22 there is one tariff in percent: the owner pays rate_bp (4%) of every
 // booking confirmed through the service (lib/platform-billing.ts), the performer cleaner_rate_bp (5%) of every
@@ -221,7 +221,7 @@ export async function autopilotFits(db:D1Database,worker:string,job:Row,at=epoch
  const from=minuteOfDay(job.start),to=localDay(job.end-1)===localDay(job.start)?minuteOfDay(job.end-1)+1:1441;
  // «Весь день» (00:00–24:00) takes a job that runs past midnight too; a narrower window keeps the job inside it.
  const allDay=r.from_minute<=0&&r.to_minute>=1440;
- if(!allDay&&(from<r.from_minute||to>r.to_minute))return false;
+ if(!allDay&&(from<r.from_minute||to>r.to_minute&&!nightTail(Number(r.to_minute),Number(job.start),Number(job.end))))return false;
  if(Number(job.fee)<r.min_fee)return false;
  // The place itself (lib/cleaner-terms.ts): its kind, its size, how far it is from the cleaner's point.
  let kinds:string[]=[];try{kinds=JSON.parse(r.kinds||'[]');}catch{}
