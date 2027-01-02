@@ -201,11 +201,19 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
     await step(owner,'заказать уборку','/api/jobs',{propertyId:p.id,start:new Date(from*1000).toISOString(),end:new Date((from+6*3600)*1000).toISOString(),fee:4000,description:'Уборка после гостя: бельё, полы, санузел, кухня.',requestKey:randomUUID()},'owner');
    }
    if(Number(p.published))continue;
-   // Показ: сначала документ права и заявка на проверку, затем сохранение с «показывать».
-   if(photo&&!p.review_requested)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
-   await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
-   const j=objectNo(owner,p);
-   const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:p.listing_version||0,policyVersion:p.policy?.version||0};
+   // Показ (Q-206/260/299/358): заявка ждёт проверки — ничего не слать; объект без одобрения — документ (один раз)
+   // и заявка, показ в следующем ходе, после одобрения фоном; одобренный — сразу показать со свежей версией объявления.
+   if(p.review_pending)continue;
+   if(!p.approved){
+    const docs=Number((await db.query('SELECT COUNT(*) n FROM property_right_docs WHERE property_id=?',[p.id]))[0]?.n)||0;
+    if(photo&&!docs)await step(owner,'документ на объект','/api/operations/rights/save',{propertyId:p.id,kind:'owner',data:photo},'owner');
+    await step(owner,'заявка на проверку объекта','/api/operations/reviews/request',{propertyId:p.id,reference:'Документ на право сдачи приложен'},'owner');
+    // Тестовых одобряют сразу (PR #374): уже одобренную заявку показываем в этом же ходе, ждущую — в следующем.
+    const review=(await db.query("SELECT status FROM participant_reviews WHERE property_id=? AND role='owner' ORDER BY created_at DESC LIMIT 1",[p.id]))[0];
+    if(review?.status!=='approved')continue;
+   }
+   const j=objectNo(owner,p),version=Number((await db.query('SELECT version FROM property_details WHERE property_id=?',[p.id]))[0]?.version)||p.listing_version||0;
+   const form={...listingFor(owner,j),photos:photoIds(p),published:true,expectedVersion:version,policyVersion:p.policy?.version||0};
    await step(owner,'показать объект гостям','/api/listings/'+p.id,form,'owner');
   }
   // Kaspi владельца (Q-559): без реквизитов автопилот не подтверждает заявки (Q-468), и они истекают за 15 минут.

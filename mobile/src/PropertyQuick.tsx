@@ -19,6 +19,7 @@ import {AiMark} from './AiMark';
 import {T} from './tokens';
 import {Photo} from './ListingMedia';
 import {PhotoGrid} from './PhotoGrid';
+import {photoSlots} from './PropertyEdit';
 import {KindIcon} from './KindIcon';
 import {defaultOwnStaff,isBanquet,isBath,isHourlyVenue,isVenue,kindCategory,propertyTypes,roomKinds} from '../../lib/listings';
 import {KindPicker} from './KindPicker';
@@ -251,7 +252,7 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
     <AddressField kind="district" label={t('Район')} value={String(draft.district||'')} city={String(draft.city||'')} place={place} max={120} placeholder={t('Например, Центр')} labelStyle={q.tileLabel} inputStyle={q.input} style={q.field} onChange={v=>patch({district:v})}/>
     {!!error&&!String(draft.district||'').trim()&&<Text accessibilityRole="alert" style={q.error}>{t('Укажите район: начните вводить и выберите из списка.')}</Text>}
    </View>
-   <View style={q.sec}><Text style={q.secTitle}>{t('Фото')}</Text><PhotoGrid photos={photos} onChange={setPhotos} onBusy={setUploading} slots={roomKinds.includes(draft.type)?[t('Номер'),t('Санузел'),t('Вид из окна'),t('Ресепшн'),t('Вход')]:undefined}/>{!photos.length&&<Text style={q.hint}>{t(['Без фото зал сохранится черновиком.','Без фото объект сохранится черновиком.','Без фото жильё сохранится черновиком.'][sort])}</Text>}</View>
+   <View style={q.sec}><Text style={q.secTitle}>{t('Фото')}</Text><PhotoGrid photos={photos} onChange={setPhotos} onBusy={setUploading} slots={photoSlots(draft.type)}/>{!photos.length&&<Text style={q.hint}>{t(['Без фото зал сохранится черновиком.','Без фото объект сохранится черновиком.','Без фото жильё сохранится черновиком.'][sort])}</Text>}</View>
    <View style={q.preview}>
     {!!photos[0]&&<View style={[q.cover,q.coverPhoto]}><Photo id={photos[0]} alt={t('Обложка')}/></View>}
     <View style={q.previewBody}><Text style={q.previewTitle}>{draftTitle(draft)}</Text><Text style={q.sub}>{[draft.district||t('Район не указан'),draft.city].filter(Boolean).join(' · ')}</Text><Text style={q.price}>{priceLine||t('Цена не указана')}</Text></View>
@@ -278,7 +279,8 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
    {heading(draftTitle(draft),saved.message,(saved.placed?t('Метку на карте ИИ поставил сам по адресу.')+' ':'')+(mode==='auto'?(draft.ownStaff?t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам.'):t('Гостям отвечает ИИ: он подтвердит бронь по вашим ценам и закажет уборку.')):t('Запросы гостей будут приходить вам.')))}
    {/* «Право сдавать жильё» right here, not only in the place's card on the map: the owner finds it while the place is fresh. */}
    <RightDocs propertyId={saved.id} approved={false} kind={draft.type}/>
-   {saved.published&&onReady&&ready!=='later'&&<View style={q.readyBox}>
+   {/* Q-025: one next step at a time — a card without a pin first gets its pin, the readiness comes after. */}
+   {saved.published&&onReady&&ready!=='later'&&!(saved.pinned===false&&onPin)&&<View style={q.readyBox}>
     <Text style={q.readyTitle}>{ready==='done'?(venue?t('Отмечено: готово принимать гостей'):t('Отмечено: готово к заезду')):isBath(draft.type)?t('Баня готова принимать гостей?'):venue?t('Место готово принимать гостей?'):t('Жильё готово к заезду?')}</Text>
     {ready!=='done'&&<Text style={q.hint}>{isBath(draft.type)?t('Убрано, затоплено ко времени брони. Без этой отметки гостей не пустить.'):venue?t('Убрано, всё на месте. Без этой отметки гостей не пустить.'):t('Убрано, бельё и ключи на месте. Без этой отметки гостя нельзя заселить.')}</Text>}
     {ready!=='done'&&<Text style={q.hint}>{t('Пока не отмечено, гости ждут ответа до 15 минут.')}</Text>}

@@ -76,8 +76,10 @@ test('a banquet hall pays nothing per booking: a fixed month by capacity, free w
   await sweepHallMonths(f.db,next);assert.deepEqual({...month(next)},{amount:19900,mode:'free'});
   await sweepHallMonths(f.db,next);assert.equal(R.prepare("SELECT COUNT(*) n FROM service_fees WHERE kind='hall_month'").get().n,1,'once a month');
   // A month later, with a new booking that month: the hall had bookings before, so this month is charged.
+  // The fixture keeps bookings around now: on the 1st or 2nd the 2nd of this month collided with them (booking_overlap).
+  const away=new Date((now()+18000)*1000).getUTCDate()<=14?19*86400:86400;
   const cols=R.prepare('PRAGMA table_info(bookings)').all().map(c=>c.name).filter(c=>c!=='id'&&c!=='request_key');
-  R.prepare(`INSERT INTO bookings(id,request_key,${cols.join(',')}) SELECT 'second','second',${cols.map(c=>['start','end','occupied_until'].includes(c)?'?+'+c+'-start':c).join(',')} FROM bookings WHERE id=?`).run(...cols.filter(c=>['start','end','occupied_until'].includes(c)).map(()=>previousMonth(later).start+86400),f.booking);
+  R.prepare(`INSERT INTO bookings(id,request_key,${cols.join(',')}) SELECT 'second','second',${cols.map(c=>['start','end','occupied_until'].includes(c)?'?+'+c+'-start':c).join(',')} FROM bookings WHERE id=?`).run(...cols.filter(c=>['start','end','occupied_until'].includes(c)).map(()=>previousMonth(later).start+away),f.booking);
   R.prepare("INSERT INTO platform_commissions(booking_id,owner_id,property_id,booking_amount,rate_bp,amount,mode,settings_version,created_at,managed) SELECT 'second',owner_id,property_id,booking_amount,0,0,mode,settings_version,?,managed FROM platform_commissions WHERE booking_id=?").run(previousMonth(later).start+3600,f.booking);
   R.prepare("UPDATE bookings SET status='completed' WHERE id='second'").run();
   await sweepHallMonths(f.db,later);assert.deepEqual({...month(later)},{amount:19900,mode:'charged'});

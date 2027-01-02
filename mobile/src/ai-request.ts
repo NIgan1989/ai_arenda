@@ -131,15 +131,19 @@ export function withKind(draft: GuestDraft, category: Category, kind: string | n
  * hour; a banquet is a slot of one day for a large party, the nearest Saturday evening to begin with.
  */
 /** The party a category of places starts with. */
-export const placeGuests = (category: Category) => (category === 'auto' ? 1 : category === 'sport' ? 10 : category === 'leisure' ? 6 : 4);
+// Q-163: «Досуг» starts with two, as a home does; a karaoke of six is said in the search or set in the form.
+export const placeGuests = (category: Category) => (category === 'auto' ? 1 : category === 'sport' ? 10 : category === 'leisure' ? 2 : 4);
+/** The hours a category of places starts with (Q-223). */
+export const placeHours = (category: Category) => (category === 'sport' ? 2 : category === 'bath' ? 3 : 1);
 export function withCategory(draft: GuestDraft, category: Category, now = Date.now()): GuestDraft {
   if (categoryOf(draft) === category) return draft;
   const { occasion: _left, ...rest } = draft;
   const clean = { ...rest, district: '', maxPrice: '', minPrice: '', perUnit: true, priority: 'balanced' as const, features: [], near: null, rooms: '', now: false, maxFloor: 0 };
   if (category === 'banquet') return { ...clean, ...defaultBanquet(now), guests: 50, kinds: [...BANQUET_KINDS] };
   if (category === 'bath') return { ...clean, ...defaultStay('hourly', now), guests: Math.min(Math.max(draft.guests, 4), SHARED_MAX_GUESTS), kinds: [...BATH_KINDS] };
-  // «Авто» brings one car; «Спорт» a team; «Досуг» a company.
-  if (isHourly(category)) return { ...clean, ...defaultStay('hourly', now, category === 'auto' ? 1 : 3), guests: placeGuests(category), kinds: allKinds(category) };
+  // «Авто» brings one car; «Спорт» a team; «Досуг» a company. A quest, karaoke or a car wash takes an hour and a field
+  // or a court two (Q-223): three hours by default showed a price three times the usual one.
+  if (isHourly(category)) return { ...clean, ...defaultStay('hourly', now, placeHours(category)), guests: placeGuests(category), kinds: allKinds(category) };
   return { ...clean, ...defaultStay('daily', now), guests: 2, kinds: [] };
 }
 

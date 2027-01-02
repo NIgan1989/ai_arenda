@@ -1,4 +1,4 @@
-import {amenities,kindLabel} from './listings';
+import {amenities,isVenue,kindLabel} from './listings';
 import {forms,t} from './i18n';
 type Row = Record<string, any>;
 
@@ -90,7 +90,9 @@ export function cleaningTime(minutes: number) {
 export function jobPlace(job: Row | null | undefined): JobPlaceView {
   const j = job || {}, d = parse<Row>(j.property_details, {}) || {};
   const photos = parse<unknown[]>(j.property_photos, []).filter((id): id is string => typeof id === 'string' && !!id);
-  const rooms = Number(j.rooms) || 0, area = Number(d.area) || 0, beds = Number(d.beds) || 0, bath = Number(d.bathrooms) || 0;
+  // Q-629: a bath, a hall or a court has no sleeping places and no «1 комната» — the room count is the home's words.
+  const venue = !!d.type && isVenue(String(d.type));
+  const rooms = venue ? 0 : Number(j.rooms) || 0, area = Number(d.area) || 0, beds = venue ? 0 : Number(d.beds) || 0, bath = Number(d.bathrooms) || 0;
   const floor = Number(d.floor), floors = Number(d.floors) || 0;
   const facts: PlaceFact[] = [];
   if (rooms && d.type !== 'room') facts.push({ id: 'rooms', value: String(rooms), label: forms(rooms, 'комната', 'комнаты', 'комнат') });

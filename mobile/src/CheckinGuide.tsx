@@ -26,7 +26,7 @@ const CLEANER_WHY:Record<number,string>=L({
 // no arrow that opens nothing. Once it can open, the card shows one short row; the text opens on its own sheet,
 // as «Заезд» in Airbnb (board «Экраны старой версии», 2026-11-26).
 export function CheckinGuide({bookingId,role='guest',venue=false,waiting}:{bookingId:string;role?:'guest'|'cleaner';venue?:boolean;waiting?:string}){
- const why=role==='cleaner'?CLEANER_WHY:venue?{...WHY,403:t('Инструкция откроется за час до начала, когда оплата и депозит подтверждены, а объект готов.')}:WHY,title=role==='cleaner'?t('Как попасть в жильё'):venue?t('Как пройти'):t('Как заселиться');
+ const why=role==='cleaner'?CLEANER_WHY:venue?{...WHY,403:t('Инструкция откроется за час до начала, когда оплата и депозит подтверждены, а объект готов.')}:WHY,title=role==='cleaner'?(venue?t('Как пройти'):t('Как попасть в жильё')):venue?t('Как пройти'):t('Как заселиться');
  const [state,setState]=useState<{text:string;closed?:boolean}|null>(null),[busy,setBusy]=useState(false),[open,setOpen]=useState(false);
  async function load(){
   if(busy)return;setBusy(true);
