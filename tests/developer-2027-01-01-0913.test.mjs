@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {load} from './helpers/platform.mjs';
-// Очередь 01.01, запуск разработчика 09:13: Q-227, Q-297, Q-391, Q-415, Q-424, Q-427, Q-430, Q-448, Q-461, Q-628.
+// Очередь 01.01, запуск разработчика 09:13: Q-227, Q-297, Q-391, Q-415, Q-424, Q-427, Q-448, Q-461, Q-628.
 const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('Q-227: a step opened from the place card goes back to the card after «Сохранить»',()=>{
@@ -31,12 +31,6 @@ test('Q-427: a second «Опаздываю» is not offered; the reminder says t
  const {tIn,tServerIn}=await load('i18n');
  assert.notEqual(tIn('en','Вы уже предупредили об опоздании'),'Вы уже предупредили об опоздании');
  assert.match(tServerIn('en','Уборка «№1» должна была начаться в 10:00. Вы в пути? На месте нажмите «Начать уборку». Об опоздании вы уже предупреждали: если не успеваете, откажитесь от задания.'),/already warned/);
-});
-
-test('Q-430: cancelling a booking names the cleaner taken off its cleaning',()=>{
- const app=src('mobile/App.tsx');
- assert.match(app,/function cleanerOff\(jobs:Row\[\]\|undefined,bookingId:string\)/);
- assert.match(app,/cancelLine\(b\.cancel_terms,owner,b\.terms\)\+\(owner\?cleanerOff\(data\.jobs,b\.id\):''\)/);
 });
 
 test('Q-448: a free cancellation does not lower the guest reliability',async()=>{

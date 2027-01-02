@@ -36,6 +36,12 @@ async function warningsOf(db:D1Database,at:number){
  return new Map(list.map(w=>[String(w.user_id),{n:Number(w.n),last:Number(w.last)}]));
 }
 
+/** Q-987: how many warnings a person already has and when the last came, for the link in an issue or a complaint. */
+export async function bypassWarningsOf(db:D1Database,userId:string,at=epoch()){
+ const w=(await warningsOf(db,at)).get(String(userId||''));
+ return {warnings:w?.n||0,last:w?.last||0,before:WARNINGS_BEFORE_BLOCK};
+}
+
 export async function bypassWatch(db:D1Database,at=epoch()):Promise<Suspect[]>{
  const since=at-WATCH_DAYS*86400,warned=await warningsOf(db,at);
  const [cancels,stayed,contacts,asked,jobs,issues,complaints]=await Promise.all([

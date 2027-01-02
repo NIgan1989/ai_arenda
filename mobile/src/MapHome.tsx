@@ -435,7 +435,8 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
  const tripOneThread=tripOne?tripThreads.find(t=>t.id===tripOne):undefined;
  // Q-924: money still with the owner is said before «оцените»: a finished stay with its deposit held says «ждём депозит 5 000 ₸».
  const tripRefund=tripOne&&(!tripOneThread||tripOneThread.finished)?refunds.find((b:Row)=>b.id===tripOne):undefined;
- const tripWhat=tripRefund?(guestDepositAwaited(tripRefund)?tr('ждём депозит {sum}',{sum:money(guestMoneyWaits(tripRefund))}):guestRefundAwaited(tripRefund)?tr('ждём возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))}):tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(tripRefund))})):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
+ const refundWhat=(b:Row)=>guestDepositAwaited(b)?tr('ждём депозит {sum}',{sum:money(guestMoneyWaits(b))}):guestRefundAwaited(b)?tr('ждём возврат {sum}',{sum:money(guestMoneyWaits(b))}):tr('проверьте возврат {sum}',{sum:money(guestMoneyWaits(b))});
+ const tripWhat=tripRefund?refundWhat(tripRefund):tripOneThread?(tripOneThread.finished?tr('оцените «{title}»',{title:tripOneThread.title}):tr('ждёт вас: «{title}»',{title:tripOneThread.title})):tripOne?tr('вы заселились?'):'';
  const openTrips=()=>tripOne?onOpenProcess('booking',tripOne):onOpenPage('bookings');
  // The nearest booking says its time, not «ждёт вас: «2-комнатная · ТЕС…»» (guest audit 2026-12-02): the answer of the owner,
  // the arrival, the leaving. The title is in the card it opens.
@@ -450,7 +451,9 @@ function GuestPanel({setFloat,onDropOpen,setFoot,setScanning,setQuiet,accountId,
   const verified=nearest.payment_status==='owner_verified',lead=verified?'':terms.payment_reported_at?tr('перевод на проверке')+' · ':tripThreads.find(t=>t.id===nearest.id)?.yours?tr('оплатите')+' · ':'';
   return lead+w.arrive.toLowerCase()+' '+threadWhen(Number(nearest.start),stayNow);})();
  // Audit 2026-12-06 (2): only past or lapsed bookings: no «· 0», the line says there is nothing current.
- const tripCount=going.length||tripWaiting,tripText=' · '+(tripOneThread?.finished?tripWhat:nearText?nearText+(going.length>1?' · '+tr('ещё {n}',{n:going.length-1}):''):tripWhat||(tripCount?String(tripCount):tr('нет текущих')));
+ // Q-993: several things wait: the first in words («проверьте возврат 12 500 ₸ · ещё 2»), not a bare «· 3».
+ const tripMany=refunds.length?refundWhat(refunds[0])+' · '+tr('ещё {n}',{n:tripWaiting-1}):tr('ждут вас: {n}',{n:tripWaiting});
+ const tripCount=going.length||tripWaiting,tripText=' · '+(tripOneThread?.finished?tripWhat:nearText?nearText+(going.length>1?' · '+tr('ещё {n}',{n:going.length-1}):''):tripWhat||(tripWaiting>1?tripMany:tripCount?String(tripCount):tr('нет текущих')));
  const stays:(MapPin&{id:string;start:number;canGo:boolean;propertyId:string})[]=(mapData?.processes||[]).flatMap((p:Row)=>{
   const own=p.kind==='booking'?(data.bookings||[]).find((b:Row)=>b.id===p.id):null,point=pointOf(p),state=own?guestPin(own,stayNow,data.paymentMode):null;
   return own&&point&&state?[{key:'booking:'+p.id,id:String(p.id),propertyId:String(own.property_id),point,title:p.title,label:state.label,tone:state.tone,act:pinAct('guest',tripThreads,data,stayNow,t=>t.id===p.id)||undefined,chain:(t=>t?threadChain(t):undefined)(tripThreads.find(t=>t.id===p.id)),start:Number(own.start),canGo:p.location?.precision==='exact'&&own.status==='confirmed'&&!own.terms?.actual_checkout&&own.start<stayNow+86400&&own.end>stayNow}]:[];

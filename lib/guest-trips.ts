@@ -38,7 +38,7 @@ export function missedStay(b: Row | null | undefined, now: number): boolean {
 export function guestMoneyWaits(b: Row | null | undefined): number {
   // Q-924: a finished stay whose deposit is still with the owner waits too: «ждём депозит», before «оцените».
   if (!b || !['cancelled', 'expired', 'completed'].includes(String(b.status))) return 0;
-  const t = b.terms || {}, refund = (Number(t.refunded_amount) || 0) + (Number(t.deposit_returned_amount) || 0);
+  const t = b.terms || {}, refund = unconfirmedBack(t);
   // Q-845: the owner cancelled a stay the guest had paid and has not marked the refund of the rent yet: the guest waits
   // for that money, whatever happened to the deposit (it is returned apart, lib/finance.ts).
   const owed = guestRefundAwaited(b) ? Number(t.paid_amount) || 0 : 0;
@@ -47,6 +47,12 @@ export function guestMoneyWaits(b: Row | null | undefined): number {
   if (t.deposit_balance !== undefined && t.deposit_balance !== null) return owed + (t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, Number(t.deposit_balance) || 0) : 0);
   const deposit = t.deposit_status === 'owner_verified' && !t.deposit_returned_at ? Math.max(0, (Number(t.deposit) || 0) - (Number(t.deposit_kept) || 0)) : 0;
   return owed + deposit;
+}
+// Q-969: the money marked as returned that the guest has not confirmed yet: a deposit returned after the guest
+// confirmed the refund of the rent is asked about alone («депозит 5 000 ₸»), not as 17 500 ₸ more.
+export function unconfirmedBack(t: Row | null | undefined): number {
+  const all = (Number(t?.refunded_amount) || 0) + (Number(t?.deposit_returned_amount) || 0);
+  return Math.max(0, all - (Number(t?.back_confirmed) || 0));
 }
 // Q-845: cancelled by the owner after the payment, no refund marked yet: «Ждём возврат», not «Проверьте возврат».
 export function guestRefundAwaited(b: Row | null | undefined): boolean {
