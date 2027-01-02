@@ -79,10 +79,10 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
  </EditSheet>;
 }
 const f=StyleSheet.create({
- findRow:{flexDirection:'row',gap:8,alignItems:'center'},findBox:{flex:1,minWidth:0,minHeight:46,flexDirection:'row',alignItems:'center',gap:6,paddingLeft:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},prefix:{...type.body,color:C.ink,fontWeight:'600'},findField:{flex:1,minWidth:0,minHeight:44,paddingRight:12,...type.body,color:C.ink},
- hero:{flexDirection:'row',alignItems:'center',gap:14,paddingBottom:4},heroIcon:{width:56,height:56,borderRadius:R.full,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},heroImage:{width:26,height:26,tintColor:C.ink},heroTitle:{...type.title,color:C.ink,fontWeight:'600'},
- inviteButton:{minHeight:34,paddingHorizontal:14,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},inviteText:{...type.label,color:C.ink,fontWeight:'600'},
- findButton:{minHeight:46,paddingHorizontal:16,borderRadius:R.md,backgroundColor:C.ink,justifyContent:'center'},findText:{...type.label,color:C.onAccent,fontWeight:'600'},
+ findRow:{flexDirection:'row',gap:8,alignItems:'center'},findBox:{flex:1,minWidth:0,minHeight:48,flexDirection:'row',alignItems:'center',gap:8,paddingLeft:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},prefix:{...type.body,color:C.ink,fontWeight:'600'},findField:{flex:1,minWidth:0,minHeight:44,paddingRight:12,...type.body,color:C.ink},
+ hero:{flexDirection:'row',alignItems:'center',gap:12,paddingBottom:4},heroIcon:{width:56,height:56,borderRadius:R.full,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},heroImage:{width:26,height:26,tintColor:C.ink},heroTitle:{...type.title,color:C.ink,fontWeight:'600'},
+ inviteButton:{minHeight:34,paddingHorizontal:12,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},inviteText:{...type.label,color:C.ink,fontWeight:'600'},
+ findButton:{minHeight:48,paddingHorizontal:16,borderRadius:R.md,backgroundColor:C.ink,justifyContent:'center'},findText:{...type.label,color:C.onAccent,fontWeight:'600'},
  // The pinned cleaner: the whole card, outlined, no «›» because the app has no profile screen to open.
  card:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},
  avatar:{width:40,height:40,borderRadius:R.full,backgroundColor:C.surfaceAlt,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
