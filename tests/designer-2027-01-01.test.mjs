@@ -11,6 +11,8 @@ test('D-096: the owner «Сегодня» rows carry their own step and say the 
  assert.match(map,/cta:\{label:tr\('Ответить'\),run:\(\)=>onOpenProcess\('booking',b\.id\)\}/);
  assert.match(map,/label:tr\('Чат'\),run:\(\)=>onChat\(t\.kind,t\.id\)/);
  assert.match(map,/export function feedLine\(title:string,line\?:string\)/);
+ assert.match(map,/return l\.split\(' · '\)\.slice\(1\)\.join\(' · '\);/);
+ assert.match(map,/return l\.split\(' · '\)\.slice\(1\)\.join\(' · '\);/);
  assert.match(src('mobile/src/SheetParts.tsx'),/rowPillDark:\{backgroundColor:C\.ink/);
 });
 test('D-097: an offer held behind the cleaner\'s own next cleaning shows that cleaning as «Сейчас» first',()=>{

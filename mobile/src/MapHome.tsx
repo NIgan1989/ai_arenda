@@ -749,7 +749,9 @@ export function feedLine(title:string,line?:string){
  const l=String(line||'').trim();if(!l)return '';
  const paid=/^Ждём от гостя\s+/i.exec(l);if(paid&&/^Ждём оплату/i.test(title))return l.slice(paid[0].length);
  const stem=(v:string)=>v.toLocaleLowerCase('ru').replace(/^ждём\s+/,'').split(/[\s·]+/)[0].slice(0,5);
- return stem(l)&&stem(l)===stem(title)?'':l;
+ // Codex PR #451: only the repeated first part goes; the time, the steps and what follows stay.
+ if(!stem(l)||stem(l)!==stem(title))return l;
+ return l.split(' · ').slice(1).join(' · ');
 }
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
 type OwnerPlateData={title:string;line:string;caret:boolean;places:PickPlace[];selected:string;onPick:(id:string)=>void;chats?:ReactNode};
