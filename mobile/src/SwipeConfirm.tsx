@@ -12,7 +12,7 @@ import {T} from './tokens';
 // «reduce motion» removes the light, the nudge and the spring, the gesture itself stays.
 const KNOB=48,PAD=4,DONE=.85,HOLD=1600;
 const tick=(run:()=>Promise<void>)=>{try{run().catch(()=>{});}catch{/* no haptics on this device or in the browser preview */}};
-export function SwipeConfirm({label,onConfirm,disabled=false}:{label:string;onConfirm:()=>void;disabled?:boolean}){
+export function SwipeConfirm({label,onConfirm,disabled=false,accessibilityLabel}:{label:string;onConfirm:()=>void;disabled?:boolean;accessibilityLabel?:string}){
  const [width,setWidth]=useState(0),[done,setDone]=useState(false),[calm,setCalm]=useState(false);
  const x=useRef(new Animated.Value(0)).current;
  const live=useRef({width,disabled,onConfirm,calm,done,past:false,wasBusy:false});Object.assign(live.current,{width,disabled,onConfirm,calm,done});
@@ -44,7 +44,7 @@ export function SwipeConfirm({label,onConfirm,disabled=false}:{label:string;onCo
  const s=Math.max(1,width-KNOB-2*PAD),at=(out:number[])=>x.interpolate({inputRange:[0,s],outputRange:out,extrapolate:'clamp'});
  // In the browser preview a keyboard has no finger: Enter or Space on the focused track confirms, as a button would.
  const keys=Platform.OS==='web'?{tabIndex:disabled?-1:0,onKeyDown:(e:any)=>{if((e.key==='Enter'||e.key===' ')&&!live.current.disabled&&!live.current.done){e.preventDefault?.();live.current.onConfirm();}}} as object:null;
- return <View {...keys} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,busy:done}} accessibilityActions={[{name:'activate'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate'&&!disabled&&!done)onConfirm();}}
+ return <View {...keys} accessible accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{disabled,busy:done}} accessibilityActions={[{name:'activate'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate'&&!disabled&&!done)onConfirm();}}
   onLayout={e=>setWidth(Math.round(e.nativeEvent.layout.width))} style={[sw.track,disabled&&!done&&sw.off]}>
   <Animated.View pointerEvents="none" style={[sw.fill,{opacity:width?at([0,1]):0,transform:[{translateX:x}]}]}/>
   <Animated.Text numberOfLines={2} style={[sw.text,{opacity:width?at([1,0]):1}]}>{label}</Animated.Text>

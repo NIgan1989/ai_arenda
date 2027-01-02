@@ -38,7 +38,10 @@ export function autopilotDone(v:Row){const key=String(v.dedupe||''),body=String(
 // Q-708: the head of a folded deal is its main event (cancelled, declined, expired), not merely the newest line, so
 // «Владелец отменил бронь» is not hidden under «Взамен …» and «и ещё 2 по этой сделке».
 // Q-925: the money is main too: a deposit or a refund not returned, held or returned, is not hidden under «Как прошло проживание».
-export function mainNotice(v:Row){return /^guest:(silence-(deposit|refund)|refund-hold|owner-hold)/.test(String(v.dedupe||''))||/отмен|отклон|истекл|не приехал|депозит|возврат|күшін жой|бас тарт|cancel|declin|expired|deposit|refund/i.test(noticeText(v.body));}
+// Q-1010: the owner's request for a deposit («просит возвратный депозит … Не согласны — отмените бронь») is not an outcome:
+// made the head of the deal after the deposit came back, it read as if the owner asked again. Only outcomes are main.
+export function depositAsk(text:string){return /(просит|запросил)[^.]*депозит|депозит[^.]*сұра|asks? for a[^.]*deposit/i.test(text);}
+export function mainNotice(v:Row){if(depositAsk(noticeText(v.body)))return false;return /^guest:(silence-(deposit|refund)|refund-hold|owner-hold)/.test(String(v.dedupe||''))||/отмен|отклон|истекл|не приехал|депозит|возврат|күшін жой|бас тарт|cancel|declin|expired|deposit|refund/i.test(noticeText(v.body));}
 export function foldNotices(list:Row[],waiting:{key:string}[]=[]){
  const top=new Set(waiting.map(w=>w.key)),more=new Map<string,number>(),at=new Map<string,number>(),out:Row[]=[],auto:Row[]=[];
  for(const v of list){if(autopilotDone(v)){if(!auto.length)out.push({id:'autopilot-done',autopilot:true,created_at:v.created_at});auto.push(v);continue;}const d=dealOfNotice(v);if(!d){out.push(v);continue;}if(top.has(d))continue;if(more.has(d)){more.set(d,more.get(d)!+1);const i=at.get(d)!;if(mainNotice(v)&&!mainNotice(out[i]))out[i]={...v,created_at:out[i].created_at,read:out[i].read};continue;}more.set(d,0);at.set(d,out.length);out.push(v);}
