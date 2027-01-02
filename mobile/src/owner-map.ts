@@ -59,6 +59,8 @@ export function ownerPin(property:Row,processes:Row[],now:number,advice?:{from:n
  // never the hidden day price of twelve hours.
  const d=property.details||{},services:Row[]=Array.isArray(d.services)?d.services:[],hour=Number(property.policy?.hourly_price)||0;
  const price=services.length?Math.min(...services.map(s=>Number(s.price)||0)):isHourlyKind(d.type)&&hour?hour:Number(property.price)||0;
+ // Q-1012: a place the owner hid has no price for guests: its calm pin says «Скрыто», not «14 тыс.» as a live one.
+ if(Number(property.published)===0)return {label:t('Скрыто'),tone:'home'};
  if(advice&&advice.from>0&&advice.to>0&&advice.from!==advice.to)return {label:priceChange(advice.from,advice.to),tone:'home',best:true};
  return {label:price>0?thousands(price):t('Объект'),tone:'home'};
 }

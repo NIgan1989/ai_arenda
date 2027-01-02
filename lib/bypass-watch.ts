@@ -19,10 +19,17 @@ export const POINTS={cancels:2,stayed:5,contacts:1,jobs:2,reports:4} as const;
 type Signals={cancels:number;stayed:number;contacts:number;jobs:number;reports:number};
 export type Suspect={userId:string;name:string;role:'owner'|'cleaner';score:number;signals:Signals;warnings:number;lastWarningAt:number|null};
 
+// Q-461: the warning says what it is for ({why}) and how to dispute it, instead of «напишите в поддержку» (there is no such row).
 export const WARNING_TEXT=[
- 'Предупреждение администратора: похоже, вы договариваетесь с участниками мимо сервиса. Это нарушает оферту (раздел «Обход Сервиса»). Если это повторится, будет второе предупреждение, затем блокировка аккаунта. Если это ошибка, напишите в поддержку.',
- 'Второе предупреждение администратора: снова похоже на сделки мимо сервиса. При следующем нарушении аккаунт будет заблокирован (оферта, раздел «Обход Сервиса»). Если это ошибка, напишите в поддержку.'
+ 'Предупреждение администратора: похоже, вы договариваетесь с участниками мимо сервиса. {why} Это нарушает оферту (раздел «Обход Сервиса»). Если это повторится, будет второе предупреждение, затем блокировка аккаунта. Если это ошибка, откройте бронь или уборку, о которой речь, → «Есть проблема» и напишите «Оспорить предупреждение».',
+ 'Второе предупреждение администратора: снова похоже на сделки мимо сервиса. {why} При следующем нарушении аккаунт будет заблокирован (оферта, раздел «Обход Сервиса»). Если это ошибка, откройте бронь или уборку, о которой речь, → «Есть проблема» и напишите «Оспорить предупреждение».'
 ] as const;
+export const WARNING_WHY={
+ issue:'Участник сообщил, что вы предлагали платить или общаться мимо сервиса.',
+ report:'Пожаловались на ваше сообщение в чате: оплата или связь мимо сервиса.',
+ watch:'За 30 дней: отмены броней после подтверждения, контакты в чате или жалобы участников.',
+} as const;
+export const warningText=(n:number,source:string)=>WARNING_TEXT[Math.min(n,1)].replace('{why}',WARNING_WHY[source.startsWith('issue:')?'issue':source.startsWith('report:')?'report':'watch']);
 
 async function warningsOf(db:D1Database,at:number){
  const list=await rows(db,"SELECT entity_id user_id,COUNT(*) n,MAX(created_at) last FROM audit_events WHERE action LIKE 'bypass.warning:%' AND created_at>? GROUP BY entity_id",at-365*86400);
@@ -100,7 +107,7 @@ export async function warnBypass(s:RentalService,body:Row,platformAdmin:boolean)
  const mark=uuid();
  const [written]=await s.db.batch([
   q(s.db,"INSERT INTO audit_events SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM audit_events WHERE entity_id=? AND action LIKE 'bypass.warning:%' AND created_at>?)=?",mark,s.userId,userId,'bypass.warning:'+(n+1)+(source?':'+source:''),t,userId,t-365*86400,n),
-  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)',uuid(),userId,WARNING_TEXT[n],'service:bypass-warning:'+userId+':'+(n+1),t,mark),
+  q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?)',uuid(),userId,warningText(n,source),'service:bypass-warning:'+userId+':'+(n+1),t,mark),
   // The issue's history says who was warned and which step it was (operators only).
   ...(source.startsWith('issue:')?[q(s.db,"INSERT INTO operator_history(id,issue_id,actor_id,actor_role,action,body,visibility,created_at) SELECT ?,?,?,'platform_admin','bypass_warning',?,'operators',? WHERE EXISTS(SELECT 1 FROM audit_events WHERE id=?) AND EXISTS(SELECT 1 FROM operator_tickets WHERE issue_id=?)",uuid(),source.slice(6),s.userId,'Предупреждение №'+(n+1)+' за обход: '+((await one(s.db,'SELECT name FROM profiles WHERE id=?',userId))?.name||'участник'),t,mark,source.slice(6))]:[]),
  ]);

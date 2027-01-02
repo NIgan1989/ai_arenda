@@ -40,5 +40,10 @@ export function termsFit(terms:CleanerTerms,job:TermJob){
  const start=Number(job.start),end=Number(job.end),day=(t:number)=>Math.floor((t+ZONE)/DAY),minute=(t:number)=>Math.floor(((t+ZONE)%DAY)/60);
  if(!(terms.days>>((day(start)+3)%7)&1))return false;
  const from=minute(start),to=day(end-1)===day(start)?minute(end-1)+1:1441,allDay=terms.fromMinute<=0&&terms.toMinute>=1440;
- return allDay||(from>=terms.fromMinute&&to<=terms.toMinute);
+ return allDay||(from>=terms.fromMinute&&(to<=terms.toMinute||nightTail(terms.toMinute,start,end)));
+}
+/** Q-1005: hours up to 24:00 («Ночь») take a cleaning that starts in them and runs past midnight, until 06:00. */
+export function nightTail(toMinute:number,start:number,end:number){
+ const day=(t:number)=>Math.floor((t+ZONE)/DAY),minute=(t:number)=>Math.floor(((t+ZONE)%DAY)/60);
+ return toMinute>=1440&&day(end-1)===day(start)+1&&minute(end-1)<360;
 }

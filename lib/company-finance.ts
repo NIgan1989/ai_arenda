@@ -26,7 +26,10 @@ const stayed=stayedSql('c.booking_id'),stayStart='(SELECT start FROM bookings WH
 const monthOf=(column:string)=>`strftime('%Y-%m',${column}+${OFFSET},'unixepoch')`;
 const monthRe=/^\d{4}-(0[1-9]|1[0-2])$/;
 // The bank date of a payment, when given: it also sets the month the payment falls in.
-function paidOn(body:Row){if(body.paidOn==null||body.paidOn==='')return '';const v=String(body.paidOn);if(!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v)||Number.isNaN(Date.parse(v+'T00:00:00Z')))throw new DomainError('Проверьте дату платежа.');body.month=v.slice(0,7);return v;}
+function paidOn(body:Row){if(body.paidOn==null||body.paidOn==='')return '';const v=String(body.paidOn);if(!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v)||Number.isNaN(Date.parse(v+'T00:00:00Z')))throw new DomainError('Проверьте дату платежа.');
+ // Q-1062: a bank payment has already happened — a date ahead of today (a typo in the day or the month) is not taken.
+ if(v>new Date((epoch()+OFFSET)*1000).toISOString().slice(0,10))throw new DomainError('Дата платежа ещё не наступила. Проверьте день и месяц.');
+ body.month=v.slice(0,7);return v;}
 
 export const pct=(amount:number,bp:number)=>Math.round(amount*bp/10000);
 export function monthKey(at=epoch()){return new Date((at+OFFSET)*1000).toISOString().slice(0,7);}

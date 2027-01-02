@@ -74,7 +74,7 @@ export function PropertyQuick({onReady,city,onSave,onUpdate,call,onGuestMode,onP
  // A field the owner sets himself is known: it loses its «Проверьте».
  const patch=(value:Partial<ListingDraft>)=>{setDraft(d=>({...d,...value,known:[...new Set([...d.known,...Object.keys(value)])]}));};
  // Q-609: the unconfirmed cleaning price follows the rooms until the owner types it.
- useEffect(()=>{setDraft(d=>withCleaningGuess(d));},[draft.rooms,draft.ownStaff,draft.known.length]);
+ useEffect(()=>{setDraft(d=>withCleaningGuess(d));},[draft.rooms,draft.ownStaff,draft.known.length,draft.type,draft.cleaningMinutes]);
  // Q-594: an address read from the story leaves «Район» empty; the address book knows the district of a found house.
  // It is put in unconfirmed (the section says «Проверьте»); a district the owner typed is never replaced.
  useEffect(()=>{

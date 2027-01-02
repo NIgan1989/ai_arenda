@@ -323,6 +323,8 @@ export const DEALS:Words={
  'Проведите: начинаю уборку':['Сырғытыңыз: тазалауды бастаймын','Swipe: starting the cleaning'],
  'Отметить начало работы':['Жұмыстың басталғанын белгілеу','Mark the start of work'],
  'Опаздываю':['Кешігіп жатырмын','Running late'],
+ 'Вы уже предупредили об опоздании':['Кешігу туралы ескерттіңіз','You have already warned about being late'],
+ 'Второй раз сдвинуть время нельзя. Если не успеваете к {time}, откажитесь от задания: ИИ найдёт замену.':['Уақытты екінші рет жылжытуға болмайды. {time} дейін үлгермесеңіз, тапсырмадан бас тартыңыз: ЖИ алмастырушы табады.','The time cannot be moved a second time. If you cannot make it by {time}, decline the job: the AI will find a replacement.'],
  'Начнёте к {time} · владелец узнает, время уборки сдвинется':['{time} бастайсыз · иесі біледі, тазалау уақыты жылжиды','You will start at {time} · the owner will know, the cleaning time will shift'],
  'Владелец вернул {v} · депозит {d} ещё у него · подтвердите возврат {v}':['Иесі {v} қайтарды · {d} депозит әлі оның қолында · {v} қайтаруды растаңыз','The owner returned {v} · the {d} deposit is still with them · confirm the {v} refund'],
  'предупредить':['ескерту','warn'],
