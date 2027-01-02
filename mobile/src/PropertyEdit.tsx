@@ -267,11 +267,13 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  // Q-591: «на проверке» comes from the server (review_pending) as soon as the screen opens, not only after a press.
  const waiting=sent||!!p.review_pending;
  // Q-306: a home with a booking ahead is not removed (the server says 409 after the swipe): say it before, without the swipe.
- const nowSec=Math.floor(Date.now()/1000),ahead=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start))[0];
- const aheadWhen=ahead?dateText(Number(ahead.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'long'}):'';
+ const nowSec=Math.floor(Date.now()/1000),aheadAll=bookings.filter(b=>b.property_id===p.id&&Number(b.occupied_until||b.end)>nowSec&&(b.status==='confirmed'||(b.status==='requested'&&Number(b.expires_at||0)>nowSec))).sort((a,b)=>Number(a.start)-Number(b.start));
+ const ahead=aheadAll[0];
+ // Q-998: every booking ahead is named («31 декабря, 2 января»), not only the nearest one.
+ const aheadMany=aheadAll.length>1,aheadWhen=[...new Set(aheadAll.slice(0,4).map(b=>dateText(Number(b.start)*1000,{timeZone:'Asia/Almaty',day:'numeric',month:'long'})))].join(', ')+(aheadAll.length>4?' …':'');
  const hiddenAhead=!base.published?aheadWhen:'';
  const status=base.published?(p.address_check?{dot:editDot.wait,text:t('Адрес на проверке: новые гости пока не видят')}:unmapped?{dot:editDot.missing,text:t('Не на карте: поставьте метку в «Адрес»')}:{dot:editDot.ok,text:t('Гости видят на карте')})
-  :waiting?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:hiddenAhead?t('Скрыто от гостей · бронь {when} остаётся',{when:hiddenAhead}):t('Скрыто от гостей')};
+  :waiting?{dot:editDot.wait,text:t('На проверке у администратора. Покажется гостям сам после одобрения.')}:{dot:editDot.off,text:hiddenAhead?(aheadMany?t('Скрыто от гостей · брони {when} остаются',{when:hiddenAhead}):t('Скрыто от гостей · бронь {when} остаётся',{when:hiddenAhead})):t('Скрыто от гостей')};
  const venue=isVenue(base.details.type);
  const extra:{key:Sub;icon:MenuIcon;title:string;line:string}[]=[
   ...(p.id&&call&&unitKinds.includes(base.details.type)?[{key:'rooms' as Sub,icon:'building' as MenuIcon,title:t(unitWords(base.details.type).title),line:roomsLine(p)}]:[]),
@@ -287,7 +289,7 @@ export function PropertyEdit({property,onSave,onReview,onRemove,onClose,onOpenHa
  return <EditSheet title={base.title||t('Без названия')} onBack={onClose} onClose={onClose} busy={busy}
   menu={onRemove?[{title:isVenue(base.details.type)?t('Удалить объект'):t('Удалить жильё'),icon:'trash',danger:true,onPress:()=>{setConfirm(true);setRemoveError('');}}]:undefined}
   foot={hideAsk&&ahead&&!confirm?<View style={x.confirm}>
-   <Text style={x.confirmText}><Text style={x.strong}>{t('Скрыть от гостей?')} </Text>{t('Бронь {when} остаётся, новых заявок не будет.',{when:aheadWhen})}</Text>
+   <Text style={x.confirmText}><Text style={x.strong}>{t('Скрыть от гостей?')} </Text>{aheadMany?t('Брони {when} остаются, новых заявок не будет.',{when:aheadWhen}):t('Бронь {when} остаётся, новых заявок не будет.',{when:aheadWhen})}</Text>
    <SwipeConfirm label={t('Проведите, чтобы скрыть')} disabled={busy} onConfirm={()=>{setHideAsk(false);void commit({...(held?draft:base),published:false},'publish');}}/>
    <EditButton line title={t('Не скрывать')} disabled={busy} onPress={()=>setHideAsk(false)}/>
   </View>:confirm?<View style={x.confirm}>
