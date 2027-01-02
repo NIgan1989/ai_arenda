@@ -738,11 +738,21 @@ function ReadyLine({payout,bill,onOpenPage,unpinned,onPin,bare,onPhotos,refused,
  if(!noKaspi&&!noCard&&!pay)return only||!(pin||fix||entry||shot)?null:<>{title}{entry}{fix}{pin}{shot}</>;
  const what=[noKaspi?tr('Kaspi'):'',noCard?tr('карта для оплаты сервиса'):''].filter(Boolean).join(' · ');
  // D-005: Kaspi is a thing to do in «Нужны вы», with what it blocks, not a grey line «Перед работой».
- const row=noKaspi||(noCard&&!pay)?<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>:null;
+ const row=noKaspi||(noCard&&!pay)?<IconRow stack plate={framed} icon={noKaspi?'bank':'wallet'} title={noKaspi?tr('Укажите Kaspi'):tr('Привяжите карту')} value={noKaspi?tr('Без него заявку не принять'):tr('Для оплаты сервиса')} label={tr('Перед работой нужно: {v}',{v:what})} right={<View style={[h.rowPill,framed&&h.rowPillDark]}><Text style={[h.rowPillText,framed&&h.rowPillTextDark]}>{framed?tr('Указать'):tr('Добавить')}</Text></View>} onPress={()=>onOpenPage(noKaspi?'account:payout':'account:billing')}/>:null;
  if(only==='money')return <>{pay}{row}</>;
  return <>{title}{entry}{fix}{pin}{shot}{pay}{row}</>;
 }
 const noTip=()=>false;
+// D-096 (2027-01-02, agreed): the second line of a feed row does not say again what its title says: «Выезд гостя» is not
+// followed by «Ждём выезда гостя», «Ждём оплату · 8 500 ₸» by «Ждём от гостя 3 500 ₸ + депозит 5 000 ₸» (only the parts).
+export function feedLine(title:string,line?:string){
+ const l=String(line||'').trim();if(!l)return '';
+ const paid=/^Ждём от гостя\s+/i.exec(l);if(paid&&/^Ждём оплату/i.test(title))return l.slice(paid[0].length);
+ const stem=(v:string)=>v.toLocaleLowerCase('ru').replace(/^ждём\s+/,'').split(/[\s·]+/)[0].slice(0,5);
+ // Codex PR #451: only the repeated first part goes; the time, the steps and what follows stay.
+ if(!stem(l)||stem(l)!==stem(title))return l;
+ return l.split(' · ').slice(1).join(' · ');
+}
 // What the screen knows of the owner's places for the top plate: its words, the places and the choice of one.
 type OwnerPlateData={title:string;line:string;caret:boolean;places:PickPlace[];selected:string;onPick:(id:string)=>void;chats?:ReactNode};
 function OwnerPanel({chatRooms=[],demand=false,accountId,data,mapData,publish,snap,showNow,expand,onHead,onAsk,onIntent,onChanged,onOpenProcess,onOpenPage,onEdit,onChat,onAct,selected,setSelected,setFocus,plate,setTop}:Common&{plate?:OwnerPlateData;setTop?:(bar:ReactNode|null)=>void}){
@@ -869,6 +879,7 @@ function OwnerPanel({chatRooms=[],demand=false,accountId,data,mapData,publish,sn
   // D-057: the thing to do first, then the object («Ответить на заявку» / «Студия №1 · 26 дек., 12:11–14:11 · 3 500 ₸»).
   needs.push({key:'ask:'+b.id,badge:timeLeft(Number(b.expires_at)-clock)||'!',tone:'wait',title:tr('Ответить на заявку'),line:[String(b.title||''),recordSpan(Number(b.start),Number(b.end)),money(Number(b.amount)||0)].filter(Boolean).join(' · '),onPress:()=>onOpenProcess('booking',b.id),
    main:swipe?{label:tr('Принять'),said:tr('Заявка принята: {title}',{title:String(b.title||'')}),run:()=>decide(card!,'accept')}:undefined,
+   cta:{label:tr('Ответить'),run:()=>onOpenProcess('booking',b.id)},
    rare:[...chat('booking',b.id),...(card?[{key:'no',label:tr('Отказать'),icon:'cross' as const,tone:'danger' as const,onPress:()=>later('ask:'+b.id,tr('Заявка отклонена: {title}',{title:String(b.title||'')}),()=>decide(card,'reject'))}]:[])]});}
  // Q-1031: a guest of a current or coming booking wrote and the owner has not read it: one row with the words; a tap opens the chat.
  // Codex PR #446: only while the guest's own message is the last one: an answer of the autopilot (sent as the owner)
@@ -915,7 +926,7 @@ function OwnerPanel({chatRooms=[],demand=false,accountId,data,mapData,publish,sn
   // A closed booking is not «✓ Готово» (Q-393): the home still waits for its cleaning.
   const closed=t.finished&&t.kind==='booking';
   // D-057: the step first and whole, the object and the details under it («Выезд гостя» / «3-комн. №3 · затем уборка»).
-  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):waitTitle(t,step?.key)||step?.label||tr(t.tag),at:whenOf(t),line:[t.title,t.line].filter(Boolean).join(' · '),lines:2,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id)};});
+  return {key:t.kind+':'+t.id,badge:t.finished&&!closed?'✓':timeLabel(whenOf(t),base),tone:t.finished&&!closed?'ok':ai?'ai':'calm',title:closed?tr('Бронь закрыта'):t.finished?tr('Готово'):waitTitle(t,step?.key)||step?.label||tr(t.tag),at:whenOf(t),line:[t.title,feedLine(closed?tr('Бронь закрыта'):t.finished?tr('Готово'):waitTitle(t,step?.key)||step?.label||tr(t.tag),t.line)].filter(Boolean).join(' · '),lines:2,meta:ai&&!t.finished?tr('автопилот'):'',onPress:()=>onOpenProcess(t.kind,t.id),rare:chat(t.kind,t.id),cta:onChat&&!(ai&&!t.finished)?{label:tr('Чат'),run:()=>onChat(t.kind,t.id)}:undefined};});
  if(pickRow){const at=whenOf(picking[0]),later=todayRows.findIndex(r=>r.key!==pickRow.key&&(r.at||0)>at);todayRows.splice(later<0?todayRows.length:later,0,pickRow);}
  const ahead=threads.filter(t=>!t.finished&&dayOf(whenOf(t))>today&&dayOf(whenOf(t))<=today+7),arrivals=ahead.filter(t=>t.kind==='booking').length;
  const live=needs.filter(n=>n.key!==gone),shownToday=todayRows.filter(n=>n.key!==gone);
@@ -1128,7 +1139,11 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const handedJob=jobs.filter(j=>j.assigned_to===userId&&j.owner_id!==userId&&(j.status==='submitted'||j.status==='completed'&&Number(j.fee)>0&&!j.settled_at&&!j.payment_received_at&&!j.guarantee)).sort((a,b)=>Number(b.end)-Number(a.end))[0];
  // D-058: the next cleaning under the offer is one row «12:21 · Следующая уборка · Поехали», Kaspi a row in full words.
  const nextRow=soonRow&&coming?<TimeRow now last time={timeLabel(coming.start,clock)} title={tr('Следующая уборка')+' · '+coming.title} line={/* Q-898: a cleaning not today says its day and both times, not «до 13:31» */[sameDay(coming.start,clock)?(jobClock(coming.end)?tr('до {t}',{t:jobClock(coming.end)}):''):recordSpan(coming.start,coming.end),money(coming.fee)].filter(Boolean).join(' · ')} button={located.get(coming.id)&&!goEarly(coming,clock)?tr('Поехали'):tr('Открыть')} onButton={()=>located.get(coming.id)&&!goEarly(coming,clock)?go(coming):onOpenProcess('job',coming.id)} busy={!!working||!!nav.trip} onPress={()=>onOpenProcess('job',coming.id)}/>:null;
- const kaspiRow=lead==='offer'&&!data.payout?.phone?<IconRow icon="wallet" title={tr('Укажите Kaspi для оплаты')} onPress={()=>onOpenPage('account:payout')} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Указать')}</Text></View>}/>:null;
+ // D-097 (2027-01-02, agreed): an own cleaning within the hour keeps the top, but as one row with «Поехали», so the offer
+ // it holds back is seen whole under it (its swipe is pinned below and was the only trace of it).
+ const heldOffer=lead==='next'&&!!proposal&&!!offer&&!!coming&&coming.status==='assigned'&&!coming.arrived_at&&!nav.trip&&!lapsed;
+ const heldRow=heldOffer&&coming?<TimeRow now last time={timeLabel(coming.start,clock)} title={tr('Сейчас')+' · '+coming.title} line={/* Q-898: a cleaning not today says its day and both times, not «до 13:31» */[sameDay(coming.start,clock)?(jobClock(coming.end)?tr('до {t}',{t:jobClock(coming.end)}):''):recordSpan(coming.start,coming.end),money(coming.fee)].filter(Boolean).join(' · ')} button={located.get(coming.id)&&!goEarly(coming,clock)?tr('Поехали'):tr('Открыть')} onButton={()=>located.get(coming.id)&&!goEarly(coming,clock)?go(coming):onOpenProcess('job',coming.id)} busy={!!working||!!nav.trip} onPress={()=>onOpenProcess('job',coming.id)}/>:null;
+ const kaspiRow=(lead==='offer'||heldOffer)&&!data.payout?.phone?<IconRow icon="wallet" title={tr('Укажите Kaspi для оплаты')} onPress={()=>onOpenPage('account:payout')} right={<View style={h.rowPill}><Text style={h.rowPillText}>{tr('Указать')}</Text></View>}/>:null;
  // Q-853: the cleaner's own wait (a report on the check, an answer to the owner) stays one row over a new job.
  // Q-918: the owner marked the transfer: the cleaner's «деньги пришли?» stays a row over a new offer, not only in the bell.
  const paidJob=jobs.filter(j=>j.assigned_to===userId&&j.owner_id!==userId&&j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&!j.guarantee&&(!!j.settled_at||Number(j.settlement_paid)>=Number(j.fee))).sort((a,b)=>Number(b.end)-Number(a.end))[0];
@@ -1145,7 +1160,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const answeredWhen=!paidJob&&!handedJob&&answeredJob?(sameDay(answeredJob.start,clock)?tr('сегодня {time}',{time:jobClock(answeredJob.start)}):threadWhen(Number(answeredJob.start),clock)):'';
  const waitRow=(lead==='offer'||lead==='next'&&!holdOwn)&&waitJob?feeJob&&waitJob===feeJob?<IconRow icon="wallet" title={feeTitle} value={String(feeJob.title||tr('уборка'))} onPress={feeOpen} right={<View style={h.rowPill}><Text style={h.rowPillText}>{feeJob.settled_at?tr('Подтвердить'):!data.payout?.phone?tr('Указать'):tr('Открыть')}</Text></View>}/>:<IconRow stack icon={kaspiOwed?'wallet':'check'} title={paidJob?tr('Деньги пришли? {v}',{v:money(paidJob.fee)}):kaspiOwed?tr('Владелец ждёт Kaspi · {v}',{v:money(handedJob.fee)}):handedJob?(handedJob.status==='submitted'?tr('Отчёт на приёмке'):tr('Ждём перевод {v}',{v:money(handedJob.fee)})):tr('Ждёте владельца')} value={String(waitJob.title||tr('уборка'))+(answeredWhen?' · '+answeredWhen:'')} onPress={()=>kaspiOwed?onOpenPage('account:payout'):onOpenProcess('job',waitJob.id)} right={<View style={h.rowPill}><Text style={h.rowPillText}>{paidJob?tr('Подтвердить'):kaspiOwed?tr('Указать'):tr('Открыть')}</Text></View>}/>:null;
  const nowCard=lead==='offer'?<>{waitRow}{offerCard}{nextRow}{!kaspiOwed&&kaspiRow}</>:lead==='decision'&&decision?<NowFrame dot="wait" kicker={tr('Сейчас · ваш шаг')} title={tr(decision.tag)+' · '+decision.title} line={decision.line}><DarkButton title={decision.steps[decision.current]?.key==='pay'?tr('Подтвердить'):tr('Открыть')} onPress={()=>onOpenProcess(decision.kind,decision.id)}/></NowFrame>
-  :lead==='doing'&&doing?stopNow(doing):lead==='next'&&coming?<>{stopNow(coming)}{waitRow}</>
+  :lead==='doing'&&doing?stopNow(doing):lead==='next'&&heldRow?<>{heldRow}{kaspiRow}{waitRow}</>:lead==='next'&&coming?<>{stopNow(coming)}{waitRow}</>
   // Q-684: the owner's complaint about damage is the cleaner's step on the main screen, not only a notice.
   :claimed?<NowFrame dot="alert" kicker={tr('Сейчас · ваш шаг')} title={tr('Владелец сообщил об ущербе · {title}',{title:String(claimed.job.title||tr('уборка'))})} line={String(claimed.issue.description||'').split('\n')[0].slice(0,120)}><DarkButton title={tr('Ответить')} onPress={()=>onOpenProcess('job',claimed.job.id)}/></NowFrame>
   // Q-042: Kaspi is asked before the work, not after the acceptance: a cleaner who answered a job or was assigned

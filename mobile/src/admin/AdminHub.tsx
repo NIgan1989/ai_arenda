@@ -1,4 +1,4 @@
-import {plural,t} from '../../../lib/i18n';
+import {forms,plural,t} from '../../../lib/i18n';
 import {issueTitle} from '../../../lib/issue-text';
 import React,{useEffect,useState} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,Switch,Linking} from 'react-native';
@@ -24,6 +24,8 @@ export type Go=(page:Page)=>void;
 const HOME:Page={id:'home',title:'Управление сервисом'};
 
 // D-085: the parts of lib/runtime-health.ts that fail, in a word each.
+// D-099: «2 проблемы в сервисе» as the title of the frame; what is wrong goes under it.
+function healthCount(n:number){return forms(n,'проблема','проблемы','проблем')==='проблема'?t('{n} проблема в сервисе',{n}):forms(n,'проблема','проблемы','проблем')==='проблемы'?t('{n} проблемы в сервисе',{n}):t('{n} проблем в сервисе',{n});}
 function healthProblems(run:Record<string,any>){const c=run?.checks||{};if(c.database&&c.database.ready===false)return [t('база')];
  return [c.scheduler&&(!c.scheduler.fresh||c.scheduler.hasError)?t('планировщик'):'',c.backup&&!c.backup.fresh?t('копии'):'',c.queue&&(c.queue.dead||c.queue.overdue||c.queue.expiredLeases)?t('фоновые задачи'):'',c.calendars?.stale?t('календари площадок'):'',c.delivery&&(c.delivery.dead||c.delivery.expiredLeases)?t('уведомления'):''].filter(Boolean);}
 export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;onVerified:()=>void;onHead?:(head:MenuHead)=>void;onExit:()=>void}){
@@ -94,6 +96,7 @@ function Home({go}:{go:Go}){
  const signals:Row[]=w.data?.signals||[],wc:Row=w.data?.waiting||{},ids:Row[]=(idq.data?.queue||[]).filter((x:Row)=>!x.synthetic);
  const twins=signals.filter(x=>x.kind==='photo-twins'),calm=signals.filter(x=>!x.urgent);
  const now=Date.now()/1000;
+ // D-099: while nothing is earned «Деньги» says the month's costs in black, not a red «−210 400 ₸» (as D-095).
  const items:{key:string;at:number;line:React.ReactNode;group?:'checks'|'signals'}[]=[
   // Q-825: the server sends the people waiting now first; the repeated photos are one folded line, not thirty.
   ...signals.filter(x=>x.kind!=='photo-twins').map(x=>({key:'s'+x.id,at:0,group:'signals' as const,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
@@ -113,12 +116,11 @@ function Home({go}:{go:Go}){
  const checks=items.filter(i=>i.group==='checks').length,signalCount=signals.length+(wc.charges?1:0);
  const picked=pick==='all'?items:items.filter(i=>i.group===pick),shown=all?picked:picked.slice(0,3);
  return <View>
-  {/* D-047: the day in one frame (real participants only), then the state as a line with its own «Проверить». */}
-  {!!o.data.today&&<Stats items={[{label:t('Люди'),value:o.data.today.people,note:t('новых сегодня'),onPress:()=>go({id:'users',title:'Люди'})},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтв.',{n:o.data.today.confirmed}),onPress:()=>go({id:'today',title:'Заявки за сегодня',param:{kind:'requests'}})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true,onPress:()=>go({id:'today',title:'Уборки без исполнителя',param:{kind:'jobs'}})}]}/>}
-  {/* D-085: not «Нужна проверка», but what is wrong: «Состояние сервиса · копии, фоновые задачи». */}<State ok={!!run.ok} title={run.ok?t('Сервис работает'):healthProblems(run).length?t('Состояние сервиса · {v}',{v:healthProblems(run).join(', ')}):t('Нужна проверка')} note={(run.ok?'':healthProblems(run).length?t('проблем: {n}',{n:healthProblems(run).length})+' · ':'')+t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Открыть'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
+  {/* D-099 (2027-01-02, agreed): a problem of the service comes first in its frame, then what waits for you, then the day's numbers. */}
+  {/* D-085: not «Нужна проверка», but what is wrong: «Состояние сервиса · копии, фоновые задачи». */}<State ok={!!run.ok} title={run.ok?t('Сервис работает'):healthProblems(run).length?healthCount(healthProblems(run).length):t('Нужна проверка')} note={(run.ok?'':healthProblems(run).length?healthProblems(run).join(', ')+' · ':'')+t('проверено в {v}',{v:when(run.serverTime||now).split(', ').pop()||''})} action={run.ok?undefined:{title:t('Открыть'),onPress:()=>go({id:'health',title:'Состояние сервиса'})}}/>
   {items.length>0&&<Tabs items={[['all',t('Ждут вас'),items.length],['checks',t('Проверки'),checks],['signals',t('Сигналы'),signalCount]]} value={pick} onChange={v=>{setPick(v);setAll(false);}}/>}
   <Group>
-   {picked.length?shown.map(i=>i.line):<Line title={t('Всё спокойно')} note={pick==='all'?t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.'):t('Здесь пусто.')}/>}
+   {picked.length?shown.map(i=>i.line):<Line icon="check" title={pick==='all'?t('Ждут вас · 0'):t('Всё спокойно')} note={pick==='all'?t('Спорных заявок, удостоверений, срочных обращений, жалоб и сигналов нет.'):t('Здесь пусто.')}/>}
   </Group>
   {picked.length>3&&<Link title={all?t('Свернуть'):t('Показать все {n}',{n:picked.length})} onPress={()=>setAll(v=>!v)}/>}
   {/* Q-825: «Убрать все» never takes a person waiting right now: those close by their own «Понятно» or by the step done. */}
@@ -128,6 +130,8 @@ function Home({go}:{go:Go}){
    {tests&&testSignals.map(x=><Signal key={'t'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>)}</Group>}
   {tests&&testSignals.length>1&&<Link title={t('Убрать все тестовые сигналы · {n}',{n:testSignals.length})} disabled={w.busy} onPress={()=>void w.save('signals/done',{all:true,test:true})}/>}
   <Said error={w.error}/>
+  {!!o.data.today&&<Text accessibilityRole="header" style={h.section}>{t('Сегодня')}</Text>}
+  {!!o.data.today&&<Stats items={[{label:t('Новые люди'),value:o.data.today.people,note:t('за сегодня'),onPress:()=>go({id:'users',title:'Люди'})},{label:t('Заявки'),value:o.data.today.requests,note:t('{n} подтв.',{n:o.data.today.confirmed}),onPress:()=>go({id:'today',title:'Заявки за сегодня',param:{kind:'requests'}})},{label:t('Уборки'),value:o.data.today.unassigned,note:t('без исполнителя'),warn:true,onPress:()=>go({id:'today',title:'Уборки без исполнителя',param:{kind:'jobs'}})}]}/>}
   <Group title={t('Разделы')}>
    <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+ids.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
    <Line icon="users" title={t('Участники')} note={c.testUsers?t('Настоящие · ещё {n} тестовых',{n:c.testUsers}):t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
@@ -471,6 +475,7 @@ function Promos({go}:{go:Go}){
 }
 
 const h=StyleSheet.create({
+ section:{...type.caption,color:C.muted,fontWeight:'600',textTransform:'uppercase',letterSpacing:0.4,marginTop:16,marginBottom:6},
  allDone:{alignSelf:'flex-end',paddingVertical:4,paddingHorizontal:16,marginTop:-8},allDoneText:{...type.caption,color:C.inkSoft,textDecorationLine:'underline'},
  // Q-824: «Позвонить» and «Написать» under a person of a signal.
  callRow:{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40,paddingRight:16},callBtn:{flex:1,minHeight:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},callSoft:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},callText:{...type.label,color:C.surface,fontWeight:'600'},

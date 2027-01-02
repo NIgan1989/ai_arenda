@@ -30,6 +30,9 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
  const kind=job.booking_id?t('Уборка после гостя'):t('Уборка');
  const where=[v.street||v.where,v.floor].filter(Boolean).join(' · ');
  const onScroll=(e:NativeSyntheticEvent<NativeScrollEvent>)=>{if(width)setPage(Math.round(e.nativeEvent.contentOffset.x/width));};
+ // Q-558: the time is an estimate, not the time left of the window.
+ const usual=v.minutes?t('обычно {v}',{v:cleaningTime(v.minutes)}):'';
+ const cells:{id:string;value:string;label:string;say?:string}[]=[...v.facts.filter(f=>f.id!=='area').map(f=>({id:f.id,value:f.value,label:f.label})),...(usual?[{id:'time',value:cleaningTime(v.minutes).replace('≈ ',''),label:t('обычно на уборку'),say:usual}]:[])].slice(0,4);
  const section=(label:string,text:string)=>text?<View style={o.section}><Text style={o.caption}>{label}</Text><Text style={o.text}>{text}</Text></View>:null;
  return <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
   <View style={o.root} accessibilityViewIsModal>
@@ -45,10 +48,11 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
     <View style={o.body}>
      <Text accessibilityRole="header" style={o.title}>{v.summary||title}</Text>
      <Text style={o.muted}>{[where,v.exact?'':t('точный адрес после назначения')].filter(Boolean).join(' · ')}</Text>
-     {(v.facts.length>0||v.kit.length>0)&&<View style={o.facts}>{v.facts.map(f=><Text key={f.id} style={o.fact}>{f.value+' '+f.label}</Text>)}{v.kit.map(k=><Text key={k} style={o.fact}>{t(k)}</Text>)}</View>}
-     {section(t('Что убрать'),v.tasks.join(' · ')||kind)}
-     {/* Q-558: an estimate, not the time left of the window. */section(t('Сколько времени'),v.minutes?t('обычно {v}',{v:cleaningTime(v.minutes)}):'')}
-     {section(t('Ключи'),keys)}
+     {/* D-098 (designer 2027-01-01): the size is in the title, so the facts below are four cells, not a row of chips
+        repeating it; what to do is a list with boxes; keys and the owner's things in one line. */}
+     {cells.length>0&&<View style={o.cells}>{cells.map(c=><View key={c.id} accessibilityLabel={c.say||c.value+' '+c.label} style={o.cell}><Text style={o.cellValue}>{c.value}</Text><Text numberOfLines={2} style={o.cellLabel}>{c.label}</Text></View>)}</View>}
+     <View style={o.section}><Text style={o.caption}>{t('Что сделать')}</Text>{(v.tasks.length?v.tasks:[kind]).map(task=><View key={task} style={o.task}><View style={o.box}/><Text style={o.text}>{task}</Text></View>)}</View>
+     {section(t('Ключи и техника'),[keys,...v.kit.map(k=>t(k))].filter(Boolean).join(' · '))}
      <Pressable accessibilityRole="button" onPress={onMore} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('Все подробности задания')}</Text><Text style={o.muted}>›</Text></Pressable>
     </View>
    </ScrollView>
@@ -70,7 +74,7 @@ export function JobObject({job,visible,busy,applied,clash,metres,error,offerUnti
 
 const o=StyleSheet.create({
  root:{flex:1,backgroundColor:C.bg},
- gallery:{height:320,backgroundColor:C.surfaceAlt},
+ gallery:{height:230,backgroundColor:C.surfaceAlt},
  empty:{flex:1,alignItems:'center',justifyContent:'center'},
  emptyText:{...type.label,color:C.muted},
  back:{position:'absolute',left:16,width:44,height:44,borderRadius:T.radius.full,backgroundColor:C.surface,alignItems:'center',justifyContent:'center'},
@@ -83,8 +87,12 @@ const o=StyleSheet.create({
  body:{padding:16,gap:4},
  title:{...type.title,color:C.ink,fontWeight:'600'},
  muted:{...type.label,color:C.muted},
- facts:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:12},
- fact:{...type.caption,color:C.ink,paddingHorizontal:8,paddingVertical:4,borderRadius:T.radius.sm,backgroundColor:C.surfaceAlt,overflow:'hidden'},
+ cells:{flexDirection:'row',gap:8,marginTop:12},
+ cell:{flex:1,minHeight:64,padding:8,gap:2,borderRadius:T.radius.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},
+ cellValue:{...type.subtitle,color:C.ink,fontWeight:'600',fontVariant:['tabular-nums']},
+ cellLabel:{...type.caption,color:C.muted},
+ task:{flexDirection:'row',alignItems:'center',gap:12,minHeight:28},
+ box:{width:16,height:16,borderRadius:4,borderWidth:1.5,borderColor:C.lineStrong},
  section:{marginTop:12,paddingTop:12,borderTopWidth:1,borderTopColor:C.line,gap:2},
  caption:{...type.caption,color:C.muted},
  text:{...type.body,color:C.ink},
