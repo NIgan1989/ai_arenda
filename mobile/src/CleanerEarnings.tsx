@@ -28,7 +28,7 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  const today=dayOf(now),monday=today-((today+3)%7),mine=jobs.filter(j=>j.assigned_to===userId);
  const done=mine.filter(j=>j.status==='completed'&&dayOf(Number(j.completed_at||j.end))>=monday&&dayOf(Number(j.completed_at||j.end))<monday+7);
  const days=DAYS.map((_,i)=>done.filter(j=>dayOf(Number(j.completed_at||j.end))===monday+i).reduce((s,j)=>s+(Number(j.fee)||0),0));
- const rated=done.filter(j=>Number(j.rating)>0),late=done.filter(j=>Number(j.submitted_at)>Number(j.end)).length;
+ const rated=done.filter(j=>Number(j.rating)>0),late=done.filter(j=>(Number(j.submitted_at)>Number(j.end)||Number(j.cleaner_late)>0)).length;
  const got=done.filter(j=>j.payment_received_at||j.guarantee==='paid').reduce((s,j)=>s+(Number(j.fee)||0),0);
  // The count goes with the amount beside it: this week's cleanings paid (Codex, PR #388).
  const paid=done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
@@ -54,7 +54,7 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
  const rated=done.filter(j=>Number(j.rating)>0);
  return {caption:period==='month'?t(['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'][m])+' '+y:String(y),
   sum:done.reduce((s,j)=>s+(Number(j.fee)||0),0),count:done.length,hours:done.reduce((s,j)=>s+worked(j),0)/3600,
-  rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late:done.filter(j=>Number(j.submitted_at)>Number(j.end)).length,
+  rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late:done.filter(j=>(Number(j.submitted_at)>Number(j.end)||Number(j.cleaner_late)>0)).length,
   got:done.filter(j=>j.payment_received_at||j.guarantee==='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),paid:done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,bars};
 }
 
