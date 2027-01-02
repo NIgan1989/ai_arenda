@@ -82,11 +82,15 @@ export function Revenue(_:Nav){
 }
 
 // ── Бухгалтерия ─────────────────────────────────────────────────────────────────────────────────────────────────
-export function Accounting(_:Nav){
- const d=useAdmin('accounting'),[paying,setPaying]=useState<Row|null>(null),[payment,setPayment]=useState<Row|null>(null),[pasting,setPasting]=useState(false),[result,setResult]=useState<Row|null>(null);
+// Q-1036: the month of the export and the Kaspi Pay check is chosen (‹ ›): the one picked in «Деньги», else the last
+// month in the first 7 days of a new one, when the accountant closes it.
+const monthStep=(m:string,n:number)=>{const [y,mm]=m.split('-').map(Number);return new Date(Date.UTC(y,mm-1+n,1)).toISOString().slice(0,7);};
+export const accountingMonth=(now:string,picked?:string,date=new Date())=>/^\d{4}-\d{2}$/.test(String(picked||''))?String(picked):new Date(date.getTime()+5*3600e3).getUTCDate()<=7?monthStep(now,-1):now;
+export function Accounting({month:picked}:Nav&{month?:string}){
+ const [chosen,setChosen]=useState(''),d=useAdmin('accounting'),[paying,setPaying]=useState<Row|null>(null),[payment,setPayment]=useState<Row|null>(null),[pasting,setPasting]=useState(false),[result,setResult]=useState<Row|null>(null);
  if(!d.data)return <Loading error={d.error}/>;
- const x=d.data,tot=x.totals||{},obl:Row[]=x.obligations||[],paid:Row[]=x.payments||[];
- const exportCsv=async()=>{const r=await d.save('accounting/export',{month:x.now},false);if(r?.csv)await Share.share({title:r.filename,message:r.csv}).catch(()=>undefined);};
+ const x=d.data,tot=x.totals||{},obl:Row[]=x.obligations||[],paid:Row[]=x.payments||[],month=chosen||accountingMonth(String(x.now),picked);
+ const exportCsv=async()=>{const r=await d.save('accounting/export',{month},false);if(r?.csv)await Share.share({title:r.filename,message:r.csv}).catch(()=>undefined);};
  if(paying&&payment)return <View>
   <Title title={paying.name} note={t('Период {v}',{v:paying.period})}/>
   <Group><Line title={t('Сумма')} value={money(num(payment.amount))}/><Line title={t('Номер платёжки')} value={payment.bankRef}/><Line title={t('Дата')} value={payment.paidOn}/></Group>
@@ -97,14 +101,20 @@ export function Accounting(_:Nav){
   <Big label={t('К уплате в бюджет')} value={money(tot.due)} red={tot.overdue>0} note={tot.overdue?t('Просрочено {v}',{v:money(tot.overdue)}):tot.next?t('Ближайший срок {v}',{v:day(Date.parse(tot.next.due+'T00:00:00Z')/1000)}):t('Сроков пока нет')}/>
   <Group title={t('Налоги и взносы')}>{obl.length?obl.map(o=><Line key={o.key} icon="file" dot={o.status==='overdue'?'red':o.status==='paid'?'grey':undefined} title={o.name} note={t('{a} · срок {b}',{a:o.period,b:o.due})+(o.form?' · '+o.form:'')} value={o.status==='paid'?t('оплачено'):money(o.left)} onPress={o.left>0?()=>setPaying(o):undefined}/>):<Line title={t('Начислений пока нет')} note={t('Появятся с первой выручкой или зарплатой')}/>}</Group>
   <Group title={t('Для бухгалтера')}>
-   <Line icon="send" title={t('Выгрузка для 1С')} note={t('Продажи, поступления и платежи за {v}',{v:monthIn(x.now)})} onPress={()=>void exportCsv()}/>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Прошлый месяц')} onPress={()=>{setResult(null);setChosen(monthStep(month,-1));}} style={{padding:12}}><Text style={a.title}>‹</Text></Pressable>
+    <Text style={a.title}>{monthName(month)}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Следующий месяц')} disabled={month>=x.now} onPress={()=>{setResult(null);setChosen(monthStep(month,1));}} style={{padding:12,opacity:month>=x.now?.3:1}}><Text style={a.title}>›</Text></Pressable>
+   </View>
+   <Line icon="send" title={t('Выгрузка для 1С')} note={t('Продажи, поступления и платежи за {v}',{v:monthIn(month)})} onPress={()=>void exportCsv()}/>
    <Line icon="check" title={t('Сверка с выпиской Kaspi Pay')} note={t('Вставьте выписку, сервис найдёт расхождения')} onPress={()=>setPasting(true)}/>
   </Group>
-  {!!result&&<Group title={t('Сверка · {v}',{v:monthName(result.month)})}><Line title={t('Совпало')} value={String(result.matched)}/><Line dot={result.bankOnly?.length?'red':undefined} title={t('Есть только в банке')} value={String(result.bankOnly?.length||0)}/><Line dot={result.serviceOnly?.length?'red':undefined} title={t('Есть только в сервисе')} value={String(result.serviceOnly?.length||0)}/></Group>}
+  {!!result?.outside?.count&&<Note text={result.bankLines?t('Строк другого месяца не сверено: {n}.',{n:result.outside.count}):t('В выписке {n} строк за {m}. Выберите этот месяц стрелками и сверьте снова.',{n:result.outside.count,m:monthIn(result.outside.month)})}/>}
+  {!!result&&(result.bankLines>0||!result.outside?.count)&&<Group title={t('Сверка · {v}',{v:monthName(result.month)})}><Line title={t('Совпало')} value={String(result.matched)}/><Line dot={result.bankOnly?.length?'red':undefined} title={t('Есть только в банке')} value={String(result.bankOnly?.length||0)}/><Line dot={result.serviceOnly?.length?'red':undefined} title={t('Есть только в сервисе')} value={String(result.serviceOnly?.length||0)}/></Group>}
   <Group title={t('Год')}><Line title={t('Прибыль {v}',{v:x.profit?.year||''})} value={money(x.profit?.profit)}/><Line title={t('КПН')} value={money(x.profit?.cit)}/><Line title={t('Порог НДС')} note={x.vat?.registered?t('Плательщик НДС'):t('Выручка за год {v}',{v:money(x.vat?.yearRevenue)})} value={Math.round((x.vat?.share||0)*100)+'%'} dot={(x.vat?.share||0)>=.8?'red':undefined}/></Group>
   <Group title={t('Налоги оплачены')}>{paid.length?paid.slice(0,20).map(p=><Line key={p.id||p.bank_ref+p.tax} title={p.name||p.tax} note={[p.period,p.paid_on||p.month,p.bank_ref].filter(Boolean).join(' · ')} value={money(p.amount)}/>):<Empty text={t('Налоговых платежей пока нет')}/>}</Group>
   <FormSheet visible={!!paying&&!payment} title={paying?.name||''} note={t('Осталось {v}',{v:money(paying?.left||0)})} fields={[{key:'amount',label:t('Сумма, ₸'),numeric:true},{key:'bankRef',label:t('Номер платёжки')},{key:'paidOn',label:t('Дата, ГГГГ-ММ-ДД')}]} initial={{amount:String(paying?.left||''),bankRef:'',paidOn:today()}} button={t('Дальше')} onClose={()=>setPaying(null)} onSubmit={v=>setPayment(v)}/>
-  <TextSheet visible={pasting} title={t('Выписка Kaspi Pay')} note={t('Вставьте строки выписки за {v} (CSV).',{v:monthIn(x.now)})} placeholder={t('Дата;Сумма;Назначение…')} max={500000} button={t('Сверить')} busy={d.busy} onClose={()=>setPasting(false)} onSubmit={async v=>{setPasting(false);const r=await d.save('accounting/reconcile',{month:x.now,statement:v},false);if(r)setResult(r);}}/>
+  <TextSheet visible={pasting} title={t('Выписка Kaspi Pay')} note={t('Вставьте строки выписки за {v} (CSV).',{v:monthIn(month)})} placeholder={t('Дата;Сумма;Назначение…')} max={500000} button={t('Сверить')} busy={d.busy} onClose={()=>setPasting(false)} onSubmit={async v=>{setPasting(false);const r=await d.save('accounting/reconcile',{month,statement:v},false);if(r)setResult(r);}}/>
   <Said error={d.error} note={d.note}/>
  </View>;
 }

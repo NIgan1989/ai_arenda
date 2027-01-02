@@ -34,14 +34,17 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  const paid=done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
  const tomorrow=mine.filter(j=>j.status==='assigned'&&dayOf(Number(j.start))===today+1).sort((a,b)=>a.start-b.start);
  const owed=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),hours=done.reduce((s,j)=>s+worked(j),0)/3600;
- return {monday,owed,hours,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
+ // Q-1004: what this week's assigned cleanings not yet done will pay, as the screen's «ожидается» (D-094) says it.
+ const ahead=mine.filter(j=>Number(j.fee)>0&&!['open','completed','cancelled','canceled','expired'].includes(String(j.status))&&dayOf(Number(j.start))>=today&&dayOf(Number(j.start))<monday+7).reduce((s,j)=>s+(Number(j.fee)||0),0);
+ return {monday,owed,hours,ahead,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
 }
 
 const MONTHS_SHORT=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 type Period='week'|'month'|'year';
 // D-053: the same numbers for a month (bars by weeks) and a year (bars by months), from the jobs on the phone.
-function periodStats(jobs:Row[],userId:string,now:number,period:Period){
- const at=(d:number)=>new Date(d*DAY*1000),today=dayOf(now),t0=at(today),y=t0.getUTCFullYear(),m=t0.getUTCMonth();
+// Q-1032: `back` periods before the current one (1 = the last month or year), so December can be read on 1 January.
+export function periodStats(jobs:Row[],userId:string,now:number,period:Period,back=0){
+ const at=(d:number)=>new Date(d*DAY*1000),today=dayOf(now),t0=at(today),base=period==='month'?new Date(Date.UTC(t0.getUTCFullYear(),t0.getUTCMonth()-back,1)):new Date(Date.UTC(t0.getUTCFullYear()-back,0,1)),y=base.getUTCFullYear(),m=base.getUTCMonth();
  const startOf=(yy:number,mm:number)=>Math.round(Date.UTC(yy,mm,1)/1000/DAY);
  const first=period==='month'?startOf(y,m):startOf(y,0),last=period==='month'?startOf(y,m+1):startOf(y+1,0);
  const doneDay=(j:Row)=>dayOf(Number(j.completed_at||j.end));
@@ -50,7 +53,7 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
   ?Array.from({length:Math.ceil((last-first)/7)},(_,i)=>{const a=first+i*7,b=Math.min(last,a+7);return {label:at(a).getUTCDate()+'–'+at(b-1).getUTCDate(),value:done.filter(j=>doneDay(j)>=a&&doneDay(j)<b).reduce((s,j)=>s+(Number(j.fee)||0),0),now:today>=a&&today<b};})
   :Array.from({length:12},(_,i)=>{const a=startOf(y,i),b=startOf(y,i+1);return {label:t(MONTHS_SHORT[i]),value:done.filter(j=>doneDay(j)>=a&&doneDay(j)<b).reduce((s,j)=>s+(Number(j.fee)||0),0),now:i===m};});
  const rated=done.filter(j=>Number(j.rating)>0);
- return {caption:period==='month'?t(['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'][m])+' '+y:String(y),
+ return {back,caption:period==='month'?t(['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'][m])+' '+y:String(y),
   sum:done.reduce((s,j)=>s+(Number(j.fee)||0),0),count:done.length,hours:done.reduce((s,j)=>s+worked(j),0)/3600,
   rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late:done.filter(j=>(Number(j.submitted_at)>Number(j.end)||Number(j.cleaner_late)>0)).length,
   got:done.filter(j=>j.payment_received_at||j.guarantee==='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),paid:done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,bars};
@@ -60,7 +63,9 @@ function periodStats(jobs:Row[],userId:string,now:number,period:Period){
 // bars with their sums (Aave, Copilot), no mint fill; «Kaspi не указан» on top when the owners have nowhere to pay; what
 // waits for payment cleaning by cleaning with «Напомнить» (Clubhouse's «pending»); «Завтра свободно» with «Задания».
 export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,onBilling,city}:{jobs:Row[];userId:string;now:number;city?:string;regular?:number;onNear?:()=>void;kaspi?:boolean;onKaspi?:()=>void;onRemind?:(jobId:string)=>void;onBilling?:()=>void}){
- const w=cleanerWeek(jobs,userId,now),[period,setPeriod]=useState<Period>('week');
+ const w=cleanerWeek(jobs,userId,now),[period,setPeriod]=useState<Period>('week'),[back,setBack]=useState(0);
+ // Q-1032: «Месяц»/«Год» open on the previous one in the first days of a new one with nothing done yet, and ‹ › move.
+ const pick=(id:Period)=>{setPeriod(id);setBack(id!=='week'&&!periodStats(jobs,userId,now,id).count&&periodStats(jobs,userId,now,id,1).count&&(id==='year'?new Date((now+ZONE)*1000).getUTCMonth()===0:new Date((now+ZONE)*1000).getUTCDate()<=7)?1:0);};
  // The service's own share is said here too (cleaner audit 2026-12-04: it was only in «Автопилот → Тариф»): free days first.
  const [freeUntil,setFreeUntil]=useState(0),[rate,setRate]=useState(0),[charging,setCharging]=useState(false);
  useEffect(()=>{let live=true;request('/api/operations/autopilot/state',undefined,undefined,undefined,'cleaner').then(v=>{if(live){setFreeUntil(Number(v?.billing?.freeUntil)||0);setRate(Number(v?.settings?.cleanerRate)||0);/* Codex (PR #439): no commission is charged while the launch is free or charging is off. */setCharging(!!v?.settings?.charge&&!v?.billing?.launchFree?.on);}}).catch(()=>{/* Without the answer the row says the rate only. */});return()=>{live=false;};},[]);
@@ -73,7 +78,7 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
  // «Впереди»; an empty week with one of them is not «0 ₸ · 0 уборок» and «Первая уборка».
  const ahead=jobs.filter(j=>j.assigned_to===userId&&Number(j.fee)>0&&!['open','completed','cancelled','canceled','expired'].includes(String(j.status))&&dayOf(Number(j.start))>=dayOf(now)&&dayOf(Number(j.start))<w.monday+7).sort((a,b)=>Number(a.start)-Number(b.start));
  const aheadSum=ahead.reduce((s,j)=>s+(Number(j.fee)||0),0),planned=DAYS.map((_,i)=>ahead.filter(j=>dayOf(Number(j.start))===w.monday+i).reduce((s,j)=>s+(Number(j.fee)||0),0));
- const p=period==='week'?{caption:range,sum:w.sum,count:w.count,hours:w.hours,rating:w.rating,late:w.late,got:w.got,paid:w.paid,bars:w.days.map((v,i)=>({label:t(DAYS[i]),value:v,now:i===w.todayIndex,plan:planned[i]}))}:periodStats(jobs,userId,now,period);
+ const p=period==='week'?{caption:range,sum:w.sum,count:w.count,hours:w.hours,rating:w.rating,late:w.late,got:w.got,paid:w.paid,bars:w.days.map((v,i)=>({label:t(DAYS[i]),value:v,now:i===w.todayIndex,plan:planned[i]}))}:periodStats(jobs,userId,now,period,back);
  const expect=period==='week'&&!p.sum&&aheadSum>0;
  const facts=expect?t('получено {v}',{v:tenge(p.got)})+' · '+t(forms(ahead.length,'{n} уборка впереди','{n} уборки впереди','{n} уборок впереди'),{n:ahead.length}):[t(forms(p.count,'{n} уборка','{n} уборки','{n} уборок'),{n:p.count}),t('{v} ч работы',{v:String(Math.round(p.hours*10)/10).replace('.',',')}),p.rating?'★ '+p.rating.toFixed(1).replace('.',','):'',p.count?(p.late?t('опозданий: {n}',{n:p.late}):t('без опозданий')):''].filter(Boolean).join(' · ');
  // D-094: «Рядом N» counts the open jobs of the cleaner's city, as the map does (MapHome nearby), not of the whole country.
@@ -84,12 +89,15 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
  const dayName=(at:number)=>{const d=new Date((at+ZONE)*1000);return d.getUTCDate()+' '+t(MONTHS[d.getUTCMonth()]);};
  const row=(title:string,value:string,note?:string,right?:React.ReactNode,last=false)=><View style={[e.row,last&&e.rowLast]}><View style={e.grow}><Text style={e.rowTitle}>{title}</Text>{!!note&&<Text numberOfLines={1} style={e.note}>{note}</Text>}</View>{!!value&&<Text style={e.rowValue}>{value}</Text>}{right}</View>;
  return <View style={e.box}>
-  <View accessibilityRole="tablist" style={e.seg}>{([['week',t('Неделя')],['month',t('Месяц')],['year',t('Год')]] as [Period,string][]).map(([id,title])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:period===id}} onPress={()=>setPeriod(id)} style={[e.segItem,period===id&&e.segOn]}><Text style={[e.segText,period===id&&e.segTextOn]}>{title}</Text></Pressable>)}</View>
-  <View style={e.head}><Text style={e.caption}>{p.caption}</Text><View style={e.sumRow}><Text accessibilityRole="header" style={e.sum}>{tenge(expect?aheadSum:p.sum)}</Text>{expect&&<Text style={e.facts}>{t('ожидается')}</Text>}</View><Text style={e.facts}>{facts}</Text></View>
+  <View accessibilityRole="tablist" style={e.seg}>{([['week',t('Неделя')],['month',t('Месяц')],['year',t('Год')]] as [Period,string][]).map(([id,title])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:period===id}} onPress={()=>pick(id)} style={[e.segItem,period===id&&e.segOn]}><Text style={[e.segText,period===id&&e.segTextOn]}>{title}</Text></Pressable>)}</View>
+  <View style={e.head}>{period==='week'?<Text style={e.caption}>{p.caption}</Text>:<View style={e.stepRow}>
+   <Pressable accessibilityRole="button" accessibilityLabel={period==='month'?t('Прошлый месяц'):t('Прошлый год')} hitSlop={8} onPress={()=>setBack(back+1)} style={({pressed})=>[e.step,pressed&&{opacity:.6}]}><Text style={e.stepText}>‹</Text></Pressable>
+   <Text style={e.caption}>{p.caption}</Text>
+   {back>0&&<Pressable accessibilityRole="button" accessibilityLabel={period==='month'?t('Следующий месяц'):t('Следующий год')} hitSlop={8} onPress={()=>setBack(back-1)} style={({pressed})=>[e.step,pressed&&{opacity:.6}]}><Text style={e.stepText}>›</Text></Pressable>}</View>}<View style={e.sumRow}><Text accessibilityRole="header" style={e.sum}>{tenge(expect?aheadSum:p.sum)}</Text>{expect&&<Text style={e.facts}>{t('ожидается')}</Text>}</View><Text style={e.facts}>{facts}</Text></View>
   <View style={e.bars} accessibilityLabel={t('По дням: {v}',{v:p.bars.map(b=>b.label+' '+tenge(b.value)).join(', ')})}>
    {p.bars.map((b,i)=><View key={i} style={e.col}><View style={e.track}>{b.value>0&&<Text numberOfLines={1} style={e.barSum}>{String(Math.round(b.value)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</Text>}{b.value>0?<View style={[e.bar,{height:Math.max(8,Math.round(64*b.value/top))}]}/>:Number((b as {plan?:number}).plan)>0?<View style={[e.barPlan,{height:Math.max(24,Math.round(64*Number((b as {plan?:number}).plan)/top))}]}/>:<View style={e.barZero}/>}</View><Text numberOfLines={1} style={[e.day,b.now&&e.dayNow]}>{b.label}</Text></View>)}
   </View>
-  {kaspi===false&&<View style={e.warn}><Image source={menuIcons.alert} style={e.warnIcon} accessibilityIgnoresInvertColors/><View style={e.grow}><Text style={e.warnTitle}>{t('Kaspi не указан')}</Text><Text style={e.warnText}>{w.owed+aheadSum?t('Владелец не сможет перевести {v}',{v:tenge(w.owed+aheadSum)}):t('Владельцам некуда перевести оплату')}</Text></View>
+  {kaspi===false&&<View style={e.warn}><Image source={menuIcons.alert} style={e.warnIcon} accessibilityIgnoresInvertColors/><View style={e.grow}><Text style={e.warnTitle}>{t('Kaspi не указан')}</Text><Text style={e.warnText}>{/* Q-1033: only what is owed now, not the cleanings still ahead. */w.owed?t('Владелец не сможет перевести {v}',{v:tenge(w.owed)}):t('Владельцам некуда перевести оплату за следующие уборки')}</Text></View>
    {!!onKaspi&&<Pressable accessibilityRole="button" accessibilityLabel={t('Указать Kaspi')} onPress={onKaspi} style={({pressed})=>[e.near,pressed&&{opacity:.7}]}><Text style={e.nearText}>{t('Указать')}</Text></Pressable>}</View>}
   {period==='week'&&ahead.length>0&&<View>
    <Text style={e.group}>{t('ВПЕРЕДИ · {v}',{v:tenge(aheadSum)})}</Text>
@@ -123,6 +131,7 @@ export function CleanerEarnings({jobs,userId,now,onNear,kaspi,onKaspi,onRemind,o
 
 const e=StyleSheet.create({
  chev:{...type.subtitle,color:C.lineStrong,marginLeft:8},
+ stepRow:{flexDirection:'row',alignItems:'center',gap:12},step:{minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'},stepText:{...type.subtitle,color:C.ink},
  box:{gap:16},
  head:{gap:2},
  caption:{...type.label,color:C.muted},

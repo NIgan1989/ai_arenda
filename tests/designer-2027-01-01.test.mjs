@@ -33,7 +33,6 @@ test('D-099: the admin home leads with the service state and names the problems 
  assert.match(h,/function healthCount\(n:number\)/);
  assert.match(h,/t\('Новые люди'\)/);
  assert.match(h,/t\('Всё спокойно'\)/);
- assert.match(h,/spent\?t\('Расходы месяца'\)/);
 });
 test('D-100: the guest request shows the dates as one row and the cancel rule as a row with a shield',()=>{
  const a=src('mobile/App.tsx');

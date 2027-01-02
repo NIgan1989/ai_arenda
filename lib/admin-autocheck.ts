@@ -35,7 +35,7 @@ export function normalAddress(city:string,address:string){
 const median=(n:number[])=>{const s=[...n].sort((a,b)=>a-b),m=s.length>>1;return s.length?(s.length%2?s[m]:(s[m-1]+s[m])/2):0;};
 const money=(n:number)=>Math.round(n).toLocaleString('ru-RU').replace(/ /g,' ')+' ₸';
 
-export type FlatFacts={kind?:string;description:string;title:string;photos:number;mapped:boolean;price:number;comparable:number[];duplicateAddress:boolean;rejectedBefore:number;openComplaints:number;rights?:number;rightsKind?:string;identity?:number;twins?:string};
+export type FlatFacts={kind?:string;description:string;title:string;photos:number;mapped:boolean;price:number;comparable:number[];duplicateAddress:boolean;rejectedBefore:number;openComplaints:number;rights?:number;rightsKind?:string;identity?:number;twins?:string;unlisted?:string};
 // Pure: the rules for an owner and the flat they want to show guests.
 export function flatChecks(f:FlatFacts):ReviewCheck[]{
  const checks:ReviewCheck[]=[];
@@ -60,6 +60,8 @@ export function flatChecks(f:FlatFacts):ReviewCheck[]{
  // Not required (owner's decision 2026-11-22): without it the place is shown as «Жильё не проверено», so it is never «fix».
  if(f.rights!==undefined)checks.push({key:'rights',label:'Право сдавать',state:'ok',note:f.rights>0?(f.rightsKind==='sublease'?'Приложены договор аренды и согласие собственника на субаренду: сверит администратор, после этого будет «'+w.checked+'»':'Приложен документ о праве собственности: сверит администратор, после этого будет «'+w.checked+'»'):'Документа о праве нет: гости увидят «'+w.unchecked+'». Приложить его можно в любой момент'});
  if(f.identity!==undefined)checks.push(identityCheck(f.identity));
+ // Q-1038: taken off the map by an administrator is not a failed check: the admin sees when and why, as its own row.
+ if(f.unlisted)checks.push({key:'unlisted',label:'Снято с показа',state:'risk',note:f.unlisted});
  checks.push({key:'history',label:'История владельца',state:f.rejectedBefore||f.openComplaints?'risk':'ok',note:f.rejectedBefore?'Раньше проверка уже не проходила':f.openComplaints?'Открытые жалобы гостей: '+f.openComplaints:'Отказов и жалоб нет'});
  return checks;
 }
@@ -105,10 +107,15 @@ async function flatFacts(db:D1Database,review:Row):Promise<FlatFacts|null>{
  let comparable=isVenue(kind)?await others(KIND_SQL+'=?',[kind]):await others(KIND_SQL+' IN ('+stays+') AND p.rooms=?',[p.rooms]);
  if(comparable.length<3&&!isVenue(kind))comparable=await others(KIND_SQL+' IN ('+stays+')',[]);
  const mine=normalAddress(p.city,p.address),neighbours=await rows(db,'SELECT city,address FROM properties WHERE owner_id<>? AND demo_owner IS NULL AND archived_at IS NULL AND city=? LIMIT 2000',p.owner_id,p.city);
- const history=await one(db,"SELECT (SELECT COUNT(*) FROM participant_reviews WHERE user_id=? AND role='owner' AND status='rejected' AND reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues WHERE owner_id=? AND opened_role='guest' AND status<>'resolved') complaints",p.owner_id,epoch()-HISTORY,p.owner_id);
+ // Q-1038: «Снято с показа администратором» (lib/account-restrictions.ts UNLISTED_METHOD) is not counted as a refused check.
+ const unlisted=await one(db,"SELECT reviewed_at,notes FROM participant_reviews WHERE property_id=? AND role='owner' AND status='rejected' AND method=? AND reviewed_at>COALESCE((SELECT MAX(r.reviewed_at) FROM participant_reviews r WHERE r.property_id=? AND r.status='approved'),0) ORDER BY reviewed_at DESC LIMIT 1",p.id,UNLISTED,p.id);
+ const history=await one(db,"SELECT (SELECT COUNT(*) FROM participant_reviews WHERE user_id=? AND role='owner' AND status='rejected' AND COALESCE(method,'')<>'"+UNLISTED+"' AND reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues WHERE owner_id=? AND opened_role='guest' AND status<>'resolved') complaints",p.owner_id,epoch()-HISTORY,p.owner_id);
  const rights=await one(db,'SELECT kind,COUNT(*) n FROM property_right_docs WHERE property_id=? AND '+CURRENT_PROOF+' GROUP BY kind ORDER BY MAX(created_at) DESC LIMIT 1',p.id);
- return {kind,description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped&&!atCityCentre(p.city,p.pin_lon,p.pin_lat),price:own[0]?.amount??p.price,comparable,duplicateAddress:neighbours.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0};
+ return {kind,description:p.description||'',title:p.title||'',photos:p.photos,mapped:!!p.mapped&&!atCityCentre(p.city,p.pin_lon,p.pin_lat),price:own[0]?.amount??p.price,comparable,duplicateAddress:neighbours.some(o=>normalAddress(o.city,o.address)===mine),rejectedBefore:history?.rejected||0,openComplaints:history?.complaints||0,rights:Number(rights?.n)||0,rightsKind:rights?.kind||'',twins:await (async()=>{const t=await photoTwins(db,p.id);return t.length?twinsNote(t):'';})(),identity:Number((await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',p.owner_id))?.n)||0,...(unlisted?{unlisted:unlistedNote(Number(unlisted.reviewed_at),String(unlisted.notes||''))}:{})};
 }
+const UNLISTED='Снято с показа администратором';
+export function unlistedNote(at:number,why:string){const d=new Date((at+5*3600)*1000),p=(n:number)=>String(n).padStart(2,'0');
+ return 'Снято с показа '+p(d.getUTCDate())+'.'+p(d.getUTCMonth()+1)+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())+(why.trim()?': '+why.trim().replace(/[\s.!?…]+$/,''):'')+'. Что исправлено, владелец не написал: уточните в чате.';}
 async function cleanerFacts(db:D1Database,review:Row):Promise<CleanerFacts|null>{
  const p=await one(db,"SELECT p.name,d.avatar_id,(SELECT COUNT(*) FROM participant_reviews r WHERE r.user_id=p.id AND r.role='cleaner' AND r.status='rejected' AND r.reviewed_at>?) rejected,(SELECT COUNT(*) FROM administrator_issues i WHERE i.other_user=p.id AND i.other_role='cleaner' AND i.status<>'resolved') complaints FROM profiles p LEFT JOIN profile_details d ON d.user_id=p.id WHERE p.id=?",epoch()-HISTORY,review.user_id);
  const id=await one(db,'SELECT COUNT(*) n FROM identity_docs WHERE user_id=?',review.user_id);

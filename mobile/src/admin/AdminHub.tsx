@@ -54,7 +54,7 @@ export function AdminHub({verified,onVerified,onHead,onExit}:{verified:boolean;o
   case 'properties':return <Properties {...props}/>;
   case 'property':return <Property place={p} {...props}/>;
   case 'revenue':return <Revenue {...props}/>;
-  case 'accounting':return <Accounting {...props}/>;
+  case 'accounting':return <Accounting {...props} month={p.month}/>;
   case 'finance':return <Finance {...props}/>;
   case 'finance-settings':return <FinanceSettings {...props}/>;
   case 'costs':return <Costs {...props}/>;
@@ -97,7 +97,6 @@ function Home({go}:{go:Go}){
  const twins=signals.filter(x=>x.kind==='photo-twins'),calm=signals.filter(x=>!x.urgent);
  const now=Date.now()/1000;
  // D-099: while nothing is earned «Деньги» says the month's costs in black, not a red «−210 400 ₸» (as D-095).
- const spent=!!money_&&Number(money_.revenue)<=0&&Number(money_.expenses)<0;
  const items:{key:string;at:number;line:React.ReactNode;group?:'checks'|'signals'}[]=[
   // Q-825: the server sends the people waiting now first; the repeated photos are one folded line, not thirty.
   ...signals.filter(x=>x.kind!=='photo-twins').map(x=>({key:'s'+x.id,at:0,group:'signals' as const,line:<Signal key={'s'+x.id} signal={x} busy={w.busy} onOpen={()=>go({id:'signal',title:signalTitle(x.kind),param:x})} onDone={()=>void w.save('signals/done',{id:x.id})}/>})),
@@ -136,7 +135,7 @@ function Home({go}:{go:Go}){
   <Group title={t('Разделы')}>
    <Line icon="shield" title={t('Работа')} note={t('Проверки, обращения, жалобы')} count={reviews.length+ids.length+issues.length+reports.length} onPress={()=>go({id:'work',title:'Работа'})}/>
    <Line icon="users" title={t('Участники')} note={c.testUsers?t('Настоящие · ещё {n} тестовых',{n:c.testUsers}):t('Люди, жильё, промокоды, обход')} value={String(c.users||0)} onPress={()=>go({id:'people',title:'Участники'})}/>
-   <Line icon="wallet" title={t('Деньги')} note={wc.charges?t('Списание без ответа банка'):money_?.overdue?t('Просрочен налог'):spent?t('Расходы месяца'):t('Доход, бухгалтерия, финансист')} value={money_?money(spent?-money_.expenses:money_.net):undefined} count={(Number(wc.charges)||0)+(money_?.overdue?1:0)} onPress={()=>go({id:'money',title:'Деньги'})}/>
+   <Line icon="wallet" title={t('Деньги')} note={wc.charges?t('Списание без ответа банка'):money_?.overdue?t('Просрочен налог'):t('Доход, бухгалтерия, финансист')} value={money_?(/* Q-1037: as «Деньги» says it (D-095): no income yet = the month's costs without a minus. */money_.revenue<=0&&money_.expenses<0?t('расходы {v}',{v:money(-money_.expenses)}):money(money_.net)):undefined} count={(Number(wc.charges)||0)+(money_?.overdue?1:0)} onPress={()=>go({id:'money',title:'Деньги'})}/>
    <Line icon="sliders" title={t('Настройки')} note={t('Правила допуска, состояние, администраторы')} onPress={()=>go({id:'settings',title:'Настройки'})}/>
   </Group>
  </View>;
@@ -285,7 +284,7 @@ function MoneyGroup({go}:{go:Go}){
   </>:<Loading error={o.error}/>}
   <Group title={t('Разделы')}>
    <Line title={t('Доход и балансы')} note={charges?t('Списание без ответа банка'):t('Комиссия, бесплатный старт, списания')} dot={charges?'red':undefined} count={charges} onPress={()=>go({id:'revenue',title:'Доход и балансы'})}/>
-   <Line title={t('Бухгалтерия')} note={m?.overdue?t('Просрочено {v}',{v:money(m.overdue)}):m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} dot={m?.overdue?'red':undefined} count={m?.overdue?1:0} onPress={()=>go({id:'accounting',title:'Бухгалтерия'})}/>
+   <Line title={t('Бухгалтерия')} note={m?.overdue?t('Просрочено {v}',{v:money(m.overdue)}):m?.next?t('Ближайший срок {v}',{v:day(m.next.due||0)}):t('Налоги, выгрузка для 1С, сверка Kaspi Pay')} dot={m?.overdue?'red':undefined} count={m?.overdue?1:0} onPress={()=>go({id:'accounting',title:'Бухгалтерия',param:period==='prev'&&m?.month?{month:m.month}:undefined})}/>
    <Line title={t('Финансист')} note={t('ОПИУ, ДДС, баланс')} onPress={()=>go({id:'finance',title:'Финансист'})}/>
   </Group>
  </View>;

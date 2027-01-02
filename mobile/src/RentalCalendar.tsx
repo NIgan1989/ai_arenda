@@ -65,7 +65,8 @@ export function RentalCalendar({data,role,busy,onOpen,propertyId='',onChanged,on
  const aheadIds=rolling?new Set(inMonth.flatMap(d=>entriesOn(entries,d).filter(e=>e.kind==='booking'&&e.tone!=='request').map(e=>e.id))):new Set<string>();
  const aheadSum=(data.bookings||[]).filter((b:Row)=>aheadIds.has(b.id)).reduce((n:number,b:Row)=>n+(Number(b.amount)||0),0);
  const income=rolling&&aheadSum>0?' · '+tr('{v} дохода',{v:money(aheadSum)}):'';
- const aheadLine=tr('Впереди занято {n} из {m} {days}',{n:busyDays,m:inMonth.length,days:ofDays})+income;
+ // Q-747 (вернуть): the rolling 5 weeks count closed days too, as the month header does.
+ const aheadLine=(shutDays?tr('Впереди занято {n} · закрыто {k} из {m} {days}',{n:busyDays,k:shutDays,m:inMonth.length,days:ofDays}):tr('Впереди занято {n} из {m} {days}',{n:busyDays,m:inMonth.length,days:ofDays}))+income;
  const lo=rangeEnd==null?day:Math.min(day,rangeEnd),hi=rangeEnd==null?day:Math.max(day,rangeEnd),inRange=(d:number)=>rangeEnd!=null&&d>=lo&&d<=hi;
  // The first tap picks a day; a second tap on another free day ahead makes a range; a third starts again.
  function pick(d:number,free:boolean){if(free&&chosen!=null&&rangeEnd==null&&d!==chosen&&chosen>=today){setRangeEnd(d);return;}setRangeEnd(null);setChosen(d);}

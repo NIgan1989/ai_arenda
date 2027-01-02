@@ -6,7 +6,7 @@ import {C} from './styles';
 import {T} from './tokens';
 import {API_URL} from './api';
 import {restoreStep} from './map-memory';
-import {MAX_ZOOM,MIN_ZOOM,TILE,fitView,groupPins,pinBoxWidth,planGroup,roundLabels,project,unproject,validPoint,visibleTiles,type MapPoint,SIDE_GAP} from './map-math';
+import {MAX_ZOOM,MIN_ZOOM,TILE,fitView,groupWithStops,pinBoxWidth,planGroup,roundLabels,project,unproject,validPoint,visibleTiles,type MapPoint,SIDE_GAP} from './map-math';
 import {appearDelay,flight,flightSteps,lineOrigin,type Flight,type MapLine,type PinState,type PinTone} from './map-motion';
 import {Beam,Cluster,Dot,HouseList,LIST_UP_TO,CrossHead,FRESH,HeatBlob,LEAVE,Leaving,LocateIcon,MeDot,Origin,Pin,Radar,Spark,controlsHeight,SIDE_HEIGHT,m,toneOrder} from './MapPins';
 import {accuracyRadius,type HereFix} from './here-rules';
@@ -131,10 +131,10 @@ export function TileMap({center,pins,selected,focus='',lines=[],heat=[],sparks=[
  // The stops of a cleaner's route never fold into other pins; stops that meet each other fold into the first of them with «+N»,
  // and a tap opens them as for any group (at the closest zoom each tap shows the next stop).
  const box=(selectedRank:(pin:MapPin)=>number)=>({pin,x,y}:{pin:MapPin;x:number;y:number})=>({key:pin.key,x,y,width:pin.round?60:pinBoxWidth(pin.label,pin.order),height:pin.round?60:pin.act?110:32,rank:pin.key===selected||pin.key===focus?-1:pin.act?-.5:selectedRank(pin)});
- const shown=[false,true].flatMap(stops=>groupPins(placed.filter(p=>!!p.pin.order===stops).map(box(pin=>stops?pin.order!:toneOrder[pin.tone||'home']*1e9+(pin.best?0:Math.max(0,Math.min(pin.rank??0,1e9-1))))))).map(g=>({...byKey.get(g.key)!,members:g.members}));
+ const important=(pin:MapPin)=>pin.key===selected||pin.key===focus||!!pin.act||['pending','alert','offer','booked','active'].includes(pin.tone||'home');
+ const shown=groupWithStops(placed.filter(p=>!p.pin.order).map(box(pin=>toneOrder[pin.tone||'home']*1e9+(pin.best?0:Math.max(0,Math.min(pin.rank??0,1e9-1))))),placed.filter(p=>!!p.pin.order).map(box(pin=>pin.order!)),key=>{const p=byKey.get(key)?.pin;return !!p&&(!!p.best||important(p));}).map(g=>({...byKey.get(g.key)!,members:g.members}));
  // How each group is drawn (map-math.ts planGroup): a pin with dots, a round mark with the count, or «N в доме».
  // A route's stops keep their «+N»: their order matters more than their places.
- const important=(pin:MapPin)=>pin.key===selected||pin.key===focus||!!pin.act||['pending','alert','offer','booked','active'].includes(pin.tone||'home');
  const plans=shown.map(g=>({...g,plan:g.pin.order?{kind:'pin' as const,key:g.pin.key,dots:[] as string[]}:planGroup(g.members.map(key=>{const p=byKey.get(key)!.pin;return {key,point:p.point,important:important(p)};}),focus||selected||'')}));
  const bare=roundLabels(plans.filter(g=>g.plan.kind==='pin'&&!!g.pin.round));
  const [house,setHouse]=useState<string[]|null>(null),[near,setNear]=useState(false),houseAt=house?byKey.get(house[0]):undefined;
