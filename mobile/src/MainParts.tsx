@@ -146,7 +146,8 @@ const m = StyleSheet.create({
   lineValue: { flex: 1, minWidth: 0, textAlign: 'right', ...type.label, color: C.muted },
   lineStack: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 8 },
   lineUnder: { ...type.label, color: C.muted },
-  linePlate: { borderWidth: 1, borderColor: C.warningLine, borderRadius: T.radius.lg, paddingHorizontal: 12, marginVertical: 8, backgroundColor: C.surface },
+  // D-096: the plate of Kaspi and of the bill in a neutral frame, not a yellow one.
+  linePlate: { borderWidth: 1, borderColor: C.lineStrong, borderRadius: T.radius.lg, paddingHorizontal: 12, marginVertical: 8, backgroundColor: C.surface },
   chev: { width: 16, height: 16, tintColor: C.lineStrong, marginLeft: 'auto' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   headTitle: { flex: 1, minWidth: 0, ...type.subtitle, color: C.ink, fontWeight: '600' },

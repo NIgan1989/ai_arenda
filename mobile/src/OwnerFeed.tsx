@@ -23,6 +23,8 @@ export type FeedItem={
  main?:{label:string;said:string;run:()=>void|Promise<unknown>};
  /** The rare steps under a pull to the left. */
  rare?:SwipeAction[];
+ /** D-096 (2027-01-02, agreed): a row without a main step still shows its button («Ответить», «Чат»), not only under a pull. */
+ cta?:{label:string;run:()=>void};
 };
 
 function Face({item,onPress,onMain}:{item:FeedItem;onPress?:()=>void;onMain?:(item:FeedItem)=>void}){
@@ -32,6 +34,7 @@ function Face({item,onPress,onMain}:{item:FeedItem;onPress?:()=>void;onMain?:(it
   <View style={f.words}><Text numberOfLines={1} style={f.title}>{item.title}</Text>{!!item.line&&<Text numberOfLines={item.lines||1} style={f.line}>{item.line}</Text>}</View>
   {/* One thing, one row, one button (D-005): the main step is a button in the row; a pull to the right still does it. */}
   {item.main&&onMain?<Pressable accessibilityRole="button" accessibilityLabel={item.main.label+': '+item.title} hitSlop={6} onPress={()=>onMain(item)} style={({pressed})=>[f.act,(item.tone==='wait'||item.tone==='alert')&&f.actDark,pressed&&f.dim]}><Text numberOfLines={1} style={[f.actText,(item.tone==='wait'||item.tone==='alert')&&f.actTextDark]}>{item.main.label}</Text></Pressable>
+  :item.cta?<Pressable accessibilityRole="button" accessibilityLabel={item.cta.label+': '+item.title} hitSlop={6} onPress={item.cta.run} style={({pressed})=>[f.act,(item.tone==='wait'||item.tone==='alert')&&f.actDark,pressed&&f.dim]}><Text numberOfLines={1} style={[f.actText,(item.tone==='wait'||item.tone==='alert')&&f.actTextDark]}>{item.cta.label}</Text></Pressable>
   :!!item.meta&&<Text numberOfLines={1} style={[f.meta,item.tone==='alert'&&{color:C.danger}]}>{item.meta}</Text>}
  </Pressable>;
 }
