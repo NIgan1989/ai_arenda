@@ -26,6 +26,7 @@ test('Q-1043/Q-1045/Q-1047/Q-1048: the signal card says the step, the kind, the 
  assert.match(h,/'silence-deposit':'Гость ждёт депозит','silence-refund':'Гость ждёт возврат'/);
  assert.match(h,/\['cancelled','expired'\]\.includes\(b\.status\)\?refundStep\(b\)/);
  assert.match(h,/j\.status==='completed'\?jobPay\(j\)/);
+ assert.match(h,/Number\(x\.deposit_paid\?\?x\.deposit\)-Number\(x\.deposit_back\|\|0\)/);
  assert.match(h,/const range=\(x:Row\)=>dateSpan\(Number\(x\.start\),Number\(x\.end\)\);/);
  assert.match(h,/\{\[signalWhen\(signal\.created_at\),signal\.body\]/);
  assert.match(h,/callRow:\{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40,paddingRight:16\}/);
