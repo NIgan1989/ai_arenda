@@ -31,7 +31,8 @@ test('a day with a stay is not closed; a guest leaving that morning does not sta
   await assert.rejects(closeDay(f.owner,{propertyId:f.property,day:day-DAY}),/бронь или заявка/);
   const shut=await closeDay(f.owner,{propertyId:f.property,day});assert.equal(shut.closedDays.length,1);
   const until=f.db.raw.prepare('SELECT occupied_until u FROM bookings WHERE id=?').get(id).u,block=f.db.raw.prepare("SELECT start,end FROM external_blocks WHERE event_uid=?").get('closed:'+day);
-  assert.equal(block.start,Math.max(day,until));assert.equal(block.end,day+DAY);
+  const out=f.db.raw.prepare('SELECT pp.nightly_price n,pp.checkout_minutes c,p.cleaning_minutes m FROM property_policies pp JOIN properties p ON p.id=pp.property_id WHERE pp.property_id=?').get(f.property),from=out&&out.n>0?day+((out.c??720)+(out.m||0))*60:day;
+  assert.equal(block.start,Math.max(from,until));assert.equal(block.end,day+DAY);
   // A stay through the whole day leaves nothing to close.
   const later=day+3*DAY;await f.guest.createBooking({propertyId:f.property,start:iso(later-DAY+14*3600),end:iso(later+DAY+12*3600),guests:1,billingMode:'daily',acceptTerms:true,requestKey:'long'});
   await assert.rejects(closeDay(f.owner,{propertyId:f.property,day:later}),/живёт гость/);

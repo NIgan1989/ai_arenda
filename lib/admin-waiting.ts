@@ -25,7 +25,9 @@ const signalArgs=(userId:string,now:number)=>[userId,now-SIGNAL_DAYS*86400,...no
 export const URGENT_SIGNALS=['door-wait','silence-checkin','silence-transfer','stay-checkout-next','stay-checkout','silence-checkout'];
 const MONEY_SIGNALS=['silence-pay','silence-deposit','silence-refund','refund-hold','charge-held','charge-limit'];
 const rank=(kind:string)=>URGENT_SIGNALS.includes(kind)?0:MONEY_SIGNALS.includes(kind)?1:kind==='photo-twins'?3:2;
-const notUrgent=URGENT_SIGNALS.map(()=>'n.dedupe NOT LIKE ?').join(' AND ');
+// Q-1042: «Убрать все» also leaves the money a person still waits for; each leaves by itself once it is marked.
+const KEPT_SIGNALS=[...URGENT_SIGNALS,'silence-pay','silence-deposit','silence-refund','refund-hold'];
+const notUrgent=KEPT_SIGNALS.map(()=>'n.dedupe NOT LIKE ?').join(' AND ');
 // Q-824: what a signal is about, read from its dedupe «admin:<kind>:<id>:…»: a booking, a cleaning or a place.
 const BOOKING_SIGNALS=['silence-checkin','silence-transfer','silence-checkout','silence-deposit','silence-refund','refund-hold','stay-checkout','stay-checkout-next'];
 const JOB_SIGNALS=['silence-report','silence-pay','overdue-job','door-wait'];
@@ -35,8 +37,13 @@ export function signalSubject(dedupe:string){
  return {kind,entity,id:entity?id:''};
 }
 // Q-825 (1): a signal whose step is done leaves the list by itself: the guest was let in, the owner checked the money,
-// the guest left, the cleaning started or its report came. Money signals wait for «Понятно»: the books are the owner's.
+// the guest left, the cleaning started or its report came. Q-1042: the money ones too, once the owner marks the deposit,
+// the refund or the cleaner's pay; the bank ones (charge-*) still wait for «Понятно».
+const REFUND_DONE="b.status NOT IN ('cancelled','expired') OR t.refund_recorded_at IS NOT NULL OR COALESCE(t.paid_amount,0)<=0";
 const BOOKING_DONE:Row={
+ 'silence-deposit':"COALESCE(t.deposit_status,'')<>'owner_verified' OR t.deposit_returned_at IS NOT NULL",
+ 'silence-refund':REFUND_DONE,
+ 'refund-hold':REFUND_DONE,
  'silence-checkin':"b.status<>'confirmed' OR t.actual_checkin IS NOT NULL",
  'silence-transfer':"b.status<>'confirmed' OR t.actual_checkin IS NOT NULL OR (b.payment_status='owner_verified' AND COALESCE(t.deposit_status,'')<>'pending')",
  'silence-checkout':"b.status<>'confirmed' OR t.actual_checkout IS NOT NULL",
@@ -47,6 +54,7 @@ const JOB_DONE:Row={
  'door-wait':"j.status NOT IN ('open','assigned') OR j.started_at IS NOT NULL OR j.arrived_at IS NULL",
  'overdue-job':"j.status NOT IN ('open','assigned','in_progress')",
  'silence-report':"j.status<>'submitted'",
+ 'silence-pay':"j.settled_at IS NOT NULL OR j.payment_received_at IS NOT NULL OR j.fee-COALESCE((SELECT SUM(f.amount) FROM finance_entries f WHERE f.job_id=j.id AND f.kind='job_payment'),0)<=0",
 };
 async function doneSubjects(db:D1Database,list:Row[]){
  const done=new Set<string>();
@@ -128,13 +136,18 @@ export async function adminSignalCase(db:D1Database,userId:string,id:string){
  const who=(uid:unknown)=>uid?one(db,'SELECT id,name,contact,synthetic FROM profiles WHERE id=?',uid):Promise.resolve(null);
  let place:Row|null=null,booking:Row|null=null,job:Row|null=null,people:(Row|null)[]=[];
  if(s.entity==='booking'){
-  booking=await one(db,"SELECT b.id,b.status,b.start,b.end,b.amount,b.payment_status,b.guest_id,b.property_id,t.checkin_reported_at,t.actual_checkin,t.checkout_reported_at,t.actual_checkout FROM bookings b LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=?",s.id);
-  if(booking){place=await one(db,'SELECT id,title,city,address,owner_id FROM properties WHERE id=?',booking.property_id);people=[person('owner',await who(place?.owner_id)),person('guest',await who(booking.guest_id))];}
+  booking=await one(db,"SELECT b.id,b.status,b.start,b.end,b.amount,b.payment_status,b.guest_id,b.property_id,t.checkin_reported_at,t.actual_checkin,t.checkout_reported_at,t.actual_checkout,t.paid_amount,t.refund_due,t.refund_recorded_at,t.deposit,t.deposit_status,t.deposit_kept,t.deposit_returned_at,COALESCE((SELECT SUM(f.amount) FROM finance_entries f WHERE f.booking_id=b.id AND f.kind='refund'),0) refunded,(SELECT SUM(f.amount) FROM finance_entries f WHERE f.booking_id=b.id AND f.kind='deposit') deposit_paid,COALESCE((SELECT SUM(f.amount) FROM finance_entries f WHERE f.booking_id=b.id AND f.kind='deposit_return'),0) deposit_back FROM bookings b LEFT JOIN booking_terms t ON t.booking_id=b.id WHERE b.id=?",s.id);
+  if(booking){place=await one(db,'SELECT id,title,city,address,owner_id FROM properties WHERE id=?',booking.property_id);people=[person('owner',await who(place?.owner_id)),person('guest',await who(booking.guest_id))];
+   // Q-1043: what is owed and whether the owner's pause stands, so the card says the step, not «ждёт заселения».
+   const paid=Number(booking.paid_amount)||0,refunded=Number(booking.refunded)||0;
+   booking.refund_left=booking.refund_recorded_at||paid<=0?0:booking.refund_due==null?Math.max(0,paid):Math.max(0,Number(booking.refund_due)-refunded);
+   booking.owner_hold=place?.owner_id?!!await one(db,"SELECT 1 x FROM account_restrictions WHERE user_id=? AND kind='hold'",place.owner_id):false;}
  }else if(s.entity==='job'){
-  job=await one(db,'SELECT id,status,start,end,fee,assigned_to,property_id,owner_id,booking_id,arrived_at,started_at,submitted_at FROM cleaning_jobs WHERE id=?',s.id);
+  job=await one(db,"SELECT j.id,j.status,j.start,j.end,j.fee,j.assigned_to,j.property_id,j.owner_id,j.booking_id,j.arrived_at,j.started_at,j.submitted_at,j.settled_at,j.payment_received_at,COALESCE((SELECT SUM(f.amount) FROM finance_entries f WHERE f.job_id=j.id AND f.kind='job_payment'),0) paid FROM cleaning_jobs j WHERE j.id=?",s.id);
   if(job){
    place=await one(db,'SELECT id,title,city,address,owner_id FROM properties WHERE id=?',job.property_id);
-   const guest=job.booking_id?await one(db,'SELECT guest_id FROM bookings WHERE id=?',job.booking_id):null;
+   // Q-1046: the guest of the stay only where the guest is part of the step (door, overdue, report), not the owner's pay.
+   const guest=job.booking_id&&['door-wait','overdue-job','silence-report'].includes(s.kind)?await one(db,'SELECT guest_id FROM bookings WHERE id=?',job.booking_id):null;
    people=[person('owner',await who(job.owner_id)),person('cleaner',await who(job.assigned_to)),person('guest',await who(guest?.guest_id))];
   }
  }else if(s.entity==='property'){
@@ -154,8 +167,8 @@ export async function adminSignalDone(db:D1Database,userId:string,body:Row){
   // The test world (no real person waits there) is cleared whole.
   const test=body.test===true,keep=!kind&&!test;
   const where=(test?testWhere:signalWhere)+(kind?' AND n.dedupe LIKE ?':keep?' AND '+notUrgent:'');
-  await q(db,`INSERT OR IGNORE INTO admin_signal_done(user_id,notification_id,done_at) SELECT n.user_id,n.id,? FROM notifications n WHERE ${where}`,at,...signalArgs(userId,at),...(kind?['admin:'+kind+':%']:keep?URGENT_SIGNALS.map(k=>'admin:'+k+':%'):[])).run();
-  return {message:keep?'Сигналы убраны. Срочные остались: закройте их по одному.':'Сигналы убраны.'};
+  await q(db,`INSERT OR IGNORE INTO admin_signal_done(user_id,notification_id,done_at) SELECT n.user_id,n.id,? FROM notifications n WHERE ${where}`,at,...signalArgs(userId,at),...(kind?['admin:'+kind+':%']:keep?KEPT_SIGNALS.map(k=>'admin:'+k+':%'):[])).run();
+  return {message:keep?'Сигналы убраны. Срочные и денежные остались: они уйдут сами, когда шаг будет сделан.':'Сигналы убраны.'};
  }
  const id=String(body.id||'');if(!/^[A-Za-z0-9-]{1,80}$/.test(id))throw new DomainError('Сигнал не найден.',404);
  const found=await one(db,"SELECT id FROM notifications WHERE id=? AND user_id=? AND dedupe LIKE 'admin:%'",id,userId);
