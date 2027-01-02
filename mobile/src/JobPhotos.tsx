@@ -79,13 +79,13 @@ export function photoPlaces(type:string,rooms:number):string[]|undefined{
  const n=type==='room'||type==='studio'?1:Math.max(1,Math.min(3,Math.round(rooms)||1));
  return [...(n===1?[t('Комната')]:Array.from({length:n},(_,i)=>t('Комната {n}',{n:i+1}))),t('Кухня'),t('Санузел'),t('Прихожая')].slice(0,JOB_PHOTO_LIMIT);
 }
-export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,onAfterMissing,only,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;onAfterMissing?:(places:string[])=>void;only?:'before'|'after';tiles?:boolean;places?:string[]}){
+export function JobPhotoPair({jobId,role,readOnly=false,disabled=false,limit=JOB_PHOTO_LIMIT,onBefore,onAfter,onAfterMissing,onBeforeMissing,only,tiles=false,places}:{jobId:string;role:'owner'|'cleaner';readOnly?:boolean;disabled?:boolean;limit?:number;onBefore?:(n:number)=>void;onAfter?:(n:number)=>void;onAfterMissing?:(places:string[])=>void;onBeforeMissing?:(places:string[])=>void;only?:'before'|'after';tiles?:boolean;places?:string[]}){
  const [counts,setCounts]=useState({before:-1,after:-1});
  const seen=(phase:'before'|'after',fn?:(n:number)=>void)=>(n:number)=>{setCounts(c=>({...c,[phase]:n}));fn?.(n);};
  const onB=useCallback(seen('before',onBefore),[onBefore]),onA=useCallback(seen('after',onAfter),[onAfter]); // eslint-disable-line react-hooks/exhaustive-deps
  if(readOnly&&counts.before===0&&counts.after===0)return null;
  return <View style={q.pair}>
-  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} tiles={tiles} places={places}/>}
+  {only!=='after'&&<PhotoPlace jobId={jobId} role={role} phase="before" title={t('До уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onB} onMissing={onBeforeMissing} tiles={tiles} places={places}/>}
   {only!=='before'&&<PhotoPlace jobId={jobId} role={role} phase="after" title={t('После уборки')} readOnly={readOnly} disabled={disabled} limit={limit} onCount={onA} onMissing={onAfterMissing} tiles={tiles} places={places}/>}
  </View>;
 }

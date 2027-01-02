@@ -1,16 +1,21 @@
 import {dateText,forms,t} from '../../lib/i18n';
 import React,{useEffect,useState} from 'react';
 import {ThinkingLine} from './Thinking';
-import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Image,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {C,type} from './styles';
 import {T} from './tokens';
-import {request} from './api';
+import {API_URL,request} from './api';
+import {menuIcons} from './AccountRows';
 import {regularBenefits,regularSince} from '../../lib/regular-cleaner-text';
-import {EditButton,EditNote,EditSheet,editStyles as e,type EditMenuItem} from './EditSheet';
+import {EditButton,EditNote,EditRow,EditSheet,editStyles as e,type EditMenuItem} from './EditSheet';
 type Row=Record<string,any>;
 const R=T.radius;
 // The three gains named when «Что даёт закрепление» opens: short titles only, the long texts stay on the site.
 const SHORT=['first','backup','proof'];
+// D-101: without anyone to pin, each gain is a row with its icon and one short line.
+const GAIN:Record<string,{icon:'zap'|'shield'|'camera';line:string}>={first:{icon:'zap',line:'15 минут на ответ, потом другим'},backup:{icon:'shield',line:'ИИ сам предложит уборку другому'},proof:{icon:'camera',line:'Отчёт с фото хранится в сервисе'}};
+// The number as on the sign-in screen: «+7» stays, the person types 10 digits (an 11-digit 8/7… is taken too).
+const phoneDigits=(v:string)=>{const d=v.replace(/\D/g,'');return d.length===11&&/^[78]/.test(d)?d.slice(1):d;};
 
 // «Постоянный исполнитель» for one flat (same screen as components/regular-cleaner.tsx), as one sheet (board «Экраны
 // старой версии»): the pinned cleaner is one card with what they did here; without one, the people to pin are rows to
@@ -29,14 +34,18 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
  async function run(path:string,body:Row){if(busy)return;setBusy(true);setError('');setNote('');try{const r=await request(path,{propertyId,...body});setNote(r?.message||'');setConfirm(false);await load();}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setBusy(false);}}
  const r=state?.regular,benefits=state?regularBenefits(state).filter(b=>SHORT.includes(b.key)):[],known:Row[]=state?.candidates||[],foundNew=found&&!known.some(c=>c.id===found.id)?found:null,candidates:Row[]=[...(foundNew?[foundNew]:[]),...known];
  // D-032: a cleaner the owner knows, found by the whole number; the server answers with a name only.
- async function find(){if(looking)return;setLooking(true);setError('');setNote('');try{const r=await request('/api/operations/regular/find',{propertyId,phone});if(r?.cleaner){setFound(r.cleaner);setPick(r.cleaner.id);}else setNote(r?.message||'');}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setLooking(false);}}
+ async function find(){if(looking)return;setLooking(true);setError('');setNote('');try{const r=await request('/api/operations/regular/find',{propertyId,phone:'+7'+phoneDigits(phone)});if(r?.cleaner){setFound(r.cleaner);setPick(r.cleaner.id);}else setNote(r?.message||'');}catch(x:any){setError(x?.message||t('Не получилось.'));}finally{setLooking(false);}}
  // The best-ranked person is chosen until the owner taps another; the button names who will be pinned.
  const chosen=r?null:candidates.find(c=>c.id===pick)||candidates[0]||null;
  const avatar=(name:string,big=false)=><View style={[f.avatar,big&&f.avatarBig]} accessibilityElementsHidden importantForAccessibility="no"><Text style={f.avatarText}>{(name||'?').slice(0,1).toUpperCase()}</Text></View>;
  const menu:EditMenuItem[]=r&&!confirm?[{title:t('Снять закрепление'),danger:true,onPress:()=>setConfirm(true)}]:[];
  const foot=r&&confirm?<><EditButton title={t('Снять')} busy={busy&&t('Снимаем…')} onPress={()=>run('/api/operations/regular/unpin',{})}/><EditButton line title={t('Отмена')} disabled={busy} onPress={()=>setConfirm(false)}/></>
   :chosen?<EditButton dark title={t('Закрепить: {name}',{name:String(chosen.name||'').split(' · ').pop()})} busy={busy&&t('Закрепляем…')} onPress={()=>run('/api/operations/regular/pin',{cleanerId:chosen.id})}/>:undefined;
- return <EditSheet title={t('Постоянный')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
+ const empty=!!state&&!r&&!candidates.length;
+ // D-101: the owner's own cleaner who is not in AiQonaq yet gets a link to the app from the owner.
+ const invite=()=>void Share.share({message:t('Зову вас убирать {place} через AiQonaq. Установите приложение, войдите как исполнитель и пришлите мне номер: закреплю вас постоянным.',{place:state?.property?.title?'«'+state.property.title+'»':t('моё жильё')})+'\n'+API_URL,title:t('Приглашение в AiQonaq')}).catch(()=>undefined);
+ const ready=phoneDigits(phone).length===10;
+ return <EditSheet title={t('Постоянный исполнитель')} onBack={confirm?()=>setConfirm(false):onBack} onClose={onClose} menu={menu} foot={foot} busy={busy}>
   {!state&&!error&&<ThinkingLine style={e.note} text={t('Загружаем…')}/>}
   {r&&<View accessible accessibilityLabel={[r.name,regularSince(r)].filter(Boolean).join('. ')} style={f.card}>{avatar(r.name,true)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{r.name}</Text>{!!regularSince(r)&&<Text numberOfLines={1} style={e.rowLine}>{regularSince(r)}</Text>}</View></View>}
   {r&&confirm&&<View style={f.ask}><Text style={f.askTitle}>{t('Снять закрепление: {name}?',{name:r.name})}</Text><EditNote text={t('Уже назначенные уборки останутся у исполнителя, новые ИИ будет предлагать лучшим свободным исполнителям.')}/></View>}
@@ -49,14 +58,19 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
     {avatar(c.name)}<View style={e.rowText}><Text numberOfLines={1} style={e.rowTitle}>{c.name}</Text>{!!line&&<Text numberOfLines={1} style={e.rowLine}>{line}</Text>}</View>
     <View style={[f.radio,on&&f.radioOn]}>{on&&<View style={f.radioDot}/>}</View>
    </Pressable>;})}</View></View>)}
-  </>:<EditNote text={t('Пока закрепить некого. После первой уборки через сервис здесь появится тот, кто её сделал.')}/>)}
+  </>:<View>
+   <View style={f.hero}><View style={f.heroIcon}><Image source={menuIcons.users} style={f.heroImage} accessibilityElementsHidden importantForAccessibility="no"/></View><View style={e.rowText}><Text accessibilityRole="header" style={f.heroTitle}>{t('Закрепите своего исполнителя')}</Text>{!!state.property?.title&&<Text numberOfLines={1} style={e.rowLine}>{state.property.title}</Text>}</View></View>
+   {benefits.map((b,i)=><EditRow key={b.key} icon={GAIN[b.key]?.icon} title={b.key==='first'?t('Уборки приходят ему первыми'):b.title} line={GAIN[b.key]?t(GAIN[b.key].line):undefined} last={i===benefits.length-1}/>)}
+  </View>)}
   {state&&!r&&!confirm&&<View>
    <Text style={f.group}>{t('НАЙТИ ПО НОМЕРУ')}</Text>
-   <View style={f.findRow}><TextInput accessibilityLabel={t('Номер исполнителя')} value={phone} onChangeText={setPhone} placeholder="+7 700 123 45 67" placeholderTextColor={C.muted} keyboardType="phone-pad" maxLength={20} editable={!looking&&!busy} returnKeyType="search" onSubmitEditing={()=>void find()} style={f.findField}/><Pressable accessibilityRole="button" disabled={looking||busy||phone.replace(/\D/g,'').length<10} onPress={()=>void find()} style={({pressed})=>[f.findButton,(pressed||looking||phone.replace(/\D/g,'').length<10)&&{opacity:.5}]}><Text style={f.findText}>{looking?t('Ищем…'):t('Найти')}</Text></Pressable></View>
-   <Text style={e.note}>{t('Номер полностью. Исполнитель должен быть зарегистрирован в сервисе.')}</Text>
+   <View style={f.findRow}><View style={f.findBox}><Text style={f.prefix}>+7</Text><TextInput accessibilityLabel={t('Номер исполнителя')} value={phone} onChangeText={setPhone} placeholder="700 123 45 67" placeholderTextColor={C.muted} keyboardType="phone-pad" maxLength={20} editable={!looking&&!busy} returnKeyType="search" onSubmitEditing={()=>{if(ready)void find();}} style={f.findField}/></View><Pressable accessibilityRole="button" disabled={looking||busy||!ready} onPress={()=>void find()} style={({pressed})=>[f.findButton,(pressed||looking||!ready)&&{opacity:.35}]}><Text style={f.findText}>{looking?t('Ищем…'):t('Найти')}</Text></Pressable></View>
+   <Text style={e.note}>{t('10 цифр номера, под которым он вошёл в AiQonaq.')}</Text>
+   <EditRow icon="send" title={t('Его нет в AiQonaq?')} line={t('Ссылка на приложение')} label={t('Пригласить исполнителя в AiQonaq')} onPress={invite} right={<View style={f.inviteButton}><Text style={f.inviteText}>{t('Пригласить')}</Text></View>} last/>
+   {empty&&<EditNote text={t('Или ничего не делайте: после первой уборки через сервис здесь появится тот, кто её сделал.')}/>}
   </View>}
   {/* D-032: what pinning gives, open at once as three checked lines. */}
-  {state&&!confirm&&<View>
+  {state&&!confirm&&!empty&&<View>
    <Text style={f.group}>{t('ЧТО ДАЁТ')}</Text>
    {/* D-083: the three gains in one quiet line under the choice. */}<Text style={e.note}>{benefits.map(b=>b.title).join(' · ')}</Text>
   </View>}
@@ -65,8 +79,10 @@ export function RegularCleaner({propertyId,onBack,onClose,onChanged}:{propertyId
  </EditSheet>;
 }
 const f=StyleSheet.create({
- findRow:{flexDirection:'row',gap:8,alignItems:'center'},findField:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface,...type.body,color:C.ink},
- findButton:{minHeight:44,paddingHorizontal:16,borderRadius:R.md,backgroundColor:C.ink,justifyContent:'center'},findText:{...type.label,color:C.onAccent,fontWeight:'600'},
+ findRow:{flexDirection:'row',gap:8,alignItems:'center'},findBox:{flex:1,minWidth:0,minHeight:46,flexDirection:'row',alignItems:'center',gap:6,paddingLeft:12,borderRadius:R.md,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},prefix:{...type.body,color:C.ink,fontWeight:'600'},findField:{flex:1,minWidth:0,minHeight:44,paddingRight:12,...type.body,color:C.ink},
+ hero:{flexDirection:'row',alignItems:'center',gap:14,paddingBottom:4},heroIcon:{width:56,height:56,borderRadius:R.full,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},heroImage:{width:26,height:26,tintColor:C.ink},heroTitle:{...type.title,color:C.ink,fontWeight:'600'},
+ inviteButton:{minHeight:34,paddingHorizontal:14,borderRadius:R.full,borderWidth:1,borderColor:C.lineStrong,justifyContent:'center'},inviteText:{...type.label,color:C.ink,fontWeight:'600'},
+ findButton:{minHeight:46,paddingHorizontal:16,borderRadius:R.md,backgroundColor:C.ink,justifyContent:'center'},findText:{...type.label,color:C.onAccent,fontWeight:'600'},
  // The pinned cleaner: the whole card, outlined, no «›» because the app has no profile screen to open.
  card:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,padding:12,borderRadius:R.lg,borderWidth:1,borderColor:C.line},
  avatar:{width:40,height:40,borderRadius:R.full,backgroundColor:C.surfaceAlt,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
