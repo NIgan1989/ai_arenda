@@ -83,6 +83,8 @@ export async function savePayout(service:RentalService,body:Row,role:'owner'|'cl
   // Q-511: owners who accepted this cleaner's work and still owe for it were told «ещё не указал, куда переводить»; they
   // hear at once where to pay now, each job opening from its notice. Partial transfers already recorded are subtracted.
   if(role==='cleaner')await tellOwnersKaspi(db,user,phone,recipient,at);
+  // Q-1034: «владелец не знает, куда перевести… Укажите Kaspi» is done now: those notices stop waiting as unread.
+  await q(db,"UPDATE notifications SET read=1 WHERE user_id=? AND read=0 AND substr(dedupe,1,25)='cleaner:silence-pay-kaspi'",user).run();
   // Each role is told who sees them (Q-054, Q-065): a cleaner has no bookings, an owner is not paid for cleanings.
   return {message:role==='cleaner'?'Реквизиты сохранены. Их увидит только владелец, который платит вам за принятую уборку.':'Реквизиты сохранены. Их увидит только гость с подтверждённой бронью.',payout:next,pending:null};
  }
