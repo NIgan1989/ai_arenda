@@ -6,7 +6,7 @@ import {SERVICE_STARTERS} from './venue-services';
 // housing, the hour for a bath, the guest for a banquet hall.
 import {formatTitle} from './listing-title';
 import {t as tr} from './i18n';
-import {isBanquet,isBath,isHourlyVenue,isAuto,propertyTypes,amenities,categoryAmenities,kindCategory,checkinMethods,defaultOwnStaff,maxGuests} from './listings';
+import {isBanquet,isBath,isHourlyVenue,isAuto,propertyTypes,amenities,amenitiesRu,categoryAmenities,kindCategory,checkinMethods,defaultOwnStaff,maxGuests} from './listings';
 type Row=Record<string,any>;
 
 export type ListingDraft={
@@ -238,14 +238,14 @@ export function draftDescription(d:ListingDraft){
  if(size.length)parts.push(String(size.join(', ')).replace(/^./,c=>c.toUpperCase())+'.');
  if(isBanquet(d.type)){
   parts.push('Зал целиком до '+d.capacity+' '+plural(d.capacity,'гостя','гостей','гостей')+': той, свадьба, юбилей, поминальный обед.');
-  if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenities[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
+  if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenitiesRu[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
   parts.push('Время мероприятий зал задаёт сам. Цена считается на гостя, меню обсуждается после брони.');
   parts.push('Точный адрес гость получит после подтверждения брони.');
   return parts.join(' ').slice(0,2500);
  }
  if(isHourlyVenue(d.type)){
   parts.push(isAuto(d.type)?'Бокс на время вашей машины.':'Целиком для вашей компании, до '+d.capacity+' '+plural(d.capacity,'гостя','гостей','гостей')+'.');
-  if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenities[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
+  if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenitiesRu[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
   parts.push(isAuto(d.type)?'Выберите услугу: время и цена указаны у каждой.':'Бронь по часам, от '+d.minHours+' '+plural(d.minHours,'часа','часов','часов')+'.');
   if(d.includedGuests&&d.extraGuestPrice)parts.push('В цену входит '+d.includedGuests+' '+plural(d.includedGuests,'гость','гостя','гостей')+', каждый следующий: '+fmt(d.extraGuestPrice)+' в час.');
   parts.push('Точный адрес гость получит после подтверждения брони.');
@@ -253,8 +253,9 @@ export function draftDescription(d:ListingDraft){
  }
  // The beds only when the owner spoke of them (Q-593): «4 спальных места» made from «до 4 гостей» reads as a promise.
  parts.push('До '+d.capacity+' '+plural(d.capacity,'гостя','гостей','гостей')+(d.known.includes('beds')?', '+d.beds+' '+plural(d.beds,'спальное место','спальных места','спальных мест'):'')+'.');
- if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenities[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
+ if(d.amenities.length)parts.push('Есть: '+d.amenities.map(a=>amenitiesRu[a]).filter(Boolean).map((v,i)=>i&&v!=='Wi-Fi'?v.toLocaleLowerCase('ru'):v).join(', ')+'.');
  if(d.pets)parts.push('Питомцы разрешены.');
+ if(d.smoking)parts.push('Курение разрешено.');
  parts.push('Заселение с '+d.checkinTime+', выезд до '+d.checkoutTime+'.');
  parts.push('Точный адрес и инструкцию по заселению гость получит после подтверждения брони.');
  return parts.join(' ').slice(0,2500);

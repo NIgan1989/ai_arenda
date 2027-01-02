@@ -21,7 +21,7 @@ type Nav={go:Go;back:()=>void};
 /** What waits for the administrator among the requests: all of them when «Я сам», only the disputed ones when the AI checks.
  * Test participants (lib/synthetic.ts) are not here: they have their own tab. */
 export const waitingReviews=(d:Row)=>{const auto=!!d.policy?.ai_review;return (d.pendingReviews||[] as Row[]).filter((r:Row)=>!r.synthetic&&(!auto||r.ai_verdict!=='fix'));};
-export const waitingIssues=(d:Row)=>{const now=Date.now()/1000,me=d.currentUserId;return (d.tickets||[] as Row[]).filter((x:Row)=>x.status!=='resolved'&&(x.priority==='urgent'||x.deadline<=now||x.assigned_to===me));};
+export const waitingIssues=(d:Row)=>{const now=Date.now()/1000,me=d.currentUserId;return (d.tickets||[] as Row[]).filter((x:Row)=>x.status!=='resolved'&&(x.priority==='urgent'||(x.deadline<=now&&!x.answered)||x.assigned_to===me));};
 /** Who checks: «Я сам», «ИИ помогает» (the AI sorts, a person approves) or «ИИ решает» (lib/ai-decides.ts). */
 export type ReviewMode='self'|'help'|'decide';
 export const reviewMode=(p:Row|undefined):ReviewMode=>!p?.ai_review?'self':p.ai_decides?'decide':'help';
@@ -195,7 +195,7 @@ export function Issues({go}:Nav){
  const d=useAdmin('governance'),[tab,setTab]=useState<'yours'|'ai'|'done'>('yours');
  if(!d.data)return <Loading error={d.error}/>;
  const now=Date.now()/1000,all:Row[]=d.data.tickets||[],open=all.filter(x=>x.status!=='resolved'),yours=waitingIssues(d.data),ai=open.filter(x=>!yours.includes(x)),done=all.filter(x=>x.status==='resolved');
- const line=(x:Row)=>{const late=x.deadline<=now;return <Line key={x.issue_id+':'+x.version} icon="messages" dot={x.priority==='urgent'||late?'red':undefined} title={x.description?issueTitle(String(x.description)).slice(0,70):x.property_title} note={[t(roleName[x.opened_role]||'Участник'),x.property_title,x.status==='resolved'?t('решено {v}',{v:when(x.resolved_at||x.updated_at)}):late?t('срок прошёл {v} назад',{v:span(now-x.deadline)}):t('осталось {v}',{v:span(x.deadline-now)})].filter(Boolean).join(' · ')} value={x.priority==='urgent'&&x.status!=='resolved'?t('Срочно'):undefined} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:d.data?.currentUserId}})}/>;};
+ const line=(x:Row)=>{const late=(x.deadline<=now&&!x.answered);return <Line key={x.issue_id+':'+x.version} icon="messages" dot={(x.priority==='urgent'&&!x.answered)||late?'red':undefined} title={x.description?issueTitle(String(x.description)).slice(0,70):x.property_title} note={[t(roleName[x.opened_role]||'Участник'),x.property_title,x.status==='resolved'?t('решено {v}',{v:when(x.resolved_at||x.updated_at)}):late?t('срок прошёл {v} назад',{v:span(now-x.deadline)}):x.answered?t('ответили · ждёт решения'):t('осталось {v}',{v:span(x.deadline-now)})].filter(Boolean).join(' · ')} value={x.priority==='urgent'&&x.status!=='resolved'?t('Срочно'):undefined} onPress={()=>go({id:'issue',title:'Обращение',param:{...x,currentUserId:d.data?.currentUserId}})}/>;};
  const list=tab==='yours'?yours:tab==='ai'?ai:done;
  return <View>
   <Tabs value={tab} onChange={setTab} items={[['yours',t('Ждут вас'),yours.length],['ai',t('Ведёт ИИ'),ai.length],['done',t('Решены'),done.length]]}/>
@@ -211,7 +211,7 @@ export function Issue({ticket:x,back}:{ticket:Row}&Nav){
  // Q-154: what this admin just sent stands in «История» at once, not after a new visit.
  const past:Row[]=[...(x.history||[]),...added];
  const bypassUser=['owner','cleaner'].includes(x.other_role)?x.other_user:['owner','cleaner'].includes(x.opened_role)?x.opened_by:'';
- const now=Date.now()/1000,late=x.deadline<=now,ai=(x.history||[]).find((h:Row)=>h.actor_id==='ai-administrator'),resolved=x.status==='resolved';
+ const now=Date.now()/1000,late=(x.deadline<=now&&!x.answered),ai=(x.history||[]).find((h:Row)=>h.actor_id==='ai-administrator'),resolved=x.status==='resolved';
  useEffect(()=>{setMine(!!x.assigned_to&&x.assigned_to===x.currentUserId);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  const send=(action:string,v:number,extra:Row={})=>d.save('governance/ticket',{issueId:x.issue_id,expectedVersion:v,action,requestKey:key.current+':'+action,...extra},false);
  async function claim(){const r=await send('claim',version);if(r){setVersion(r.version??version+1);setMine(true);}return r;}

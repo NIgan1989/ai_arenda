@@ -25,7 +25,7 @@ import {safetyAction} from './account-safety';
 import {listRightDocs,readRightDoc,settleRightDocs,lookRightDocs,dropRightDocs} from './property-rights';
 import {listIdentityDocs,readIdentityDoc,settleIdentity,identityQueue,decideIdentity,lookIdentity,confirmSeenIdentity} from './identity-docs';
 import {restrictAccount,restrictionsList,unlistPlace} from './account-restrictions';
-import {bypassWatch,warnBypass} from './bypass-watch';
+import {bypassWatch,bypassWarningsOf,warnBypass} from './bypass-watch';
 import {adminClassList,adminSetClass,adminUndoClass} from './stay-class-db';
 import {billingState,billingOwners,saveBillingSettings,recordBalanceEntry} from './platform-billing';
 import {plansAdminState,savePlanSettings} from './autopilot-plans';
@@ -89,6 +89,7 @@ export async function readPlatformAdmin(service:RentalService,route:string,param
  if(route==='rights/photo')return readRightDoc(service,String(params.id||''),config,true);
  if(route==='restrictions')return restrictionsList(service,true);
  if(route==='classes')return adminClassList(service,params);
+ if(route==='bypass/warnings')return bypassWarningsOf(service.db,String(params.userId||''));
  if(route==='bypass'){const items=await bypassWatch(service.db);await service.audit(service.userId,'admin.bypass_viewed').run();return {items};}
  if(route==='billing/owners')return billingOwners(service,params);
  if(route==='billing/plans')return plansAdminState(service.db);

@@ -78,12 +78,15 @@ export function ownerResponses(data: Row | null | undefined, userId: string, now
 // Said under the response so the owner knows what happens if he does nothing.
 export function autopilotPick(data: Row | null | undefined, job: Row, applications: Row[], now: number): string {
   const flat = (data?.ownProperties || []).find((p: Row) => p.id === job.property_id), policy = flat?.policy || {};
-  if (!Number(policy.auto_assign) || Number(job.fee) > Number(policy.cleaning_budget || 0)) return '';
   const first = [...applications].sort((a, b) => a.created_at - b.created_at || String(a.id).localeCompare(String(b.id)))[0];
   if (!first) return '';
+  const asked = (data?.notifications || []).find((n: Row) => n.dedupe === 'owner:administrator-propose:' + first.id);
+  // Q-973: the AI's own word «через 15 мин ИИ назначит сам» is enough: the row says when, also for a cleaning tomorrow
+  // and when the place's policy is not in the state yet.
+  const promised = /ИИ назначит/.test(String(asked?.body || ''));
+  if (!promised && (!Number(policy.auto_assign) || Number(job.fee) > Number(policy.cleaning_budget || 0))) return '';
   const name = first.worker?.name || first.name || t('первый откликнувшийся');
   if (job.start <= now + 3600) return t('Если не выберете сами, автопилот в ближайшие минуты назначит: {name}',{name});
-  const asked = (data?.notifications || []).find((n: Row) => n.dedupe === 'owner:administrator-propose:' + first.id);
   // Q-719 (Codex): the owner's own «assign» delay, said in the proposal, not a fixed 15 minutes.
   const m = /через (?:(\d+) ч)? ?(?:(\d+) мин)? ?ИИ назначит/.exec(String(asked?.body || '')), delay = m ? (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 : 0;
   const at = asked ? asked.created_at + (delay > 0 ? delay : 900) : 0;
