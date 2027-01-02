@@ -1262,6 +1262,7 @@ export const OWNER:Words={
  'Минимальная цена':['Ең төмен баға','Minimum price'],
  'На гостя':['Бір қонаққа','Per guest'],
  'На проверке у администратора':['Әкімшінің тексеруінде','Under review by the administrator'],
+ 'Проверьте: цена уборки {m} мин по сетке сервиса':['Тексеріңіз: сервис кестесі бойынша {m} минуттық жинау бағасы.','Check it: the service\'s price for {m} minutes of cleaning.'],
  'Проверьте: цена по сетке сервиса для {n} комн.':['Тексеріңіз: сервис кестесі бойынша {n} бөлмеге баға.','Check it: the service\'s price for {n} rooms.'],
  'Укажите район: начните вводить и выберите из списка.':['Ауданды көрсетіңіз: жаза бастап, тізімнен таңдаңыз.','Set the district: start typing and pick it from the list.'],
  'Объекта нет на карте: сначала поставьте метку, без неё проверка не пройдёт.':['Нысан картада жоқ: алдымен белгі қойыңыз, онсыз тексеруден өтпейді.','The place is not on the map: set the pin first, the review will not pass without it.'],
