@@ -4,7 +4,7 @@ import {missedStay} from './guest-trips';
 type Row=Record<string,any>;
 // Q-760: a booking the owner cancelled says the refund the owner marked until the guest confirms it (Codex PR #418:
 // only a recorded refund, not a deposit still held).
-const markedRefund=(item:Row)=>item.terms?.refund_confirmed_at?0:(Number(item.terms?.refunded_amount)||0)+(Number(item.terms?.deposit_returned_amount)||0);
+const markedRefund=(item:Row)=>item.terms?.refund_confirmed_at?0:Math.max(0,(Number(item.terms?.refunded_amount)||0)+(Number(item.terms?.deposit_returned_amount)||0)-(Number(item.terms?.back_confirmed)||0));
 // Q-139: a booking the AI closed says who and why: «Снял ИИ: оплата не пришла», «Неявка отмечена ИИ» (ai_closed from audit_events).
 export function processStatus(kind:string,item:Row,role:string,userId:string,application?:Row){
  if(kind==='property')return {label:item.display_status?.label?t(item.display_status.label):t('Ожидает проверки'),tone:['ready','good'].includes(item.display_status?.tone)?'success':item.display_status?.tone==='danger'?'danger':item.display_status?.tone==='warning'?'warning':'neutral',bucket:'active'};
