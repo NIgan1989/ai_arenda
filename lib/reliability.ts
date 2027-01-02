@@ -1,4 +1,5 @@
 import {epoch,rows,type Row} from './operation-core';
+import {FREE_DAILY,FREE_HOURLY} from './cancellation';
 import {plural,reliabilityScore,type Reliability} from './reliability-text';
 export {reliabilityScore,reliabilityShort,reliabilityLabels,type Reliability} from './reliability-text';
 
@@ -34,6 +35,9 @@ export function ownerReliability(s:{answered:number;unanswered:number;completed:
  return reliabilityScore(s.answered+s.completed,s.unanswered+s.cancels*2,facts);
 }
 
+// Q-448: a cancellation inside the free window the guest was promised («Отмена бесплатно до …», lib/cancellation.ts)
+// does not lower the guest's reliability; only a later one does. A banquet (an occasion in the booked terms, as lib/cancellation.ts reads it) is always free to cancel.
+export const lateCancel=`a.created_at>b.start-CASE WHEN (SELECT bt.billing_mode FROM booking_terms bt WHERE bt.booking_id=b.id)='hourly' THEN ${FREE_HOURLY} ELSE ${FREE_DAILY} END AND COALESCE((SELECT bt.occasion FROM booking_terms bt WHERE bt.booking_id=b.id),'')=''`;
 export async function reliabilityFor(db:D1Database,role:Role,ids:string[],t=epoch()):Promise<Map<string,Reliability>>{
  // One JSON parameter for the whole list: D1 caps bound parameters at 100 per statement.
  const list=[...new Set(ids.filter(Boolean))].slice(0,500),out=new Map<string,Reliability>();
@@ -46,7 +50,7 @@ export async function reliabilityFor(db:D1Database,role:Role,ids:string[],t=epoc
   const [done,disputes,cancels,phones]=await Promise.all([
    rows(db,`SELECT b.guest_id id,COUNT(*) n FROM bookings b WHERE b.status='completed' AND ${live('b')} AND b.guest_id IN (${m}) GROUP BY b.guest_id`,ids_),
    rows(db,`SELECT b.guest_id id,COUNT(DISTINCT a.entity_id) n FROM audit_events a JOIN bookings b ON b.id=a.entity_id WHERE a.action LIKE '%booking.checkout_disputed%' AND ${live('b')} AND ${notVoided('dispute','b.guest_id','guest','b.id')} AND b.guest_id IN (${m}) GROUP BY b.guest_id`,ids_),
-   rows(db,`SELECT b.guest_id id,COUNT(DISTINCT a.entity_id) n FROM audit_events a JOIN bookings b ON b.id=a.entity_id WHERE ((a.action='booking.cancelled' AND a.actor_id=b.guest_id) OR a.action='booking.no_show_marked') AND ${live('b')} AND ${notVoided('guest_cancel','b.guest_id','guest','b.id')} AND b.guest_id IN (${m}) AND EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at) GROUP BY b.guest_id`,ids_),
+   rows(db,`SELECT b.guest_id id,COUNT(DISTINCT a.entity_id) n FROM audit_events a JOIN bookings b ON b.id=a.entity_id WHERE ((a.action='booking.cancelled' AND a.actor_id=b.guest_id AND ${lateCancel}) OR a.action='booking.no_show_marked') AND ${live('b')} AND ${notVoided('guest_cancel','b.guest_id','guest','b.id')} AND b.guest_id IN (${m}) AND EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at) GROUP BY b.guest_id`,ids_),
    rows(db,`SELECT user_id id,1 n FROM phone_verifications WHERE verified_at IS NOT NULL AND user_id IN (${m})`+ID,ids_,ids_)
   ]);
   const d=byId(done),x=byId(disputes),c=byId(cancels),p=byId(split(phones));
@@ -88,7 +92,7 @@ export async function ratingEpisodes(db:D1Database,userId:string,role:Role,t=epo
  const confirmedBefore="EXISTS(SELECT 1 FROM audit_events c WHERE c.entity_id=a.entity_id AND c.action LIKE '%booking.confirmed%' AND c.created_at<=a.created_at)";
  if(role==='guest'){
   add('dispute',await rows(db,`SELECT b.id,p.title,MAX(a.created_at) at,MAX(a.action) action FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action LIKE '%booking.checkout_disputed%' AND p.demo_owner IS NULL AND b.guest_id=? GROUP BY b.id ORDER BY at DESC LIMIT 500`,userId),r=>withNote('Спор при выезде',reasonOf(r.action,'booking.checkout_disputed')));
-  add('guest_cancel',await rows(db,`SELECT b.id,p.title,MAX(a.created_at) at FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action='booking.cancelled' AND a.actor_id=b.guest_id AND p.demo_owner IS NULL AND b.guest_id=? AND ${confirmedBefore} GROUP BY b.id ORDER BY at DESC LIMIT 500`,userId),()=>'Отмена после подтверждения');
+  add('guest_cancel',await rows(db,`SELECT b.id,p.title,MAX(a.created_at) at FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action='booking.cancelled' AND a.actor_id=b.guest_id AND ${lateCancel} AND p.demo_owner IS NULL AND b.guest_id=? AND ${confirmedBefore} GROUP BY b.id ORDER BY at DESC LIMIT 500`,userId),()=>'Отмена после подтверждения');
   // «Не приехал» at a car place (lib/bays.ts): the person on shift marked that the booked car did not come.
   add('guest_cancel',await rows(db,`SELECT b.id,p.title,MAX(a.created_at) at FROM audit_events a JOIN bookings b ON b.id=a.entity_id JOIN properties p ON p.id=b.property_id WHERE a.action='booking.no_show_marked' AND p.demo_owner IS NULL AND b.guest_id=? GROUP BY b.id ORDER BY at DESC LIMIT 500`,userId),()=>'Не приехал к записи');
  }else if(role==='cleaner'){

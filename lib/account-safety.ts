@@ -47,7 +47,12 @@ export async function safetyAction(s:RentalService,role:Role,action:string,b:Row
  if(action==='block'){
   const {room}=await authorisedRoom(s,role,b);
   if(typeof b.blocked!=='boolean')throw new DomainError('Выберите действие.');
-  if(b.blocked)await q(s.db,'INSERT OR IGNORE INTO discussion_blocks VALUES (?,?,?,?)',room.id,s.userId,role,epoch()).run();
+  if(b.blocked){
+   const at=epoch(),r=await q(s.db,'INSERT OR IGNORE INTO discussion_blocks VALUES (?,?,?,?)',room.id,s.userId,role,at).run();
+   // Q-1050: the other side hears who closed the chat and where to turn, instead of a grey field without a word.
+   const who=role==='guest'?'Гость':role==='owner'?'Владелец':'Исполнитель';
+   if(r.meta.changes)for(const m of JSON.parse(room.members||'[]') as Row[])if(m.id&&m.id!==s.userId)await q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),m.id,who+' ограничил переписку в чате. Если нужно решить вопрос по брони или уборке, нажмите «Есть проблема»: подключится администратор.','chat:blocked:'+room.id+':'+m.id+':'+at,at).run();
+  }
   else await q(s.db,'DELETE FROM discussion_blocks WHERE room_id=? AND blocker_id=? AND blocker_role=?',room.id,s.userId,role).run();
   return {message:b.blocked?'Новые сообщения в этом чате заблокированы. История и действия по процессу сохранены.':'Ваша блокировка чата снята.'};
  }

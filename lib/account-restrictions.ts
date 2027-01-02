@@ -12,7 +12,7 @@ import {NOT_LET_IN} from './stay-result';
 // blocked — the platform administrator closes the account: every session ends, nothing works in it, the places stay hidden.
 // The row is the state; every change is written to audit_events with its reason.
 
-export async function restrictionOf(db:D1Database,userId:string){return one(db,'SELECT kind,reason,booking_id,created_at FROM account_restrictions WHERE user_id=?',userId);}
+export async function restrictionOf(db:D1Database,userId:string){return one(db,'SELECT kind,reason,booking_id,created_by,created_at FROM account_restrictions WHERE user_id=?',userId);}
 // A hold the background put for an unreturned refund (lib/owner-silence.ts): it lifts itself once the money is back.
 // A guest's «Меня не заселили» takes such a hold over, so only a person lifts it then.
 export const REFUND_HOLD_BY='ai-administrator:refund';
@@ -62,6 +62,9 @@ export async function restrictAccount(s:RentalService,body:Row,platformAdmin:boo
    q(s.db,'INSERT INTO audit_events VALUES (?,?,?,?,?)',uuid(),s.userId,userId,JSON.stringify({action:'account.restriction_lifted',was:current.kind,reason}),t),
    q(s.db,'INSERT OR IGNORE INTO notifications(id,user_id,body,dedupe,read,created_at) VALUES (?,?,?,?,0,?)',uuid(),userId,'Администратор снял ограничение с аккаунта: '+reason,'account:lifted:'+t,t),
   ]);
+  // Q-1041: a refund pause comes back a day later unless the refund gets marked — the administrator hears it now.
+  const owed=current.kind==='hold'&&current.created_by===REFUND_HOLD_BY?await one(s.db,"SELECT COUNT(*) n FROM bookings b JOIN properties p ON p.id=b.property_id JOIN booking_terms t ON t.booking_id=b.id WHERE p.owner_id=? AND b.status IN ('cancelled','expired') AND t.paid_amount>0 AND t.refund_recorded_at IS NULL",userId):null;
+  if(Number(owed?.n))return {message:'Пауза снята на сутки. Возврат гостю не отмечен: если владелец не отметит его за 24 ч, ИИ вернёт паузу и сообщит вам.'};
   return {message:current.kind==='blocked'?'Аккаунт разблокирован.':'Пауза снята, объекты снова видны гостям.'};
  }
  throw new DomainError('Выберите: заблокировать или снять ограничение.');

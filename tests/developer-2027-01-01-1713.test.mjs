@@ -46,7 +46,7 @@ test('Q-1027: the hidden-message line is translated for the reader',async()=>{
 test('Q-1028/1029: the regular cleaner assigned by a response sees it and the owner hears it once',()=>{
  const svc=src('lib/service.ts'),card=src('mobile/src/JobObject.tsx'),home=src('mobile/src/MapHome.tsx');
  assert.match(svc,/\.\.\.\(regular\?\[\]:\[this\.notify\(j\.owner_id,/);
- assert.match(svc,/if\(regular&&results\[0\]\.meta\.changes\)await this\.db\.batch\(\[this\.notify\(/);
+ assert.match(svc,/if\(regular&&results\[0\]\.meta\.changes\)await this\.notify\(j\.owner_id,/);
  assert.match(card,/:applied&&job\.status&&job\.status!=='open'\?<Text style=\{o\.done\}>\{t\('Вы назначены · \{when\}'/);
  assert.match(home,/objectJob\.assigned_to===userId&&objectJob\.status!=='open'\)\{const id=String\(objectJob\.id\);setObjectId\(''\);onOpenProcess\('job',id\);\}/);
 });

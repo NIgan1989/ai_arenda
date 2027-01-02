@@ -10,6 +10,7 @@ import {AdminClasses} from '../AdminClasses';
 import type {MenuHead} from '../AccountControl';
 import {s,C,type} from '../styles';
 import {T} from '../tokens';
+import {dateSpan} from '../model';
 import {useAdmin,Said,Loading,Tabs,Line,State,Stats,Note,Title,Link,Bottom,FormSheet,money,day,when,waited,span,roleName,type Row} from './kit';
 import {Reviews,Review,Issues,Issue,Reports,Report,waitingReviews,waitingIssues,reviewMode,modeName,modeNote,type ReviewMode} from './AdminWork';
 import {Users,User,Properties,Property} from './AdminPeople';
@@ -137,14 +138,21 @@ function Home({go}:{go:Go}){
 }
 // A signal of the autopilot (lib/owner-silence.ts, lib/overdue-cleaning.ts…): its own words, the time, «Понятно».
 // Q-827: «door-wait» is the cleaner at the door (the guest has not left), not a guest kept out.
-const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Исполнитель ждёт у двери','refund-hold':'Возврат задержан','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий','charge-held':'Крупное списание ждёт участника','charge-limit':'Дневной предел списаний'};
+const signalKinds:Row={'silence-checkin':'Гость ждёт заселения','silence-transfer':'Гость ждёт проверки оплаты','silence-report':'Отчёт об уборке ждёт владельца','silence-pay':'Исполнитель ждёт оплату','silence-checkout':'Выезд не подтверждён','overdue-job':'Уборка просрочена','photo-twins':'Фото повторяют другие объекты','door-wait':'Исполнитель ждёт у двери','refund-hold':'Возврат задержан','silence-deposit':'Гость ждёт депозит','silence-refund':'Гость ждёт возврат','stay-checkout':'Гость не выехал','stay-checkout-next':'Гость не выехал, ждёт следующий','charge-held':'Крупное списание ждёт участника','charge-limit':'Дневной предел списаний'};
 const signalTitle=(kind:string)=>signalKinds[kind]||'Сигнал автопилота';
+// Q-1047: a signal lives for days — today only the time, yesterday «вчера, 09:26», older the date with the time.
+const almatyDay=(at:number)=>Math.floor((at+5*3600)/86400);
+export function signalWhen(at:number,now=Date.now()/1000){
+ if(!at)return '';
+ const gap=almatyDay(now)-almatyDay(at),time=when(at).split(', ').pop()||'';
+ return gap<=0?time:gap===1?t('вчера, {time}',{time}):when(at);
+}
 // Q-824: the row opens the booking or the cleaning with the people in it; «Понятно» stays on the right.
 function Signal({signal,busy,onDone,onOpen}:{signal:Row;busy:boolean;onDone:()=>void;onOpen?:()=>void}){
  const title=t(signalTitle(signal.kind)),open=!!onOpen&&!!signal.entity;
  return <View accessible={false} style={[a.row,{alignItems:'flex-start'}]}>
   <Pressable accessibilityRole={open?'button':undefined} accessibilityLabel={title+'. '+signal.body} disabled={!open} onPress={onOpen} style={({pressed})=>[{flex:1,minWidth:0,flexDirection:'row',gap:12},pressed&&{opacity:.6}]}>
-   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={a.title}>{title}</Text>{/* D-065: two lines a row, the rest when it is opened. */}<Text numberOfLines={open?1:undefined} style={a.note}>{/* Codex: a signal without its own page keeps its whole text. */}{[when(signal.created_at).split(', ').pop(),signal.body].filter(Boolean).join(' · ')}</Text></View>
+   <RowIcon icon="alert" tint={signal.urgent?C.danger:undefined}/><View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={a.title}>{title}</Text>{/* D-065: two lines a row, the rest when it is opened. */}<Text numberOfLines={open?1:undefined} style={a.note}>{/* Codex: a signal without its own page keeps its whole text. */}{[signalWhen(signal.created_at),signal.body].filter(Boolean).join(' · ')}</Text></View>
   </Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel={t('Понятно')+': '+title} disabled={busy} onPress={onDone} hitSlop={8} style={({pressed})=>[{paddingLeft:12,paddingVertical:4},pressed&&{opacity:.6}]}><Text style={[a.title,{fontWeight:'600'}]}>{t('Понятно')}</Text></Pressable></View>;
 }
@@ -155,14 +163,20 @@ function SignalCase({signal,go,back}:{signal:Row;go:Go;back:()=>void}){
  const c=useAdmin('signal?'+new URLSearchParams({id:String(signal.id||'')}).toString()),w=useAdmin('waiting');
  if(!c.data)return <Loading error={c.error}/>;
  const d=c.data,b:Row|null=d.booking,j:Row|null=d.job,place:Row|null=d.place;
- const range=(x:Row)=>when(x.start)+' – '+when(x.end).split(', ').pop();
- const step=b?(b.actual_checkout?t('гость выехал'):b.checkout_reported_at?t('гость сообщил о выезде'):b.actual_checkin?t('гость заселён'):b.checkin_reported_at?t('гость на месте, не заселён'):b.payment_status==='owner_verified'?t('оплата проверена'):t('ждёт заселения')):j?(j.submitted_at?t('отчёт сдан'):j.started_at?t('уборка идёт'):j.arrived_at?t('исполнитель у двери'):j.assigned_to?t('исполнитель назначен'):t('исполнителя нет')):'';
+ // Q-1047: «26 дек., 09:26 – 27 дек., 12:00», not the time of the start twice.
+ const range=(x:Row)=>dateSpan(Number(x.start),Number(x.end));
+ // Q-1043: the status first — a cancelled booking is about the refund and the pause, a finished one about the deposit,
+ // an accepted cleaning about the cleaner's pay.
+ const refundStep=(x:Row)=>[t('отменена'),Number(x.refund_left)>0?t('к возврату {sum}',{sum:money(Number(x.refund_left))}):x.refund_recorded_at?t('возврат отмечен'):'',x.owner_hold?t('пауза владельца стоит'):d.kind==='refund-hold'?t('пауза снята'):''].filter(Boolean).join(' · ');
+ const depositLeft=(x:Row)=>x.deposit_status==='owner_verified'&&!x.deposit_returned_at?Math.max(0,Number(x.deposit_paid??x.deposit)-Number(x.deposit_back||0)-Number(x.deposit_kept||0)):0;/* Codex #449: a partial return is already off, as in lib/owner-silence.ts. */
+ const jobPay=(x:Row)=>x.settled_at||x.payment_received_at||Number(x.fee)-Number(x.paid||0)<=0?t('принята · оплата отмечена'):t('принята · оплата {sum} не отмечена',{sum:money(Math.max(0,Number(x.fee)-Number(x.paid||0)))});
+ const step=b?(['cancelled','expired'].includes(b.status)?refundStep(b):b.status==='completed'&&depositLeft(b)>0?t('гость выехал · депозит {sum} не отмечен',{sum:money(depositLeft(b))}):b.actual_checkout?t('гость выехал'):b.checkout_reported_at?t('гость сообщил о выезде'):b.actual_checkin?t('гость заселён'):b.checkin_reported_at?t('гость на месте, не заселён'):b.payment_status==='owner_verified'?t('оплата проверена'):t('ждёт заселения')):j?(j.status==='completed'?jobPay(j):j.status==='cancelled'?t('уборка отменена'):j.submitted_at?t('отчёт сдан'):j.started_at?t('уборка идёт'):j.arrived_at?t('исполнитель у двери'):j.assigned_to?t('исполнитель назначен'):t('исполнителя нет')):'';
  const digits=(v:string)=>String(v||'').replace(/[^+\d]/g,'');
  const open=(url:string)=>void Linking.openURL(url).catch(()=>undefined);
  return <View>
   <Title title={place?.title||t(signalTitle(d.kind))} note={[place?.city,place?.address].filter(Boolean).join(', ')}/>
   <Group>
-   <Line icon="alert" dot={d.urgent?'red':undefined} title={t(signalTitle(d.kind))} note={d.body} value={when(d.created_at).split(', ').pop()}/>
+   <Line icon="alert" dot={d.urgent?'red':undefined} title={t(signalTitle(d.kind))} note={d.body} value={signalWhen(d.created_at)}/>
    {!!b&&<Line icon="clock" title={t('Бронь')} note={range(b)} value={step}/>}
    {!!j&&<Line icon="brush" title={t('Уборка')} note={range(j)} value={step}/>}
   </Group>
@@ -459,7 +473,7 @@ function Promos({go}:{go:Go}){
 const h=StyleSheet.create({
  allDone:{alignSelf:'flex-end',paddingVertical:4,paddingHorizontal:16,marginTop:-8},allDoneText:{...type.caption,color:C.inkSoft,textDecorationLine:'underline'},
  // Q-824: «Позвонить» and «Написать» under a person of a signal.
- callRow:{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40},callBtn:{flex:1,minHeight:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},callSoft:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},callText:{...type.label,color:C.surface,fontWeight:'600'},
+ callRow:{flexDirection:'row',gap:8,paddingBottom:12,paddingLeft:40,paddingRight:16},callBtn:{flex:1,minHeight:40,borderRadius:T.radius.md,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},callSoft:{backgroundColor:C.surface,borderWidth:1,borderColor:C.lineStrong},callText:{...type.label,color:C.surface,fontWeight:'600'},
  // D-054: «Работа».
  workTop:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:16,marginBottom:8,borderRadius:T.radius.lg,borderWidth:1,borderColor:C.line,backgroundColor:C.surface},workDot:{width:8,height:8,borderRadius:4,backgroundColor:C.warning},
  workRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:72,paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.line},

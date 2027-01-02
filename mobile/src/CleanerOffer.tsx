@@ -29,6 +29,9 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  const keys=cleanerKeys(details.checkinMethod),takes=!!Number(offer?.regular),auto=!!Number(offer?.auto);
  const now=useActivityClock()||Math.floor(Date.now()/1000),until=Number(offer?.expires_at)||0,rest=offer?Math.max(0,until-now):0;
  const share=offer?Math.min(1,rest/Math.max(60,until-(Number(offer.created_at)||until-600))):0,mm=Math.floor(rest/60),ss=String(rest%60).padStart(2,'0');
+ // Q-1021: «14:29» next to «Сегодня · 14:00» read as a clock time. From ten minutes up the time left is said in minutes
+ // («14 мин»); the seconds run only in the last minutes (D-039 keeps its «Ответ · …» chip).
+ const leftText=mm>=10?t('{n} мин',{n:mm}):mm+':'+ss;
  useEffect(()=>{if(offer&&rest<=0)onExpire?.();},[offer?.id,rest<=0]);
  const fee=feeLabel(offer?Number(offer.fee):job.fee);
  // The hours of work are the owner's estimate (jobPlace.minutes), not the window: a window cut at the next arrival would hide a shortfall.
@@ -48,21 +51,24 @@ export function CleanerOffer({job,left,busy,onApply,onSkip,onOpen,offer,onExpire
  // (auto_assign, the fee within the budget) the autopilot chooses among those who agreed (lib/administrator-runtime.ts), not
  // the owner; it may wait for the owner's own time, so nothing is promised (Q-630). Q-751: the regular cleaner is told so.
  const who=!offer?'':takes?t('Ваш постоянный клиент · ваше «да» сразу назначает вас'):auto?t('Исполнителя выберет автопилот владельца, ответ придёт уведомлением'):t('Назначит владелец, ответ придёт уведомлением');
- const swipe=<View style={o.footBox}>{!!who&&<Text style={[o.key,o.center]}>{who}</Text>}<SwipeConfirm label={label} disabled={busy} onConfirm={onApply}/></View>;
+ // Q-1006: pinned to the bottom of the sheet, the swipe may be all the cleaner sees (the card itself below the edge after
+ // «Развернуть панель»), so the pinned swipe names what it agrees to: the place, the day and the money.
+ const what=[job.title||kind,dayTitle(start,now)+' '+clock(start),fee].filter(Boolean).join(' · ');
+ const swipe=<View style={o.footBox}>{!!onFoot&&!!offer&&<Text numberOfLines={1} style={[o.value,o.center]}>{what}</Text>}{!!who&&<Text style={[o.key,o.center]}>{who}</Text>}<SwipeConfirm label={label} accessibilityLabel={label+': '+what} disabled={busy} onConfirm={onApply}/></View>;
  const pinned=!!onFoot&&!!offer;
- useEffect(()=>{if(pinned)onFoot!(swipe);},[pinned,offer?.id,busy,takes,auto,label]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(pinned)onFoot!(swipe);},[pinned,offer?.id,busy,takes,auto,label,what]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>()=>{if(pinned)onFoot!(null);},[pinned]); // eslint-disable-line react-hooks/exhaustive-deps
  return <View style={o.card}>
   {offer?<View>
    <View style={o.top}>
-    <View accessible accessibilityLabel={t('На ответ осталось {v}',{v:mm+':'+ss})} style={o.timerChip}><Text style={o.timerChipText}>{t('Ответ · {v}',{v:mm+':'+ss})}</Text></View>
+    <View accessible accessibilityLabel={t('На ответ осталось {v}',{v:leftText})} style={o.timerChip}><Text style={o.timerChipText}>{t('Ответ · {v}',{v:leftText})}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('Отказаться от уборки')} disabled={busy} onPress={onSkip} hitSlop={8} style={({pressed})=>[o.decline,(pressed||busy)&&o.dim]}><Text style={o.declineText}>{t('Отказаться')}</Text></Pressable>
    </View>
    <View style={o.timerTrack}><View style={[o.timerFill,{width:`${Math.round(share*100)}%`}]}/></View>
   </View>:<View style={o.top}><Text style={o.caption}>{t('Новое задание')}</Text>{left>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё {n} заданий. Показать списком',{n:left})} disabled={!onMore} onPress={onMore} hitSlop={8} style={({pressed})=>[o.more,pressed&&o.dim]}><Text style={o.moreText}>{t('ещё {n}',{n:left})}{onMore?' ›':''}</Text></Pressable>}</View>}
   <Pressable accessibilityRole="button" accessibilityLabel={(offer?t('Вам предлагают уборку: {title}, {fee}. Подробнее',{title:job.title,fee}):t('Новое задание: {title}, {fee}. Подробнее',{title:job.title,fee}))} onPress={onOpen} style={({pressed})=>[o.head,pressed&&o.dim]}>
    {/* D-084 (2026-12-29, agreed; Dott, Citi Bike): an offer leads with three numbers in a row: the money, how far, the time to answer. */}
-   {offer?<View style={o.facts}><View style={o.fact}><Text numberOfLines={1} style={o.factValue}>{fee}</Text>{/* Q-921: «уборка после гостя» wraps to a second line, not «уборка пос…». */}<Text numberOfLines={2} style={o.key}>{kind.toLocaleLowerCase('ru')}</Text></View>{!!distance&&<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={o.factValue}>{distance}</Text><Text numberOfLines={1} style={o.key}>{drive?t('≈ {n} мин',{n:drive}):t('до объекта')}</Text></View>}<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={[o.factValue,{color:C.warning}]}>{mm+':'+ss}</Text><Text numberOfLines={1} style={o.key}>{t('на ответ')}</Text></View></View>
+   {offer?<View style={o.facts}><View style={o.fact}><Text numberOfLines={1} style={o.factValue}>{fee}</Text>{/* Q-921: «уборка после гостя» wraps to a second line, not «уборка пос…». */}<Text numberOfLines={2} style={o.key}>{kind.toLocaleLowerCase('ru')}</Text></View>{!!distance&&<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={o.factValue}>{distance}</Text><Text numberOfLines={1} style={o.key}>{drive?t('≈ {n} мин',{n:drive}):t('до объекта')}</Text></View>}<View style={[o.fact,o.factLine]}><Text numberOfLines={1} style={[o.factValue,{color:C.warning}]}>{leftText}</Text><Text numberOfLines={1} style={o.key}>{t('на ответ')}</Text></View></View>
    :<View style={o.feeRow}><Text style={o.fee}>{fee}</Text><Text numberOfLines={1} style={o.kind}>{kind.toLocaleLowerCase('ru')}</Text></View>}
   </Pressable>
   <View style={o.rows}>

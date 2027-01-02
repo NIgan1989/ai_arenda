@@ -7,7 +7,7 @@ import {isAuto,isBanquet,isHourlyVenue,isVenue,kindCategory,roomKinds,unitKinds}
 import {SERVICE_STARTERS,type VenueService} from './venue-services';
 import {venueHours,hhmm} from './venue-hours';
 import {draftListingBody,draftTitle,type ListingDraft} from './listing-draft';
-import {homePrice} from './home-cleaning';
+import {HOME_FEE_STEP,HOME_MIN_FEE,homePrice} from './home-cleaning';
 type Row=Record<string,any>;
 
 /** The forms: a home, a place sold by the room, a bath, a hall, a place taken by the hour, a car place. */
@@ -80,9 +80,13 @@ export function unitsFromText(text:string,type:string):number{
 export function withCleaningGuess(d:ListingDraft):ListingDraft{
  // Until the owner confirms it, the guess follows the rooms (a type picked first starts with one room).
  if(d.ownStaff||d.known.includes('cleaningFee'))return d;
- const fee=homePrice({rooms:d.rooms||1});
+ const fee=isVenue(d.type)?venueCleaningFee(venueCleaningMinutes(d)):homePrice({rooms:d.rooms||1});
  return fee===d.cleaningFee?d:{...d,cleaningFee:fee};
 }
+/** Q-628: a bath, a hall or another place is cleaned in minutes, not by rooms: our executor's half an hour by default
+ * (lib/listing-draft.ts venueCleaning). The grid's one room is an hour and a half of work, so the price follows the minutes. */
+export const venueCleaningMinutes=(d:ListingDraft)=>d.known.includes('cleaningMinutes')&&d.cleaningMinutes>0?d.cleaningMinutes:30;
+export const venueCleaningFee=(minutes:number)=>Math.max(HOME_MIN_FEE,Math.round(homePrice({rooms:1})*minutes/90/HOME_FEE_STEP)*HOME_FEE_STEP);
 export const cleaningGuessed=(d:ListingDraft)=>!d.ownStaff&&d.cleaningFee>=100&&!d.known.includes('cleaningFee');
 export function missingFields(d:ListingDraft,x:FormExtras):{step:1|2;label:string}[]{
  const out:{step:1|2;label:string}[]=[],form=formKind(d.type);

@@ -4,7 +4,7 @@ import {q,one,rows,epoch,uuid,type Row} from './operation-core';
 
 // «Закрыть день» in the owner's calendar (concept of 2026-11-25). A closed day is kept like «Занято» (lib/staff.ts):
 // a block of the object's own calendar source, so every search, quote and booking already respects it. The day is
-// the Kazakhstan calendar day; it starts when the guest of the night before has left (with the cleaning), so a
+// the Kazakhstan calendar day; it starts at the check-out time or when the guest of the night before has left (with the cleaning), so a
 // guest who leaves that morning does not stand in the way. A day with a stay or a live request is not closed.
 export const CLOSED_SOURCE='aiqonaq:closed';
 // One source a place: a calendar source is unique per owner, provider and key (drizzle/0015), so the key names the place.
@@ -29,7 +29,12 @@ export async function closeDay(s:RentalService,body:Row){
  const {id,day,at}=await ownPlace(s,body),end=day+DAY;
  // The guest of the night before leaves this morning: the day is closed from then on.
  const before=await one(s.db,`SELECT MAX(occupied_until) until FROM bookings WHERE property_id=? AND ${LIVE} AND start<? AND occupied_until>?`,id,at,day,day);
- const start=Math.max(day,Number(before?.until)||0);
+ // Q-1011: a place let by the night is closed from its check-out time, so the night before (a guest leaving that
+ // morning) stays open to guests searching for it; a place by the hour is closed from midnight.
+ // The cleaning after that guest is the stay's too (occupied_until), so the block begins after it.
+ const policy=await one(s.db,'SELECT pp.nightly_price,pp.checkout_minutes,p.cleaning_minutes FROM property_policies pp JOIN properties p ON p.id=pp.property_id WHERE pp.property_id=?',id);
+ const morning=Number(policy?.nightly_price)>0?Math.min(DAY-3600,Math.max(0,(Number(policy?.checkout_minutes??720)+(Number(policy?.cleaning_minutes)||0))*60)):0;
+ const start=Math.max(day+morning,Number(before?.until)||0);
  if(start>=end)throw new DomainError('В этот день живёт гость. Закрыть его нельзя.',409);
  if(await one(s.db,`SELECT 1 x FROM bookings WHERE property_id=? AND ${LIVE} AND start<? AND occupied_until>? LIMIT 1`,id,at,end,start))throw new DomainError('На этот день уже есть бронь или заявка. Закрыть его нельзя.',409);
  await q(s.db,"INSERT INTO calendar_sources(id,property_id,owner_id,label,url,created_at,provider,external_property_id) SELECT ?,?,?,'Закрыто','',?,'manual',? WHERE NOT EXISTS(SELECT 1 FROM calendar_sources WHERE property_id=? AND external_property_id=?)",uuid(),id,s.userId,at,closedKey(id),id,closedKey(id)).run();
