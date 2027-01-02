@@ -24,7 +24,7 @@ test('Q-1034: saving Kaspi settles «укажите Kaspi» notices of the clean
 
 test('Q-1035: water on the floor is safety, «владелец не отвечает» during a stay is urgent for any topic',async()=>{
  const {classifyIssue,stayUrgent}=await load('admin-issues');
- for(const text of ['В ванной течёт кран, вода на полу.','Капает с потолка','Заливаем соседей'])assert.equal(classifyIssue(text).kind,'safety',text);
+ for(const text of ['В ванной течёт кран, вода на полу.','Течёт кран','В ванной течет кран.','Началась течь.','Капает с потолка','Заливаем соседей'])assert.equal(classifyIssue(text).kind,'safety',text);
  assert.equal(classifyIssue('Течение договора').kind,'other');
  const at=1_800_000_000,b={start:at-3600,end:at+7200,status:'confirmed'};
  assert.equal(stayUrgent('other','Не работает телевизор, владелец не отвечает',b,at),true);

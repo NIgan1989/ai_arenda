@@ -21,7 +21,7 @@ export const PAY_EARLY=/(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}з�
 export const BYPASS_TEXT=new RegExp('whats\\s?app|вотсап|ватсап|ватс\\s?ап|телеграм|telegram|'+PAY_ELSEWHERE.source+'|'+PAY_EARLY.source,'i');
 const RULES:[IssueKind,RegExp][]=[
  // Q-1035: water on the floor is a flood in the making: «течёт кран», «вода на полу», «заливает соседей», «капает».
- ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|теч(?:ёт|ет|ь)\b|вод[аы] на пол|залил|залива|капает|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
+ ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|теч(?:ёт|ет|ь)(?![а-яё])|вод[аы] на пол|залил|залива|капает|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
  // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the
  // bypass first, not about the door, so it is before «доступ»; such an issue is also a sign for «Обход сервиса».
  ['bypass',BYPASS_TEXT],
