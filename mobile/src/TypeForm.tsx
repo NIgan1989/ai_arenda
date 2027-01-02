@@ -133,22 +133,25 @@ export function TypeForm({draft:d,extras:x,patch,onExtras,guessed,feeLine}:Props
   <Text accessibilityLiveRegion="polite" style={f.count}>{value}</Text>
   <Pressable accessibilityRole="button" accessibilityLabel={t('{label}: больше',{label})} disabled={value>=max} onPress={()=>onChange(Math.min(max,value+1))} style={[f.round,value>=max&&f.dim]}><Text style={f.roundText}>+</Text></Pressable>
  </View>;
- const cell=(key:keyof ListingDraft,label:string,max:number,empty='—',narrow=false)=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
-  return <TextInput accessibilityLabel={label} style={[f.lineInput,f.box,narrow&&f.lineInputNarrow]} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
- // D-088: the number is typed into a box that looks like a field; a line under the name says what it is for.
- const field=(key:keyof ListingDraft,label:string,unit:string,max=10000000,empty='',note='')=><View key={String(key)} style={f.line}><View style={f.lineText}><Text style={f.lineName}>{label}</Text>{!!note&&<Text style={f.hint}>{note}</Text>}</View>{cell(key,label,max,empty||unit||'—')}</View>;
+ // D-102: a number typed in a box with its name over it and the unit inside; bare is the box's input alone.
+ const bare=(key:keyof ListingDraft,label:string,max:number,empty='0')=>{const value=SAID.includes(key)&&!d.known.includes(key)?0:Number(d[key])||0;
+  return <TextInput accessibilityLabel={label} style={f.boxInput} keyboardType="number-pad" returnKeyType="done" value={value?digits(value):''} placeholder={empty} placeholderTextColor={C.muted} onChangeText={v=>patch({[key]:Math.min(max,Number(v.replace(/[^\d]/g,''))||0)} as Partial<ListingDraft>)}/>;};
+ const box=(key:keyof ListingDraft,label:string,max:number,unit='',note='',empty='0')=><View key={String(key)} style={f.half}>
+  <View style={f.boxHead}><Text style={f.boxName}>{label}</Text>{!!note&&<Text numberOfLines={1} style={f.hint}>{note}</Text>}</View>
+  <View style={f.boxRow}>{bare(key,label,max,empty)}{!!unit&&<Text style={f.unit}>{unit}</Text>}</View>
+ </View>;
  return <View style={f.list}>
   {plain('size',t('Размер'),<>
    {!single&&count(t('Комнаты'),d.rooms,1,20,v=>patch({rooms:v}))}
    {count(t('Гостей'),d.capacity,1,50,v=>patch({capacity:v,beds:Math.max(d.beds,v)}))}
-   {/* D-088: the area and the floor in one row. */}
-   <View style={f.line}><Text numberOfLines={1} style={f.lineLabel}>{house?t('Площадь и этажи'):t('Площадь и этаж')}</Text>{cell('area',t('Площадь'),2000,t('м²'),true)}{house?cell('floors',t('Этажей'),100,t('этажей'),true):<>{cell('floor',t('Этаж'),100,t('эт.'),true)}{cell('floors',t('Этажей в доме'),100,t('из'),true)}</>}</View>
+   {/* D-102: the area and the floor as two named fields side by side, «Этаж 3 из 9» instead of three boxes «м² / эт. / из». */}
+   <View accessibilityLabel={house?t('Площадь и этажи'):t('Площадь и этаж')} style={f.pair}>{box('area',t('Площадь'),2000,t('м²'))}{house?box('floors',t('Этажей'),100):<View style={f.half}><View style={f.boxHead}><Text style={f.boxName}>{t('Этаж')}</Text></View><View style={f.boxRow}>{bare('floor',t('Этаж'),100,'3')}<Text style={f.unit}>{t('из')}</Text>{bare('floors',t('Этажей в доме'),100,'9')}</View></View>}</View>
   </>,any('rooms','capacity','area','floor'))}
   {plain('prices',t('Цены'),<>
-   {field('price',t('Сутки'),'₸',10000000,'',t('обязательно'))}
-   {field('hourlyPrice',t('Час'),'₸',10000000,t('не сдаю'))}
-   {field('nightlyPrice',t('Ночь'),'₸',10000000,t('не сдаю'))}
-   {field('deposit',t('Депозит'),'₸',10000000,'',t('вернёте после выезда'))}
+   {/* D-102: a name over each field and ₸ inside it (Depop, Rover); «Час» and «Ночь» side by side. */}
+   <View style={f.pair}>{box('price',t('Сутки'),10000000,'₸',t('обязательно'))}</View>
+   <View style={f.pair}>{box('hourlyPrice',t('Час'),10000000,'₸','',t('не сдаю'))}{box('nightlyPrice',t('Ночь'),10000000,'₸','',t('не сдаю'))}</View>
+   <View style={f.pair}>{box('deposit',t('Депозит'),10000000,'₸',t('вернёте после выезда'))}</View>
    {!!feeLine&&<Text style={[f.hint,f.lineNote]}>{feeLine}</Text>}
   </>,any('price'))}
   <Text accessibilityRole="header" style={[f.caps,f.more]}>{t('Ещё')}</Text>
@@ -175,6 +178,9 @@ const f=StyleSheet.create({
  lineLabel:{flex:1,minWidth:0,color:C.ink,...type.body},lineLabelKeep:{minWidth:64,flexShrink:0},lineInputNarrow:{width:64,maxWidth:64,minWidth:56,paddingHorizontal:8},lineNote:{paddingTop:8},
  lineInput:{minWidth:56,maxWidth:140,textAlign:'right',color:C.ink,...type.body,fontWeight:'600',paddingVertical:8,...(Platform.OS==='web'?({outlineStyle:'none'} as object):null)},
  unit:{color:C.muted,...type.body},
+ pair:{flexDirection:'row',gap:8,paddingTop:12},boxHead:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:8,marginBottom:8},boxName:{color:C.ink,...type.label,fontWeight:'600',marginBottom:0},
+ boxRow:{flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:12,borderRadius:R.md,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
+ boxInput:{flex:1,minWidth:0,color:C.ink,...type.body,paddingVertical:8,...(Platform.OS==='web'?({outlineStyle:'none'} as object):null)},
  box:{width:120,maxWidth:120,minHeight:44,paddingHorizontal:12,borderRadius:R.md,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface},
  lineText:{flex:1,minWidth:0,gap:2},lineName:{color:C.ink,...type.body},
  flat:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.lineStrong},flatHead:{flexDirection:'row',alignItems:'center',gap:8,minHeight:60,paddingVertical:8},flatBody:{gap:12,paddingBottom:16},flatOpen:{gap:12},more:{paddingTop:12,paddingBottom:0},

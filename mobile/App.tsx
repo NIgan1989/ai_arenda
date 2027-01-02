@@ -1303,7 +1303,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   const [asking,setAsking]=useState(false);
   // Q-044: the ticks of the list stay with the cleaning while the app runs: a report closed and opened again keeps them.
   const checkKey=(jobId||'')+'|'+items.join('|');
-  const [checks,setChecksRaw]=useState(()=>{const kept=jobId?REPORT_TICKS.get(checkKey):undefined;return kept&&kept.length===items.length?kept:items.map(()=>false);}),[report,setReport]=useState(''),[before,setBefore]=useState(0),[after,setAfter]=useState(0),[afterMissing,setAfterMissing]=useState<string[]>([]),need=photos&&!!jobId&&(!before||!after||afterMissing.length>0);
+  const [checks,setChecksRaw]=useState(()=>{const kept=jobId?REPORT_TICKS.get(checkKey):undefined;return kept&&kept.length===items.length?kept:items.map(()=>false);}),[report,setReport]=useState(''),[before,setBefore]=useState(0),[after,setAfter]=useState(0),[afterMissing,setAfterMissing]=useState<string[]>([]),[beforeMissing,setBeforeMissing]=useState<string[]>([]),need=photos&&!!jobId&&(!before||!after||afterMissing.length>0);
   // Room heads only for the room list; an owner's own list has no rooms (Q-051: «Спальня» over «Вынести мусор»).
   const setChecks=(next:(prev:boolean[])=>boolean[])=>setChecksRaw(prev=>{const v=next(prev);if(jobId){REPORT_TICKS.set(checkKey,v);void saveTicks(jobId,items,v);}return v;});
   // Q-044 (24.12): after a restart of the app the ticks come back from the phone, by the id of the cleaning.
@@ -1312,29 +1312,41 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
   // D-046: the places to shoot by the rooms of the object (a home order keeps the free tiles).
   const places=useMemo(()=>{/* Q-749: a home order shoots its rooms too, by the rooms of the order. */const home=homeOrderOf(job?.description);if(home)return photoPlaces('apartment',Number(home.rooms)||1);let d:Row={};try{d=typeof job?.property_details==='string'?JSON.parse(job.property_details):job?.property_details||{};}catch{d={};}return photoPlaces(String(d.type||''),Number(job?.rooms)||Number(d.rooms)||1);},[job?.property_details,job?.description,job?.rooms]);
   const done=checks.filter(Boolean).length,left=items.length-done,ready=!left&&!need;
+  // D-103: with photos the report is one step at a time (Turo, alias): the step follows the work (all places shot before,
+  // the list ticked, all places shot after) until the cleaner taps a step bar; the other steps stay mounted but hidden,
+  // so an upload or a count under way is not cut off.
+  const spots=places?.length||0,paged=photos&&!!jobId,beforeDone=before>0&&!beforeMissing.length,afterDone=after>0&&!afterMissing.length;
+  const auto=!beforeDone?0:left?1:!afterDone?2:3,[picked,setPicked]=useState<number|null>(null),view=paged?picked??auto:0;
+  const stepNames=[tr('фото до уборки'),tr('чек-лист'),tr('фото после уборки'),tr('отчёт')];
+  const stepOk=[beforeDone,!left,afterDone,ready][view];
+  const stepLeft=view===0?(before?beforeMissing.length:spots):view===1?left:view===2?(after?afterMissing.length:spots):0;
   const rise=useRef(new Animated.Value(0)).current;
   useEffect(()=>{if(ready)Animated.spring(rise,{toValue:1,friction:7,tension:90,useNativeDriver:true}).start();else rise.setValue(0);},[ready]);
   const due=Number(job?.end)?dateText(new Date(Number(job!.end)*1000),{timeZone:'Asia/Almaty',hour:'2-digit',minute:'2-digit'}):'';
   const minutesLeft=Number(job?.end)?Math.max(0,Math.round((Number(job!.end)-Date.now()/1000)/60)):0;
   // The swipe stays pinned under the list in its sheet (SheetPane): it is there from the start, pale until the list (and the photos) are done.
   const send=<Animated.View accessibilityLiveRegion="polite" style={{transform:[{scale:rise.interpolate({inputRange:[0,1],outputRange:[1,1.02]})}]}}><SwipeConfirm label={ready?tr('Проведите, чтобы сдать отчёт'):left?tr('Сдать отчёт · осталось {n}',{n:left}):!before?tr('Сдать отчёт · нужны фото до уборки'):after&&afterMissing.length?tr('Сдать отчёт · нет фото: {list}',{list:afterMissing.map(x=>tr(x)).join(', ')}):tr('Сдать отчёт · нужны фото после уборки')} disabled={busy||!ready} onConfirm={()=>onSubmit({checklist:checks,report:report.trim()||REPORT_DONE,...(items!==REPORT_ITEMS&&!Object.values(VENUE_ITEMS).includes(items)?{items}:{})})}/></Animated.View>;
-  return <SheetPane style={[s.card,{gap:12}]} footer={send}>
+  const nextStep=<View style={{gap:8}}>
+    {!stepOk&&stepLeft>0&&<Text style={[s.meta,{textAlign:'center'}]}>{view===1?tr('Отметьте ещё: {n}',{n:stepLeft}):tr('Осталось мест: {n}',{n:stepLeft})}</Text>}
+    <Pressable accessibilityRole="button" accessibilityState={{disabled:!stepOk}} disabled={!stepOk||busy} onPress={()=>setPicked(view+1)} style={({pressed})=>[rp.next,(!stepOk||busy)&&{opacity:.35},pressed&&{opacity:.85}]}><Text style={rp.nextText}>{tr('Дальше: {what}',{what:stepNames[view+1]})}</Text></Pressable>
+  </View>;
+  return <SheetPane style={[s.card,{gap:12}]} footer={paged&&view<3?nextStep:send}>
     {/* D-017: the steps in the order of the work (photos before, the list, photos after, the swipe) under one bar. */}
-    {(()=>{const shots=photos&&!!jobId,steps=shots?[tr('фото до уборки'),tr('чек-лист'),tr('фото после уборки'),tr('отчёт')]:[tr('чек-лист'),tr('отчёт')],at=shots?(!before?0:left?1:!after?2:3):(left?0:1);
+    {(()=>{const shots=paged,steps=shots?stepNames:[tr('чек-лист'),tr('отчёт')],at=shots?view:(left?0:1);
      return <View accessibilityRole="progressbar" accessibilityLabel={tr('Шаг {n} из {m}: {what}',{n:at+1,m:steps.length,what:steps[at]})} style={{gap:8}}>
       <View style={{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:12}}><Text accessibilityRole="header" style={[s.eventTitle,{flex:1}]}>{tr('Шаг {n} из {m} · {what}',{n:at+1,m:steps.length,what:steps[at]})}</Text>{!!due&&<Text style={[s.meta,{fontWeight:'600',color:minutesLeft<=15?C.warning:C.muted}]}>{/* Q-558: hours and minutes, as the card's timer, so «157 мин» is not read as the norm. */minutesLeft>=60?tr('осталось {h} ч {m} мин · до {due}',{h:Math.floor(minutesLeft/60),m:minutesLeft%60,due}):minutesLeft>0?tr('осталось {m} мин · до {due}',{m:minutesLeft,due}):tr('до {due}',{due})}</Text>}</View>
-      <View style={{flexDirection:'row',gap:4}}>{steps.map((x,i)=><View key={x} style={{flex:1,height:4,borderRadius:2,backgroundColor:i<=at?C.ink:C.line}}/>)}</View>
+      <View style={{flexDirection:'row',gap:4}}>{steps.map((x,i)=>{const open=shots&&i<=Math.max(auto,view)&&i!==view;return <Pressable key={x} accessibilityRole={open?'button':undefined} accessibilityLabel={open?tr('Открыть шаг: {what}',{what:x}):undefined} disabled={!open} onPress={()=>setPicked(i)} hitSlop={{top:10,bottom:10}} style={{flex:1,height:4,borderRadius:2,backgroundColor:i<=at?C.ink:C.line}}/>;})}</View>
       {!!job&&<Text numberOfLines={1} style={s.meta}>{[job.title,Number(job.fee)>0?money(Number(job.fee)):''].filter(Boolean).join(' · ')}</Text>}
      </View>;})()}
     {/* The photos before come first (cleaner audit 2026-12-02: they stood under the list, asked for after the cleaning). */}
-    {photos&&!!jobId&&<View style={{gap:8}}><Text style={rp.step}>{tr('1 · ФОТО ДО УБОРКИ · {n}',{n:before})}</Text><JobPhotoPair jobId={jobId} role="cleaner" only="before" disabled={busy} onBefore={setBefore} tiles places={places}/></View>}
-    <Text style={rp.step}>{photos&&!!jobId?tr('2 · ЧЕК-ЛИСТ · {done} ИЗ {length}',{done,length:items.length}):tr('ЧЕК-ЛИСТ · {done} ИЗ {length}',{done,length:items.length})}</Text>
+    {paged&&<View style={[{gap:8},view!==0&&rp.hidden]}><JobPhotoPair jobId={jobId} role="cleaner" only="before" disabled={busy} onBefore={setBefore} onBeforeMissing={setBeforeMissing} tiles places={places}/></View>}
+    <View style={[{gap:12},paged&&view!==1&&rp.hidden]}><Text style={rp.step}>{tr('ЧЕК-ЛИСТ · {done} ИЗ {length}',{done,length:items.length})}</Text>
     <View>{items.map((label,i)=>{const last=left===1&&!checks[i],room=byRoom?roomOf(label):'',head=!!room&&room!==roomOf(items[i-1]||'');return <React.Fragment key={label}>{head&&<Text accessibilityRole="header" style={[s.meta,{marginTop:i?12:0,fontWeight:'600'}]}>{tr(room)}</Text>}<Pressable accessibilityRole="checkbox" accessibilityLabel={tr(label)} accessibilityState={{checked:checks[i],disabled:busy}} disabled={busy} onPress={()=>setChecks(prev=>prev.map((v,k)=>k===i?!v:v))} style={({pressed})=>[{minHeight:48,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line},pressed&&{opacity:.7}]}>
       <View style={{width:24,height:24,borderRadius:8,borderWidth:2,alignItems:'center',justifyContent:'center',borderColor:checks[i]?C.success:last?C.accent:C.lineStrong,backgroundColor:checks[i]?C.success:C.surface}}>{checks[i]&&<Text style={{color:C.surface,fontSize:14,fontWeight:'600',lineHeight:20}}>✓</Text>}</View>
       <Text style={[s.text,{flex:1},checks[i]&&{color:C.muted,textDecorationLine:'line-through'}]}>{tr(label)}</Text>{last&&<Text style={[s.meta,{color:C.accent,fontWeight:'600'}]}>{tr('Отметить')}</Text>}
-    </Pressable></React.Fragment>;})}</View>
-    {photos&&!!jobId&&<View style={{gap:8}}><Text style={rp.step}>{tr('3 · ФОТО ПОСЛЕ УБОРКИ · {n}',{n:after})}</Text><JobPhotoPair jobId={jobId} role="cleaner" only="after" disabled={busy} onAfter={setAfter} onAfterMissing={setAfterMissing} tiles places={places}/></View>}
-    <TextInput accessibilityLabel={tr('Замечания к отчёту')} style={s.field} placeholder={tr('Замечания, если есть')} placeholderTextColor={C.muted} multiline value={report} onChangeText={setReport} maxLength={1500} editable={!busy}/>
+    </Pressable></React.Fragment>;})}</View></View>
+    {paged&&<View style={[{gap:8},view!==2&&rp.hidden]}><JobPhotoPair jobId={jobId} role="cleaner" only="after" disabled={busy} onAfter={setAfter} onAfterMissing={setAfterMissing} tiles places={places}/></View>}
+    {(!paged||view===3)&&<TextInput accessibilityLabel={tr('Замечания к отчёту')} style={s.field} placeholder={tr('Замечания, если есть')} placeholderTextColor={C.muted} multiline value={report} onChangeText={setReport} maxLength={1500} editable={!busy}/>}
     {(!!onProblem||!!onOwner)&&<View style={{flexDirection:'row',gap:8}}>
       {!!onProblem&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Проблема')} disabled={busy} onPress={()=>setAsking(true)} style={({pressed})=>[rp.side,(pressed||busy)&&{opacity:.6}]}><Image source={menuIcons.alert} style={rp.icon}/><Text style={rp.text}>{tr('Проблема')}</Text></Pressable>}
       {!!onOwner&&<Pressable accessibilityRole="button" accessibilityLabel={tr('Чат с владельцем')} disabled={busy} onPress={onOwner} style={({pressed})=>[rp.side,(pressed||busy)&&{opacity:.6}]}><Image source={menuIcons.messages} style={rp.icon}/><Text style={rp.text}>{tr('Владелец')}</Text></Pressable>}
@@ -1342,7 +1354,7 @@ function Report({items=REPORT_ITEMS,jobId,job,photos=false,busy,onSubmit,onProbl
     {!!onProblem&&<JobProblem jobId={jobId} visible={asking} busy={busy} onClose={()=>setAsking(false)} onSend={issue=>{setAsking(false);onProblem(issue);}} onOther={(preset?:string)=>{setAsking(false);onOther?.(preset);}}/>}
   </SheetPane>;
 }
-const rp=StyleSheet.create({step:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:4},side:{flex:1,minHeight:T.control.primary,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},icon:{width:18,height:18,tintColor:C.ink},text:{...type.label,color:C.ink,fontWeight:'600'}});
+const rp=StyleSheet.create({hidden:{display:'none'},next:{minHeight:T.control.primary,borderRadius:T.radius.full,backgroundColor:C.ink,alignItems:'center',justifyContent:'center',paddingHorizontal:24},nextText:{...type.body,color:C.onAccent,fontWeight:'600'},step:{...type.caption,color:C.muted,fontWeight:'600',letterSpacing:.5,marginTop:4},side:{flex:1,minHeight:T.control.primary,borderRadius:T.radius.full,borderWidth:1,borderColor:C.lineStrong,backgroundColor:C.surface,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},icon:{width:18,height:18,tintColor:C.ink},text:{...type.label,color:C.ink,fontWeight:'600'}});
 // «Нужно ваше решение» on top of «Уведомления»: the deals of the role whose next step is the person's own, one button each.
 function waitingFor(role:Role,data:Row,open:(kind:'booking'|'job',id:string)=>void){
  const now=Number(data.serverTime)||Date.now()/1000,threads=role==='owner'?ownerThreads(data,now):role==='cleaner'?cleanerThreads(data,now):guestThreads(data,now,data.paymentMode);

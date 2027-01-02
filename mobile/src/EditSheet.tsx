@@ -21,9 +21,9 @@ export function EditSheet({title,onBack,onClose,menu,foot,children,busy=false}:{
  return <View style={e.sheet}>
   <View style={e.head}>
    <View style={e.grab}/>
-   <View style={e.side}>{!!onBack&&<Pressable accessibilityRole="button" accessibilityLabel={t('Назад')} disabled={busy} onPress={onBack} hitSlop={6} style={({pressed})=>[e.round,(pressed||busy)&&e.dim]}><Text style={e.back}>‹</Text></Pressable>}</View>
+   <View style={[e.side,!items.length&&e.sideOne]}>{!!onBack&&<Pressable accessibilityRole="button" accessibilityLabel={t('Назад')} disabled={busy} onPress={onBack} hitSlop={6} style={({pressed})=>[e.round,(pressed||busy)&&e.dim]}><Text style={e.back}>‹</Text></Pressable>}</View>
    <Text accessibilityRole="header" numberOfLines={1} style={e.title}>{title}</Text>
-   <View style={[e.side,e.right]}>
+   <View style={[e.side,e.right,!items.length&&e.sideOne]}>
     {items.length>0&&<Pressable accessibilityRole="button" accessibilityLabel={t('Ещё')} accessibilityState={{expanded:more}} disabled={busy} onPress={()=>setMore(v=>!v)} hitSlop={4} style={({pressed})=>[e.round,(pressed||busy)&&e.dim]}><DotsIcon color={C.ink} size={20}/></Pressable>}
     <Pressable accessibilityRole="button" accessibilityLabel={t('Закрыть')} disabled={busy} onPress={onClose} hitSlop={4} style={({pressed})=>[e.round,(pressed||busy)&&e.dim]}><Text style={e.close}>✕</Text></Pressable>
    </View>
@@ -106,7 +106,9 @@ export const editStyles=StyleSheet.create({
  sheet:{flex:1,backgroundColor:C.surface},
  head:{minHeight:H.primary,paddingTop:16,paddingBottom:4,paddingHorizontal:8,flexDirection:'row',alignItems:'center',gap:4},
  grab:{position:'absolute',top:8,left:'50%',marginLeft:-20,width:40,height:4,borderRadius:R.xs,backgroundColor:C.lineStrong},
- side:{width:88,flexDirection:'row',alignItems:'center'},right:{justifyContent:'flex-end'},
+ side:{width:88,flexDirection:'row',alignItems:'center'},
+ // Without «⋯» each side holds one round button, so a long title («Постоянный исполнитель», D-101) has the room.
+ sideOne:{width:H.touch},right:{justifyContent:'flex-end'},
  round:{width:H.touch,height:H.touch,borderRadius:R.full,alignItems:'center',justifyContent:'center'},
  back:{fontSize:28,lineHeight:32,color:C.ink,fontWeight:'500'},
  close:{width:32,height:32,borderRadius:R.full,backgroundColor:C.surfaceAlt,color:C.ink,textAlign:'center',lineHeight:32,fontSize:16,overflow:'hidden'},
