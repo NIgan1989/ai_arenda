@@ -91,7 +91,12 @@ export function parseStatement(text:string):BankLine[]{
 }
 const days=(a:string,b:string)=>Math.abs(Date.parse(a)-Date.parse(b))/86400000;
 export async function reconcileStatement(db:D1Database,body:Row){
- const month=exportMonth(body.month),bank=parseStatement(body.statement).filter(l=>l.date.startsWith(month));
+ const month=exportMonth(body.month),all=parseStatement(body.statement),bank=all.filter(l=>l.date.startsWith(month));
+ // Q-1036: lines of another month are not silently dropped: the answer says how many and of which month, and an empty
+ // check is never «всё совпало».
+ const other=all.filter(l=>!l.date.startsWith(month)),counts=new Map<string,number>();for(const l of other){const k=l.date.slice(0,7);counts.set(k,(counts.get(k)||0)+1);}
+ const otherMonth=[...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+ if(!bank.length&&other.length)return {month,matched:0,bankOnly:[],serviceOnly:[],bankLines:0,outside:{count:other.length,month:otherMonth},message:`В выписке ${other.length} строк за ${otherMonth}, а сверяется ${month}. Выберите ${otherMonth} и сверьте снова.`};
  const book=await monthBook(db,month);
  // One tax payment is split over its taxes (payTaxes), but the bank shows one debit: join the parts by bank document.
  const money:BookLine[]=[];
@@ -105,5 +110,5 @@ export async function reconcileStatement(db:D1Database,body:Row){
  for(const p of pending){if(p.hit>=0)matched.push({bank:p.b,service:ours[p.hit]});else bankOnly.push(p.b);}
  const serviceOnly=ours.filter(o=>!o.used).map(({used,...o})=>o);
  const message=!bankOnly.length&&!serviceOnly.length?`Сверка за ${month}: всё совпало, ${matched.length} операций.`:`Сверка за ${month}: совпало ${matched.length}, только в банке ${bankOnly.length}, только в сервисе ${serviceOnly.length}.`;
- return {month,matched:matched.length,bankOnly,serviceOnly,bankLines:bank.length,message};
+ return {month,matched:matched.length,bankOnly,serviceOnly,bankLines:bank.length,outside:{count:other.length,month:otherMonth},message:other.length?message+` Строк другого месяца не сверено: ${other.length}.`:message};
 }

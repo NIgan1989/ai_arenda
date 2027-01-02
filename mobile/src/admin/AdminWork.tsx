@@ -167,7 +167,7 @@ export function Review({review:r,back,go}:{review:Row}&Nav){
     while there are remarks the main step returns it to the owner, «Одобрить без исправлений» is the second line. */}
   <Title title={owner?(r.title||t('Без названия')):r.name} note={owner?[[r.name,[r.city,r.district].filter(Boolean).join(', '),r.price_line||(r.price?money(r.price):'')].filter(Boolean).join(' · '),t('Подана {v}',{v:when(r.created_at)})].join('\n'):t('Исполнитель · отклик на уборку')}/>
   {/* Q-877: sent again after a refusal: what the administrator asked last time, and how many photos there are now. */}
-  {!!r.last_refused_at&&<Group><Line icon="alert" title={t('Отклонено {date}',{date:when(r.last_refused_at)})} note={[String(r.last_refusal||'').trim(),owner&&r.property_id?t('Сейчас фото: {n}',{n:Number(r.photos)||0}):''].filter(Boolean).join('\n')||undefined}/></Group>}
+  {!!r.last_refused_at&&<Group><Line icon="alert" title={/* Q-1038: taken off the map by an admin is not a refused check. */r.last_refusal_method==='Снято с показа администратором'?t('Снято с показа {date}',{date:when(r.last_refused_at)}):t('Отклонено {date}',{date:when(r.last_refused_at)})} note={[String(r.last_refusal||'').trim(),owner&&r.property_id?t('Сейчас фото: {n}',{n:Number(r.photos)||0}):''].filter(Boolean).join('\n')||undefined}/></Group>}
   {owner&&!!r.property_id&&!done&&<Blocking place={place} count/>}
   {/* Q-499: only what is not passed is a row; the passed checks fold into one line «Пройдено: N». */}
   {checks.length?<>{checks.filter(c=>!coveredBy(c,missing)&&(c.state==='risk'||c.state==='fix')).map(c=><Check key={c.key} ok={false} text={c.note}/>)}

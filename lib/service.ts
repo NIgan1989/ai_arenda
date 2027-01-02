@@ -61,7 +61,7 @@ import {homeOrderOf,homeCancel,tenge,HOME_DAMAGE_WINDOW} from './home-cleaning';
 import {reportNamesFit} from './cleaning-report';
 import {venuesFor} from './venue';
 import {bedsFor,bedsOf,freeRooms,holdBeds,leadOf,pickRoom,roomCounts,roomState,roomsInside,roomsOf} from './room-units';
-import {anyCaseSql,caseVariants,digitsSql,phoneDigits} from './phone-search';
+import {personSearch} from './phone-search';
 import {carClassInput,carInput,freeStarts,minutesWords,serviceLine,serviceNamed,serviceQuote} from './venue-services';
 import {showWaiting} from './show-waiting';
 import {ownerForecasts,decideForecast} from './load-forecast';
@@ -388,7 +388,7 @@ export class RentalService {
   }
   async listUsers(platformAdmin:boolean,body:Row={}){
     if(!platformAdmin)throw new DomainError('Список всех пользователей доступен только администратору платформы.',403);
-    const {role,search,kind,page,limit}=userSearchInput(body),phone=phoneDigits(search),v=caseVariants(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND (?='' OR "+anyCaseSql('p.name')+" OR "+anyCaseSql("COALESCE(p.contact,'')")+" OR "+anyCaseSql("COALESCE(p.city,'')")+" OR (?<>'' AND (instr("+digitsSql('p.contact')+",?)>0 OR EXISTS(SELECT 1 FROM auth_accounts aa WHERE aa.id=p.id AND instr("+digitsSql('aa.phone')+",?)>0))))",args=[role,role,search,...v,...v,...v,phone,phone,phone];
+    const {role,search,kind,page,limit}=userSearchInput(body),who=personSearch(search),base="(?='' OR EXISTS(SELECT 1 FROM json_each(p.roles) WHERE value=?)) AND "+who.sql,args=[role,role,...who.args];
     // «Настоящие / Тестовые» (2026-12-14): the counts of both under the same role and search, and how many real people came in the last day and week.
     // Q-539: one participant by id (the owner opened from a place) gets the same full row as from «Люди».
     const only=String(body.id||'').slice(0,100);

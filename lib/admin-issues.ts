@@ -20,7 +20,8 @@ export const PAY_ELSEWHERE=/мимо (?:приложения|сервиса|бр
 export const PAY_EARLY=/(?:карт|kaspi|каспи)[а-яё]*[^.!?\n]{0,40}заранее|заранее[^.!?\n]{0,40}(?:на карту|на каспи|на kaspi)|(?:всю сумму|всю оплату|полную сумму)[^.!?\n]{0,20}заранее/i;
 export const BYPASS_TEXT=new RegExp('whats\\s?app|вотсап|ватсап|ватс\\s?ап|телеграм|telegram|'+PAY_ELSEWHERE.source+'|'+PAY_EARLY.source,'i');
 const RULES:[IssueKind,RegExp][]=[
- ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
+ // Q-1035: water on the floor is a flood in the making: «течёт кран», «вода на полу», «заливает соседей», «капает».
+ ['safety',/пожар|дым|газ|затоп|протек|протечк|потоп|теч(?:ёт|ет|ь)\b|вод[аы] на пол|залил|залива|капает|угрож|драк|полици|скор(ая|ую)|опасн|искрит|замыкан|пьян/i],
  // Deals out of the service (Q-148): «ключи только после перевода на карту заранее, дальше в WhatsApp» is about the
  // bypass first, not about the door, so it is before «доступ»; such an issue is also a sign for «Обход сервиса».
  ['bypass',BYPASS_TEXT],
@@ -38,7 +39,8 @@ const PRIORITY:Record<IssueKind,Priority>={access:'urgent',safety:'urgent',bypas
 export const STAY_BLOCKING=/грязн|не убран|не сменил|клоп|таракан|нет (?:воды|света|горяч|отоплен)|холодно|бель[её]|полотенц|не отвеча/i;
 export const STAY_SOON=15*60;
 export function stayUrgent(kind:IssueKind,text:string,b:{start?:number;end?:number;status?:string}|null,at:number):boolean{
- return kind==='condition'&&!!b&&b.status==='confirmed'&&typeof b.start==='number'&&typeof b.end==='number'&&b.start<=at+STAY_SOON&&b.end>at&&STAY_BLOCKING.test(text);
+ // Q-1035: «владелец не отвечает» while the guest is inside is urgent whatever the issue is about.
+ return (kind==='condition'&&STAY_BLOCKING.test(text)||/не отвеча/i.test(text))&&!!b&&b.status==='confirmed'&&typeof b.start==='number'&&typeof b.end==='number'&&b.start<=at+STAY_SOON&&b.end>at;
 }
 export const ANSWER_WITHIN:Record<Priority,number>={urgent:30*60,high:3*3600,normal:24*3600};
 // Q-975: the reason the person picked in the form (mobile/src/JobProblem.tsx) goes first; danger in the words still wins.
@@ -103,7 +105,7 @@ export async function sweepIssues(db:D1Database,config:OperationConfig&{PLATFORM
  for(const issue of fresh){
   const ask=modelCalls<MODEL_SWEEP_CALLS&&Date.now()<modelUntil;if(ask&&modelReady(config as AIConfig))modelCalls++;
   const added=issue.version>1,said=added?latestIssue(String(issue.description)).text:String(issue.description||''),rules=classifyIssue(said);
-  if(issue.opened_role==='guest'&&issue.entity_kind==='booking'&&rules.kind==='condition'&&stayUrgent(rules.kind,said,await one(db,'SELECT start,end,status FROM bookings WHERE id=?',issue.entity_id),at))rules.priority='urgent';
+  if(issue.opened_role==='guest'&&issue.entity_kind==='booking'&&stayUrgent(rules.kind,said,await one(db,'SELECT start,end,status FROM bookings WHERE id=?',issue.entity_id),at))rules.priority='urgent';
   const triage=mergeTriage(rules,ask?await modelTriage(db,config as AIConfig,issue,Math.max(1000,Math.min(8000,modelUntil-Date.now()))).catch(()=>null):null),{kind,priority}=triage,deadline=(added?at:issue.created_at)+ANSWER_WITHIN[priority],rank=RANK[priority];
   const body='ИИ-администратор: '+(added?'обращение дополнено, ':'')+'тема «'+KIND_LABEL[kind]+'», срочность: '+PRIORITY_LABEL[priority]+'. Ответ нужен в течение '+minutes(ANSWER_WITHIN[priority])+'.'+(triage.advice?' Совет: '+triage.advice:'');
   // Q-433: a test participant's issue («Оживление») is triaged as any other, but never calls the administrator: Дулат

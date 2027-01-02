@@ -276,7 +276,12 @@ export async function runAlive({api,seed,db,photo,photos=photo?[photo]:[],avatar
   // Q-836: просроченная своя уборка тоже доводится до отчёта (до 12 ч после срока): иначе после пропущенного хода
   // назначение висело «assigned» без начала, пока сервис не снимет исполнителя.
   if(j.start-now()>=1800||j.end<=now()-12*3600)return;
-  if(await step(cleaner,'начать уборку','/api/jobs/'+j.id,{action:'start'},'cleaner')&&photo){
+  // Q-1040: до выезда гостя сервис верно отвечает 409 «Сначала подтвердите выезд гостя»: это не поломка, а «ещё рано».
+  let started=null;
+  try{const r=await call(cleaner,'/api/jobs/'+j.id,{action:'start'},'cleaner');const ok=r.status>=200&&r.status<300,early=r.status===409&&/выезд/i.test(String(r.data?.error||''));
+   note(cleaner?.label||'—',early?'начать уборку (пропущено: гость ещё не выехал)':'начать уборку',ok||early,ok||early?'':r.status+' '+(r.data?.error||''));started=ok?r.data||{}:null;}
+  catch(e){note(cleaner?.label||'—','начать уборку',false,e.message);}
+  if(started&&photo){
    await step(cleaner,'фото до','/api/operations/evidence',{jobId:j.id,phase:'before',data:photo,note:'До уборки'},'cleaner');
    await step(cleaner,'фото после','/api/operations/evidence',{jobId:j.id,phase:'after',data:photo,note:'После уборки'},'cleaner');
    await step(cleaner,'сдать уборку','/api/jobs/'+j.id,{action:'submit',checklist:[true,true,true,true],report:'Убрано, бельё заменено, мусор вынесен.'},'cleaner');
