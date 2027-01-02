@@ -79,7 +79,7 @@ import {arriveFrom,cleanerLine,cleanerStep,goEarly,leaveBy,tooEarly} from '../..
 import {autopilotPick,ownerResponses,ownerWaiting} from '../../lib/now-card';
 import {CleanerPlate,OwnerPlate,PlateRow,WeekLoad,WeekPick,type CleanerDrop,type OwnerDrop} from './OwnerPlate';
 import {AiJournal,type JournalEntry} from './AiJournal';
-import {CleanerTermsForm,DEFAULT_TERMS,termsLine,type Terms} from './CleanerTerms';
+import {CleanerTermsForm,DEFAULT_TERMS,termBlocker,termsLine,type Terms} from './CleanerTerms';
 import {termsFit} from '../../lib/cleaner-terms';
 import {FlatHub,FlatHubHead} from './FlatHub';
 import {menuIcons,type MenuIcon} from './AccountRows';
@@ -1010,6 +1010,8 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
  const kindOf=(j:Row)=>{try{return String((typeof j.property_details==='string'?JSON.parse(j.property_details||'{}'):j.property_details||{}).type||'');}catch{return '';}};
  const fits=(j:Row)=>{if(!plate||!terms)return true;const at=located.get(j.id);return termsFit(terms,{fee:j.fee,start:j.start,end:j.end,type:kindOf(j),rooms:j.rooms,point:at?{longitude:at[0],latitude:at[1]}:null});};
  const fitting=nearby.filter(fits),fittingIds=fitting.map(j=>j.id).join();
+ // Q-1057: at zero the form names the term that hides the jobs nearby.
+ const blocker=plate&&terms&&!fitting.length?termBlocker(terms,nearby,(x,j)=>{const at=located.get(j.id);return termsFit(x,{fee:j.fee,start:j.start,end:j.end,type:kindOf(j),rooms:j.rooms,point:at?{longitude:at[0],latitude:at[1]}:null});}):'';
  // «Новое задание» (CleanerOffer.tsx): the best paid open job nearby the cleaner has not answered or skipped, while no cleaning is under way.
  const [skipped,setSkipped]=useState<string[]>([]);
  useEffect(()=>{let live=true;void readSkipped(userId||'').then(v=>{if(live&&v.length)setSkipped(prev=>[...new Set([...v,...prev])]);});return()=>{live=false;};},[userId]);
@@ -1154,7 +1156,7 @@ function CleanerPanel({setFoot,accountId,data,mapData,city,publish,snap,showNow,
    <Text accessibilityRole="header" style={h.label}>{/* D-089: the picked day by name, so «1 уборка · 3 000 ₸» is not a second copy of the plate. */}{(pickDay===0?tr('Сегодня')+' · ':'')+''}{shownDay.count?plural(shownDay.count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(shownDay.count))+' · '+money(shownDay.sum):tr('Свободно')}</Text>
    {shownDay.list.map((j,i,list)=>dayRow(j,i,list,true))}
    {/* The same names and sums as the menu (cleaner audit 2026-12-02: «Неделя» here counted the plan, «Заработок» the paid week). */}<IconRow icon="wallet" title={tr('Заработок')} value={tr('{v} за неделю',{v:money(week.sum)})} onPress={shut(()=>onOpenPage('account:money'))}/><IconRow icon="calendar" title={tr('Календарь')} onPress={shut(()=>onOpenPage('calendar'))}/></>
-  :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}} onShow={shut(()=>{setPilotTab('near');expand(2);})} onClose={()=>setDrop('')}/>:null;
+  :drop==='terms'?<CleanerTermsForm terms={terms} live={pilotLive} busy={termsBusy} error={termsError} fitting={fitting.length} blocker={blocker} onChange={patch=>void saveTerms(patch)} onRadius={km=>void setRadius(km)} onAutopilot={shut(()=>onOpenPage('account:autopilot'))} onRetry={()=>{setTermsError('');setTermsTry(n=>n+1);}} onShow={shut(()=>{setPilotTab('near');expand(2);})} onClose={()=>setDrop('')}/>:null;
  // The plate says what the day holds, the same as its calendar (cleaner audit 2026-12-02: «Сегодня заданий нет» over a
  // day with a cleaning accepted that morning). A personal offer is said shortly, with its time to answer.
  const todayDone=weekDays[0]?.count?plural(weekDays[0].count,'{n} уборка','{n} уборки','{n} уборок').replace('{n}',String(weekDays[0].count))+' · '+money(weekDays[0].sum):'';
