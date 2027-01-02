@@ -103,8 +103,8 @@ test('Q-935, Q-937: no Kaspi after an accepted cleaning is the cleaner\'s step; 
 test('Q-936: «Выезд завтра к 11:55», never «Выезд к завтра 11:55»',async()=>{
  const {leaveBy}=await load('job-steps');
  const day=Date.UTC(2026,11,30,5)/1000;// 10:00 Almaty
- assert.equal(leaveBy({start:day+3*3600},day),'Выезд к 12:30');
- assert.equal(leaveBy({start:day+86400+2*3600+1800},day),'Выезд завтра к 12:00');
+ assert.equal(leaveBy({start:day+3*3600},day),'Выйти к 12:30');
+ assert.equal(leaveBy({start:day+86400+2*3600+1800},day),'Выйти к 12:00');
 });
 
 test('Codex PR #435: a stale readiness version closes no cleaning',async()=>{

@@ -37,3 +37,11 @@ const LAST_CHECK='Жильё проверено перед заездом';
 export function reportNamesFit(description:unknown,named:string[]):boolean{
  return reportLists(description).some(list=>list.length===named.length&&list.join('|')===named.join('|'));
 }
+
+/** The report the app sends when the performer typed nothing (mobile/App.tsx REPORT_DONE). */
+export const REPORT_NO_REMARKS='Всё сделано по чек-листу, замечаний нет.';
+/** Q-1000: the report after the performer's own problem says so instead of «замечаний нет». */
+export function reportWithProblem(problem:string):string{
+ const said=String(problem||'').split('\n')[0].trim().replace(/\s+/g,' ').slice(0,300);
+ return said?('Всё сделано по чек-листу. Исполнитель сообщил о проблеме: «'+said.replace(/[.\s]+$/,'')+'».').slice(0,1500):REPORT_NO_REMARKS;
+}

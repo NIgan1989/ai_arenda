@@ -34,7 +34,9 @@ export function cleanerWeek(jobs:Row[],userId:string,now:number){
  const paid=done.filter(j=>j.payment_received_at||j.guarantee==='paid').length,waiting=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').length;
  const tomorrow=mine.filter(j=>j.status==='assigned'&&dayOf(Number(j.start))===today+1).sort((a,b)=>a.start-b.start);
  const owed=mine.filter(j=>j.status==='completed'&&Number(j.fee)>0&&!j.payment_received_at&&j.guarantee!=='paid').reduce((s,j)=>s+(Number(j.fee)||0),0),hours=done.reduce((s,j)=>s+worked(j),0)/3600;
- return {monday,owed,hours,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
+ // Q-1004: what this week's assigned cleanings not yet done will pay, as the screen's «ожидается» (D-094) says it.
+ const ahead=mine.filter(j=>Number(j.fee)>0&&!['open','completed','cancelled','canceled','expired'].includes(String(j.status))&&dayOf(Number(j.start))>=today&&dayOf(Number(j.start))<monday+7).reduce((s,j)=>s+(Number(j.fee)||0),0);
+ return {monday,owed,hours,ahead,sum:days.reduce((s,v)=>s+v,0),got,count:done.length,days,todayIndex:today-monday,rating:rated.length?rated.reduce((s,j)=>s+Number(j.rating),0)/rated.length:0,late,paid,waiting,tomorrow};
 }
 
 const MONTHS_SHORT=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];

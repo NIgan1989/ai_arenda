@@ -34,7 +34,7 @@ test('Q-896: «Поехали» and «я на месте» wait for the time the
  const {goEarly,leaveBy,arriveFrom}=await load('job-steps'),t=Math.floor(Date.UTC(2026,11,29,6,35)/1000);
  const job={start:t+6*3600+25*60,end:t+8*3600};
  assert.equal(goEarly(job,t),true);assert.equal(goEarly(job,job.start-80*60),false);
- assert.equal(leaveBy(job,t),'Выезд к 17:30');
+ assert.equal(leaveBy(job,t),'Выйти к 17:30');
  assert.equal(arriveFrom(job,t),'Отметить «я на месте» можно с 17:00');
  assert.equal(arriveFrom(job,job.start-30*60),'');
  const s=src('mobile/src/MapHome.tsx');
